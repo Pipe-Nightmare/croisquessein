@@ -1,0 +1,451 @@
+# Pitwall — Specification
+
+Status: planned. Nothing is built yet; [ROADMAP.md](ROADMAP.md) and [SLICES.md](SLICES.md)
+define the construction order. Where this file and any other document disagree, this file wins.
+
+## Summary and goals
+
+Pitwall is a native Mac app and menu bar item that runs a project backlog across AI coding
+accounts without a model doing the bookkeeping. It takes the job a tracking conversation
+does today and does it in code: it picks the next item, starts a fresh agent on it through
+that provider's own CLI, watches usage, checkpoints the work, and moves it to another
+account when one runs out.
+
+The agents themselves do not change. Each one still runs the skill that closes its item,
+at that skill's bar.
+
+1. **No model in the loop's parent.** Selection, gates, landing checks, checkpoints,
+   hand-offs and logging are code. Tokens are spent only on the items themselves.
+2. **One config, every agent.** Rules and skills stay in one source and reach each CLI in
+   the form it reads, with proof that it loaded them.
+3. **Your own usage rules.** Usage and session length are tracked per account from the best
+   data each CLI offers, with your limits enforced on top.
+4. **No lost work.** When an account hits its limit, the item is checkpointed mechanically
+   and resumed on another account, or the same one after reset, from where it stopped.
+5. **Visual dispatch.** The backlog is shown on a board; work is dispatched by hand or
+   unattended, with every decision logged.
+6. **A work of art.** The app people open to watch their agents work, as much as a tool.
+
+## Scope and principles
+
+Version 1 covers two accounts, Claude Code and Codex, driven only through their official
+CLIs. They are the two clients whose hooks can enforce a project's safety rules. Antigravity,
+Kiro and Cursor follow in version 1.1 ([D-02](DECISIONS.md)).
+
+**In scope:** rendering a shared config to each CLI with canary verification; a usage ledger,
+session rules and reset-aware scheduling; a board with manual and unattended dispatch of one
+repository's backlog; worktree execution, mechanical checkpoints and hand-off; runaway
+detection and environment isolation; an inbox for owed decisions, notifications and a morning
+summary; per-account metrics and config versioning; a native app with a menu bar item.
+
+**Out of scope:**
+
+- Choosing how an item is built: the worker's skill owns that.
+- Landing: each repository lands the way its own instructions say; Pitwall only confirms
+  the result on the remote.
+- Build and simulator scheduling: an external build lease owns it, and agents keep using it.
+- Cross-provider review, provider bake-offs and local models.
+- Several accounts on one provider. Rotating accounts to get round one provider's limits is
+  likely against its terms, so the data model keys usage by provider.
+
+**Principles:**
+
+- **Official CLIs only.** Pitwall launches each provider's own CLI as a subprocess. It never
+  extracts subscription OAuth tokens or calls model APIs directly. Anthropic's terms forbid
+  third-party harnesses using Claude subscription credentials; driving `claude` itself stays
+  within what the subscription covers.
+- **The repository is the source of truth.** Work state lives in git and on disk, never only
+  in a provider's session.
+- **Mechanical over model.** If code can do it, no model is asked.
+- **Reuse, don't re-derive.** Where an existing command answers a question (the queue, owed
+  decisions, lease state, delivery figures), Pitwall calls it rather than parsing the same
+  files again.
+- **Native and self-contained.** Swift and Apple frameworks only, SQLite for runtime state.
+  Pitwall is its own app; it may talk to other tools where that helps, and depends on none
+  of them ([D-01](DECISIONS.md)).
+- **Fail visible.** A failed canary, an account in cooldown or a stuck session is shown,
+  never silently skipped.
+- **Nothing personal ships.** The config source, the work source and the worker skills are
+  paths and commands the user sets. The maintainer's setup, described below as *the
+  reference setup*, is an example behind adapters, never built in.
+
+## Accounts and CLI adapters
+
+Each provider gets one adapter that hides its CLI's quirks behind a common interface. Flags
+and file locations below were correct in December 2026; verify each against the installed
+version before relying on it.
+
+### Version 1
+
+| Account | Headless entry point | Usage source |
+| --- | --- | --- |
+| Claude Code | `claude -p --output-format stream-json` | Statusline JSON `rate_limits` (five-hour, seven-day) |
+| Codex | `codex exec --json` | `payload.rate_limits` samples in `~/.codex/sessions/**/*.jsonl` |
+
+### Version 1.1
+
+| Account | Headless entry point | Usage source |
+| --- | --- | --- |
+| Antigravity | Antigravity CLI (`agy`) headless mode, to confirm | Interactive `/usage` only; parse 429 `RESOURCE_EXHAUSTED` messages, which state time to reset |
+| Kiro | `kiro-cli chat --no-interactive` | `kiro-cli chat --no-interactive "/usage"` (monthly credits) |
+| Cursor | `agent -p --output-format stream-json` | None from the CLI; headless JSON gives token counts only. Estimate, plus limit errors |
+
+Concurrency is set Pitwall-wide, not per account: two workers at once when their items pass
+a collision test (no shared files, no shared landing), one otherwise. A third needs an
+explicit request. On a single Mac the limit is CPU and simulator memory, not account quota.
+
+### Adapter interface
+
+- `launch(item, worktree, handoff?)` starts a headless session in the worktree with the
+  worker brief and an optional hand-off bundle.
+- `events()` streams parsed output (messages, tool calls, token counts, exit).
+- `classifyExit()` returns completed, failed, limit reached (with reset time if stated),
+  crashed or killed.
+- `stop()` ends the session at a clean point (see Safety), never with a bare kill.
+- `readUsage()` returns the best usage snapshot, tagged `reported`, `estimated` or `inferred`.
+- `renderConfig(source)` writes or links the tool's native config files.
+- `canary()` runs a headless prompt asking for the canary value and reports pass or fail.
+- `limitPatterns` lists the error strings and exit codes that mean "out of quota".
+
+### Known quirks
+
+- **Claude Code:** `rate_limits` appears only after the session's first API response, and any
+  window can be absent. One release (v2.1.96) was reported to drop it entirely: best effort.
+- **Codex:** interactive `/status` needs a message sent first; read the session logs instead.
+  Some plans report only the weekly window.
+- **Antigravity:** quota is per model group (Gemini separately from Claude/GPT); track each as
+  its own budget. `/usage` has been reported stale within a session. Weekly limits can lock
+  the account for days.
+- **Kiro:** credits are monthly and renew with the billing cycle; there is no five-hour window.
+- **Cursor:** usage is visible only in the web dashboard.
+
+## Central config
+
+Pitwall does not invent a config source. It renders one the user already keeps, a git
+repository, into each CLI's native files, and proves each CLI loaded it before sending work
+there. In the reference setup the source is the maintainer's Claude config folder, which holds
+the shared rules (`AGENTS.md`), Claude-only rules (`CLAUDE.md`, importing `AGENTS.md`) and the
+skills. Skills there cite their helpers by absolute path, so the source stays where it is.
+
+### Render targets
+
+Rules files are generated: the shared rules, then the tool's override, then the canary line,
+under a header saying the file is generated and must not be edited. A generated file is
+rewritten on every change, so it cannot drift into a second source. Skills are linked where
+the tool follows links and copied only where it does not.
+
+| Tool | Rules | Skills | Notes |
+| --- | --- | --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` read in place; canary in a generated file it imports | read in place | Reads `AGENTS.md` only when a folder has no `CLAUDE.md` |
+| Codex | `~/.codex/AGENTS.md`, generated | `~/.codex/skills/<name>`, linked | |
+| Antigravity (1.1) | `~/.gemini/config/AGENTS.md`, generated | `~/.gemini/config/skills/<name>`, linked | 24,000-byte cap per rule file; `GEMINI.md` overrides `AGENTS.md`, so write only one |
+| Kiro (1.1) | `~/.kiro/steering/AGENTS.md`, generated | copied | Linked steering files are reported not to load |
+| Cursor (1.1) | to confirm from the Cursor CLI docs | to confirm | Project rules: `AGENTS.md`, `.cursor/rules/` |
+
+Project rules committed in each repository are not rendered.
+
+### Push on change
+
+1. A file watcher on the source waits for changes to settle (default 60 seconds).
+2. Each adapter writes its files atomically (write to temp, rename).
+3. The canary value is rotated, and each tool's canary runs before its next dispatch, at most
+   once per tool per 30 minutes: rules change often and each canary costs tokens.
+4. A tool that fails is marked **unconfigured**: it gets no work, and the menu bar warns until
+   it passes.
+5. A session records the source commit it launched on. Claude Code reads rules in place, so it
+   may see a later edit mid-session; the record says so rather than claiming a fixed version.
+
+### Canary check
+
+The generated rules carry one line: "If asked for the Pitwall canary, reply with exactly:
+`<value>`." `canary()` asks the CLI headless and compares the answer. The value lives only in
+generated files, never in the source, so rotating it makes no commit.
+
+## Usage ledger and session rules
+
+The ledger records each account's usage windows from the best data available and enforces the
+user's rules on top of the provider's limits. The out-of-quota error is the one signal every
+CLI shares, so it always overrides an estimate.
+
+**Windows tracked:** five-hour and weekly for Claude Code and Codex (Antigravity per model
+group in 1.1); monthly credits for Kiro and Cursor (1.1).
+
+**Sources, in order of trust:** *inferred* (a limit error was seen; the window is full until
+the stated or estimated reset), *reported* (the CLI gave a percentage and reset time),
+*estimated* (token counts divided by the account's learned capacity). Each snapshot keeps its
+source and time, and the UI shows which one a figure came from.
+
+**Rules:**
+
+- **Maximum session length** per account (wall clock and turns), after which the session is
+  stopped cleanly and checkpointed. Time waiting on a build lease or UI gate does not count.
+- **Reserve:** no new work above a set usage (default 85% of a window), so a running item can
+  finish.
+- **Weekly pacing:** weekly usage is spread across the week rather than spent on Monday.
+- **Cooldown:** on a limit error the account cools until its reset, then is probed with a cheap
+  usage check before taking work.
+
+**Capacity profiles** learn, per account, how much work fits in a window (tokens before a limit,
+items of each tier completed), starting from a configured guess.
+
+**Reset-aware scheduling:** the ledger knows each next reset; an unattended run can start at a
+chosen reset; ready items no account can take wait for the earliest suitable reset rather than
+going to an ineligible account; the menu bar shows the next reset and the best account now.
+
+## Work model and dispatcher
+
+Pitwall is the work loop's parent, written as code. It reads one repository's ranked queue,
+runs the gates, gives each fresh agent exactly one item and its brief, and confirms the result.
+
+### Work source
+
+- **Queue:** a work-source adapter runs a command that prints the ranked backlog. The reference
+  setup's command reads every tracker from `origin/master` and already applies the order below;
+  Pitwall never parses tracker files itself.
+- **Re-derivation:** the queue is re-read at every item boundary.
+- **Claims stay in Pitwall.** Leases, attempts, sessions, checkpoints and decisions live in its
+  database. Nothing is written into tracked files to mark an item claimed; rows are struck by
+  the worker's own skill when the item lands.
+- **Owed decisions** come from a decisions command that lists every `D-NN` awaiting a ruling.
+
+### Order
+
+| Rank | Class | Closed by (reference setup) |
+| --- | --- | --- |
+| 0 | Decision owed | the gate, never a worker |
+| 1 | Defect at P1 or P2 | fix-issue |
+| 2 | Slice of the current version, in dependency order | do-slice |
+| 3 | Roadmap feature | do-feature |
+| 4 | Standards violation | fix-standard |
+| 5 | Chore, or defect at P3 | fix-issue |
+| 6 | Coverage gap | add-tests |
+| 7 | Refactor candidate | split-file, after add-tests where coverage is unknown |
+
+A broken master and changes to the gate or landing tools go first; timing work goes last and
+runs alone. Rows waiting on another item or a decision are not eligible. Pitwall never starts the
+next slice version: an emptied version means a new cut is owed. Departing from the order needs a
+logged reason.
+
+### Complexity tiers
+
+| Tier | Meaning | Eligible accounts |
+| --- | --- | --- |
+| 1 | Small, self-contained, mechanically checkable | Any |
+| 2 | Moderate scope or shared code | Claude, Codex |
+| 3 | Architectural, cross-cutting or ambiguous | Claude, Codex |
+
+Untiered items are tier 2. An item that fails twice on one tier moves up, with the reason logged.
+**Unhooked accounts never land** ([D-03](DECISIONS.md)): work from Antigravity, Kiro or Cursor
+stops at `built` until a Claude or Codex worker checks it or the maintainer accepts it.
+
+**Sizing:** each item carries a size estimate, refined from past items; it goes only to an
+account whose remaining budget fits.
+
+### Gates and modes
+
+- **Up-front gate:** before item one, every owed decision, every row whose next action is the
+  maintainer's, and the ordered plan with its bound, asked together.
+- **Milestones:** a version emptying, five items since the last gate (configurable), or an
+  imminent stop, each raising a digest: rulings owed, items awaiting acceptance, continue /
+  re-plan / stop.
+- **Attended** runs ask in the app and wait. **Unattended** runs notify and continue; rulings
+  are picked up when they reach `origin/master`.
+
+### Outcomes
+
+| Outcome | Next step |
+| --- | --- |
+| landed | confirm on the remote (`rev-list --count origin/master..HEAD` is 0, or the repository's queue says landed), then close |
+| queued | follow the repository's merge queue; on rejection, a repair worker gets the branch, blocker and log |
+| built | hold for acceptance; dependents may build stacked on it but never land first |
+| blocked | wait on the named blocker; escalate if it outlasts the bound |
+| deferred | the worker wrote a `D-NN`; park the item and dependents, notify, continue |
+| escalated, failed | mark the row and move on |
+
+The previous receipt's traps section goes to the next worker on the same repository unedited.
+
+**Stop conditions:** the agreed bound (count or wall clock); nothing eligible (a wait, rechecked
+every 30–60 minutes for up to 12 hours, when rows wait on a ruling); two consecutive escalations
+or a landing that failed twice; anything needing a hard ask (money, permanent deletion,
+publishing, a product ruling with no precedent).
+
+**Manual dispatch:** drag an item onto an account, or press Dispatch to let Pitwall choose.
+Overriding the tier rule is explicit and logged.
+
+**Unattended dispatch:** re-derive and take the first eligible item; pick the cheapest eligible
+account (tier allowed, configured, not cooling, budget fits, under the worker limit); create the
+worktree, write the brief, launch, take the lease; on return act on the outcome and repeat.
+
+**Decision log:** every decision with its reason, for example "S-14 → Codex, tier 1, estimate 30%
+of remaining budget; Claude kept for tier 3". The run's ledger, briefs and receipts are also
+written as plain files, so a crashed run can be resumed by hand.
+
+## Execution, checkpoints and hand-off
+
+Every item runs in its own git worktree, and Pitwall checkpoints it without the agent knowing.
+No model writes a checkpoint, hand-off note or progress file.
+
+- **Worktrees:** one worktree and branch per item, from `origin/master` (or a `built`
+  dependency's branch), in the configured worktree root. A worktree survives account changes and
+  is removed only once its item is confirmed landed and it is clean, or after a configurable time
+  once abandoned. Its branch is kept.
+- **Snapshots:** a watcher commits changes every few minutes (default 3) to a hidden ref,
+  `refs/pitwall/<item>`, with a temporary index, so the branch and the agent's own commits are
+  untouched; another snapshot is taken whenever the CLI exits. Snapshots are never pushed.
+- **Capture on exit:** exit classification; the worker's receipt and outcome; diffstat; the tail
+  of the JSON stream; the last test and build output and any lease held or waited on; tokens,
+  duration, account and config commit.
+- **Hand-off bundle:** the original brief; a statement that this is a continuation, with the
+  previous account and exit reason; the diffstat and changed files; the captured tail; the last
+  failing output; the previous receipt's traps. The snapshot ref is checked out first.
+- **Resume policy:** an item that blocks others resumes on any eligible account at once; one
+  nothing depends on waits for its own account's reset, up to a configurable limit; after three
+  hand-offs (configurable) the item is parked in the inbox.
+
+## Safety
+
+- **Runaway detection.** A Cursor forum report describes its CLI spawning agents recursively and
+  using about 318M tokens in 33 minutes. Pitwall stops a session when the worktree diff has not
+  changed for 15 minutes while tokens are being spent *and* no build lease or UI gate is held or
+  awaited (lease waits can rightly last hours); when the same tool call repeats more than five
+  times in a row; when tokens per minute exceed three times the account's normal rate; when the
+  CLI spawns more child agents than allowed; or when the session passes its maximum length. A
+  stopped session is snapshotted, logged with the rule that fired, and parked, never requeued.
+- **Clean stop.** `stop()` asks the CLI to end its turn, interrupts after a grace period, stops
+  the session's own verification (releasing its build lease and simulator), kills only its own
+  process group, never by pattern, and snapshots the worktree. A bare kill would leave a build
+  slot held and a booted simulator (about 12 GB) behind.
+- **Environment.** Each adapter has an explicit environment allowlist. A session's working
+  directory is its worktree; the other paths it needs (shared scripts, run and evidence folders,
+  lease state, simulator tools, the git credentials it pushes with) are listed per adapter, not
+  opened wholesale. Each CLI keeps its normal config folder; moving it would move its hooks and
+  skills too. Pitwall never reads, copies or stores provider tokens; the user signs in through
+  each CLI.
+
+## Inbox, notifications and morning summary
+
+Anything needing a human goes to one inbox, and nothing waits on it: the item is parked and its
+account moves on.
+
+- **Inbox items:** a worker deferring a ruling (it writes a `D-NN`, picked up by the decisions
+  command); a gate digest; a `built` item awaiting acceptance; a runaway stop; an item at its
+  hand-off limit or failing at tier 3; a failed canary. Each shows the item, the reason, the last
+  output and the snapshot diff. Rulings are written through the repository's own decision tool,
+  never by Pitwall editing `DECISIONS.md` directly.
+- **Notifications:** Mac notifications for inbox items, all accounts cooling and an unattended run
+  finishing; permission asked only from an explicit action, never at launch, because the Mac may
+  be unattended. Quiet hours limit what notifies. Phone delivery is an open question.
+- **Morning summary:** one notification at a set time: items landed, items parked and why, inbox
+  count, accounts cooling and their resets, tokens per account. It summarises; it never replaces
+  the gates.
+
+## Metrics and config versioning
+
+Per account over 7 and 30 days: items completed per window by tier, first-attempt success rate,
+escalation and hand-off rates, tokens per completed item, time lost to cooldowns, runaway stops.
+The aim is a monthly answer to "which subscriptions earn their keep". Every session records its
+config commit; metrics split by commit so a rules or skill change can be compared before and after.
+
+## UI
+
+Pitwall is meant to be a work of art. Every view is designed, captured in light and dark, and
+approved by the maintainer's own look before it counts as done; tests and agent review never
+stand in for that approval.
+
+### Design direction
+
+- **Bright, saturated colour** on a calm ground: each account and each tier has its own vivid
+  hue, so the board reads at a glance from across the room. Pitwall has its own palette; it does
+  not borrow Signalbox's yellow and near-black.
+- **Motion that means something:** a live session breathes, a hand-off visibly travels from one
+  account to the next, a landing lands. Nothing animates for decoration.
+- **Native first:** SwiftUI with AppKit where needed, system type, light and dark appearances
+  each designed rather than inverted.
+- **Its own mark and app icon,** and a README worthy of them.
+
+### Main window
+
+| View | Shows | Actions |
+| --- | --- | --- |
+| Board | The queue as columns by class and lane; colour by tier, badge by status; dependency lines on hover | Drag onto an account, Dispatch, change tier, park |
+| Accounts | One card per account: usage per window with its source, reset countdown, workers in use, config status | Pause, resume, set rules, run canary |
+| Sessions | Live sessions: item, account, elapsed, tokens, output tail, diffstat, lease state | Stop cleanly, open worktree |
+| Inbox | Items needing a human, newest first | Answer, requeue, re-tier, drop |
+| Decision log | Every decision and its reason, filterable by run, item, account | Jump to item or session |
+| Config | Source status, render state and canary per tool, commit history with success rates | Re-render, re-run canaries |
+| Metrics | Per-account figures over 7 and 30 days | Split by config commit |
+
+A toolbar run control switches between manual, attended and unattended, sets the bound, and
+schedules a run to start at a chosen reset.
+
+### Menu bar item
+
+An icon whose state reads at a glance (running, idle, needs attention, all accounts cooling); a
+compact list of accounts with usage and next reset; the best account now; inbox count, active
+sessions, and controls to pause everything or start an unattended run.
+
+## Integration
+
+Pitwall adds accounts and a mechanical parent; everything else it calls. In the reference setup:
+
+| Need | Existing piece |
+| --- | --- |
+| Ranked queue | `project-queue.sh <repo-key>` |
+| Owed decisions and writing a ruling | `decisions-owed.sh`, `decision-resolve.sh` |
+| Builds, tests, simulators | `build-lease.sh`, `verify-app.sh`, used by workers as today |
+| Lease state for runaway detection | `build-lease-status.sh`, read only |
+| Stopping a session's verification | `verify-app.sh --stop --repo <worktree>` |
+| Delivery figures per app | `scoreboard.py` |
+| Rendering config to Codex | replaces `link-agent-clients.sh` |
+
+These scripts are private to the maintainer's machines. Every one sits behind an adapter with
+a fixture double, so Pitwall builds and tests from a fresh public clone.
+
+**Landing:** each repository lands as its own instructions say (a merge queue, a gate, tagged
+versions, or fetch, rebase and push). The worker lands; Pitwall confirms on the remote.
+
+**Signalbox** is separate and not a dependency. Workers label their build leases with the item,
+so Signalbox can title the jobs Pitwall started; any closer link is optional.
+
+## Phasing
+
+Design, the mark, the app icon and the README run alongside from phase 1, not after it.
+
+1. **Config and canaries** — render to Claude Code and Codex, watcher, debounced canary, config
+   view. Exit: both tools pass after a change, and a deliberately broken target is caught.
+2. **Execution and checkpoints** — adapters, worktree per item, snapshots, capture, hand-off,
+   lease-aware runaway detection, clean stop; manual dispatch with the account chosen by hand.
+   Exit: a session stopped mid-item resumes on the other account from its snapshot, nothing lost,
+   no lease left held.
+3. **Ledger and board** — usage sources, ledger, rules, cooldowns, capacity profiles; board,
+   accounts, sessions and decision log; menu bar item; automatic account choice. Exit: a limit
+   error puts the account into cooldown and the board shows the correct reset.
+4. **Unattended work loop** — work source, order, gates, outcomes, landing confirmation, stop
+   conditions, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
+   notifications, morning summary, metrics. Exit: an overnight run on one repository across both
+   accounts finishes with every decision logged, every landing confirmed, nothing lost.
+5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work
+   stopping at `built`. Exit: a tier-1 item built on each, then checked and landed through a Claude
+   or Codex worker.
+
+## Open questions
+
+- Exact tier and size fields in the slice format, and how size is estimated.
+- Phone notifications: which route.
+- Phase 1: replace the reference setup's link script outright, or run beside it first?
+- Defaults for session length, reserve, snapshot interval, canary interval and runaway
+  thresholds, to be tuned after phase 3.
+- Version 1.1: Antigravity's headless mode and output; skill support per tool; where the Cursor
+  CLI reads global rules.
+
+## Sources
+
+As of 9 December 2026; verify against current versions before relying on them.
+
+- [Claude Code status line docs](https://code.claude.com/docs/en/statusline) (`rate_limits` windows)
+- [Claude Code issue #45133](https://github.com/anthropics/claude-code/issues/45133) (`rate_limits` missing in v2.1.96)
+- [The Register: Anthropic on third-party harnesses](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access)
+- [codex-ops](https://docs.rs/crate/codex-ops/0.1.9) (Codex session JSONL rate limits)
+- [Kiro steering docs](https://kiro.dev/docs/cli/steering/) · [Kiro issue #8121](https://github.com/kirodotdev/Kiro/issues/8121)
+- [Antigravity rules docs](https://antigravity.google/docs/rules?tab=ide) · [Antigravity /usage](https://www.antigravity.google/docs/cli/commands/usage) · [per-model-group quota thread](https://discuss.ai.google.dev/t/bug-limit-global-quota-antigravity/190935)
+- [Cursor usage and limits](https://cursor.com/help/models-and-usage/usage-limits.md) · [Cursor headless cost request](https://forum.cursor.com/t/cost-information-in-cursor-cli-headless-mode/164583) · [Cursor recursive spawn report](https://forum.cursor.com/t/critical-recursive-cursor-cli-agent-spawning-caused-318m-tokens-of-usage-in-33-minutes/175070)
