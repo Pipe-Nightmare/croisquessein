@@ -45,7 +45,11 @@ background service, on one machine, and nothing else consumes its models.
 because two different apps on two Macs share one protocol; Pitwall has no second consumer, so a
 split would add version pinning with nothing to share. Revisit if a second consumer appears.
 
-## D-06 · Does the run service live in the app's own process, or in a separate login process?
+## D-06 · Does the run service live in the app's own process, or in a separate login process? — RESOLVED
+
+> **RESOLVED 2026-12-09 by Greg: a separate login process: a background agent registered with the system owns the run service, and the app connects to it, so runs survive quitting or a crash of the app.**
+>
+> **What was rejected and why.** In the app process (recommended at the cut): simpler, one process and no inter-process protocol, but runs would stop whenever the app is quit or crashes.
 
 **What it blocks:** S-10 ([SLICES.md](SLICES.md)), which keeps Pitwall running when its window closes. Raised
 2026-12-09 while cutting v1.0.0; nothing else waits on it.
@@ -61,7 +65,11 @@ Pitwall "a native app with a menu bar item"; neither says whether that service i
   quitting or a crash of the app, at the cost of an inter-process protocol, a second target and its own lifecycle
   tests; it is the shape Signalbox Control took.
 
-## D-07 · How is an item's size written, and how is it estimated?
+## D-07 · How is an item's size written, and how is it estimated? — RESOLVED
+
+> **RESOLVED 2026-12-09 by Greg: size class plus learned tokens: the work source may declare small, medium or large; Pitwall estimates an item as the median tokens of recent completed items of the same tier and class on that account, falling back to the tier alone, then to a configured starting guess, and expresses it as a share of the account's remaining budget.**
+>
+> **What was rejected and why.** Tokens only: simpler, but blind to a large slice in a usually small tier. Declared percentage: asks every brief to guess a number and ties briefs to one account's capacity.
 
 **What it blocks:** S-49 ([SLICES.md](SLICES.md)), which sends an item only to an account whose remaining budget fits
 it. Raised 2026-12-09 while cutting v1.0.0; the specification lists it as an open question ("exact tier and size fields
@@ -80,7 +88,11 @@ number), and how Pitwall estimates and refines it.
 - **Declared percentage.** The work source states an expected share of a window. Precise when right, but it asks every
   brief to guess a number and ties briefs to one account's capacity.
 
-## D-08 · What makes one eligible account "cheaper" than another?
+## D-08 · What makes one eligible account "cheaper" than another? — RESOLVED
+
+> **RESOLVED 2026-12-09 by Greg: an order the user sets: each account has a place in a cost order in Settings, cheapest first; among eligible accounts the first in that order wins, ties broken by the larger share of its tightest window remaining.**
+>
+> **What was rejected and why.** Most remaining budget: self-balancing, but would send tier-1 work to Claude whenever Claude has more room, against the specification's example. Smallest share used: needs D-07's estimate first and behaves like most-remaining in most cases.
 
 **What it blocks:** S-37 ([SLICES.md](SLICES.md)), Pitwall choosing the account on Dispatch, and through it the
 unattended loop (S-42 onward). Raised 2026-12-09 while cutting v1.0.0.

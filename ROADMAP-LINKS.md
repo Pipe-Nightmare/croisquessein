@@ -5,7 +5,7 @@ keeps product scope and prose; this file records which work fulfils that scope.
 IDs are never reused. Titles and milestone headings match ROADMAP.md after removing
 completion marks. Several features may require the same slice.
 
-v1.0.0's fifteen features, F-01 to F-15, map to S-01..S-58 in [SLICES.md](SLICES.md) with no construction left
+v1.0.0's fifteen features, F-01 to F-15, map to S-01..S-59 in [SLICES.md](SLICES.md) with no construction left
 unsliced. Every acceptance is pending: each is Greg's own use on his Mac, recorded apart from slices landing. S-18
 serves F-06 and F-08, and S-24 serves F-08 and F-09. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped
 here; their roadmap rows say "not sliced".
@@ -22,12 +22,13 @@ here; their roadmap rows say "not sliced".
         "S-01",
         "S-08",
         "S-09",
-        "S-10"
+        "S-10",
+        "S-59"
       ],
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg launches a fresh clone's build, closes the window, and the menu bar item and service stay up."
+        "evidence": "Greg launches a fresh clone's build, closes the window and quits the app, and the service keeps running; after logging in again it is running before the app opens."
       }
     },
     {

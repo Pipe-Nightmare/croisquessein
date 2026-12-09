@@ -11,8 +11,7 @@ ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 Nothing is built yet, so every path below is proposed by the slice that creates it and binding on the slices after it.
 S-01 lays the shape: one Swift package at the root (`PitwallKit` for the engine, which never imports SwiftUI;
 `PitwallUI` for views; `PitwallTestSupport` for test doubles; the `pitwall-dev` tool) and a thin app in
-`App/Pitwall.xcodeproj` that composes them. Three slices wait on a ruling: S-10 on [D-06](DECISIONS.md), S-37 on
-[D-08](DECISIONS.md) and S-49 on [D-07](DECISIONS.md).
+`App/Pitwall.xcodeproj` that composes them, plus the background agent [D-06](DECISIONS.md) calls for (S-10).
 
 **Built from a fresh public clone.** Every test runs in `./test/run.sh` on GitHub's standard macOS runner with no
 provider account, no real `claude` or `codex`, none of the maintainer's scripts and no `~/BuildDrive`. `git` and
@@ -124,7 +123,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Pitwall's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | | DESIGN |
 | S-08 | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Pitwall is refused with a visible message and left untouched | S-01 | | FOUNDATION |
 | S-09 | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | | FOUNDATION |
-| S-10 | Closing the window leaves Pitwall running | After the last window closes the menu bar item and the run service stay up, and reopening the window shows the same state | D-06; S-08 | | FOUNDATION |
+| S-10 | Runs live in Pitwall's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
 | S-11 | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | | AGENTS |
 | S-12 | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | | AGENTS |
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
@@ -151,7 +150,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | LOOP |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
-| S-37 | Dispatch lets Pitwall choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | D-08; S-30; S-34 | | LOOP |
+| S-37 | Dispatch lets Pitwall choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | LOOP |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | INTERFACE |
 | S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
 | S-40 | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | | LOOP |
@@ -163,7 +162,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
 | S-47 | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | | INTERFACE |
 | S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41 | | LOOP |
-| S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | D-07; S-29; S-48 | | LOOP |
+| S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | LOOP |
 | S-50 | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | | LOOP |
 | S-51 | One inbox for everything that needs a human | The Inbox capture pair lists, newest first, a deferred decision, a gate digest, a built item, a runaway stop, a hand-off-limit park and a failed canary, each with reason, last output and snapshot diff | S-13; S-23; S-41; S-44; S-50 | | INTERFACE |
 | S-52 | Answering from the inbox | Answering a fixture decision calls the decision tool with the ruling and the row leaves when the decisions command stops listing it; requeue, re-tier and drop each log | S-51 | | LOOP |
@@ -173,6 +172,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
+| S-59 | Pitwall's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
 
 ### S-01 — The app builds, opens and is tested from a fresh clone
 
@@ -469,35 +469,40 @@ shows their real versions.
 
 **Out of scope** Headless sessions S-16 and S-17; the environment allowlist S-25.
 
-### S-10 — Closing the window leaves Pitwall running
+### S-10 — Runs live in Pitwall's own background process
 
 **Feature** F-01 — Native foundation.
 
-**Owns** new `Sources/PitwallKit/Service/RunService.swift` (the long-lived owner of engine state, holding no window);
-`App/Pitwall/PitwallApp.swift` (app delegate, window lifecycle); `MenuBarContent.swift` ("Open Pitwall");
-new `Tests/PitwallKitTests/RunServiceTests.swift`; and whatever else D-06's ruling requires.
+**Owns** new `App/PitwallAgent/` (the background agent's executable target, bundled inside the app with its launchd
+property list in `Contents/Library/LaunchAgents/`); new `Sources/PitwallKit/Service/RunService.swift` (the long-lived
+owner of engine state), `ServiceProtocol.swift` (the XPC interface and its `Codable` messages) and
+`ServiceClient.swift` (the app's connection, with reconnect); new
+`Sources/PitwallTestSupport/InProcessServiceConnection.swift`; `App/Pitwall/PitwallApp.swift` (app delegate, window
+lifecycle); `MenuBarContent.swift` ("Open Pitwall", service state); new
+`Tests/PitwallKitTests/RunServiceTests.swift` and `ServiceClientTests.swift`.
 
-**Context** F-01's acceptance: Greg closes the window and the menu bar item and service stay up. **Waits on
-[D-06](DECISIONS.md)**: whether the run service lives in the app process, which stays alive when its last window
-closes, or in its own login process the app connects to. This brief is written for D-06's recommended answer (in the
-app process); if Greg rules for a separate process, rewrite Owns and Tests before building. Either way the engine is
-owned by `RunService`, never by a view or window, so every later slice talks to one long-lived owner. The app must not
-quit when its last window closes, and reopening a window binds to the same `RunService`, not a new one. Do not change
-the app's Dock presence beyond what D-06 rules. Nothing else depends on this slice, so the rest of the cut can proceed
-while D-06 is owed.
+**Context** [D-06](DECISIONS.md) rules that the run service is a separate process: a background agent owns the engine
+and the app connects to it, so runs survive the window closing, the app quitting and the app crashing. The agent is
+the only owner of the store (S-08) and every later engine slice; the app holds no engine state, only a client. The
+interface is a small XPC protocol over a Mach service named for the app's bundle identifier; keep its messages
+`Codable` value types so the same protocol runs in-process in tests through `InProcessServiceConnection`. For this
+slice the app launches the agent through the bundled launchd property list; starting at login and coming back after a
+crash is S-59. The app must not quit when its last window closes, and a client that loses its connection reconnects
+and reads the same state rather than starting a second engine. Nothing in `PitwallKit` imports SwiftUI or AppKit.
 
-**Tests** in `RunServiceTests.swift`, Swift Testing:
-- releasing every window model leaves the `RunService` alive, and its state advances on `ManualClock` afterwards;
-- a window opened after another closed binds to the identical `RunService` instance;
-- the app delegate answers "do not terminate" when the last window closes;
-- a paused account (S-08) reads paused through the service before and after the window closes.
-Whether the menu bar item stays visible cannot be tested headless; the demonstration covers it.
+**Tests** Swift Testing, all headless over `InProcessServiceConnection`:
+- in `RunServiceTests.swift`: the service advances on `ManualClock` with no client connected; a paused account (S-08)
+  reads paused before and after every client disconnects;
+- in `ServiceClientTests.swift`: each protocol message round-trips through the connection unchanged; after the
+  connection is invalidated the client reconnects and reads the identical state; two clients see one engine, never
+  two;
+- the app delegate answers "do not terminate" when the last window closes.
+Real process launch through launchd cannot run in CI; the demonstration covers it.
 
-**Demonstrate** Open the app, close its window: the menu bar item stays; menu → Open Pitwall shows the same state
-(Codex still paused). Headless, `pgrep -x Pitwall` still finds the process after the window closes. Greg's run of a
-fresh clone's build is F-01's acceptance.
+**Demonstrate** Open the app and pause Codex; close the window, then quit the app: `pgrep -x PitwallAgent` still finds
+the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh clone's build is F-01's acceptance.
 
-**Out of scope** Starting at login or surviving a quit, unless D-06 rules for it.
+**Out of scope** Registration as a login item and relaunch after a crash (S-59); any run logic beyond holding state.
 
 ### S-11 — Codex reads generated rules from the user's config source
 
@@ -1298,20 +1303,22 @@ filtered to one account. *Greg's look.*
 
 **Owns** new `Sources/PitwallKit/Dispatch/AccountChooser.swift`; `Dispatcher.swift` (the Dispatch path, tier change,
 park); new `Sources/PitwallUI/Board/BoardActions.swift` (Dispatch, change tier, park); `LedgerState.swift` (best
-account now); `MenuBarContent.swift` (the best account line); new `Store/Migrations/M00xItemOverrides.swift` and its
+account now); `MenuBarContent.swift` (the best account line); new `Sources/PitwallUI/Settings/AccountOrderSection.swift` (the cost order) and its row in `SettingsView.swift`; new `Store/Migrations/M00xItemOverrides.swift` and its
 line in `Schema.swift`; new `Tests/Fixtures/scenarios/auto-dispatch.json`; new
 `Tests/PitwallKitTests/AccountChooserTests.swift`.
 
-**Context** **Waits on [D-08](DECISIONS.md)**: SPEC says Pitwall picks "the cheapest eligible account" (tier allowed,
-configured, not cooling, budget fits, under the worker limit) but not what makes one account cheaper than another.
-Build the ranking D-08 rules and nothing else. Eligibility is S-28's; waiting for a reset when none is eligible is
+**Context** SPEC says Pitwall picks "the cheapest eligible account" (tier allowed, configured, not cooling, budget
+fits, under the worker limit). [D-08](DECISIONS.md) rules what cheapest means: a cost order the user sets in Settings,
+cheapest first; among eligible accounts the first in that order wins, and a tie goes to the account with the larger
+share of its tightest window remaining. Build that ranking and its Settings row, and nothing else. Eligibility is S-28's; waiting for a reset when none is eligible is
 S-30's. The decision log entry names the chosen account, the tier, and why each other account was passed over, like
 SPEC's example. Changing an item's tier and parking it by hand are stored as overrides in Pitwall (claims and overrides
 stay in Pitwall, never in tracked files) and logged. The best account now is the chooser's pick for the next eligible
 item, and none when nothing is eligible.
 
 **Tests** in `AccountChooserTests.swift`, Swift Testing, with fixture ledgers:
-- with both accounts eligible, Dispatch picks the account D-08's rule ranks first;
+- with both accounts eligible, Dispatch picks the first in the user's order, and reordering them changes the pick;
+- a tie in the order goes to the account with more of its tightest window left;
 - an ineligible first choice is skipped and the log names its reasons;
 - with no eligible account the item waits for S-30's reset and the log says why;
 - a tier change by hand is logged with old and new tier and changes the next choice when tiers differ in eligibility;
@@ -1641,18 +1648,21 @@ size field, per D-07); new `Store/Migrations/M00xSizes.swift` and its line in `S
 `Tests/Fixtures/scenarios/sizing.json`; new `Tests/PitwallKitTests/SizingTests.swift`; `docs/ADAPTERS.md` (the size
 field).
 
-**Context** **Waits on [D-07](DECISIONS.md).** [Sizing](SPEC.md#complexity-tiers): each item carries a size estimate,
-refined from past items, and goes only to an account whose remaining budget fits. SPEC's open questions leave the size
-field's form and the estimating method unsettled; D-07 rules both. Build exactly that. Whatever the method, it reads
+**Context** [Sizing](SPEC.md#complexity-tiers): each item carries a size estimate, refined from past items, and goes
+only to an account whose remaining budget fits. [D-07](DECISIONS.md) rules the form and the method: the work source may
+declare a size class (small, medium or large); Pitwall estimates an item as the median tokens of recent completed items
+of the same tier and class on that account, falling back to the tier alone, then to a configured starting guess, and
+states it as a share of the account's remaining budget. Build exactly that. Whatever the method, it reads
 completed items' tokens from S-21's records and an account's remaining budget from S-29's capacity, and its reason
 goes into the decision log beside the choice, like SPEC's example ("estimate 30% of remaining budget"). An item no
 account can fit waits for a reset (S-30), never goes where it does not fit.
 
-**Tests** in `SizingTests.swift`, Swift Testing (write them against D-07's ruling):
+**Tests** in `SizingTests.swift`, Swift Testing:
 - an item estimated above an account's remaining budget is not sent there, and the log says so;
 - the same item fits after the account's reset and is sent;
-- the estimate changes after a completed item of the same kind, as D-07's method says;
-- an item with no history gets D-07's starting estimate;
+- the estimate is the median of recent completed items of the same tier and class, and moves after another completes;
+- with no history for the class it falls back to the tier, and with none for the tier to the configured guess;
+- an item that declares no class is estimated from its tier;
 - the log line states the estimate as a share of the remaining budget.
 
 **Demonstrate** A scenario run of `sizing`: the export shows the estimate, the refusal, the refinement and the logged
@@ -1908,6 +1918,38 @@ justice is Greg's look, not a test.
 rendered README is F-04's acceptance.
 
 **Out of scope** Any other README rewrite.
+
+---
+
+### S-59 — Pitwall's service starts at login and comes back after a crash
+
+**Feature** F-01 — Native foundation.
+
+**Owns** new `Sources/PitwallKit/Service/LoginRegistration.swift` (a protocol over the system's login-item service,
+with the real implementation using `SMAppService.agent(plistName:)`); new
+`Sources/PitwallTestSupport/FakeLoginRegistrar.swift`; the agent's launchd property list (`KeepAlive` on abnormal
+exit); new `Sources/PitwallUI/Settings/ServiceSettingsSection.swift`; `SettingsView.swift` (one row);
+`Resources/App.xcstrings`; new `Tests/PitwallKitTests/LoginRegistrationTests.swift`.
+
+**Context** [D-06](DECISIONS.md) chose a separate process so unattended runs survive the app; that only holds overnight
+if the agent also starts at login and is relaunched when it crashes. Register the agent with the system's login-item
+service, on by default once the user first opens the app, with a Settings switch to turn it off. The system can report
+the agent enabled, not registered, or waiting for the user's approval in System Settings; show each plainly, and for
+the approval state give a button that opens the right System Settings pane. Read the current Apple documentation for
+`SMAppService` rather than recalling it, and cite it in a comment.
+
+**Tests** in `LoginRegistrationTests.swift`, Swift Testing, against `FakeLoginRegistrar`:
+- first launch registers the agent once, and a second launch does not register it again;
+- the Settings switch off unregisters it and stays off across a relaunch (S-08's store);
+- each of the three reported states maps to its own visible status text;
+- a registration error is shown with its reason and does not crash or retry in a loop.
+Real login and crash relaunch cannot be tested headless; the demonstration covers them.
+
+**Demonstrate** Turn the switch on, log out and back in: `pgrep -x PitwallAgent` finds the agent before the app is
+opened. `kill -9` the agent: launchd brings it back within seconds and the app reconnects (S-10). Captures of the
+Settings section in each state, light and dark.
+
+**Out of scope** Anything the agent does beyond staying alive.
 
 ---
 

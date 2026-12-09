@@ -1,6 +1,6 @@
 # Pitwall — Construction lanes
 
-The fifty-eight v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-58, arranged into five lanes. Every one of the
+The fifty-nine v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-59, arranged into five lanes. Every one of the
 fifteen v1.0.0 features has its complete slice set in [ROADMAP-LINKS.md](ROADMAP-LINKS.md), with acceptance pending
 and recorded separately. Lanes assign ownership; they add no scope and never let a slice skip its `Depends on`.
 
@@ -16,19 +16,15 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 **Next to open.** When S-01 lands: S-03 (INTERFACE), S-08 (FOUNDATION) and S-11 (AGENTS). When S-02 lands, with
 Greg's approval recorded: S-06 (DESIGN). When both have landed: S-07 (DESIGN), and S-04 once S-03 is in too.
 
-**Waiting on a ruling** ([DECISIONS.md](DECISIONS.md)):
-
-| Decision | Waiting slices | What follows from them |
-|---|---|---|
-| [D-06](DECISIONS.md) — where the run service lives | S-10 | Nothing else; the rest of FOUNDATION and every other lane proceed |
-| [D-08](DECISIONS.md) — what makes an account the cheapest | S-37 | The unattended loop and everything after it: S-42 to S-46, S-48 to S-49, S-51 to S-56. Ruling it early keeps LOOP moving |
-| [D-07](DECISIONS.md) — how an item's size is written and estimated | S-49 | Nothing else |
+**Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
+(size class plus learned tokens) and [D-08](DECISIONS.md) (a cost order the user sets) were ruled on 2026-12-09 and are
+written into S-10, S-59, S-49 and S-37.
 
 ## Assignment
 
 | Lane | Slices | Responsibility | Skills a contributor needs |
 |---|---|---|---|
-| FOUNDATION | S-01, S-08, S-09, S-10 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
+| FOUNDATION | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
 | DESIGN | S-02, S-06, S-07, S-58 | The mark and app icon, the README, putting the icon and glyph into the app, the README's real board picture | Visual design; Markdown and HTML for the README; S-07 is asset-catalog work with one line of Swift; S-58 runs one command. **No deep Swift needed** |
 | INTERFACE | S-03, S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-38, S-39, S-45, S-47, S-51, S-56, S-57 | The capture tool, palette, type and motion, and every designed view: Config, Board, Accounts, Sessions, Decision log, menu bar, run control, Inbox, Metrics | SwiftUI and an eye for detail; each slice ends in Greg's look at its captures |
 | AGENTS | S-11, S-12, S-13, S-14, S-16, S-17, S-18, S-19, S-20, S-21, S-22, S-23, S-24, S-25 | Config rendering and canaries, the two CLI adapters, clean stop, worktrees, snapshots, capture on exit, hand-off, runaway rules, the environment allowlist | Swift concurrency, processes and signals, `git` |
@@ -53,11 +49,11 @@ what it touches; this table says which lane holds each area between slices.
 
 | Owner | Paths |
 |---|---|
-| FOUNDATION | `Package.swift`; `App/Pitwall.xcodeproj/**`; `App/Pitwall/PitwallApp.swift`; `test/run.sh`; `.github/workflows/**`; `Sources/PitwallKit/AppIdentity.swift`, `Store/**`, `Accounts/**`, `Process/ProcessRunner.swift`, `Time/**`, `Service/**`, `Adapters/CLILocator.swift`; `Sources/PitwallTestSupport/ManualClock.swift`, `FakeProcessRunner.swift`; `Sources/pitwall-dev/main.swift`; `Sources/PitwallUI/EmptyWindow.swift`, `MenuBar/**`, `Settings/SettingsView.swift`, `Settings/CLISettingsSection.swift`, `Resources/App.xcstrings`; `Tests/Fixtures/bin/claude`, `codex`, `README.md`; `docs/DEVELOPMENT.md`, `docs/ADAPTERS.md` |
+| FOUNDATION | `Package.swift`; `App/Pitwall.xcodeproj/**`; `App/Pitwall/PitwallApp.swift`; `App/PitwallAgent/**`; `test/run.sh`; `.github/workflows/**`; `Sources/PitwallKit/AppIdentity.swift`, `Store/**`, `Accounts/**`, `Process/ProcessRunner.swift`, `Time/**`, `Service/**`, `Adapters/CLILocator.swift`; `Sources/PitwallTestSupport/ManualClock.swift`, `FakeProcessRunner.swift`, `InProcessServiceConnection.swift`, `FakeLoginRegistrar.swift`; `Sources/pitwall-dev/main.swift`; `Sources/PitwallUI/EmptyWindow.swift`, `MenuBar/**`, `Settings/SettingsView.swift`, `Settings/CLISettingsSection.swift`, `Settings/ServiceSettingsSection.swift`, `Resources/App.xcstrings`; `Tests/Fixtures/bin/claude`, `codex`, `README.md`; `docs/DEVELOPMENT.md`, `docs/ADAPTERS.md` |
 | DESIGN | `docs/brand/**`; `docs/images/**`; `README.md`; `test/check_brand.py`; `App/Pitwall/Assets.xcassets/**` |
 | INTERFACE | `Sources/PitwallUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except S-34's and S-37's new files), `Accounts/**` (except S-34's new file), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/pitwall-dev/CaptureCommand.swift`; `Sources/PitwallKit/Snapshot/PitwallSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`; `Sources/PitwallKit/Inbox/**` (except `InboxActions.swift`); `Tests/Fixtures/state/**`; `docs/DESIGN.md`; `Tests/PitwallUITests/**` |
 | AGENTS | `Sources/PitwallKit/Config/**`, `Adapters/**` (except `CLILocator.swift`, the usage sources and `DecisionToolAdapter.swift`), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except `ResumePolicy.swift`), `Safety/**`, `Runs/**`, `Process/ProcessTree.swift`, `Snapshot/ConfigState.swift`; `Sources/pitwall-dev/RenderCommand.swift`, `RunCommand.swift`; `Sources/PitwallTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/PitwallUI/Settings/ConfigSettingsSection.swift`, `WorktreeSettingsSection.swift`, `RunSettingsSection.swift`, `EnvironmentSettingsSection.swift`; `Tests/Fixtures/source*/**`, `streams/**`, `leases/**`, `scenarios/**`, `bin/verify-stop`, `bin/lease-status` |
-| LOOP | `Sources/PitwallKit/Ledger/**`, `WorkSource/**`, `Dispatch/**`, `Loop/**`, `Notify/**`, `Metrics/**`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`, `DecisionToolAdapter.swift`, `Snapshot/LedgerState.swift`, `QueueState.swift`, `MetricsState.swift`, `Handoff/ResumePolicy.swift`, `Inbox/InboxActions.swift`; `Sources/PitwallUI/Gate/**`, `Notify/**`, `Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`, `Resources/Gate.xcstrings`, `Notify.xcstrings`; `Sources/PitwallUI/Settings/AccountRulesSettingsSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`, `DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/PitwallTestSupport/FakeNotifier.swift`; `Tests/Fixtures/queues/**`, `usage/**`, `receipts/**`, `metrics/**`, `bin/queue`, `bin/decisions`, `bin/decision-resolve` |
+| LOOP | `Sources/PitwallKit/Ledger/**`, `WorkSource/**`, `Dispatch/**`, `Loop/**`, `Notify/**`, `Metrics/**`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`, `DecisionToolAdapter.swift`, `Snapshot/LedgerState.swift`, `QueueState.swift`, `MetricsState.swift`, `Handoff/ResumePolicy.swift`, `Inbox/InboxActions.swift`; `Sources/PitwallUI/Gate/**`, `Notify/**`, `Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`, `Resources/Gate.xcstrings`, `Notify.xcstrings`; `Sources/PitwallUI/Settings/AccountRulesSettingsSection.swift`, `AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`, `DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/PitwallTestSupport/FakeNotifier.swift`; `Tests/Fixtures/queues/**`, `usage/**`, `receipts/**`, `metrics/**`, `bin/queue`, `bin/decisions`, `bin/decision-resolve` |
 
 Any path not listed defaults to FOUNDATION, including planning documents. A slice that must change a file another lane
 holds (its **Owns** says so) takes it only when no slice of the holding lane that touches the same file is in flight,
@@ -87,7 +83,7 @@ property, a subcommand or an adapter's section. Rules:
 | `Sources/PitwallKit/Snapshot/PitwallSnapshot.swift` | S-03 | S-08, S-13, S-26, S-31, S-35, S-51, S-55 |
 | `Sources/PitwallKit/Store/Schema.swift` | S-08 | S-13, S-19, S-21, S-22, S-23, S-26, S-29, S-34, S-37, S-41, S-42, S-49, S-51 |
 | `Sources/PitwallUI/Capture/ViewCatalog.swift` | S-03 | S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-39, S-44, S-45, S-51, S-56 |
-| `Sources/PitwallUI/Settings/SettingsView.swift` | S-09 | S-11, S-18, S-19, S-21, S-25, S-28, S-31, S-34, S-52, S-53 |
+| `Sources/PitwallUI/Settings/SettingsView.swift` | S-09 | S-11, S-18, S-19, S-21, S-25, S-28, S-31, S-34, S-37, S-52, S-53, S-59 |
 | `Sources/PitwallUI/MenuBar/MenuBarContent.swift` | S-08 | S-09, S-10, S-13, S-37, S-39, S-45, S-51 |
 | `Sources/PitwallKit/Adapters/ClaudeAdapter.swift`, `CodexAdapter.swift` | S-16, S-17 | S-13, S-18, S-22, S-25 (AGENTS), then S-26 (LOOP: the `readUsage()` hook only) |
 | `docs/ADAPTERS.md` | S-09 | One section each from S-11, S-16, S-17, S-18, S-23, S-25, S-26, S-31, S-41, S-49, S-52 |
@@ -100,12 +96,13 @@ Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-4
 
 Lanes run in parallel; within a lane, one slice at a time. A pair joined by "with" below can run side by side because
 their **Owns** meet only in hub files; everything else waits for its dependencies. This is the expected shape of the
-build if each slice takes one session and the decisions are ruled in time, not a promise.
+build if each slice takes one session, not a promise.
 
 1. S-01 with S-02 — the two ready now.
 2. S-03 with S-08 with S-11 with S-06 — capture, store, Codex rendering, README.
 3. S-04 with S-09 with S-12 with S-07 — palette, CLIs and clock, Claude's canary file, icon in the app.
-4. S-05 with S-16 with S-31, and S-10 once D-06 is ruled — motion, the Claude adapter, the work source.
+4. S-05 with S-16 with S-31 with S-10 — motion, the Claude adapter, the work source, the background agent; then
+   S-59 in FOUNDATION.
 5. S-17 with S-32 with S-40 — the Codex adapter, the board, the ranked order.
 6. S-13 with S-26 — canaries and reported usage; both add to the adapters, so S-13 lands first.
 7. S-14 with S-27 — the watcher, cooldown.
@@ -113,8 +110,8 @@ build if each slice takes one session and the decisions are ruled in time, not a
 9. AGENTS works S-18 to S-25 in ID order; beside it INTERFACE takes S-39, then S-57 once S-24 lands, and LOOP takes
    S-29 once S-21 lands.
 10. S-34 once S-19 has landed; then S-35 and S-36 in turn (INTERFACE) with S-41 (LOOP).
-11. S-37 once D-08 is ruled; then S-38 with S-42.
-12. S-43 with S-47; then S-44, then S-45 with S-46; LOOP goes on with S-48, S-50, and S-49 once D-07 is ruled, while
+11. S-37; then S-38 with S-42.
+12. S-43 with S-47; then S-44, then S-45 with S-46; LOOP goes on with S-48, S-50 and S-49, while
     DESIGN takes S-58.
 13. S-51; then LOOP takes S-52, S-53, S-54 and S-55 in turn, and S-56 closes INTERFACE once S-55 lands.
 
