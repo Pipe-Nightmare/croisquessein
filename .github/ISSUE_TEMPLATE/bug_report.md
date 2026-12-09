@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a reproducible problem in Pitwall.
+about: Report a reproducible problem in Croisquessein.
 title: ""
 labels: ""
 assignees: ""

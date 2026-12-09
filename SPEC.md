@@ -1,11 +1,11 @@
-# Pitwall — Specification
+# Croisquessein — Specification
 
 Status: planned. Nothing is built yet; [ROADMAP.md](ROADMAP.md) and [SLICES.md](SLICES.md)
 define the construction order. Where this file and any other document disagree, this file wins.
 
 ## Summary and goals
 
-Pitwall is a native Mac app and menu bar item that runs a project backlog across AI coding
+Croisquessein is a native Mac app and menu bar item that runs a project backlog across AI coding
 accounts without a model doing the bookkeeping. It takes the job a tracking conversation
 does today and does it in code: it picks the next item, starts a fresh agent on it through
 that provider's own CLI, watches usage, checkpoints the work, and moves it to another
@@ -41,7 +41,7 @@ summary; per-account metrics and config versioning; a native app with a menu bar
 **Out of scope:**
 
 - Choosing how an item is built: the worker's skill owns that.
-- Landing: each repository lands the way its own instructions say; Pitwall only confirms
+- Landing: each repository lands the way its own instructions say; Croisquessein only confirms
   the result on the remote.
 - Build and simulator scheduling: an external build lease owns it, and agents keep using it.
 - Cross-provider review, provider bake-offs and local models.
@@ -50,7 +50,7 @@ summary; per-account metrics and config versioning; a native app with a menu bar
 
 **Principles:**
 
-- **Official CLIs only.** Pitwall launches each provider's own CLI as a subprocess. It never
+- **Official CLIs only.** Croisquessein launches each provider's own CLI as a subprocess. It never
   extracts subscription OAuth tokens or calls model APIs directly. Anthropic's terms forbid
   third-party harnesses using Claude subscription credentials; driving `claude` itself stays
   within what the subscription covers.
@@ -58,10 +58,10 @@ summary; per-account metrics and config versioning; a native app with a menu bar
   in a provider's session.
 - **Mechanical over model.** If code can do it, no model is asked.
 - **Reuse, don't re-derive.** Where an existing command answers a question (the queue, owed
-  decisions, lease state, delivery figures), Pitwall calls it rather than parsing the same
+  decisions, lease state, delivery figures), Croisquessein calls it rather than parsing the same
   files again.
 - **Native and self-contained.** Swift and Apple frameworks only, SQLite for runtime state.
-  Pitwall is its own app; it may talk to other tools where that helps, and depends on none
+  Croisquessein is its own app; it may talk to other tools where that helps, and depends on none
   of them ([D-01](DECISIONS.md)).
 - **Fail visible.** A failed canary, an account in cooldown or a stuck session is shown,
   never silently skipped.
@@ -90,7 +90,7 @@ version before relying on it.
 | Kiro | `kiro-cli chat --no-interactive` | `kiro-cli chat --no-interactive "/usage"` (monthly credits) |
 | Cursor | `agent -p --output-format stream-json` | None from the CLI; headless JSON gives token counts only. Estimate, plus limit errors |
 
-Concurrency is set Pitwall-wide, not per account: two workers at once when their items pass
+Concurrency is set Croisquessein-wide, not per account: two workers at once when their items pass
 a collision test (no shared files, no shared landing), one otherwise. A third needs an
 explicit request. On a single Mac the limit is CPU and simulator memory, not account quota.
 
@@ -121,7 +121,7 @@ explicit request. On a single Mac the limit is CPU and simulator memory, not acc
 
 ## Central config
 
-Pitwall does not invent a config source. It renders one the user already keeps, a git
+Croisquessein does not invent a config source. It renders one the user already keeps, a git
 repository, into each CLI's native files, and proves each CLI loaded it before sending work
 there. In the reference setup the source is the maintainer's Claude config folder, which holds
 the shared rules (`AGENTS.md`), Claude-only rules (`CLAUDE.md`, importing `AGENTS.md`) and the
@@ -157,7 +157,7 @@ Project rules committed in each repository are not rendered.
 
 ### Canary check
 
-The generated rules carry one line: "If asked for the Pitwall canary, reply with exactly:
+The generated rules carry one line: "If asked for the Croisquessein canary, reply with exactly:
 `<value>`." `canary()` asks the CLI headless and compares the answer. The value lives only in
 generated files, never in the source, so rotating it makes no commit.
 
@@ -194,16 +194,16 @@ going to an ineligible account; the menu bar shows the next reset and the best a
 
 ## Work model and dispatcher
 
-Pitwall is the work loop's parent, written as code. It reads one repository's ranked queue,
+Croisquessein is the work loop's parent, written as code. It reads one repository's ranked queue,
 runs the gates, gives each fresh agent exactly one item and its brief, and confirms the result.
 
 ### Work source
 
 - **Queue:** a work-source adapter runs a command that prints the ranked backlog. The reference
   setup's command reads every tracker from `origin/master` and already applies the order below;
-  Pitwall never parses tracker files itself.
+  Croisquessein never parses tracker files itself.
 - **Re-derivation:** the queue is re-read at every item boundary.
-- **Claims stay in Pitwall.** Leases, attempts, sessions, checkpoints and decisions live in its
+- **Claims stay in Croisquessein.** Leases, attempts, sessions, checkpoints and decisions live in its
   database. Nothing is written into tracked files to mark an item claimed; rows are struck by
   the worker's own skill when the item lands.
 - **Owed decisions** come from a decisions command that lists every `D-NN` awaiting a ruling.
@@ -222,7 +222,7 @@ runs the gates, gives each fresh agent exactly one item and its brief, and confi
 | 7 | Refactor candidate | split-file, after add-tests where coverage is unknown |
 
 A broken master and changes to the gate or landing tools go first; timing work goes last and
-runs alone. Rows waiting on another item or a decision are not eligible. Pitwall never starts the
+runs alone. Rows waiting on another item or a decision are not eligible. Croisquessein never starts the
 next slice version: an emptied version means a new cut is owed. Departing from the order needs a
 logged reason.
 
@@ -269,7 +269,7 @@ every 30–60 minutes for up to 12 hours, when rows wait on a ruling); two conse
 or a landing that failed twice; anything needing a hard ask (money, permanent deletion,
 publishing, a product ruling with no precedent).
 
-**Manual dispatch:** drag an item onto an account, or press Dispatch to let Pitwall choose.
+**Manual dispatch:** drag an item onto an account, or press Dispatch to let Croisquessein choose.
 Overriding the tier rule is explicit and logged.
 
 **Unattended dispatch:** re-derive and take the first eligible item; pick the cheapest eligible
@@ -282,7 +282,7 @@ written as plain files, so a crashed run can be resumed by hand.
 
 ## Execution, checkpoints and hand-off
 
-Every item runs in its own git worktree, and Pitwall checkpoints it without the agent knowing.
+Every item runs in its own git worktree, and Croisquessein checkpoints it without the agent knowing.
 No model writes a checkpoint, hand-off note or progress file.
 
 - **Worktrees:** one worktree and branch per item, from `origin/master` (or a `built`
@@ -290,7 +290,7 @@ No model writes a checkpoint, hand-off note or progress file.
   is removed only once its item is confirmed landed and it is clean, or after a configurable time
   once abandoned. Its branch is kept.
 - **Snapshots:** a watcher commits changes every few minutes (default 3) to a hidden ref,
-  `refs/pitwall/<item>`, with a temporary index, so the branch and the agent's own commits are
+  `refs/croisquessein/<item>`, with a temporary index, so the branch and the agent's own commits are
   untouched; another snapshot is taken whenever the CLI exits. Snapshots are never pushed.
 - **Capture on exit:** exit classification; the worker's receipt and outcome; diffstat; the tail
   of the JSON stream; the last test and build output and any lease held or waited on; tokens,
@@ -305,7 +305,7 @@ No model writes a checkpoint, hand-off note or progress file.
 ## Safety
 
 - **Runaway detection.** A Cursor forum report describes its CLI spawning agents recursively and
-  using about 318M tokens in 33 minutes. Pitwall stops a session when the worktree diff has not
+  using about 318M tokens in 33 minutes. Croisquessein stops a session when the worktree diff has not
   changed for 15 minutes while tokens are being spent *and* no build lease or UI gate is held or
   awaited (lease waits can rightly last hours); when the same tool call repeats more than five
   times in a row; when tokens per minute exceed three times the account's normal rate; when the
@@ -319,7 +319,7 @@ No model writes a checkpoint, hand-off note or progress file.
   directory is its worktree; the other paths it needs (shared scripts, run and evidence folders,
   lease state, simulator tools, the git credentials it pushes with) are listed per adapter, not
   opened wholesale. Each CLI keeps its normal config folder; moving it would move its hooks and
-  skills too. Pitwall never reads, copies or stores provider tokens; the user signs in through
+  skills too. Croisquessein never reads, copies or stores provider tokens; the user signs in through
   each CLI.
 
 ## Inbox, notifications and morning summary
@@ -331,7 +331,7 @@ account moves on.
   command); a gate digest; a `built` item awaiting acceptance; a runaway stop; an item at its
   hand-off limit or failing at tier 3; a failed canary. Each shows the item, the reason, the last
   output and the snapshot diff. Rulings are written through the repository's own decision tool,
-  never by Pitwall editing `DECISIONS.md` directly.
+  never by Croisquessein editing `DECISIONS.md` directly.
 - **Notifications:** Mac notifications for inbox items, all accounts cooling and an unattended run
   finishing; permission asked only from an explicit action, never at launch, because the Mac may
   be unattended. Quiet hours limit what notifies. Phone delivery is an open question.
@@ -348,14 +348,14 @@ config commit; metrics split by commit so a rules or skill change can be compare
 
 ## UI
 
-Pitwall is meant to be a work of art. Every view is designed, captured in light and dark, and
+Croisquessein is meant to be a work of art. Every view is designed, captured in light and dark, and
 approved by the maintainer's own look before it counts as done; tests and agent review never
 stand in for that approval.
 
 ### Design direction
 
 - **Bright, saturated colour** on a calm ground: each account and each tier has its own vivid
-  hue, so the board reads at a glance from across the room. Pitwall has its own palette; it does
+  hue, so the board reads at a glance from across the room. Croisquessein has its own palette; it does
   not borrow Signalbox's yellow and near-black.
 - **Motion that means something:** a live session breathes, a hand-off visibly travels from one
   account to the next, a landing lands. Nothing animates for decoration.
@@ -386,7 +386,7 @@ sessions, and controls to pause everything or start an unattended run.
 
 ## Integration
 
-Pitwall adds accounts and a mechanical parent; everything else it calls. In the reference setup:
+Croisquessein adds accounts and a mechanical parent; everything else it calls. In the reference setup:
 
 | Need | Existing piece |
 | --- | --- |
@@ -399,13 +399,13 @@ Pitwall adds accounts and a mechanical parent; everything else it calls. In the 
 | Rendering config to Codex | replaces `link-agent-clients.sh` |
 
 These scripts are private to the maintainer's machines. Every one sits behind an adapter with
-a fixture double, so Pitwall builds and tests from a fresh public clone.
+a fixture double, so Croisquessein builds and tests from a fresh public clone.
 
 **Landing:** each repository lands as its own instructions say (a merge queue, a gate, tagged
-versions, or fetch, rebase and push). The worker lands; Pitwall confirms on the remote.
+versions, or fetch, rebase and push). The worker lands; Croisquessein confirms on the remote.
 
 **Signalbox** is separate and not a dependency. Workers label their build leases with the item,
-so Signalbox can title the jobs Pitwall started; any closer link is optional.
+so Signalbox can title the jobs Croisquessein started; any closer link is optional.
 
 ## Phasing
 

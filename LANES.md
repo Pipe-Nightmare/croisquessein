@@ -1,4 +1,4 @@
-# Pitwall — Construction lanes
+# Croisquessein — Construction lanes
 
 The fifty-nine v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-59, arranged into five lanes. Every one of the
 fifteen v1.0.0 features has its complete slice set in [ROADMAP-LINKS.md](ROADMAP-LINKS.md), with acceptance pending
@@ -11,7 +11,7 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 | Slice | Lane | Needs |
 |---|---|---|
 | S-01 — The app builds, opens and is tested from a fresh clone | FOUNDATION | Xcode and Swift |
-| S-02 — Pitwall's mark and app icon | DESIGN | A designer's eye and any vector tool; no Swift |
+| S-02 — Croisquessein's mark and app icon | DESIGN | A designer's eye and any vector tool; no Swift |
 
 **Next to open.** When S-01 lands: S-03 (INTERFACE), S-08 (FOUNDATION) and S-11 (AGENTS). When S-02 lands, with
 Greg's approval recorded: S-06 (DESIGN). When both have landed: S-07 (DESIGN), and S-04 once S-03 is in too.
@@ -49,11 +49,11 @@ what it touches; this table says which lane holds each area between slices.
 
 | Owner | Paths |
 |---|---|
-| FOUNDATION | `Package.swift`; `App/Pitwall.xcodeproj/**`; `App/Pitwall/PitwallApp.swift`; `App/PitwallAgent/**`; `test/run.sh`; `.github/workflows/**`; `Sources/PitwallKit/AppIdentity.swift`, `Store/**`, `Accounts/**`, `Process/ProcessRunner.swift`, `Time/**`, `Service/**`, `Adapters/CLILocator.swift`; `Sources/PitwallTestSupport/ManualClock.swift`, `FakeProcessRunner.swift`, `InProcessServiceConnection.swift`, `FakeLoginRegistrar.swift`; `Sources/pitwall-dev/main.swift`; `Sources/PitwallUI/EmptyWindow.swift`, `MenuBar/**`, `Settings/SettingsView.swift`, `Settings/CLISettingsSection.swift`, `Settings/ServiceSettingsSection.swift`, `Resources/App.xcstrings`; `Tests/Fixtures/bin/claude`, `codex`, `README.md`; `docs/DEVELOPMENT.md`, `docs/ADAPTERS.md` |
-| DESIGN | `docs/brand/**`; `docs/images/**`; `README.md`; `test/check_brand.py`; `App/Pitwall/Assets.xcassets/**` |
-| INTERFACE | `Sources/PitwallUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except S-34's and S-37's new files), `Accounts/**` (except S-34's new file), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/pitwall-dev/CaptureCommand.swift`; `Sources/PitwallKit/Snapshot/PitwallSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`; `Sources/PitwallKit/Inbox/**` (except `InboxActions.swift`); `Tests/Fixtures/state/**`; `docs/DESIGN.md`; `Tests/PitwallUITests/**` |
-| AGENTS | `Sources/PitwallKit/Config/**`, `Adapters/**` (except `CLILocator.swift`, the usage sources and `DecisionToolAdapter.swift`), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except `ResumePolicy.swift`), `Safety/**`, `Runs/**`, `Process/ProcessTree.swift`, `Snapshot/ConfigState.swift`; `Sources/pitwall-dev/RenderCommand.swift`, `RunCommand.swift`; `Sources/PitwallTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/PitwallUI/Settings/ConfigSettingsSection.swift`, `WorktreeSettingsSection.swift`, `RunSettingsSection.swift`, `EnvironmentSettingsSection.swift`; `Tests/Fixtures/source*/**`, `streams/**`, `leases/**`, `scenarios/**`, `bin/verify-stop`, `bin/lease-status` |
-| LOOP | `Sources/PitwallKit/Ledger/**`, `WorkSource/**`, `Dispatch/**`, `Loop/**`, `Notify/**`, `Metrics/**`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`, `DecisionToolAdapter.swift`, `Snapshot/LedgerState.swift`, `QueueState.swift`, `MetricsState.swift`, `Handoff/ResumePolicy.swift`, `Inbox/InboxActions.swift`; `Sources/PitwallUI/Gate/**`, `Notify/**`, `Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`, `Resources/Gate.xcstrings`, `Notify.xcstrings`; `Sources/PitwallUI/Settings/AccountRulesSettingsSection.swift`, `AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`, `DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/PitwallTestSupport/FakeNotifier.swift`; `Tests/Fixtures/queues/**`, `usage/**`, `receipts/**`, `metrics/**`, `bin/queue`, `bin/decisions`, `bin/decision-resolve` |
+| FOUNDATION | `Package.swift`; `App/Croisquessein.xcodeproj/**`; `App/Croisquessein/CroisquesseinApp.swift`; `App/CroisquesseinAgent/**`; `test/run.sh`; `.github/workflows/**`; `Sources/CroisquesseinKit/AppIdentity.swift`, `Store/**`, `Accounts/**`, `Process/ProcessRunner.swift`, `Time/**`, `Service/**`, `Adapters/CLILocator.swift`; `Sources/CroisquesseinTestSupport/ManualClock.swift`, `FakeProcessRunner.swift`, `InProcessServiceConnection.swift`, `FakeLoginRegistrar.swift`; `Sources/croisquessein-dev/main.swift`; `Sources/CroisquesseinUI/EmptyWindow.swift`, `MenuBar/**`, `Settings/SettingsView.swift`, `Settings/CLISettingsSection.swift`, `Settings/ServiceSettingsSection.swift`, `Resources/App.xcstrings`; `Tests/Fixtures/bin/claude`, `codex`, `README.md`; `docs/DEVELOPMENT.md`, `docs/ADAPTERS.md` |
+| DESIGN | `docs/brand/**`; `docs/images/**`; `README.md`; `test/check_brand.py`; `App/Croisquessein/Assets.xcassets/**` |
+| INTERFACE | `Sources/CroisquesseinUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except S-34's and S-37's new files), `Accounts/**` (except S-34's new file), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/croisquessein-dev/CaptureCommand.swift`; `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`; `Sources/CroisquesseinKit/Inbox/**` (except `InboxActions.swift`); `Tests/Fixtures/state/**`; `docs/DESIGN.md`; `Tests/CroisquesseinUITests/**` |
+| AGENTS | `Sources/CroisquesseinKit/Config/**`, `Adapters/**` (except `CLILocator.swift`, the usage sources and `DecisionToolAdapter.swift`), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except `ResumePolicy.swift`), `Safety/**`, `Runs/**`, `Process/ProcessTree.swift`, `Snapshot/ConfigState.swift`; `Sources/croisquessein-dev/RenderCommand.swift`, `RunCommand.swift`; `Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift`, `WorktreeSettingsSection.swift`, `RunSettingsSection.swift`, `EnvironmentSettingsSection.swift`; `Tests/Fixtures/source*/**`, `streams/**`, `leases/**`, `scenarios/**`, `bin/verify-stop`, `bin/lease-status` |
+| LOOP | `Sources/CroisquesseinKit/Ledger/**`, `WorkSource/**`, `Dispatch/**`, `Loop/**`, `Notify/**`, `Metrics/**`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`, `DecisionToolAdapter.swift`, `Snapshot/LedgerState.swift`, `QueueState.swift`, `MetricsState.swift`, `Handoff/ResumePolicy.swift`, `Inbox/InboxActions.swift`; `Sources/CroisquesseinUI/Gate/**`, `Notify/**`, `Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`, `Resources/Gate.xcstrings`, `Notify.xcstrings`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`, `AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`, `DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/queues/**`, `usage/**`, `receipts/**`, `metrics/**`, `bin/queue`, `bin/decisions`, `bin/decision-resolve` |
 
 Any path not listed defaults to FOUNDATION, including planning documents. A slice that must change a file another lane
 holds (its **Owns** says so) takes it only when no slice of the holding lane that touches the same file is in flight,
@@ -76,16 +76,16 @@ property, a subcommand or an adapter's section. Rules:
 |---|---|---|
 | `test/run.sh` | S-01 (the build) | S-02 (brand check), S-07 (bundle check after the build). If S-02 lands before S-01, S-01 keeps S-02's line |
 | `test/check_brand.py` | S-02 | S-06, S-07, S-58 |
-| `App/Pitwall/PitwallApp.swift` | S-01 | S-03, S-07, S-08, then S-10, then S-39 |
-| `App/Pitwall.xcodeproj/**` | S-01 | S-07 only (asset membership). Every other slice adds files to the package, never the project |
-| `App/Pitwall/Assets.xcassets/**` | S-07 | S-39 (the glyph's state variants) |
-| `Sources/pitwall-dev/main.swift` | S-01 | S-03, S-11, S-16 |
-| `Sources/PitwallKit/Snapshot/PitwallSnapshot.swift` | S-03 | S-08, S-13, S-26, S-31, S-35, S-51, S-55 |
-| `Sources/PitwallKit/Store/Schema.swift` | S-08 | S-13, S-19, S-21, S-22, S-23, S-26, S-29, S-34, S-37, S-41, S-42, S-49, S-51 |
-| `Sources/PitwallUI/Capture/ViewCatalog.swift` | S-03 | S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-39, S-44, S-45, S-51, S-56 |
-| `Sources/PitwallUI/Settings/SettingsView.swift` | S-09 | S-11, S-18, S-19, S-21, S-25, S-28, S-31, S-34, S-37, S-52, S-53, S-59 |
-| `Sources/PitwallUI/MenuBar/MenuBarContent.swift` | S-08 | S-09, S-10, S-13, S-37, S-39, S-45, S-51 |
-| `Sources/PitwallKit/Adapters/ClaudeAdapter.swift`, `CodexAdapter.swift` | S-16, S-17 | S-13, S-18, S-22, S-25 (AGENTS), then S-26 (LOOP: the `readUsage()` hook only) |
+| `App/Croisquessein/CroisquesseinApp.swift` | S-01 | S-03, S-07, S-08, then S-10, then S-39 |
+| `App/Croisquessein.xcodeproj/**` | S-01 | S-07 only (asset membership). Every other slice adds files to the package, never the project |
+| `App/Croisquessein/Assets.xcassets/**` | S-07 | S-39 (the glyph's state variants) |
+| `Sources/croisquessein-dev/main.swift` | S-01 | S-03, S-11, S-16 |
+| `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift` | S-03 | S-08, S-13, S-26, S-31, S-35, S-51, S-55 |
+| `Sources/CroisquesseinKit/Store/Schema.swift` | S-08 | S-13, S-19, S-21, S-22, S-23, S-26, S-29, S-34, S-37, S-41, S-42, S-49, S-51 |
+| `Sources/CroisquesseinUI/Capture/ViewCatalog.swift` | S-03 | S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-39, S-44, S-45, S-51, S-56 |
+| `Sources/CroisquesseinUI/Settings/SettingsView.swift` | S-09 | S-11, S-18, S-19, S-21, S-25, S-28, S-31, S-34, S-37, S-52, S-53, S-59 |
+| `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift` | S-08 | S-09, S-10, S-13, S-37, S-39, S-45, S-51 |
+| `Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`, `CodexAdapter.swift` | S-16, S-17 | S-13, S-18, S-22, S-25 (AGENTS), then S-26 (LOOP: the `readUsage()` hook only) |
 | `docs/ADAPTERS.md` | S-09 | One section each from S-11, S-16, S-17, S-18, S-23, S-25, S-26, S-31, S-41, S-49, S-52 |
 | `Tests/Fixtures/bin/README.md` | S-09 | S-24 (`#spawn`), and any slice adding a fake-CLI directive |
 

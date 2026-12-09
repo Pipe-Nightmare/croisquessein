@@ -1,4 +1,4 @@
-# Pitwall — Issues
+# Croisquessein — Issues
 
 Open local defects (`B-NN`) and housekeeping (`H-NN`) only. IDs are permanent and never reused.
 Standards violations belong in [FIX-BACKLOG.md](FIX-BACKLOG.md); planned product work belongs

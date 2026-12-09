@@ -1,4 +1,4 @@
-# Pitwall — agent instructions
+# Croisquessein — agent instructions
 
 Outside contributors and their agents: start with [CONTRIBUTING.md](CONTRIBUTING.md). The lease,
 BuildDrive, `~/.claude/scripts` and push-to-`master` rules below are the maintainer's machine
@@ -10,10 +10,10 @@ lane; take shared files in the order LANES.md gives.
 
 ## Ownership
 
-This repository owns the whole Pitwall app: the native window and menu bar item, its background
+This repository owns the whole Croisquessein app: the native window and menu bar item, its background
 service, the adapters and the SQLite store. It does not own the build lease, the verification
 scripts, the work queue or the decision tools of the reference setup: those stay in
-`claude-config`, and Pitwall reaches them only through adapters with fixture doubles. Nothing
+`claude-config`, and Croisquessein reaches them only through adapters with fixture doubles. Nothing
 personal to the maintainer is committed here; paths and commands are user settings.
 
 Use an agent-owned linked worktree under `~/BuildDrive/claude-worktrees` (this repo's

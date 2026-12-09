@@ -1,6 +1,6 @@
-# Contributing to Pitwall
+# Contributing to Croisquessein
 
-Thanks for looking. Pitwall is MIT licensed (see [LICENSE](LICENSE)); anything you
+Thanks for looking. Croisquessein is MIT licensed (see [LICENSE](LICENSE)); anything you
 contribute is offered under the same licence.
 
 ## The short version
@@ -32,13 +32,13 @@ add. Build the slice as briefed; if the brief looks wrong, say so in its issue b
 something else. Settled questions are in [DECISIONS.md](DECISIONS.md); please don't reopen one
 without new information.
 
-Pitwall drives the maintainer's own scripts in its reference setup. Those scripts are not
+Croisquessein drives the maintainer's own scripts in its reference setup. Those scripts are not
 public, and you never need them: every external command sits behind an adapter with a fixture
 double, and slices are briefed against the fixtures.
 
 ## Design work is welcome
 
-Pitwall is meant to be beautiful. The mark, the app icon, the README and every view are slices
+Croisquessein is meant to be beautiful. The mark, the app icon, the README and every view are slices
 of their own. Visual work is accepted by the maintainer's own look at it, so include
 screenshots or captures in light and dark with your pull request; a passing test suite is not a
 visual approval.
@@ -52,7 +52,7 @@ Green CI means the tests passed on GitHub's macOS runner, and nothing more.
 
 ## Reporting problems
 
-Use [Issues](https://github.com/Pipe-Nightmare/pitwall/issues/new/choose) for defects and
+Use [Issues](https://github.com/Pipe-Nightmare/croisquessein/issues/new/choose) for defects and
 proposals. Report vulnerabilities privately, as [docs/SECURITY.md](docs/SECURITY.md) explains.
 
 ## If you work with an AI agent

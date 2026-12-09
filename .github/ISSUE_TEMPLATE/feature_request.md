@@ -1,6 +1,6 @@
 ---
 name: Feature proposal
-about: Describe a problem Pitwall could solve better.
+about: Describe a problem Croisquessein could solve better.
 title: ""
 labels: ""
 assignees: ""

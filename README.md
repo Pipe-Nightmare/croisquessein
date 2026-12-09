@@ -1,10 +1,10 @@
 <div align="center">
 
-# Pitwall
+# Croisquessein
 
 **Every agent on track. None of them running dry.**
 
-A native macOS pit wall for AI coding agents.
+A native macOS dispatcher for AI coding agents.
 
 <p>
     <img src="https://img.shields.io/badge/SwiftUI-native-FF2D78?style=flat-square&amp;labelColor=24292f" alt="SwiftUI native">
@@ -19,9 +19,9 @@ A native macOS pit wall for AI coding agents.
 
 ---
 
-Pitwall runs your backlog across AI coding accounts the way a pit wall runs a race: it sends
-each agent out with one job, watches its usage, and brings it in before it runs dry, handing
-the work to the next account without losing a line.
+Croisquessein runs your backlog across AI coding accounts: it sends each agent out with one job,
+watches its usage, and stops it cleanly before it runs dry, handing the work to the other
+account without losing a line.
 
 - **One config, every agent** — your rules and skills reach each CLI in the form it reads, proved by a canary.
 - **Your own usage rules** — reserves, pacing and cooldowns on top of each provider's limits.

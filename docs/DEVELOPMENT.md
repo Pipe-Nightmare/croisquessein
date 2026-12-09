@@ -1,4 +1,4 @@
-# Developing Pitwall
+# Developing Croisquessein
 
 ## Requirements
 
@@ -22,7 +22,7 @@ The specification, roadmap, slices and lanes. No app code yet; the first slices 
 
 ## External commands and fixtures
 
-Pitwall drives provider CLIs and, in the maintainer's reference setup, a few private scripts
+Croisquessein drives provider CLIs and, in the maintainer's reference setup, a few private scripts
 (the work queue, owed decisions, the build lease). Every one of them sits behind an adapter
 protocol with a fixture double, so the app builds, runs and tests from a fresh clone with no
 provider account and none of those scripts. A slice that needs a real CLI says so in its brief

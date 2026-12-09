@@ -1,17 +1,17 @@
-# Pitwall — Decisions
+# Croisquessein — Decisions
 
 Questions settled by a choice rather than a fact. IDs are local and permanent: `D-NN`, never
 reused. A ruling records what was chosen and what was rejected, so the next reader can tell
 whether their argument was already considered. Rulings are paraphrased, not quoted.
 
-## D-01 · Is Pitwall part of Signalbox? — RESOLVED
+## D-01 · Is Croisquessein part of Signalbox? — RESOLVED
 
-**RESOLVED 2026-12-09 by Greg:** no. Pitwall is a separate app with its own menu bar item.
+**RESOLVED 2026-12-09 by Greg:** no. Croisquessein is a separate app with its own menu bar item.
 Signalbox is a separate project that handles build leasing and test distribution; the two may
 talk to each other where that helps, and neither depends on the other.
 
 **Rejected:** a module inside Signalbox Control, sharing its menu bar presence. Control's own
-specification forbids it from pushing branches or reordering queues, which Pitwall's workers do.
+specification forbids it from pushing branches or reordering queues, which Croisquessein's workers do.
 
 ## D-02 · Which accounts does version 1 cover? — RESOLVED
 
@@ -38,11 +38,11 @@ those accounts from writing at all.
 ## D-05 · One repository or several? — RESOLVED
 
 **RESOLVED 2026-12-09 in the founding session, under Greg's direction to create more than one
-repository only if needed:** one repository. Pitwall is one Mac app with its menu bar item and
+repository only if needed:** one repository. Croisquessein is one Mac app with its menu bar item and
 background service, on one machine, and nothing else consumes its models.
 
 **Rejected:** Signalbox's split into a core package and separate apps. Signalbox needs it
-because two different apps on two Macs share one protocol; Pitwall has no second consumer, so a
+because two different apps on two Macs share one protocol; Croisquessein has no second consumer, so a
 split would add version pinning with nothing to share. Revisit if a second consumer appears.
 
 ## D-06 · Does the run service live in the app's own process, or in a separate login process? — RESOLVED
@@ -51,11 +51,11 @@ split would add version pinning with nothing to share. Revisit if a second consu
 >
 > **What was rejected and why.** In the app process (recommended at the cut): simpler, one process and no inter-process protocol, but runs would stop whenever the app is quit or crashes.
 
-**What it blocks:** S-10 ([SLICES.md](SLICES.md)), which keeps Pitwall running when its window closes. Raised
+**What it blocks:** S-10 ([SLICES.md](SLICES.md)), which keeps Croisquessein running when its window closes. Raised
 2026-12-09 while cutting v1.0.0; nothing else waits on it.
 
 The roadmap asks for "a background service that keeps runs going when the window closes", and the specification calls
-Pitwall "a native app with a menu bar item"; neither says whether that service is a separate process.
+Croisquessein "a native app with a menu bar item"; neither says whether that service is a separate process.
 
 - **In the app process (recommended).** The app stays running when its last window closes, as menu bar apps do, and
   the engine is owned by an object no window holds. One process, no inter-process protocol, the simplest thing that
@@ -67,7 +67,7 @@ Pitwall "a native app with a menu bar item"; neither says whether that service i
 
 ## D-07 · How is an item's size written, and how is it estimated? — RESOLVED
 
-> **RESOLVED 2026-12-09 by Greg: size class plus learned tokens: the work source may declare small, medium or large; Pitwall estimates an item as the median tokens of recent completed items of the same tier and class on that account, falling back to the tier alone, then to a configured starting guess, and expresses it as a share of the account's remaining budget.**
+> **RESOLVED 2026-12-09 by Greg: size class plus learned tokens: the work source may declare small, medium or large; Croisquessein estimates an item as the median tokens of recent completed items of the same tier and class on that account, falling back to the tier alone, then to a configured starting guess, and expresses it as a share of the account's remaining budget.**
 >
 > **What was rejected and why.** Tokens only: simpler, but blind to a large slice in a usually small tier. Declared percentage: asks every brief to guess a number and ties briefs to one account's capacity.
 
@@ -77,9 +77,9 @@ in the slice format, and how size is estimated").
 
 The specification says each item carries a size estimate refined from past items, and its example logs "estimate 30%
 of remaining budget". Two things are open: what the work source may declare for an item (nothing, a size class, or a
-number), and how Pitwall estimates and refines it.
+number), and how Croisquessein estimates and refines it.
 
-- **Size class plus learned tokens (recommended).** The work source may declare a class (small, medium, large); Pitwall
+- **Size class plus learned tokens (recommended).** The work source may declare a class (small, medium, large); Croisquessein
   estimates an item as the median tokens of the last completed items of the same tier and class on that account,
   falling back to the tier alone, then to a configured starting guess, and expresses it as a share of the account's
   remaining budget.
@@ -94,7 +94,7 @@ number), and how Pitwall estimates and refines it.
 >
 > **What was rejected and why.** Most remaining budget: self-balancing, but would send tier-1 work to Claude whenever Claude has more room, against the specification's example. Smallest share used: needs D-07's estimate first and behaves like most-remaining in most cases.
 
-**What it blocks:** S-37 ([SLICES.md](SLICES.md)), Pitwall choosing the account on Dispatch, and through it the
+**What it blocks:** S-37 ([SLICES.md](SLICES.md)), Croisquessein choosing the account on Dispatch, and through it the
 unattended loop (S-42 onward). Raised 2026-12-09 while cutting v1.0.0.
 
 The specification has unattended dispatch "pick the cheapest eligible account", and its example keeps Claude for tier

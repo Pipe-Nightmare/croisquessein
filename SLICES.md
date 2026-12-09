@@ -1,4 +1,4 @@
-# Pitwall — Slices
+# Croisquessein — Slices
 
 These fifty-eight slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
@@ -9,9 +9,9 @@ contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
 Nothing is built yet, so every path below is proposed by the slice that creates it and binding on the slices after it.
-S-01 lays the shape: one Swift package at the root (`PitwallKit` for the engine, which never imports SwiftUI;
-`PitwallUI` for views; `PitwallTestSupport` for test doubles; the `pitwall-dev` tool) and a thin app in
-`App/Pitwall.xcodeproj` that composes them, plus the background agent [D-06](DECISIONS.md) calls for (S-10).
+S-01 lays the shape: one Swift package at the root (`CroisquesseinKit` for the engine, which never imports SwiftUI;
+`CroisquesseinUI` for views; `CroisquesseinTestSupport` for test doubles; the `croisquessein-dev` tool) and a thin app in
+`App/Croisquessein.xcodeproj` that composes them, plus the background agent [D-06](DECISIONS.md) calls for (S-10).
 
 **Built from a fresh public clone.** Every test runs in `./test/run.sh` on GitHub's standard macOS runner with no
 provider account, no real `claude` or `codex`, none of the maintainer's scripts and no `~/BuildDrive`. `git` and
@@ -22,7 +22,7 @@ command's contract is written down in `docs/ADAPTERS.md`. A check that needs a r
 
 **A work of art.** [SPEC.md → UI](SPEC.md#ui) asks for it and the cut is ordered for it: the mark (S-02), the capture
 tool (S-03), the palette and type (S-04) and the motion vocabulary (S-05) come before any view, and every view is built
-on them. Bright, saturated colour on a calm ground, Pitwall's own palette, **never Signalbox's hazard yellow `#FFD400`
+on them. Bright, saturated colour on a calm ground, Croisquessein's own palette, **never Signalbox's hazard yellow `#FFD400`
 on near-black `#111315`**. Motion means something: a live session breathes, a hand-off travels from one account to the
 next, a landing lands, and nothing moves for decoration. Every interface slice ends with **a capture pair**, light and
 dark, and **Greg's own look** at it is its acceptance: a slice marked *Greg's look* is struck only after he has looked.
@@ -30,21 +30,21 @@ Tests and agent review never stand in for that look.
 
 Conventions the briefs use without repeating:
 
-- **The dev tool** is `swift run pitwall-dev <command>` (S-01). **A capture pair** is `swift run pitwall-dev capture
+- **The dev tool** is `swift run croisquessein-dev <command>` (S-01). **A capture pair** is `swift run croisquessein-dev capture
   --view <name> --state Tests/Fixtures/state/<file>.json --appearance light --out <dir>` and the same with
   `--appearance dark` (S-03); `--frames 0,0.25,0.5,0.75,1` adds a frame strip (S-05). **A scenario run** is `swift run
-  pitwall-dev run --scenario Tests/Fixtures/scenarios/<name>.json --export <dir>/out.json`: the real engine against the
+  croisquessein-dev run --scenario Tests/Fixtures/scenarios/<name>.json --export <dir>/out.json`: the real engine against the
   fake CLIs and fixture commands, in temporary folders, on a manual clock the scenario advances (S-16).
 - **Time** comes from the injected clock (S-09). No test sleeps; `ManualClock` moves time by hand, so a "15 minute"
-  rule tests at once. No brief asks for a timing. Pitwall has no cost report or whole-scene benchmark, and
+  rule tests at once. No brief asks for a timing. Croisquessein has no cost report or whole-scene benchmark, and
   needs neither: nothing here is render-bound.
-- **Strings** go in one string table per area, `Sources/PitwallUI/Resources/<Area>.xcstrings`, with en, es, de, fr and
+- **Strings** go in one string table per area, `Sources/CroisquesseinUI/Resources/<Area>.xcstrings`, with en, es, de, fr and
   ja values; S-01's localisation test checks every table. Counts use plural variations (`ja` has none; `de`, `fr` and
   `es` differ from `en`).
 - **Runtime state** is one SQLite file through Apple's `SQLite3` module (S-08). Each slice that stores something adds
-  its migration as a new file under `Sources/PitwallKit/Store/Migrations/` and one line in `Schema.swift`; user
-  settings go in its `settings` table, edited from a section file under `Sources/PitwallUI/Settings/`.
-- **Views read a snapshot.** Every view is built from `PitwallSnapshot` (S-03), so it can be captured without a running
+  its migration as a new file under `Sources/CroisquesseinKit/Store/Migrations/` and one line in `Schema.swift`; user
+  settings go in its `settings` table, edited from a section file under `Sources/CroisquesseinUI/Settings/`.
+- **Views read a snapshot.** Every view is built from `CroisquesseinSnapshot` (S-03), so it can be captured without a running
   engine. A slice adds its own part of the snapshot in its own file and one property on the root type.
 - **Hub files** (named in [LANES.md](LANES.md#hub-files)) take one-line additions from many slices; take them in the
   order LANES.md gives.
@@ -114,16 +114,16 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 |---|---|---|---|---|---|
-| S-01 | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Pitwall | — | | FOUNDATION |
-| S-02 | Pitwall's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | | DESIGN |
+| S-01 | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | | FOUNDATION |
+| S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | | DESIGN |
 | S-03 | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | | INTERFACE |
-| S-04 | Pitwall's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | | INTERFACE |
+| S-04 | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | | INTERFACE |
 | S-05 | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | | INTERFACE |
 | S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
-| S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Pitwall's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | | DESIGN |
-| S-08 | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Pitwall is refused with a visible message and left untouched | S-01 | | FOUNDATION |
+| S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | | DESIGN |
+| S-08 | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | | FOUNDATION |
 | S-09 | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | | FOUNDATION |
-| S-10 | Runs live in Pitwall's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
+| S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
 | S-11 | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | | AGENTS |
 | S-12 | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | | AGENTS |
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
@@ -133,7 +133,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-17 | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | | AGENTS |
 | S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
 | S-19 | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | | AGENTS |
-| S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/pitwall/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
+| S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | AGENTS |
@@ -143,14 +143,14 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-27 | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | | LOOP |
 | S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LOOP |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
-| S-30 | Pitwall knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
+| S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
 | S-31 | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | | LOOP |
 | S-32 | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | | INTERFACE |
 | S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | INTERFACE |
 | S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | LOOP |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
-| S-37 | Dispatch lets Pitwall choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | LOOP |
+| S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | LOOP |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | INTERFACE |
 | S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
 | S-40 | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | | LOOP |
@@ -172,55 +172,55 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
-| S-59 | Pitwall's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
+| S-59 | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
 
 ### S-01 — The app builds, opens and is tested from a fresh clone
 
 **Feature** F-01 — Native foundation, mapped in `ROADMAP-LINKS.md`.
 
-**Owns** new `Package.swift` (package `Pitwall`, macOS 14, Swift 6: libraries `PitwallKit`, `PitwallUI`, test-only
-`PitwallTestSupport`, executable `pitwall-dev`, test targets `PitwallKitTests`, `PitwallUITests`); new
-`App/Pitwall.xcodeproj` (app target and scheme `Pitwall`) and `App/Pitwall/PitwallApp.swift`; new
-`Sources/PitwallKit/AppIdentity.swift`, `Sources/PitwallUI/EmptyWindow.swift`, `Resources/App.xcstrings`,
-`Sources/pitwall-dev/main.swift` (subcommands; `version` only); new `AppIdentityTests.swift`,
+**Owns** new `Package.swift` (package `Croisquessein`, macOS 14, Swift 6: libraries `CroisquesseinKit`, `CroisquesseinUI`, test-only
+`CroisquesseinTestSupport`, executable `croisquessein-dev`, test targets `CroisquesseinKitTests`, `CroisquesseinUITests`); new
+`App/Croisquessein.xcodeproj` (app target and scheme `Croisquessein`) and `App/Croisquessein/CroisquesseinApp.swift`; new
+`Sources/CroisquesseinKit/AppIdentity.swift`, `Sources/CroisquesseinUI/EmptyWindow.swift`, `Resources/App.xcstrings`,
+`Sources/croisquessein-dev/main.swift` (subcommands; `version` only); new `AppIdentityTests.swift`,
 `LocalisationTests.swift`, `Tests/Fixtures/strings/missing-ja.xcstrings`; `test/run.sh`; `docs/DEVELOPMENT.md`.
 
 **Context** [Scope and principles](SPEC.md#scope-and-principles): Swift and Apple frameworks only, no third-party
-packages, at build or run time. `PitwallKit` never imports SwiftUI; the app target only composes, so nearly every test
+packages, at build or run time. `CroisquesseinKit` never imports SwiftUI; the app target only composes, so nearly every test
 runs under `swift test`. The project refers to the root package as a local package at `..`, the way package
 repositories ship example apps, so a new source file never touches the project file; if the installed Xcode refuses
 that, move the package into a folder and update the paths in SLICES.md and LANES.md in the same pull request. The
 window is a `WindowGroup` and the menu bar item a `MenuBarExtra`, both titled from `AppIdentity.name`.
 `test/run.sh` keeps the planning checks first, then runs `swift test` and an `xcodebuild` of the scheme with
 `-derivedDataPath build/dd` (git ignores `build/`). When `~/.claude/scripts/build-lease.sh` is executable, each of
-those two commands runs as `"$lease" --reason tool --label "pitwall test/run.sh" -- <command>`; otherwise plainly.
+those two commands runs as `"$lease" --reason tool --label "croisquessein test/run.sh" -- <command>`; otherwise plainly.
 Traps: GitHub's runner has no signing identity, so build with ad-hoc signing (`CODE_SIGN_IDENTITY=-`); a string in a
 package resource must be looked up with `bundle: .module`, or SwiftUI searches the app bundle and shows the raw key.
 
 **Tests** Swift Testing:
-- `AppIdentityTests.swift`: the window title and the menu bar label both come from `AppIdentity.name`, "Pitwall";
-- `LocalisationTests.swift`: every key in every `Sources/PitwallUI/Resources/*.xcstrings` has en, es, de, fr and ja
+- `AppIdentityTests.swift`: the window title and the menu bar label both come from `AppIdentity.name`, "Croisquessein";
+- `LocalisationTests.swift`: every key in every `Sources/CroisquesseinUI/Resources/*.xcstrings` has en, es, de, fr and ja
   values, and the fixture table missing `ja` for one key fails the same check, naming the key;
 - the empty window's one string ("No work source set yet") resolves from the package bundle in en, not as its key;
-- `pitwall-dev version` prints the package version and exits 0.
+- `croisquessein-dev version` prints the package version and exits 0.
 `test/run.sh` itself is not unit-tested: show it exits non-zero on a deliberately failing test, then revert that.
 
 **Demonstrate** `./test/run.sh` from a fresh clone passes, as does the pull request's CI run. Open
-`build/dd/Build/Products/Debug/Pitwall.app`: a window and a menu bar item, both "Pitwall" (an attended step).
+`build/dd/Build/Products/Debug/Croisquessein.app`: a window and a menu bar item, both "Croisquessein" (an attended step).
 
 **Out of scope** Captures S-03, state S-08, CLIs and the clock S-09, the icon S-07, staying up S-10.
 
-### S-02 — Pitwall's mark and app icon
+### S-02 — Croisquessein's mark and app icon
 
 **Feature** F-02 — Identity: mark and app icon.
 
-**Owns** new `docs/brand/README.md`; new `docs/brand/pitwall-mark-light.svg`, `pitwall-mark-dark.svg` and their
-1024 × 1024 PNG exports `pitwall-light.png`, `pitwall-dark.png`; new `pitwall-icon-light.svg`/`.png` and
-`pitwall-icon-dark.svg`/`.png` (the macOS app icon masters, 1024 × 1024); new `pitwall-glyph.svg` (the menu bar
+**Owns** new `docs/brand/README.md`; new `docs/brand/croisquessein-mark-light.svg`, `croisquessein-mark-dark.svg` and their
+1024 × 1024 PNG exports `croisquessein-light.png`, `croisquessein-dark.png`; new `croisquessein-icon-light.svg`/`.png` and
+`croisquessein-icon-dark.svg`/`.png` (the macOS app icon masters, 1024 × 1024); new `croisquessein-glyph.svg` (the menu bar
 glyph, one colour); new `test/check_brand.py` and its one line in `test/run.sh`.
 
 **Context** No Swift needed. [Design direction](SPEC.md#design-direction): bright, saturated colour on a calm ground,
-Pitwall's own palette. **Do not use Signalbox's colour theme — hazard yellow `#FFD400` on near-black `#111315` — or
+Croisquessein's own palette. **Do not use Signalbox's colour theme — hazard yellow `#FFD400` on near-black `#111315` — or
 anything that reads as it.** Signalbox's identity record (`docs/brand/README.md` in
 github.com/Pipe-Nightmare/signalbox-core) shows the shape of a brand README worth matching: which variant is which,
 the palette, the approval line. Take its care, not its colours. The concept is yours to find; the name (a race's pit
@@ -250,12 +250,12 @@ and a dark bar. *Greg's look.*
 
 **Feature** F-03 — Design system.
 
-**Owns** new `Sources/pitwall-dev/CaptureCommand.swift` and its line in `main.swift`; new
-`Sources/PitwallUI/Capture/ViewCatalog.swift` (view name to view, built from a snapshot; a hub file),
-`Capture/Renderer.swift`, `Sources/PitwallUI/MainWindow.swift` (a split view whose sidebar lists the catalog's main
-views, empty until S-15 adds the first); new `Sources/PitwallKit/Snapshot/PitwallSnapshot.swift` (the Codable state
-every view reads; a hub file); new `Tests/Fixtures/state/empty.json`, `Tests/PitwallUITests/CaptureTests.swift`;
-`App/Pitwall/PitwallApp.swift` (show `MainWindow`).
+**Owns** new `Sources/croisquessein-dev/CaptureCommand.swift` and its line in `main.swift`; new
+`Sources/CroisquesseinUI/Capture/ViewCatalog.swift` (view name to view, built from a snapshot; a hub file),
+`Capture/Renderer.swift`, `Sources/CroisquesseinUI/MainWindow.swift` (a split view whose sidebar lists the catalog's main
+views, empty until S-15 adds the first); new `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift` (the Codable state
+every view reads; a hub file); new `Tests/Fixtures/state/empty.json`, `Tests/CroisquesseinUITests/CaptureTests.swift`;
+`App/Croisquessein/CroisquesseinApp.swift` (show `MainWindow`).
 
 **Context** [UI](SPEC.md#ui): every view is captured in light and dark before Greg looks at it, and the build Macs run
 without a display, so a capture never opens a window. Render with SwiftUI's `ImageRenderer` at a stated size and scale
@@ -278,13 +278,13 @@ light-surfaced and one dark-surfaced. *Greg's look.*
 
 **Out of scope** Colours and type S-04, frames of motion S-05, scenario runs S-16.
 
-### S-04 — Pitwall's palette, type and surfaces
+### S-04 — Croisquessein's palette, type and surfaces
 
 **Feature** F-03 — Design system.
 
-**Owns** new `Sources/PitwallUI/Design/Palette.swift`, `TypeScale.swift`, `Surfaces.swift`, `Specimen.swift`
-(registered in `ViewCatalog.swift`); new `Sources/PitwallUI/Resources/Design.xcstrings`; new
-`Tests/PitwallUITests/PaletteTests.swift`, `TypeScaleTests.swift`; new `docs/DESIGN.md` (every role, its light and
+**Owns** new `Sources/CroisquesseinUI/Design/Palette.swift`, `TypeScale.swift`, `Surfaces.swift`, `Specimen.swift`
+(registered in `ViewCatalog.swift`); new `Sources/CroisquesseinUI/Resources/Design.xcstrings`; new
+`Tests/CroisquesseinUITests/PaletteTests.swift`, `TypeScaleTests.swift`; new `docs/DESIGN.md` (every role, its light and
 dark value, and the type styles).
 
 **Context** [Design direction](SPEC.md#design-direction). Start from the approved palette in `docs/brand/README.md`
@@ -315,9 +315,9 @@ takes S-05's motion specimen).
 
 **Feature** F-03 — Design system.
 
-**Owns** new `Sources/PitwallUI/Design/Motion.swift` (breathe, travel and land as functions of a phase from 0 to 1),
-`Design/MotionSpecimen.swift` (registered in `ViewCatalog.swift`); `Sources/pitwall-dev/CaptureCommand.swift`
-(`--frames`); new `Tests/PitwallUITests/MotionTests.swift`.
+**Owns** new `Sources/CroisquesseinUI/Design/Motion.swift` (breathe, travel and land as functions of a phase from 0 to 1),
+`Design/MotionSpecimen.swift` (registered in `ViewCatalog.swift`); `Sources/croisquessein-dev/CaptureCommand.swift`
+(`--frames`); new `Tests/CroisquesseinUITests/MotionTests.swift`.
 
 **Context** [Design direction](SPEC.md#design-direction): a live session breathes, a hand-off visibly travels from one
 account to the next, a landing lands, and nothing animates for decoration. Make each motion a pure function from a
@@ -351,7 +351,7 @@ Durations are named constants in `Motion.swift`; no test or brief measures them 
 **Context** No Swift needed. Read Signalbox Control's README (github.com/Pipe-Nightmare/signalbox-control) for the
 spirit: a centred `<picture>` whose `prefers-color-scheme` sources pick the light or dark mark from `docs/brand/`
 (S-02), with the light one as the `<img>` fallback; the name; one strong line in bold; one line saying what it is;
-flat badges; a row of links; then a short, confident account of what it does. Keep Pitwall's line and its four promises
+flat badges; a row of links; then a short, confident account of what it does. Keep Croisquessein's line and its four promises
 from the current README unless Greg approves better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
 colours come from the S-02 palette, never Signalbox's. Add a short contributing path: pick a ready slice in
 [LANES.md](LANES.md), say you are taking it, build it as briefed ([CONTRIBUTING.md](CONTRIBUTING.md)). The status badge
@@ -374,27 +374,27 @@ banner, the line, badges and links, with screenshots of both in the pull request
 
 **Feature** F-02 — Identity: mark and app icon.
 
-**Owns** new `App/Pitwall/Assets.xcassets` (`AppIcon`, `MenuBarGlyph`), or an Icon Composer `.icon` file if the
-installed Xcode builds one for this deployment target; `App/Pitwall/PitwallApp.swift` (the `MenuBarExtra` image);
-`App/Pitwall.xcodeproj` (asset membership and icon name); `test/check_brand.py` (`--app <path>` bundle check) and the
+**Owns** new `App/Croisquessein/Assets.xcassets` (`AppIcon`, `MenuBarGlyph`), or an Icon Composer `.icon` file if the
+installed Xcode builds one for this deployment target; `App/Croisquessein/CroisquesseinApp.swift` (the `MenuBarExtra` image);
+`App/Croisquessein.xcodeproj` (asset membership and icon name); `test/check_brand.py` (`--app <path>` bundle check) and the
 line in `test/run.sh` that runs it after the build.
 
 **Context** Little Swift: asset work and one image line. Use S-02's approved masters unchanged; preserve their geometry
-when exporting sizes. Pitwall targets macOS 14. Whether the Dock can show a dark icon variant depends on the macOS
+when exporting sizes. Croisquessein targets macOS 14. Whether the Dock can show a dark icon variant depends on the macOS
 version and on what Xcode generates: check Apple's current documentation for app icon appearances and Icon Composer
 rather than recalling, record what you found in `docs/brand/README.md`, and make sure macOS 14 still gets a complete
 icon. The menu bar glyph is a template image (rendered as template, one colour), so macOS tints it for light and dark
 bars; a coloured glyph would be wrong in one of them. The glyph's state variants for running, idle and attention are
 S-39's.
 
-**Tests** in `test/check_brand.py --app build/dd/Build/Products/Debug/Pitwall.app`, run by `./test/run.sh` after the
+**Tests** in `test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app`, run by `./test/run.sh` after the
 build:
 - the bundle's `Info.plist` names the icon, and the compiled asset catalog lists it (`assetutil --info` on `Assets.car`);
 - the compiled catalog holds the menu bar glyph marked as a template;
 - with no built app the check reports "skipped: no app" and does not fail the planning-only run.
 How the icon looks in the Dock and the glyph in the menu bar is Greg's look, not a test.
 
-**Demonstrate** Build, then Finder → Get Info on `Pitwall.app` shows the icon; open the app with the menu bar light and
+**Demonstrate** Build, then Finder → Get Info on `Croisquessein.app` shows the icon; open the app with the menu bar light and
 then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the menu bar, light and dark, is F-02's
 acceptance.
 
@@ -404,14 +404,14 @@ acceptance.
 
 **Feature** F-01 — Native foundation.
 
-**Owns** new `Sources/PitwallKit/Store/Store.swift` (an actor over `SQLite3`), `Store/Schema.swift` (the ordered
-migration list; a hub file), `Store/Migrations/M001Accounts.swift`, `Sources/PitwallKit/Accounts/Account.swift`;
-new `Sources/PitwallUI/MenuBar/MenuBarContent.swift` (a hub file) and `Resources/MenuBar.xcstrings`;
-`App/Pitwall/PitwallApp.swift` (open the store at launch); `PitwallSnapshot.swift` (`accounts`); new
-`Tests/PitwallKitTests/StoreTests.swift`.
+**Owns** new `Sources/CroisquesseinKit/Store/Store.swift` (an actor over `SQLite3`), `Store/Schema.swift` (the ordered
+migration list; a hub file), `Store/Migrations/M001Accounts.swift`, `Sources/CroisquesseinKit/Accounts/Account.swift`;
+new `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift` (a hub file) and `Resources/MenuBar.xcstrings`;
+`App/Croisquessein/CroisquesseinApp.swift` (open the store at launch); `CroisquesseinSnapshot.swift` (`accounts`); new
+`Tests/CroisquesseinKitTests/StoreTests.swift`.
 
 **Context** [Native and self-contained](SPEC.md#scope-and-principles): SQLite for runtime state, through Apple's
-`SQLite3` module, no wrapper library. The file is `~/Library/Application Support/Pitwall/pitwall.sqlite`, its folder
+`SQLite3` module, no wrapper library. The file is `~/Library/Application Support/Croisquessein/croisquessein.sqlite`, its folder
 injected so tests use a temporary one. WAL mode; `PRAGMA user_version` is the schema version; every migration runs in
 one transaction. Accounts are keyed by provider, because v1 forbids several accounts on one provider
 ([Scope](SPEC.md#scope-and-principles)): Claude Code and Codex are seeded, and a second row for either cannot exist.
@@ -428,8 +428,8 @@ refused, left byte-for-byte untouched, and said so in the menu ("Fail visible").
 New menu strings carry all five locales (S-01's test).
 
 **Demonstrate** Open the built app, menu bar item → Pause Codex, quit, reopen: Codex still paused. Headless, the same
-shows in `sqlite3 ~/Library/Application\ Support/Pitwall/pitwall.sqlite 'select * from accounts'`. Copy in a file
-with `user_version` 99: the menu says the database is from a newer Pitwall.
+shows in `sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'select * from accounts'`. Copy in a file
+with `user_version` 99: the menu says the database is from a newer Croisquessein.
 
 **Out of scope** CLI paths and versions S-09; the full menu S-39.
 
@@ -437,22 +437,22 @@ with `user_version` 99: the menu says the database is from a newer Pitwall.
 
 **Feature** F-01 — Native foundation.
 
-**Owns** new `Sources/PitwallKit/Process/ProcessRunner.swift` (protocol and `SystemProcessRunner`, each child in its own
-process group), `Sources/PitwallKit/Time/PitwallClock.swift` (an injected `Clock` and wall-clock `now`),
-`Sources/PitwallKit/Adapters/CLILocator.swift`; new `Sources/PitwallTestSupport/ManualClock.swift`,
+**Owns** new `Sources/CroisquesseinKit/Process/ProcessRunner.swift` (protocol and `SystemProcessRunner`, each child in its own
+process group), `Sources/CroisquesseinKit/Time/CroisquesseinClock.swift` (an injected `Clock` and wall-clock `now`),
+`Sources/CroisquesseinKit/Adapters/CLILocator.swift`; new `Sources/CroisquesseinTestSupport/ManualClock.swift`,
 `FakeProcessRunner.swift`; new `Tests/Fixtures/bin/claude`, `codex`, `README.md`; new `docs/ADAPTERS.md`; new
-`Sources/PitwallUI/Settings/SettingsView.swift` (a hub file), `Settings/CLISettingsSection.swift`;
+`Sources/CroisquesseinUI/Settings/SettingsView.swift` (a hub file), `Settings/CLISettingsSection.swift`;
 `MenuBarContent.swift`; new `ProcessRunnerTests.swift`, `CLILocatorTests.swift`, `ManualClockTests.swift`.
 
 **Context** [Integration](SPEC.md#integration): every external command sits behind an adapter with a fixture double;
 this is the seam all of them use. The fake CLIs are small bash scripts that replay a stream file named by
-`PITWALL_FIXTURE`: JSON lines, plus directives such as `#exit 3`, `#stderr …`, `#ignore-sigint`, `#env` and
+`CROISQUESSEIN_FIXTURE`: JSON lines, plus directives such as `#exit 3`, `#stderr …`, `#ignore-sigint`, `#env` and
 `#spawn N`, documented in `Tests/Fixtures/bin/README.md` and added to by later slices; `--version` prints a fixture
 version. `docs/ADAPTERS.md` starts here: one section per adapter, its command, inputs and output, which later slices
 extend. Trap: an app opened from Finder gets a minimal `PATH`, not the shell's, and the CLIs often live in
 `~/.local/bin` or Homebrew's folder; so the search path is a user setting with those common places as its default,
 never the maintainer's own path. Tests pass the fixture folder explicitly and fail if a resolved CLI lies outside it,
-so no test can reach a real `claude`. Every later timer reads `PitwallClock`; `ManualClock` resumes a sleeper only when
+so no test can reach a real `claude`. Every later timer reads `CroisquesseinClock`; `ManualClock` resumes a sleeper only when
 advanced past its deadline.
 
 **Tests** Swift Testing:
@@ -469,17 +469,17 @@ shows their real versions.
 
 **Out of scope** Headless sessions S-16 and S-17; the environment allowlist S-25.
 
-### S-10 — Runs live in Pitwall's own background process
+### S-10 — Runs live in Croisquessein's own background process
 
 **Feature** F-01 — Native foundation.
 
-**Owns** new `App/PitwallAgent/` (the background agent's executable target, bundled inside the app with its launchd
-property list in `Contents/Library/LaunchAgents/`); new `Sources/PitwallKit/Service/RunService.swift` (the long-lived
+**Owns** new `App/CroisquesseinAgent/` (the background agent's executable target, bundled inside the app with its launchd
+property list in `Contents/Library/LaunchAgents/`); new `Sources/CroisquesseinKit/Service/RunService.swift` (the long-lived
 owner of engine state), `ServiceProtocol.swift` (the XPC interface and its `Codable` messages) and
 `ServiceClient.swift` (the app's connection, with reconnect); new
-`Sources/PitwallTestSupport/InProcessServiceConnection.swift`; `App/Pitwall/PitwallApp.swift` (app delegate, window
-lifecycle); `MenuBarContent.swift` ("Open Pitwall", service state); new
-`Tests/PitwallKitTests/RunServiceTests.swift` and `ServiceClientTests.swift`.
+`Sources/CroisquesseinTestSupport/InProcessServiceConnection.swift`; `App/Croisquessein/CroisquesseinApp.swift` (app delegate, window
+lifecycle); `MenuBarContent.swift` ("Open Croisquessein", service state); new
+`Tests/CroisquesseinKitTests/RunServiceTests.swift` and `ServiceClientTests.swift`.
 
 **Context** [D-06](DECISIONS.md) rules that the run service is a separate process: a background agent owns the engine
 and the app connects to it, so runs survive the window closing, the app quitting and the app crashing. The agent is
@@ -488,7 +488,7 @@ interface is a small XPC protocol over a Mach service named for the app's bundle
 `Codable` value types so the same protocol runs in-process in tests through `InProcessServiceConnection`. For this
 slice the app launches the agent through the bundled launchd property list; starting at login and coming back after a
 crash is S-59. The app must not quit when its last window closes, and a client that loses its connection reconnects
-and reads the same state rather than starting a second engine. Nothing in `PitwallKit` imports SwiftUI or AppKit.
+and reads the same state rather than starting a second engine. Nothing in `CroisquesseinKit` imports SwiftUI or AppKit.
 
 **Tests** Swift Testing, all headless over `InProcessServiceConnection`:
 - in `RunServiceTests.swift`: the service advances on `ManualClock` with no client connected; a paused account (S-08)
@@ -499,7 +499,7 @@ and reads the same state rather than starting a second engine. Nothing in `Pitwa
 - the app delegate answers "do not terminate" when the last window closes.
 Real process launch through launchd cannot run in CI; the demonstration covers it.
 
-**Demonstrate** Open the app and pause Codex; close the window, then quit the app: `pgrep -x PitwallAgent` still finds
+**Demonstrate** Open the app and pause Codex; close the window, then quit the app: `pgrep -x CroisquesseinAgent` still finds
 the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh clone's build is F-01's acceptance.
 
 **Out of scope** Registration as a login item and relaunch after a crash (S-59); any run logic beyond holding state.
@@ -508,20 +508,20 @@ the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh cl
 
 **Feature** F-05 — Config rendering and canaries.
 
-**Owns** new `Sources/PitwallKit/Config/ConfigSource.swift`, `RulesRenderer.swift`, `CodexRenderTarget.swift`,
-`AtomicWrite.swift`, `CanaryValue.swift`; new `Sources/pitwall-dev/RenderCommand.swift` and its line in `main.swift`;
-new `Sources/PitwallUI/Settings/ConfigSettingsSection.swift` and its line in `SettingsView.swift`; new
+**Owns** new `Sources/CroisquesseinKit/Config/ConfigSource.swift`, `RulesRenderer.swift`, `CodexRenderTarget.swift`,
+`AtomicWrite.swift`, `CanaryValue.swift`; new `Sources/croisquessein-dev/RenderCommand.swift` and its line in `main.swift`;
+new `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift` and its line in `SettingsView.swift`; new
 `Tests/Fixtures/source/` (shared rules, a Codex override, two skills); new
-`Tests/PitwallKitTests/RulesRendererTests.swift`; `docs/ADAPTERS.md` (render targets).
+`Tests/CroisquesseinKitTests/RulesRendererTests.swift`; `docs/ADAPTERS.md` (render targets).
 
 **Context** [Central config](SPEC.md#central-config), [Render targets](SPEC.md#render-targets), [Push on
-change](SPEC.md#push-on-change) step 2. Pitwall never invents a source: the user names a folder and, within it, the
+change](SPEC.md#push-on-change) step 2. Croisquessein never invents a source: the user names a folder and, within it, the
 shared rules file, each tool's override and the skills folder (settings, defaulting to `AGENTS.md`, none and
 `skills/`). The generated file is a header (generated, do not edit, source path and commit), the shared rules, the
 override and the canary line, in that order. Skills are linked one link per skill. Write atomically: a temporary file
-in the target's folder, then rename. Refuse to overwrite a target without Pitwall's header, whether a hand-written file
-or a link such as the reference setup's link script makes: leave it, report "not written by Pitwall", and mark the tool
-unconfigured. That keeps Pitwall and that script from fighting while Greg decides whether to replace it ([open
+in the target's folder, then rename. Refuse to overwrite a target without Croisquessein's header, whether a hand-written file
+or a link such as the reference setup's link script makes: leave it, report "not written by Croisquessein", and mark the tool
+unconfigured. That keeps Croisquessein and that script from fighting while Greg decides whether to replace it ([open
 questions](SPEC.md#open-questions)). The canary value is random per render, lives only in generated files, and never in
 the source. Target paths are settings defaulting to Codex's documented `~/.codex/AGENTS.md` and `~/.codex/skills/`;
 check those against current Codex docs. Trap: the renderer takes a home folder, and a test guard fails any path
@@ -535,7 +535,7 @@ resolving outside the temporary home, so no test touches a real `~/.codex`.
 - a rename that fails (injected) leaves the previous file intact;
 - the canary value never appears in any source file.
 
-**Demonstrate** `swift run pitwall-dev render --source Tests/Fixtures/source --home <tmp>` lists what it wrote and what
+**Demonstrate** `swift run croisquessein-dev render --source Tests/Fixtures/source --home <tmp>` lists what it wrote and what
 it refused; `cat <tmp>/.codex/AGENTS.md`. Acceptance note: on a real machine, Codex's canary passes (S-13).
 
 **Out of scope** Claude Code's canary file S-12, asking the canary S-13, the watcher S-14.
@@ -544,12 +544,12 @@ it refused; `cat <tmp>/.codex/AGENTS.md`. Acceptance note: on a real machine, Co
 
 **Feature** F-05 — Config rendering and canaries.
 
-**Owns** new `Sources/PitwallKit/Config/ClaudeRenderTarget.swift`; `RenderCommand.swift` (Claude's lines in the report);
+**Owns** new `Sources/CroisquesseinKit/Config/ClaudeRenderTarget.swift`; `RenderCommand.swift` (Claude's lines in the report);
 `ConfigSettingsSection.swift` (the canary file path); new `Tests/Fixtures/source-claude/` (a `CLAUDE.md` that imports
-the canary file and one that does not); new `Tests/PitwallKitTests/ClaudeRenderTargetTests.swift`.
+the canary file and one that does not); new `Tests/CroisquesseinKitTests/ClaudeRenderTargetTests.swift`.
 
 **Context** [Render targets](SPEC.md#render-targets): Claude Code reads `~/.claude/CLAUDE.md` in place, with the canary
-in a generated file it imports. Pitwall never edits the source: it writes only the canary file (header and canary
+in a generated file it imports. Croisquessein never edits the source: it writes only the canary file (header and canary
 line, same refusal rule as S-11) and checks that the source's `CLAUDE.md` imports it. Check the import syntax against
 Claude Code's current memory documentation rather than recalling it. A missing import is reported as "source does not
 import the canary file" with the exact line to add, and the tool is unconfigured. Trap: in the reference setup the
@@ -561,10 +561,10 @@ Code reads `AGENTS.md` only where a folder has no `CLAUDE.md`, so do not render 
 - the canary file holds the header and the canary line and nothing else;
 - a source importing it reports "written, canary due"; one not importing it reports the line to add, tool unconfigured;
 - a canary file inside a git source that does not ignore it raises the warning; an ignored one does not;
-- a canary file without Pitwall's header is left untouched and reported;
+- a canary file without Croisquessein's header is left untouched and reported;
 - no file in the source folder changes during a render.
 
-**Demonstrate** `swift run pitwall-dev render --source Tests/Fixtures/source-claude --home <tmp>` against each fixture:
+**Demonstrate** `swift run croisquessein-dev render --source Tests/Fixtures/source-claude --home <tmp>` against each fixture:
 written for the importing one, the line to add for the other.
 
 **Out of scope** Asking the canary S-13; the Config view S-15.
@@ -573,14 +573,14 @@ written for the importing one, the line to add for the other.
 
 **Feature** F-05 — Config rendering and canaries.
 
-**Owns** new `Sources/PitwallKit/Config/Canary.swift` (rotate, ask, compare, schedule); `ClaudeAdapter.swift` and
+**Owns** new `Sources/CroisquesseinKit/Config/Canary.swift` (rotate, ask, compare, schedule); `ClaudeAdapter.swift` and
 `CodexAdapter.swift` (`canary()`); new `Store/Migrations/M00xCanary.swift` and its line in `Schema.swift`;
-`MenuBarContent.swift` (the unconfigured warning); new `Sources/PitwallKit/Snapshot/ConfigState.swift` and its property
-in `PitwallSnapshot.swift`; new `Tests/Fixtures/streams/claude-canary-current.jsonl`, `codex-canary-old.jsonl`,
-`Tests/Fixtures/scenarios/canary-old-codex.json`; new `Tests/PitwallKitTests/CanaryTests.swift`.
+`MenuBarContent.swift` (the unconfigured warning); new `Sources/CroisquesseinKit/Snapshot/ConfigState.swift` and its property
+in `CroisquesseinSnapshot.swift`; new `Tests/Fixtures/streams/claude-canary-current.jsonl`, `codex-canary-old.jsonl`,
+`Tests/Fixtures/scenarios/canary-old-codex.json`; new `Tests/CroisquesseinKitTests/CanaryTests.swift`.
 
 **Context** [Canary check](SPEC.md#canary-check) and [Push on change](SPEC.md#push-on-change) steps 3 to 5. Ask each CLI
-headless for the Pitwall canary through its adapter (S-16, S-17) and compare the final reply, trimmed, with the current
+headless for the Croisquessein canary through its adapter (S-16, S-17) and compare the final reply, trimmed, with the current
 value. Fail visible: a failed tool is unconfigured, gets no work, and the menu warns until it passes. Each canary costs
 tokens, so a tool's canary runs at most once per 30 minutes; this cut reads the two rules together as: after a render
 the tool's canary is due, dispatch to it waits until that canary has passed, and it never runs sooner than 30 minutes
@@ -603,12 +603,12 @@ with reasons. Acceptance note: on a real machine both tools pass after a real co
 
 **Feature** F-05 — Config rendering and canaries.
 
-**Owns** new `Sources/PitwallKit/Config/SourceWatcher.swift` (FSEvents behind a `FileEvents` protocol),
+**Owns** new `Sources/CroisquesseinKit/Config/SourceWatcher.swift` (FSEvents behind a `FileEvents` protocol),
 `Config/ConfigPipeline.swift` (settle, render every target, rotate the canary, mark canaries due, record the source
 commit); `ConfigState.swift`; `ConfigSettingsSection.swift` (settle time); new
-`Sources/PitwallTestSupport/FakeFileEvents.swift`, `Sources/PitwallTestSupport/TempRepo.swift` (a temporary repository
+`Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `Sources/CroisquesseinTestSupport/TempRepo.swift` (a temporary repository
 with a bare origin, reused by later slices), `Tests/Fixtures/scenarios/config-edit.json`; new
-`Tests/PitwallKitTests/ConfigPipelineTests.swift`.
+`Tests/CroisquesseinKitTests/ConfigPipelineTests.swift`.
 
 **Context** [Push on change](SPEC.md#push-on-change): the watcher waits for changes to settle (default 60 seconds, a
 setting), each adapter writes atomically (S-11, S-12), the canary rotates and each tool's canary is due before its next
@@ -634,13 +634,13 @@ running app, edit a file in the configured source: about a minute later the menu
 
 **Feature** F-05 — Config rendering and canaries.
 
-**Owns** new `Sources/PitwallUI/Config/ConfigView.swift`, `Config/ConfigViewModel.swift`,
-`Sources/PitwallUI/Resources/Config.xcstrings`; its line in `ViewCatalog.swift` (which also adds it to the window's
-sidebar); new `Tests/Fixtures/state/config-mixed.json`; new `Tests/PitwallUITests/ConfigViewModelTests.swift`.
+**Owns** new `Sources/CroisquesseinUI/Config/ConfigView.swift`, `Config/ConfigViewModel.swift`,
+`Sources/CroisquesseinUI/Resources/Config.xcstrings`; its line in `ViewCatalog.swift` (which also adds it to the window's
+sidebar); new `Tests/Fixtures/state/config-mixed.json`; new `Tests/CroisquesseinUITests/ConfigViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Config row; the first designed view, so it sets the pattern later views
 follow: S-04's roles and type only, status as colour with symbol and word, one calm surface. It shows the source (path,
-commit, dirty or clean), each tool's render state (written, refused with "not written by Pitwall", failed with reason)
+commit, dirty or clean), each tool's render state (written, refused with "not written by Croisquessein", failed with reason)
 and canary (passed, failed, due, last run, next allowed), with Re-render and Re-run canaries acting on S-14's pipeline
 and S-13's canary. A failed or unconfigured tool must be the first thing the eye finds ("Fail visible"), but loud only
 by its attention role, never by a modal. Commit history with success rates is S-56's. Read everything from
@@ -648,7 +648,7 @@ by its attention role, never by a modal. Commit history with success rates is S-
 
 **Tests** in `ConfigViewModelTests.swift`, Swift Testing, on the composed rows:
 - an unconfigured Codex row carries the attention role, its symbol and its word, and sorts first;
-- a refused target shows "not written by Pitwall" and the target path;
+- a refused target shows "not written by Croisquessein" and the target path;
 - a due canary shows its next allowed time from the snapshot's "now", not the wall clock;
 - Re-render and Re-run canaries each call their engine action once (fakes);
 - every new string has all five locales.
@@ -663,10 +663,10 @@ the running app's sidebar. *Greg's look.*
 
 **Feature** F-06 — CLI adapters.
 
-**Owns** new `Sources/PitwallKit/Adapters/AgentAdapter.swift` (the protocol in [Adapter
+**Owns** new `Sources/CroisquesseinKit/Adapters/AgentAdapter.swift` (the protocol in [Adapter
 interface](SPEC.md#adapter-interface)), `Adapters/ClaudeAdapter.swift`, `Adapters/ClaudeStreamParser.swift`,
 `Sessions/SessionEvent.swift`, `Sessions/ExitClass.swift`, `Scenario/ScenarioRunner.swift`; new
-`Sources/pitwall-dev/RunCommand.swift` and its line in `main.swift`; new `Tests/Fixtures/streams/claude-complete.jsonl`,
+`Sources/croisquessein-dev/RunCommand.swift` and its line in `main.swift`; new `Tests/Fixtures/streams/claude-complete.jsonl`,
 `claude-limit.jsonl`, `claude-crash.jsonl`, `Tests/Fixtures/scenarios/claude-complete.json`, `claude-limit.json`; new
 `ClaudeStreamParserTests.swift`, `ClaudeAdapterTests.swift`; `docs/ADAPTERS.md`.
 
@@ -699,10 +699,10 @@ classified correctly (F-06's acceptance, with S-17).
 
 **Feature** F-06 — CLI adapters.
 
-**Owns** new `Sources/PitwallKit/Adapters/CodexAdapter.swift`, `Adapters/CodexEventParser.swift`; new
+**Owns** new `Sources/CroisquesseinKit/Adapters/CodexAdapter.swift`, `Adapters/CodexEventParser.swift`; new
 `Tests/Fixtures/streams/codex-complete.jsonl`, `codex-limit.jsonl`, `codex-crash.jsonl`,
 `Tests/Fixtures/scenarios/codex-complete.json`, `codex-limit.json`; new
-`Tests/PitwallKitTests/CodexEventParserTests.swift`, `CodexAdapterTests.swift`; `docs/ADAPTERS.md`.
+`Tests/CroisquesseinKitTests/CodexEventParserTests.swift`, `CodexAdapterTests.swift`; `docs/ADAPTERS.md`.
 
 **Context** [Accounts and CLI adapters](SPEC.md#accounts-and-cli-adapters). Entry point `codex exec --json`; check
 the flags and the JSON event shapes against the installed CLI and current docs rather than recalling them. Implement
@@ -729,11 +729,11 @@ that is a usage concern, not this slice's ([Known quirks](SPEC.md#known-quirks))
 
 **Feature** F-06 — CLI adapters; F-08 — Runaway detection and environment.
 
-**Owns** new `Sources/PitwallKit/Adapters/CleanStop.swift`, `Adapters/VerificationAdapter.swift` (protocol and command
+**Owns** new `Sources/CroisquesseinKit/Adapters/CleanStop.swift`, `Adapters/VerificationAdapter.swift` (protocol and command
 adapter); `ClaudeAdapter.swift`, `CodexAdapter.swift` (`stop()`); new `Tests/Fixtures/bin/verify-stop` (records its
 arguments to a file); new `Tests/Fixtures/streams/stubborn.jsonl`, `Tests/Fixtures/scenarios/stop-stubborn.json`;
-`Sources/PitwallUI/Settings/` (a section for the verification-stop command); new
-`Tests/PitwallKitTests/CleanStopTests.swift`; `docs/ADAPTERS.md`.
+`Sources/CroisquesseinUI/Settings/` (a section for the verification-stop command); new
+`Tests/CroisquesseinKitTests/CleanStopTests.swift`; `docs/ADAPTERS.md`.
 
 **Context** [Safety → Clean stop](SPEC.md#safety): ask the CLI to end its turn, interrupt after a grace period, stop the
 session's own verification (releasing its build lease and simulator), kill only its own process group, never by
@@ -761,16 +761,16 @@ stop and the kill, and the sibling still alive.
 
 **Feature** F-07 — Worktrees, snapshots and hand-off.
 
-**Owns** new `Sources/PitwallKit/Git/Git.swift` (git through S-09's runner), `Worktrees/WorktreeManager.swift`;
+**Owns** new `Sources/CroisquesseinKit/Git/Git.swift` (git through S-09's runner), `Worktrees/WorktreeManager.swift`;
 new `Store/Migrations/M00xWorktrees.swift` and its line in `Schema.swift`; new
-`Sources/PitwallUI/Settings/WorktreeSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/scenarios/worktree-basic.json`; new `Tests/PitwallKitTests/WorktreeManagerTests.swift`.
+`Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift` and its line in `SettingsView.swift`; new
+`Tests/Fixtures/scenarios/worktree-basic.json`; new `Tests/CroisquesseinKitTests/WorktreeManagerTests.swift`.
 
 **Context** [Execution → Worktrees](SPEC.md#execution-checkpoints-and-hand-off): one worktree and branch per item, from
 `origin/master` or a `built` dependency's branch, in the configured root; a worktree survives account changes and is
 removed only once its item is confirmed landed and it is clean. Its branch is always kept. The root is a user setting;
-its default sits under Pitwall's Application Support folder, never a maintainer path. Name branches
-`pitwall/<item-id>` and folders `<repo>-<item-id>`. `git` itself is fine in tests (it ships with Xcode): use
+its default sits under Croisquessein's Application Support folder, never a maintainer path. Name branches
+`croisquessein/<item-id>` and folders `<repo>-<item-id>`. `git` itself is fine in tests (it ships with Xcode): use
 `TempRepo` from S-14 (a bare origin and a clone) and never a provider CLI. Fetch before creating, so the base is the
 remote's current `master`, not a stale local one. Removing an abandoned worktree waits for S-20, which snapshots first.
 
@@ -791,15 +791,15 @@ after the landed step, the worktree gone and the branch kept.
 
 **Feature** F-07 — Worktrees, snapshots and hand-off.
 
-**Owns** new `Sources/PitwallKit/Worktrees/Snapshotter.swift`; `WorktreeManager.swift` (abandoned removal after a final
+**Owns** new `Sources/CroisquesseinKit/Worktrees/Snapshotter.swift`; `WorktreeManager.swift` (abandoned removal after a final
 snapshot); `ScenarioRunner.swift` (an edit step); `WorktreeSettingsSection.swift` (snapshot interval, abandon time); new
-`Tests/Fixtures/scenarios/snapshot-edits.json`; new `Tests/PitwallKitTests/SnapshotterTests.swift`.
+`Tests/Fixtures/scenarios/snapshot-edits.json`; new `Tests/CroisquesseinKitTests/SnapshotterTests.swift`.
 
 **Context** [Execution → Snapshots](SPEC.md#execution-checkpoints-and-hand-off): every few minutes (default 3) and
-whenever the CLI exits, commit the worktree's state to `refs/pitwall/<item>` with a temporary index, so the branch,
+whenever the CLI exits, commit the worktree's state to `refs/croisquessein/<item>` with a temporary index, so the branch,
 the real index and the agent's own commits are untouched. Use `GIT_INDEX_FILE` pointing at a temporary file, add
 everything not ignored, write the tree, and commit it with the previous snapshot as parent; skip when the tree is
-unchanged. Snapshots are never pushed: Pitwall pushes nothing, and a plain branch push does not send other refs. The
+unchanged. Snapshots are never pushed: Croisquessein pushes nothing, and a plain branch push does not send other refs. The
 exit hook covers S-18's clean stop too. An abandoned worktree (no session for the configured time) gets a final
 snapshot, then is removed, its ref and branch kept, so nothing is lost even when it was dirty.
 
@@ -808,11 +808,11 @@ snapshot, then is removed, its ref and branch kept, so nothing is lost even when
 - the branch tip, the real index file's bytes and the agent's staged changes are identical before and after;
 - the CLI's exit adds a snapshot; an untracked file is in it and an ignored file is not;
 - each snapshot's parent is the previous snapshot;
-- pushing the branch to the bare origin sends no `refs/pitwall/` ref;
+- pushing the branch to the bare origin sends no `refs/croisquessein/` ref;
 - an abandoned dirty worktree past its time is snapshotted, then removed, with ref and branch kept.
 
 **Demonstrate** A scenario run of `snapshot-edits`: the export lists the snapshot commits; `git log
-refs/pitwall/<item>` in the exported temporary repository shows them.
+refs/croisquessein/<item>` in the exported temporary repository shows them.
 
 **Out of scope** Restoring a snapshot for a hand-off S-22; capture on exit S-21.
 
@@ -820,11 +820,11 @@ refs/pitwall/<item>` in the exported temporary repository shows them.
 
 **Feature** F-07 — Worktrees, snapshots and hand-off.
 
-**Owns** new `Sources/PitwallKit/Sessions/SessionRecord.swift`, `Sessions/ExitCapture.swift`,
-`Sources/PitwallKit/Runs/RunFolder.swift`; new `Store/Migrations/M00xSessions.swift` and its line in `Schema.swift`;
-new `Sources/PitwallUI/Settings/RunSettingsSection.swift` (runs folder, tail length, test command patterns) and its line
+**Owns** new `Sources/CroisquesseinKit/Sessions/SessionRecord.swift`, `Sessions/ExitCapture.swift`,
+`Sources/CroisquesseinKit/Runs/RunFolder.swift`; new `Store/Migrations/M00xSessions.swift` and its line in `Schema.swift`;
+new `Sources/CroisquesseinUI/Settings/RunSettingsSection.swift` (runs folder, tail length, test command patterns) and its line
 in `SettingsView.swift`; new `Tests/Fixtures/streams/claude-with-receipt.jsonl`; new
-`Tests/PitwallKitTests/ExitCaptureTests.swift`.
+`Tests/CroisquesseinKitTests/ExitCaptureTests.swift`.
 
 **Context** [Capture on exit](SPEC.md#execution-checkpoints-and-hand-off): exit class, the worker's receipt and outcome,
 diffstat, the tail of the JSON stream, the last test and build output, tokens, duration, account and config commit.
@@ -854,10 +854,10 @@ field.
 
 **Feature** F-07 — Worktrees, snapshots and hand-off.
 
-**Owns** new `Sources/PitwallKit/Handoff/HandoffBundle.swift`, `Handoff/Resume.swift`; `ClaudeAdapter.swift`,
+**Owns** new `Sources/CroisquesseinKit/Handoff/HandoffBundle.swift`, `Handoff/Resume.swift`; `ClaudeAdapter.swift`,
 `CodexAdapter.swift` (`launch(item, worktree, handoff:)`); new `Store/Migrations/M00xHandoffs.swift` and its line in
 `Schema.swift`; new `Tests/Fixtures/scenarios/handoff-claude-to-codex.json`; new
-`Tests/PitwallKitTests/HandoffTests.swift`.
+`Tests/CroisquesseinKitTests/HandoffTests.swift`.
 
 **Context** [Hand-off bundle](SPEC.md#execution-checkpoints-and-hand-off): the original brief; a statement that this is a
 continuation, naming the previous account and its exit reason; the diffstat and changed files; the captured tail; the
@@ -884,18 +884,18 @@ session stopped mid-item resumes on the other account from its snapshot with not
 
 **Feature** F-08 — Runaway detection and environment.
 
-**Owns** new `Sources/PitwallKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
+**Owns** new `Sources/CroisquesseinKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
 `Safety/RepetitionRule.swift`, `Adapters/LeaseStatusAdapter.swift` (protocol and command adapter, read only);
 `ExitCapture.swift` (lease held or waited on); new `Store/Migrations/M00xParked.swift` and its line in `Schema.swift`;
 new `Tests/Fixtures/bin/lease-status`, `Tests/Fixtures/leases/idle.json`, `waiting.json`, `holding.json`,
-`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/PitwallKitTests/RunawayTests.swift`;
+`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/CroisquesseinKitTests/RunawayTests.swift`;
 `docs/ADAPTERS.md` (the lease status contract).
 
 **Context** [Safety → Runaway detection](SPEC.md#safety). No progress: the worktree's content (the snapshot tree from
 S-20) unchanged for 15 minutes while tokens are being spent *and* no build lease or UI gate held or awaited; lease waits
 can rightly last hours. Repetition: the same tool call (name and arguments) more than five times in a row. A stopped
 session is cleanly stopped (S-18), snapshotted, logged with the rule that fired, and parked, never requeued. The lease
-status adapter runs a user-set command that prints Pitwall's own lease JSON (documented in `docs/ADAPTERS.md`); the
+status adapter runs a user-set command that prints Croisquessein's own lease JSON (documented in `docs/ADAPTERS.md`); the
 reference setup's `build-lease-status.sh` would sit behind a small wrapper on the maintainer's machine, which is not
 this repository's code. Thresholds are settings with SPEC's defaults.
 
@@ -917,10 +917,10 @@ Acceptance note: a deliberately looping real session is stopped and parked with 
 
 **Feature** F-08 — Runaway detection and environment; F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Safety/BurnRateRule.swift`, `Safety/ChildAgentRule.swift`,
+**Owns** new `Sources/CroisquesseinKit/Safety/BurnRateRule.swift`, `Safety/ChildAgentRule.swift`,
 `Safety/SessionCeilingRule.swift`, `Process/ProcessTree.swift` (descendants of a process group); `RunawayMonitor.swift`;
 `Tests/Fixtures/bin/README.md` (`#spawn N`); new `Tests/Fixtures/scenarios/runaway-burn.json`, `runaway-spawn.json`,
-`ceiling.json`; new `Tests/PitwallKitTests/CeilingRulesTests.swift`.
+`ceiling.json`; new `Tests/CroisquesseinKitTests/CeilingRulesTests.swift`.
 
 **Context** [Safety](SPEC.md#safety) and [session rules](SPEC.md#usage-ledger-and-session-rules). Burn rate: tokens per
 minute above three times the account's normal rate, where normal is the median rate of its recent completed sessions
@@ -946,22 +946,22 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 
 **Feature** F-08 — Runaway detection and environment.
 
-**Owns** new `Sources/PitwallKit/Adapters/EnvironmentPolicy.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift` (launch
-through the policy); new `Sources/PitwallUI/Settings/EnvironmentSettingsSection.swift` and its line in
+**Owns** new `Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift` (launch
+through the policy); new `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and its line in
 `SettingsView.swift`; new `Tests/Fixtures/scenarios/env-print.json`; new
-`Tests/PitwallKitTests/EnvironmentPolicyTests.swift`; `docs/ADAPTERS.md`.
+`Tests/CroisquesseinKitTests/EnvironmentPolicyTests.swift`; `docs/ADAPTERS.md`.
 
 **Context** [Safety → Environment](SPEC.md#safety): each adapter has an explicit environment allowlist; a session's
 working directory is its worktree; the other paths it needs (shared scripts, run and evidence folders, lease state,
 simulator tools, the git credentials it pushes with) are listed per adapter, not opened wholesale. Opened means each
 CLI's own directory permission options (for example extra allowed directories or writable roots): check the current
 flags for both CLIs. Each CLI keeps its normal config folder, so the home folder stays; moving it would move its hooks
-and skills. Pitwall never reads, copies or stores provider tokens: its defaults pass no credential variables, and the
+and skills. Croisquessein never reads, copies or stores provider tokens: its defaults pass no credential variables, and the
 CLIs sign in through their own config folders. The user may add variable names and paths in Settings.
 
 **Tests** in `EnvironmentPolicyTests.swift`, Swift Testing, with the fake CLI's `#env` directive:
 - the printed environment holds only the allowlisted names;
-- a variable set in Pitwall's own environment but not allowlisted is absent;
+- a variable set in Croisquessein's own environment but not allowlisted is absent;
 - a variable the user added in Settings is present;
 - the working directory is the session's worktree;
 - each listed path appears as the CLI's directory permission argument, and no unlisted path does.
@@ -975,19 +975,19 @@ arguments.
 
 **Feature** F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Ledger/UsageSnapshot.swift`, `Ledger/Ledger.swift`,
+**Owns** new `Sources/CroisquesseinKit/Ledger/UsageSnapshot.swift`, `Ledger/Ledger.swift`,
 `Adapters/ClaudeUsageSource.swift`, `Adapters/CodexUsageSource.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift`
 (`readUsage()`); new `Store/Migrations/M00xUsage.swift` and its line in `Schema.swift`; new
-`Sources/PitwallKit/Snapshot/LedgerState.swift` and its property in `PitwallSnapshot.swift`; new
+`Sources/CroisquesseinKit/Snapshot/LedgerState.swift` and its property in `CroisquesseinSnapshot.swift`; new
 `Tests/Fixtures/usage/` (Claude status JSON with both windows and with one, Codex session logs in nested folders, a
 weekly-only Codex sample), `Tests/Fixtures/scenarios/usage-reported.json`; new
-`Tests/PitwallKitTests/UsageSourceTests.swift`, `LedgerTests.swift`; `docs/ADAPTERS.md`.
+`Tests/CroisquesseinKitTests/UsageSourceTests.swift`, `LedgerTests.swift`; `docs/ADAPTERS.md`.
 
 **Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules), the usage sources in [Version
 1](SPEC.md#version-1) and [Known quirks](SPEC.md#known-quirks): Claude Code's `rate_limits` (five-hour, seven-day)
 appear only after a session's first API response, any window can be absent, and one release dropped them; Codex
 writes `payload.rate_limits` samples under `~/.codex/sessions/**/*.jsonl`, and some plans report only the weekly window.
-SPEC does not settle how Claude Code's status JSON reaches Pitwall from a headless session: check the status line
+SPEC does not settle how Claude Code's status JSON reaches Croisquessein from a headless session: check the status line
 documentation linked in [Sources](SPEC.md#sources) and the installed CLI, and read whatever file that route produces
 through a path setting. Both roots are settings; tests read only fixtures. Each snapshot keeps window, percentage,
 reset, source (`reported` here) and time; the newest sample wins.
@@ -1008,9 +1008,9 @@ source. Acceptance note: on Greg's Mac, real sessions produce reported figures f
 
 **Feature** F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Ledger/Cooldown.swift`, `Ledger/UsageProbe.swift`; `Ledger.swift` (source
+**Owns** new `Sources/CroisquesseinKit/Ledger/Cooldown.swift`, `Ledger/UsageProbe.swift`; `Ledger.swift` (source
 precedence); `LedgerState.swift`; new `Tests/Fixtures/scenarios/limit-cooldown.json`; new
-`Tests/PitwallKitTests/CooldownTests.swift`.
+`Tests/CroisquesseinKitTests/CooldownTests.swift`.
 
 **Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules): the out-of-quota error is the one signal every CLI
 shares, so it always overrides an estimate or a report. *Inferred* means a limit error was seen and the window is full
@@ -1037,9 +1037,9 @@ the account back at work. Acceptance note: a real limit error cools the account 
 
 **Feature** F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Ledger/Eligibility.swift` (may this account take new work now, and every reason it may
-not); new `Sources/PitwallUI/Settings/AccountRulesSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/scenarios/reserve-pacing.json`; new `Tests/PitwallKitTests/EligibilityTests.swift`.
+**Owns** new `Sources/CroisquesseinKit/Ledger/Eligibility.swift` (may this account take new work now, and every reason it may
+not); new `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift` and its line in `SettingsView.swift`; new
+`Tests/Fixtures/scenarios/reserve-pacing.json`; new `Tests/CroisquesseinKitTests/EligibilityTests.swift`.
 
 **Context** [Rules](SPEC.md#usage-ledger-and-session-rules): reserve (no new work above a set usage, default 85% of a
 window, so a running item can finish) and weekly pacing (weekly usage spread across the week rather than spent on
@@ -1064,10 +1064,10 @@ step.
 
 **Feature** F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Ledger/CapacityProfile.swift`; `Ledger.swift` (the estimated source); new
+**Owns** new `Sources/CroisquesseinKit/Ledger/CapacityProfile.swift`; `Ledger.swift` (the estimated source); new
 `Store/Migrations/M00xCapacity.swift` and its line in `Schema.swift`; `AccountRulesSettingsSection.swift` (the
 capacity guess); new `Tests/Fixtures/scenarios/capacity-estimate.json`; new
-`Tests/PitwallKitTests/CapacityProfileTests.swift`.
+`Tests/CroisquesseinKitTests/CapacityProfileTests.swift`.
 
 **Context** [Capacity profiles](SPEC.md#usage-ledger-and-session-rules): per account, how much work fits in a window
 (tokens before a limit, items of each tier completed), starting from a configured guess. *Estimated* usage is a
@@ -1088,12 +1088,12 @@ error, with the capacity's evidence.
 
 **Out of scope** Sizing items against capacity S-49.
 
-### S-30 — Pitwall knows each account's next reset
+### S-30 — Croisquessein knows each account's next reset
 
 **Feature** F-09 — Usage ledger and session rules.
 
-**Owns** new `Sources/PitwallKit/Ledger/ResetSchedule.swift`; `LedgerState.swift` (next reset per account); new
-`Tests/Fixtures/scenarios/reset-wait.json`; new `Tests/PitwallKitTests/ResetScheduleTests.swift`.
+**Owns** new `Sources/CroisquesseinKit/Ledger/ResetSchedule.swift`; `LedgerState.swift` (next reset per account); new
+`Tests/Fixtures/scenarios/reset-wait.json`; new `Tests/CroisquesseinKitTests/ResetScheduleTests.swift`.
 
 **Context** [Reset-aware scheduling](SPEC.md#usage-ledger-and-session-rules): the ledger knows each next reset; ready
 items no account can take wait for the earliest suitable reset rather than going to an ineligible account. A suitable
@@ -1118,15 +1118,15 @@ the right one.
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/WorkSource/QueueItem.swift`, `WorkSource/WorkSourceAdapter.swift`,
-`WorkSource/DecisionsAdapter.swift`; new `Sources/PitwallKit/Snapshot/QueueState.swift` and its property in
-`PitwallSnapshot.swift`; new `Sources/PitwallUI/Settings/WorkSourceSettingsSection.swift` and its line in
+**Owns** new `Sources/CroisquesseinKit/WorkSource/QueueItem.swift`, `WorkSource/WorkSourceAdapter.swift`,
+`WorkSource/DecisionsAdapter.swift`; new `Sources/CroisquesseinKit/Snapshot/QueueState.swift` and its property in
+`CroisquesseinSnapshot.swift`; new `Sources/CroisquesseinUI/Settings/WorkSourceSettingsSection.swift` and its line in
 `SettingsView.swift`; new `Tests/Fixtures/bin/queue`, `Tests/Fixtures/bin/decisions`, `Tests/Fixtures/queues/`
 (mixed, empty, broken), `Tests/Fixtures/scenarios/queue-read.json`; new
-`Tests/PitwallKitTests/WorkSourceTests.swift`; `docs/ADAPTERS.md` (the queue and decisions contracts).
+`Tests/CroisquesseinKitTests/WorkSourceTests.swift`; `docs/ADAPTERS.md` (the queue and decisions contracts).
 
 **Context** [Work source](SPEC.md#work-source): a work-source adapter runs a user-set command that prints the ranked
-backlog, and Pitwall never parses tracker files itself; owed decisions come from a decisions command. Pitwall defines
+backlog, and Croisquessein never parses tracker files itself; owed decisions come from a decisions command. Croisquessein defines
 the JSON both commands print, in `docs/ADAPTERS.md`: per item an id, title, repository, class (the rank 0 to 7 in
 [Order](SPEC.md#order)), version, lane, optional tier, the items and decisions it waits on, its owned paths, its
 landing, an optional first or last-and-alone flag, and the brief or the skill it runs. The reference setup's
@@ -1151,10 +1151,10 @@ state after the broken fixture.
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/Board/BoardView.swift`, `Board/BoardViewModel.swift`, `Board/ItemCard.swift`,
-`Board/DependencyLines.swift`, `Sources/PitwallUI/Resources/Board.xcstrings`; its line in `ViewCatalog.swift`;
+**Owns** new `Sources/CroisquesseinUI/Board/BoardView.swift`, `Board/BoardViewModel.swift`, `Board/ItemCard.swift`,
+`Board/DependencyLines.swift`, `Sources/CroisquesseinUI/Resources/Board.xcstrings`; its line in `ViewCatalog.swift`;
 `CaptureCommand.swift` (`--focus <item>`, the hovered item, since a capture has no pointer); new
-`Tests/Fixtures/state/board-mixed.json`, `board-empty.json`; new `Tests/PitwallUITests/BoardViewModelTests.swift`.
+`Tests/Fixtures/state/board-mixed.json`, `board-empty.json`; new `Tests/CroisquesseinUITests/BoardViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Board row: the queue as columns by class and lane, colour by tier,
 badge by status, dependency lines on hover. This is the view people watch from across the room, and the README's
@@ -1180,9 +1180,9 @@ on the board, never silently. Drag, Dispatch, change tier and park are S-34 and 
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/Accounts/AccountsView.swift`, `Accounts/AccountCard.swift`,
-`Accounts/AccountsViewModel.swift`, `Sources/PitwallUI/Resources/Accounts.xcstrings`; its line in `ViewCatalog.swift`;
-new `Tests/Fixtures/state/accounts-mixed.json`; new `Tests/PitwallUITests/AccountsViewModelTests.swift`.
+**Owns** new `Sources/CroisquesseinUI/Accounts/AccountsView.swift`, `Accounts/AccountCard.swift`,
+`Accounts/AccountsViewModel.swift`, `Sources/CroisquesseinUI/Resources/Accounts.xcstrings`; its line in `ViewCatalog.swift`;
+new `Tests/Fixtures/state/accounts-mixed.json`; new `Tests/CroisquesseinUITests/AccountsViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Accounts row: one card per account with usage per window and its source,
 reset countdown, workers in use and config status. Each account wears its S-04 hue. The source (reported, estimated,
@@ -1209,16 +1209,16 @@ reported, one cooling. *Greg's look.*
 
 **Feature** F-11 — Manual dispatch.
 
-**Owns** new `Sources/PitwallKit/Dispatch/Dispatcher.swift`, `Dispatch/BriefWriter.swift`, `Dispatch/DecisionLog.swift`;
+**Owns** new `Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`, `Dispatch/BriefWriter.swift`, `Dispatch/DecisionLog.swift`;
 new `Store/Migrations/M00xDecisions.swift` and its line in `Schema.swift`; new
-`Sources/PitwallUI/Board/BoardDragDrop.swift`, `Sources/PitwallUI/Accounts/AccountDropTarget.swift`; new
-`Sources/PitwallUI/Settings/PromptSettingsSection.swift` (a prompt template per class) and its line in
+`Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Sources/CroisquesseinUI/Accounts/AccountDropTarget.swift`; new
+`Sources/CroisquesseinUI/Settings/PromptSettingsSection.swift` (a prompt template per class) and its line in
 `SettingsView.swift`; new `Tests/Fixtures/scenarios/manual-drop.json`; new
-`Tests/PitwallKitTests/DispatcherTests.swift`, `BriefWriterTests.swift`.
+`Tests/CroisquesseinKitTests/DispatcherTests.swift`, `BriefWriterTests.swift`.
 
 **Context** [Manual dispatch](SPEC.md#work-model-and-dispatcher), with the account chosen by hand ([Phasing](SPEC.md#phasing)
 phase 2). Dispatching is: check the account's eligibility (S-28), create the worktree (S-19), write the brief, launch
-(S-16, S-17), take the lease in Pitwall's store, and log the decision. The brief is the class's prompt template filled
+(S-16, S-17), take the lease in Croisquessein's store, and log the decision. The brief is the class's prompt template filled
 with the item (a setting; the reference setup's slice template would run `/do-slice <id>`), plus the previous receipt's
 traps for the same repository, unedited (S-21). A class with no template is refused, never guessed. Decision log
 entries read like SPEC's example ("S-14 → Codex, tier 1, …"); here the reason is "chosen by hand". Dropping on an
@@ -1239,17 +1239,17 @@ is tested, and the demonstration covers the gesture.
 In the running app with fixtures configured, drag a card onto Codex's. Acceptance note: Greg dispatches a real item by
 hand to each account (F-11's acceptance, with S-37).
 
-**Out of scope** Pitwall choosing the account S-37; the decision log view S-36.
+**Out of scope** Croisquessein choosing the account S-37; the decision log view S-36.
 
 ### S-35 — Live sessions breathe
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/Sessions/SessionsView.swift`, `Sessions/SessionRow.swift`,
-`Sessions/SessionsViewModel.swift`, `Sources/PitwallUI/Resources/Sessions.xcstrings`; new
-`Sources/PitwallKit/Snapshot/SessionsState.swift` and its property in `PitwallSnapshot.swift`; its line in
+**Owns** new `Sources/CroisquesseinUI/Sessions/SessionsView.swift`, `Sessions/SessionRow.swift`,
+`Sessions/SessionsViewModel.swift`, `Sources/CroisquesseinUI/Resources/Sessions.xcstrings`; new
+`Sources/CroisquesseinKit/Snapshot/SessionsState.swift` and its property in `CroisquesseinSnapshot.swift`; its line in
 `ViewCatalog.swift`; new `Tests/Fixtures/state/sessions-live.json`; new
-`Tests/PitwallUITests/SessionsViewModelTests.swift`.
+`Tests/CroisquesseinUITests/SessionsViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Sessions row: item, account, elapsed, tokens, output tail, diffstat,
 lease state; Stop cleanly and Open worktree. The session's mark breathes (S-05) while the session is live and stops the
@@ -1274,10 +1274,10 @@ Finder through an injected opener, so tests do not open Finder. Each row wears i
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/DecisionLog/DecisionLogView.swift`, `DecisionLog/DecisionLogViewModel.swift`,
-`Sources/PitwallUI/Resources/DecisionLog.xcstrings`; new `Sources/PitwallUI/Navigation.swift` (the selection model
+**Owns** new `Sources/CroisquesseinUI/DecisionLog/DecisionLogView.swift`, `DecisionLog/DecisionLogViewModel.swift`,
+`Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings`; new `Sources/CroisquesseinUI/Navigation.swift` (the selection model
 shared by views); its line in `ViewCatalog.swift`; new `Tests/Fixtures/state/decisions-run.json`; new
-`Tests/PitwallUITests/DecisionLogViewModelTests.swift`.
+`Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Decision log row: every decision and its reason, filterable by run, item
 and account, with a jump to the item or session. The log is S-34's `DecisionLog`; this view never rewrites a reason,
@@ -1297,23 +1297,23 @@ filtered to one account. *Greg's look.*
 
 **Out of scope** Writing decisions is S-34's and S-42's.
 
-### S-37 — Dispatch lets Pitwall choose the account
+### S-37 — Dispatch lets Croisquessein choose the account
 
 **Feature** F-11 — Manual dispatch.
 
-**Owns** new `Sources/PitwallKit/Dispatch/AccountChooser.swift`; `Dispatcher.swift` (the Dispatch path, tier change,
-park); new `Sources/PitwallUI/Board/BoardActions.swift` (Dispatch, change tier, park); `LedgerState.swift` (best
-account now); `MenuBarContent.swift` (the best account line); new `Sources/PitwallUI/Settings/AccountOrderSection.swift` (the cost order) and its row in `SettingsView.swift`; new `Store/Migrations/M00xItemOverrides.swift` and its
+**Owns** new `Sources/CroisquesseinKit/Dispatch/AccountChooser.swift`; `Dispatcher.swift` (the Dispatch path, tier change,
+park); new `Sources/CroisquesseinUI/Board/BoardActions.swift` (Dispatch, change tier, park); `LedgerState.swift` (best
+account now); `MenuBarContent.swift` (the best account line); new `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift` (the cost order) and its row in `SettingsView.swift`; new `Store/Migrations/M00xItemOverrides.swift` and its
 line in `Schema.swift`; new `Tests/Fixtures/scenarios/auto-dispatch.json`; new
-`Tests/PitwallKitTests/AccountChooserTests.swift`.
+`Tests/CroisquesseinKitTests/AccountChooserTests.swift`.
 
-**Context** SPEC says Pitwall picks "the cheapest eligible account" (tier allowed, configured, not cooling, budget
+**Context** SPEC says Croisquessein picks "the cheapest eligible account" (tier allowed, configured, not cooling, budget
 fits, under the worker limit). [D-08](DECISIONS.md) rules what cheapest means: a cost order the user sets in Settings,
 cheapest first; among eligible accounts the first in that order wins, and a tie goes to the account with the larger
 share of its tightest window remaining. Build that ranking and its Settings row, and nothing else. Eligibility is S-28's; waiting for a reset when none is eligible is
 S-30's. The decision log entry names the chosen account, the tier, and why each other account was passed over, like
-SPEC's example. Changing an item's tier and parking it by hand are stored as overrides in Pitwall (claims and overrides
-stay in Pitwall, never in tracked files) and logged. The best account now is the chooser's pick for the next eligible
+SPEC's example. Changing an item's tier and parking it by hand are stored as overrides in Croisquessein (claims and overrides
+stay in Croisquessein, never in tracked files) and logged. The best account now is the chooser's pick for the next eligible
 item, and none when nothing is eligible.
 
 **Tests** in `AccountChooserTests.swift`, Swift Testing, with fixture ledgers:
@@ -1334,13 +1334,13 @@ app, Dispatch on a card. Acceptance note: with F-11's acceptance, Greg dispatche
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/Accounts/HandoffTravel.swift`; `AccountsView.swift` (the overlay);
+**Owns** new `Sources/CroisquesseinUI/Accounts/HandoffTravel.swift`; `AccountsView.swift` (the overlay);
 `SessionRow.swift` (a "handing off to …" state); `SessionsState.swift` (a hand-off in progress); new
 `Tests/Fixtures/state/handoff-midway.json`, `handoff-failed.json`; new
-`Tests/PitwallUITests/HandoffTravelTests.swift`.
+`Tests/CroisquesseinUITests/HandoffTravelTests.swift`.
 
 **Context** [Design direction](SPEC.md#design-direction): a hand-off visibly travels from one account to the next. This
-is where Pitwall's promise ("no lost work") becomes something you can see, so make it the most considered motion in the
+is where Croisquessein's promise ("no lost work") becomes something you can see, so make it the most considered motion in the
 app: the item's token, in its tier's hue, leaves the source card's anchor (S-33), follows S-05's travel curve, and
 arrives on the destination card, while its Sessions row reads "handing off to Codex". It runs when S-22 records a
 hand-off and never otherwise; a failed hand-off does not travel, it parks. The capture pins the phase from the snapshot,
@@ -1362,11 +1362,11 @@ so frames are reproducible.
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** `Sources/PitwallUI/MenuBar/MenuBarContent.swift`; new `MenuBar/MenuBarIconState.swift`;
-`App/Pitwall/PitwallApp.swift` (the state glyphs); `App/Pitwall/Assets.xcassets` (state variants of S-07's glyph);
+**Owns** `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift`; new `MenuBar/MenuBarIconState.swift`;
+`App/Croisquessein/CroisquesseinApp.swift` (the state glyphs); `App/Croisquessein/Assets.xcassets` (state variants of S-07's glyph);
 `MenuBar.xcstrings`; its line in `ViewCatalog.swift` (the menu's content, for capture); new
 `Tests/Fixtures/state/menubar-running.json`, `menubar-attention.json`, `menubar-cooling.json`, `menubar-idle.json`;
-new `Tests/PitwallUITests/MenuBarTests.swift`.
+new `Tests/CroisquesseinUITests/MenuBarTests.swift`.
 
 **Context** [Menu bar item](SPEC.md#menu-bar-item): an icon whose state reads at a glance (running, idle, needs
 attention, all accounts cooling); a compact list of accounts with usage and next reset; the best account now (S-37
@@ -1392,16 +1392,16 @@ light and a dark menu bar. *Greg's look.*
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/Order.swift`; `QueueState.swift` (the next item and each skip reason); new
+**Owns** new `Sources/CroisquesseinKit/Loop/Order.swift`; `QueueState.swift` (the next item and each skip reason); new
 `Tests/Fixtures/queues/order-*.json`, `Tests/Fixtures/scenarios/order.json`; new
-`Tests/PitwallKitTests/OrderTests.swift`.
+`Tests/CroisquesseinKitTests/OrderTests.swift`.
 
 **Context** [Order](SPEC.md#order): rank 0 to 7, slices in dependency order within the current version; a broken master
 and changes to the gate or landing tools go first; timing work goes last and runs alone; rows waiting on another item
-or a decision are not eligible. Pitwall never starts the next slice version: an emptied version means a new cut is
+or a decision are not eligible. Croisquessein never starts the next slice version: an emptied version means a new cut is
 owed. A decision owed (rank 0) is never given to a worker; it goes to the gate (S-44). Departing from the order needs a
 logged reason, which a hand dispatch (S-34) already gives as "chosen by hand". The first-or-last flags come from S-31's
-queue contract; Pitwall reads them, never infers them.
+queue contract; Croisquessein reads them, never infers them.
 
 **Tests** in `OrderTests.swift`, Swift Testing:
 - the next item is the highest-ranked eligible row;
@@ -1419,17 +1419,17 @@ queue contract; Pitwall reads them, never infers them.
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/Outcome.swift`, `Loop/LandingCheck.swift`; new
+**Owns** new `Sources/CroisquesseinKit/Loop/Outcome.swift`, `Loop/LandingCheck.swift`; new
 `Store/Migrations/M00xOutcomes.swift` and its line in `Schema.swift`; `RunSettingsSection.swift` (outcome patterns);
 new `Tests/Fixtures/receipts/` (one per outcome), `Tests/Fixtures/scenarios/outcomes.json`; new
-`Tests/PitwallKitTests/OutcomeTests.swift`; `docs/ADAPTERS.md` (outcome patterns).
+`Tests/CroisquesseinKitTests/OutcomeTests.swift`; `docs/ADAPTERS.md` (outcome patterns).
 
 **Context** [Outcomes](SPEC.md#outcomes). The worker states its outcome in its receipt (S-21); which words mean which
 outcome is a setting of patterns, documented in `docs/ADAPTERS.md`, because the receipt format belongs to the worker's
-skill. Pitwall then checks mechanically: *landed* closes only when `git rev-list --count origin/master..HEAD` prints 0
+skill. Croisquessein then checks mechanically: *landed* closes only when `git rev-list --count origin/master..HEAD` prints 0
 after a fetch, or the queue says landed; a landed claim that does not check out is a failed landing (S-43 counts two).
 *Queued* follows the repository's merge queue through the queue command; on rejection a repair item is created in
-Pitwall with the branch, blocker and log. *Built* holds for acceptance; dependents may build stacked on its branch
+Croisquessein with the branch, blocker and log. *Built* holds for acceptance; dependents may build stacked on its branch
 (S-19) but never land first. *Blocked* waits on its blocker; *deferred* parks the item and its dependents; *escalated*
 and *failed* mark the row and move on.
 
@@ -1449,9 +1449,9 @@ and *failed* mark the row and move on.
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/RunLoop.swift`, `Loop/RunBound.swift`; `RunFolder.swift` (the run's ledger,
+**Owns** new `Sources/CroisquesseinKit/Loop/RunLoop.swift`, `Loop/RunBound.swift`; `RunFolder.swift` (the run's ledger,
 briefs and receipts); new `Store/Migrations/M00xRuns.swift` and its line in `Schema.swift`; new
-`Tests/Fixtures/scenarios/unattended-bound.json`; new `Tests/PitwallKitTests/RunLoopTests.swift`.
+`Tests/Fixtures/scenarios/unattended-bound.json`; new `Tests/CroisquesseinKitTests/RunLoopTests.swift`.
 
 **Context** [Unattended dispatch](SPEC.md#work-model-and-dispatcher): re-derive the queue (S-31) and take the first
 eligible item (S-40); choose the account (S-37); create the worktree, write the brief, launch and take the lease (S-34);
@@ -1478,14 +1478,14 @@ decision logged, every landing confirmed and nothing lost (F-12's acceptance, wi
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/StopConditions.swift`; `RunLoop.swift`; new
+**Owns** new `Sources/CroisquesseinKit/Loop/StopConditions.swift`; `RunLoop.swift`; new
 `Tests/Fixtures/scenarios/stop-nothing-eligible.json`, `stop-escalations.json`, `stop-landing-twice.json`,
-`stop-hard-ask.json`; new `Tests/PitwallKitTests/StopConditionTests.swift`.
+`stop-hard-ask.json`; new `Tests/CroisquesseinKitTests/StopConditionTests.swift`.
 
 **Context** [Stop conditions](SPEC.md#outcomes): the agreed bound (S-42); nothing eligible, which waits and rechecks
 every 30 to 60 minutes for up to 12 hours when rows wait on a ruling; two consecutive escalations; a landing that
 failed twice (S-41); anything needing a hard ask (money, permanent deletion, publishing, a product ruling with no
-precedent). A hard ask reaches Pitwall as the worker's outcome (S-41's patterns) or as a queue row needing the
+precedent). A hard ask reaches Croisquessein as the worker's outcome (S-41's patterns) or as a queue row needing the
 maintainer; it is never inferred from free text by a model. The recheck interval is a setting within SPEC's range.
 
 **Tests** in `StopConditionTests.swift`, Swift Testing, with `ManualClock`:
@@ -1503,17 +1503,17 @@ maintainer; it is never inferred from free text by a model. The recheck interval
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/Gate.swift`, `Loop/Milestones.swift`; `RunLoop.swift`; new
-`Sources/PitwallUI/Gate/GateSheet.swift`, `Gate/DigestSheet.swift`, `Sources/PitwallUI/Resources/Gate.xcstrings`;
+**Owns** new `Sources/CroisquesseinKit/Loop/Gate.swift`, `Loop/Milestones.swift`; `RunLoop.swift`; new
+`Sources/CroisquesseinUI/Gate/GateSheet.swift`, `Gate/DigestSheet.swift`, `Sources/CroisquesseinUI/Resources/Gate.xcstrings`;
 their lines in `ViewCatalog.swift`; new `Tests/Fixtures/state/gate.json`, `digest.json`,
-`Tests/Fixtures/scenarios/attended-gate.json`, `unattended-digest.json`; new `Tests/PitwallKitTests/GateTests.swift`.
+`Tests/Fixtures/scenarios/attended-gate.json`, `unattended-digest.json`; new `Tests/CroisquesseinKitTests/GateTests.swift`.
 
 **Context** [Gates and modes](SPEC.md#gates-and-modes): before item one, every owed decision (S-31), every row whose
 next action is the maintainer's, and the ordered plan with its bound, asked together in one gate. Milestones: a version
 emptying, five items since the last gate (a setting), or an imminent stop, each raising a digest of rulings owed, items
 awaiting acceptance, and continue, re-plan or stop. Attended runs ask in the app and wait; unattended runs log the
 digest, notify (S-53) and continue, picking rulings up when they reach `origin/master` through the decisions command.
-Rulings are never written by Pitwall editing `DECISIONS.md` (S-52 writes through the decision tool).
+Rulings are never written by Croisquessein editing `DECISIONS.md` (S-52 writes through the decision tool).
 
 **Tests** in `GateTests.swift`, Swift Testing, with fixture commands:
 - an attended run's gate lists owed decisions, maintainer rows and the plan with its bound, and nothing starts before
@@ -1533,11 +1533,11 @@ The sheets' layout is covered by the captures, not tests.
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallUI/RunControl/RunControl.swift`, `RunControl/RunControlModel.swift`,
-`Sources/PitwallUI/Resources/RunControl.xcstrings`; new `Sources/PitwallKit/Loop/RunScheduler.swift`;
-`Sources/PitwallUI/MainWindow.swift` (the toolbar); `MenuBarContent.swift` (Start unattended); its line in
+**Owns** new `Sources/CroisquesseinUI/RunControl/RunControl.swift`, `RunControl/RunControlModel.swift`,
+`Sources/CroisquesseinUI/Resources/RunControl.xcstrings`; new `Sources/CroisquesseinKit/Loop/RunScheduler.swift`;
+`Sources/CroisquesseinUI/MainWindow.swift` (the toolbar); `MenuBarContent.swift` (Start unattended); its line in
 `ViewCatalog.swift`; new `Tests/Fixtures/state/runcontrol.json`, `Tests/Fixtures/scenarios/run-at-reset.json`; new
-`Tests/PitwallUITests/RunControlTests.swift`.
+`Tests/CroisquesseinUITests/RunControlTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window): a toolbar run control switches between manual, attended and unattended,
 sets the bound, and schedules a run to start at a chosen reset (S-30's times). [Menu bar item](SPEC.md#menu-bar-item):
@@ -1561,11 +1561,11 @@ of `run-at-reset`: the export shows the run starting at the reset. *Greg's look.
 
 **Feature** F-12 — The unattended work loop.
 
-**Owns** new `Sources/PitwallKit/Loop/CollisionTest.swift`, `Loop/WorkerPool.swift`; `RunLoop.swift`;
+**Owns** new `Sources/CroisquesseinKit/Loop/CollisionTest.swift`, `Loop/WorkerPool.swift`; `RunLoop.swift`;
 `RunSettingsSection.swift` (an explicit third-worker request); new `Tests/Fixtures/scenarios/two-workers.json`,
-`collision.json`; new `Tests/PitwallKitTests/CollisionTests.swift`.
+`collision.json`; new `Tests/CroisquesseinKitTests/CollisionTests.swift`.
 
-**Context** [Version 1](SPEC.md#version-1): concurrency is set Pitwall-wide, not per account: two workers at once when
+**Context** [Version 1](SPEC.md#version-1): concurrency is set Croisquessein-wide, not per account: two workers at once when
 their items pass a collision test (no shared files, no shared landing), one otherwise; a third needs an explicit
 request. On a single Mac the limit is CPU and simulator memory, not quota. Owned paths and landing come from S-31's
 queue contract. An item that lists no owned paths cannot be shown not to collide, so this cut treats it as colliding
@@ -1589,9 +1589,9 @@ waiting reason).
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** `Sources/PitwallUI/Board/ItemCard.swift` (the landed state and its settle), `BoardView.swift` (the landed
+**Owns** `Sources/CroisquesseinUI/Board/ItemCard.swift` (the landed state and its settle), `BoardView.swift` (the landed
 place); `QueueState.swift` (confirmed landings with their phase); new `Tests/Fixtures/state/board-landing.json`,
-`board-unconfirmed.json`; new `Tests/PitwallUITests/LandingMotionTests.swift`.
+`board-unconfirmed.json`; new `Tests/CroisquesseinUITests/LandingMotionTests.swift`.
 
 **Context** [Design direction](SPEC.md#design-direction): a landing lands. The moment SPEC cares most about is the
 confirmed one: a landing counts only when S-41 confirms it on the remote, so the card moves only then. On confirmation
@@ -1614,15 +1614,15 @@ arrival, not a celebration: one settle, no confetti, no loop.
 
 **Feature** F-13 — Tiers, sizing and escalation.
 
-**Owns** new `Sources/PitwallKit/Dispatch/Tiers.swift`; `AccountChooser.swift` (tier eligibility); `RunLoop.swift`
+**Owns** new `Sources/CroisquesseinKit/Dispatch/Tiers.swift`; `AccountChooser.swift` (tier eligibility); `RunLoop.swift`
 (escalation after failures); `Account.swift` (the tiers each account allows); new
-`Tests/Fixtures/scenarios/tier-escalation.json`; new `Tests/PitwallKitTests/TierTests.swift`.
+`Tests/Fixtures/scenarios/tier-escalation.json`; new `Tests/CroisquesseinKitTests/TierTests.swift`.
 
 **Context** [Complexity tiers](SPEC.md#complexity-tiers): tier 1 goes to any account, tiers 2 and 3 to Claude or Codex;
 untiered items are tier 2; an item that fails twice on one tier moves up, with the reason logged. In v1 both accounts
 may take every tier, so the eligibility rule shows its teeth only in tests and in 1.1; build it from each account's
 allowed tiers anyway, so 1.1's accounts plug in without touching this code. A tier change by hand (S-37) and an
-escalation are both overrides stored in Pitwall. A tier-3 item that fails twice cannot move up: it goes to the inbox
+escalation are both overrides stored in Croisquessein. A tier-3 item that fails twice cannot move up: it goes to the inbox
 (S-51). Overriding the tier rule when dispatching by hand is explicit and logged.
 
 **Tests** in `TierTests.swift`, Swift Testing:
@@ -1643,14 +1643,14 @@ logged (F-13's acceptance, with S-49).
 
 **Feature** F-13 — Tiers, sizing and escalation.
 
-**Owns** new `Sources/PitwallKit/Dispatch/Sizing.swift`; `AccountChooser.swift` (budget fit); `QueueItem.swift` (the
+**Owns** new `Sources/CroisquesseinKit/Dispatch/Sizing.swift`; `AccountChooser.swift` (budget fit); `QueueItem.swift` (the
 size field, per D-07); new `Store/Migrations/M00xSizes.swift` and its line in `Schema.swift`; new
-`Tests/Fixtures/scenarios/sizing.json`; new `Tests/PitwallKitTests/SizingTests.swift`; `docs/ADAPTERS.md` (the size
+`Tests/Fixtures/scenarios/sizing.json`; new `Tests/CroisquesseinKitTests/SizingTests.swift`; `docs/ADAPTERS.md` (the size
 field).
 
 **Context** [Sizing](SPEC.md#complexity-tiers): each item carries a size estimate, refined from past items, and goes
 only to an account whose remaining budget fits. [D-07](DECISIONS.md) rules the form and the method: the work source may
-declare a size class (small, medium or large); Pitwall estimates an item as the median tokens of recent completed items
+declare a size class (small, medium or large); Croisquessein estimates an item as the median tokens of recent completed items
 of the same tier and class on that account, falling back to the tier alone, then to a configured starting guess, and
 states it as a share of the account's remaining budget. Build exactly that. Whatever the method, it reads
 completed items' tokens from S-21's records and an account's remaining budget from S-29's capacity, and its reason
@@ -1674,9 +1674,9 @@ reasons.
 
 **Feature** F-07 — Worktrees, snapshots and hand-off.
 
-**Owns** new `Sources/PitwallKit/Handoff/ResumePolicy.swift`; `RunLoop.swift`; `RunSettingsSection.swift` (the wait
+**Owns** new `Sources/CroisquesseinKit/Handoff/ResumePolicy.swift`; `RunLoop.swift`; `RunSettingsSection.swift` (the wait
 limit and the hand-off limit); new `Tests/Fixtures/scenarios/resume-blocking.json`, `resume-wait.json`,
-`resume-limit.json`; new `Tests/PitwallKitTests/ResumePolicyTests.swift`.
+`resume-limit.json`; new `Tests/CroisquesseinKitTests/ResumePolicyTests.swift`.
 
 **Context** [Resume policy](SPEC.md#execution-checkpoints-and-hand-off): an item that blocks others resumes on any
 eligible account at once; one nothing depends on waits for its own account's reset, up to a configurable limit; after
@@ -1700,12 +1700,12 @@ parked.
 
 **Feature** F-14 — Inbox, notifications and morning summary.
 
-**Owns** new `Sources/PitwallKit/Inbox/Inbox.swift`, `Inbox/InboxItem.swift`; new
-`Store/Migrations/M00xInbox.swift` and its line in `Schema.swift`; new `Sources/PitwallKit/Snapshot/InboxState.swift`
-and its property in `PitwallSnapshot.swift`; new `Sources/PitwallUI/Inbox/InboxView.swift`, `Inbox/InboxViewModel.swift`,
-`Sources/PitwallUI/Resources/Inbox.xcstrings`; its line in `ViewCatalog.swift`; `MenuBarContent.swift` and
+**Owns** new `Sources/CroisquesseinKit/Inbox/Inbox.swift`, `Inbox/InboxItem.swift`; new
+`Store/Migrations/M00xInbox.swift` and its line in `Schema.swift`; new `Sources/CroisquesseinKit/Snapshot/InboxState.swift`
+and its property in `CroisquesseinSnapshot.swift`; new `Sources/CroisquesseinUI/Inbox/InboxView.swift`, `Inbox/InboxViewModel.swift`,
+`Sources/CroisquesseinUI/Resources/Inbox.xcstrings`; its line in `ViewCatalog.swift`; `MenuBarContent.swift` and
 `MenuBarIconState.swift` (inbox count, needs attention); new `Tests/Fixtures/state/inbox-all.json`; new
-`Tests/PitwallKitTests/InboxTests.swift`, `Tests/PitwallUITests/InboxViewModelTests.swift`.
+`Tests/CroisquesseinKitTests/InboxTests.swift`, `Tests/CroisquesseinUITests/InboxViewModelTests.swift`.
 
 **Context** [Inbox](SPEC.md#inbox-notifications-and-morning-summary): anything needing a human goes to one inbox, and
 nothing waits on it: the item is parked and its account moves on. Kinds: a worker deferring a ruling (a `D-NN` picked
@@ -1731,14 +1731,14 @@ kind. *Greg's look.*
 
 **Feature** F-14 — Inbox, notifications and morning summary.
 
-**Owns** new `Sources/PitwallKit/Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `InboxView.swift`
-(Answer, Requeue, Re-tier, Drop); new `Sources/PitwallUI/Settings/DecisionToolSettingsSection.swift` and its line in
+**Owns** new `Sources/CroisquesseinKit/Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `InboxView.swift`
+(Answer, Requeue, Re-tier, Drop); new `Sources/CroisquesseinUI/Settings/DecisionToolSettingsSection.swift` and its line in
 `SettingsView.swift`; new `Tests/Fixtures/bin/decision-resolve` (records its arguments);
-`Tests/Fixtures/scenarios/inbox-answer.json`; new `Tests/PitwallKitTests/InboxActionTests.swift`;
+`Tests/Fixtures/scenarios/inbox-answer.json`; new `Tests/CroisquesseinKitTests/InboxActionTests.swift`;
 `docs/ADAPTERS.md` (the decision tool contract).
 
 **Context** [Inbox](SPEC.md#inbox-notifications-and-morning-summary): actions are answer, requeue, re-tier and drop.
-Rulings are written through the repository's own decision tool, never by Pitwall editing `DECISIONS.md` directly: the
+Rulings are written through the repository's own decision tool, never by Croisquessein editing `DECISIONS.md` directly: the
 decision tool is a command template set by the user (the reference setup's is `decision-resolve.sh`), and the fixture
 records what it was given. The entry leaves only when the decisions command (S-31) stops listing the decision, so the
 inbox reflects what landed, not what was typed. Requeue clears a park (S-23, S-50); re-tier is S-37's override; drop
@@ -1761,18 +1761,18 @@ then leaving after the decisions fixture changes. Acceptance note: Greg answers 
 
 **Feature** F-14 — Inbox, notifications and morning summary.
 
-**Owns** new `Sources/PitwallKit/Notify/Notifier.swift` (protocol), `Notify/NotificationPolicy.swift`;
-new `Sources/PitwallUI/Notify/UserNotifier.swift` (`UserNotifications` behind the protocol); new
-`Sources/PitwallUI/Settings/NotificationSettingsSection.swift` (Allow notifications button, quiet hours and which kinds
-may notify during them) and its line in `SettingsView.swift`; `Sources/PitwallUI/Resources/Notify.xcstrings`; new
-`Sources/PitwallTestSupport/FakeNotifier.swift`; new `Tests/PitwallKitTests/NotificationPolicyTests.swift`.
+**Owns** new `Sources/CroisquesseinKit/Notify/Notifier.swift` (protocol), `Notify/NotificationPolicy.swift`;
+new `Sources/CroisquesseinUI/Notify/UserNotifier.swift` (`UserNotifications` behind the protocol); new
+`Sources/CroisquesseinUI/Settings/NotificationSettingsSection.swift` (Allow notifications button, quiet hours and which kinds
+may notify during them) and its line in `SettingsView.swift`; `Sources/CroisquesseinUI/Resources/Notify.xcstrings`; new
+`Sources/CroisquesseinTestSupport/FakeNotifier.swift`; new `Tests/CroisquesseinKitTests/NotificationPolicyTests.swift`.
 
 **Context** [Notifications](SPEC.md#inbox-notifications-and-morning-summary): Mac notifications for inbox items, all
 accounts cooling, and an unattended run finishing. Permission is asked only from an explicit action, never at launch,
 because the Mac may be unattended: the Settings button is the only caller of the permission request. Quiet hours limit
 what notifies: this cut reads that as the user choosing which kinds may still notify during quiet hours, with none
 chosen by default, and the rest held until quiet hours end. Phone delivery is an open question in SPEC and not built.
-Each notification opens Pitwall at the matching view (S-36's navigation model).
+Each notification opens Croisquessein at the matching view (S-36's navigation model).
 
 **Tests** in `NotificationPolicyTests.swift`, Swift Testing, with `FakeNotifier` and `ManualClock`:
 - a new inbox entry, all accounts cooling, and an unattended run finishing each post one notification;
@@ -1791,9 +1791,9 @@ notification that opens the Inbox.
 
 **Feature** F-14 — Inbox, notifications and morning summary.
 
-**Owns** new `Sources/PitwallKit/Notify/MorningSummary.swift`; `NotificationSettingsSection.swift` (the time);
+**Owns** new `Sources/CroisquesseinKit/Notify/MorningSummary.swift`; `NotificationSettingsSection.swift` (the time);
 `Notify.xcstrings`; new `Tests/Fixtures/scenarios/morning-summary.json`; new
-`Tests/PitwallKitTests/MorningSummaryTests.swift`.
+`Tests/CroisquesseinKitTests/MorningSummaryTests.swift`.
 
 **Context** [Morning summary](SPEC.md#inbox-notifications-and-morning-summary): one notification at a set time listing
 items landed, items parked and why, the inbox count, accounts cooling and their resets, and tokens per account. It
@@ -1817,10 +1817,10 @@ receives the morning summary after a real run.
 
 **Feature** F-15 — Metrics and config versioning.
 
-**Owns** new `Sources/PitwallKit/Metrics/Metrics.swift`, `Metrics/MetricsQuery.swift`; new
-`Sources/PitwallKit/Snapshot/MetricsState.swift` and its property in `PitwallSnapshot.swift`; new
+**Owns** new `Sources/CroisquesseinKit/Metrics/Metrics.swift`, `Metrics/MetricsQuery.swift`; new
+`Sources/CroisquesseinKit/Snapshot/MetricsState.swift` and its property in `CroisquesseinSnapshot.swift`; new
 `Tests/Fixtures/metrics/month.json` (session records), `Tests/Fixtures/scenarios/metrics.json`; new
-`Tests/PitwallKitTests/MetricsTests.swift`.
+`Tests/CroisquesseinKitTests/MetricsTests.swift`.
 
 **Context** [Metrics and config versioning](SPEC.md#metrics-and-config-versioning): per account over 7 and 30 days:
 items completed per window by tier, first-attempt success rate, escalation and hand-off rates, tokens per completed
@@ -1845,10 +1845,10 @@ figure.
 
 **Feature** F-15 — Metrics and config versioning.
 
-**Owns** new `Sources/PitwallUI/Metrics/MetricsView.swift`, `Metrics/MetricsViewModel.swift`,
-`Sources/PitwallUI/Resources/Metrics.xcstrings`; its line in `ViewCatalog.swift`; `Config/ConfigView.swift` and
+**Owns** new `Sources/CroisquesseinUI/Metrics/MetricsView.swift`, `Metrics/MetricsViewModel.swift`,
+`Sources/CroisquesseinUI/Resources/Metrics.xcstrings`; its line in `ViewCatalog.swift`; `Config/ConfigView.swift` and
 `ConfigViewModel.swift` (commit history with success rates); new `Tests/Fixtures/state/metrics-month.json`; new
-`Tests/PitwallUITests/MetricsViewModelTests.swift`.
+`Tests/CroisquesseinUITests/MetricsViewModelTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window): Metrics shows per-account figures over 7 and 30 days, split by config
 commit; Config shows commit history with success rates. The aim is a monthly answer to "which subscriptions earn
@@ -1872,9 +1872,9 @@ with the same state. *Greg's look.* Acceptance note: Greg reads a week of real f
 
 **Feature** F-10 — Board, accounts and sessions.
 
-**Owns** new `Sources/PitwallUI/Accounts/AccountRulesSheet.swift`; `AccountCard.swift` (Pause, Resume, Set rules, Run
+**Owns** new `Sources/CroisquesseinUI/Accounts/AccountRulesSheet.swift`; `AccountCard.swift` (Pause, Resume, Set rules, Run
 canary); `AccountsViewModel.swift`; `Accounts.xcstrings`; new `Tests/Fixtures/state/accounts-rules.json`; new
-`Tests/PitwallUITests/AccountActionsTests.swift`.
+`Tests/CroisquesseinUITests/AccountActionsTests.swift`.
 
 **Context** [Main window](SPEC.md#main-window), Accounts actions: pause, resume, set rules, run canary. The rules are
 S-28's reserve and pacing, S-24's maximum session length (wall clock and turns) and child-agent limit, and S-29's
@@ -1913,7 +1913,7 @@ capture to dark readers. Update the README's status badge and preview line to wh
 sources; extend it so the README's hero picture must name both board captures. Whether the picture does the README
 justice is Greg's look, not a test.
 
-**Demonstrate** `swift run pitwall-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
+**Demonstrate** `swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
 1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. *Greg's look* at the
 rendered README is F-04's acceptance.
 
@@ -1921,15 +1921,15 @@ rendered README is F-04's acceptance.
 
 ---
 
-### S-59 — Pitwall's service starts at login and comes back after a crash
+### S-59 — Croisquessein's service starts at login and comes back after a crash
 
 **Feature** F-01 — Native foundation.
 
-**Owns** new `Sources/PitwallKit/Service/LoginRegistration.swift` (a protocol over the system's login-item service,
+**Owns** new `Sources/CroisquesseinKit/Service/LoginRegistration.swift` (a protocol over the system's login-item service,
 with the real implementation using `SMAppService.agent(plistName:)`); new
-`Sources/PitwallTestSupport/FakeLoginRegistrar.swift`; the agent's launchd property list (`KeepAlive` on abnormal
-exit); new `Sources/PitwallUI/Settings/ServiceSettingsSection.swift`; `SettingsView.swift` (one row);
-`Resources/App.xcstrings`; new `Tests/PitwallKitTests/LoginRegistrationTests.swift`.
+`Sources/CroisquesseinTestSupport/FakeLoginRegistrar.swift`; the agent's launchd property list (`KeepAlive` on abnormal
+exit); new `Sources/CroisquesseinUI/Settings/ServiceSettingsSection.swift`; `SettingsView.swift` (one row);
+`Resources/App.xcstrings`; new `Tests/CroisquesseinKitTests/LoginRegistrationTests.swift`.
 
 **Context** [D-06](DECISIONS.md) chose a separate process so unattended runs survive the app; that only holds overnight
 if the agent also starts at login and is relaunched when it crashes. Register the agent with the system's login-item
@@ -1945,7 +1945,7 @@ the approval state give a button that opens the right System Settings pane. Read
 - a registration error is shown with its reason and does not crash or retry in a loop.
 Real login and crash relaunch cannot be tested headless; the demonstration covers them.
 
-**Demonstrate** Turn the switch on, log out and back in: `pgrep -x PitwallAgent` finds the agent before the app is
+**Demonstrate** Turn the switch on, log out and back in: `pgrep -x CroisquesseinAgent` finds the agent before the app is
 opened. `kill -9` the agent: launchd brings it back within seconds and the app reconnects (S-10). Captures of the
 Settings section in each state, light and dark.
 

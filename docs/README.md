@@ -1,6 +1,6 @@
-# Pitwall documentation
+# Croisquessein documentation
 
-A native macOS pit wall for AI coding agents.
+A native macOS dispatcher for AI coding agents.
 
 ## Start here
 
