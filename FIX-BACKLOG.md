@@ -2,12 +2,12 @@
 
 Open findings against [app-standards](https://gitlab.com/tools5921030/app-standards).
 **Evidence verified:** first portfolio audit on 2026-12-09 against published `0e3285b` and
-the primary registry-path checkout (registry key `pitwall`, a `tool_repos` entry). The audit
+the primary registry-path checkout (registry key `croisquessein`, a `tool_repos` entry). The audit
 passed REPO-01/02/03/04/05/07 with no failing or partial result. REPO-05's checker reads only
 `.gitlab-ci.yml`; `.github/workflows/ci.yml` does run `./test/run.sh` (read by hand), but
 the first GitHub Actions run was still queued at audit time, so a green CI run is unverified.
 `./test/run.sh` passed locally (planning checks, 0 problems). No build or app test ran: there
-is no code yet. Durable evidence: `~/BuildDrive/evidence/pitwall-onboarding-20261209/`.
+is no code yet. Durable evidence: `~/BuildDrive/evidence/croisquessein-onboarding-20261209/`.
 
 Applicable rulebooks are `standards/repo.md` and `standards/all.md`. REPO-06 is out of scope:
 Croisquessein vends no package that other repos resolve by relative path. `standards/app.md`
