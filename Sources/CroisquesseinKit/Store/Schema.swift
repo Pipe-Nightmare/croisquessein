@@ -9,6 +9,7 @@ public enum Schema {
         M002Worktrees.migration, // S-19
         M003Canary.migration, // S-13
         M004Usage.migration, // S-26
+        M005ConfigRenders.migration, // S-14
     ]
 
     /// The version a fully migrated file is at.

@@ -40,6 +40,11 @@ public struct MenuBarContent: View {
                 ForEach(lines.dropFirst(), id: \.self) { Text($0) }
             }
         }
+        // S-14: each tool whose canary is due after a render.
+        if !config.due.isEmpty {
+            Divider()
+            ForEach(Strings.dueLines(config), id: \.self) { Label($0, systemImage: "clock") }
+        }
         Divider()
         Text(EmptyWindow.Strings.noWorkSource())
         Divider()
@@ -114,6 +119,12 @@ public struct MenuBarContent: View {
         /// Every line of the menu's canary warning, tool by tool; empty when no tool is unconfigured.
         public static func canaryWarning(_ config: ConfigState, bundle: Bundle? = nil) -> [String] {
             config.unconfigured.flatMap { unconfiguredLines($0, bundle: bundle) }
+        }
+
+        /// One line per tool whose canary is due: "Codex's canary is due before its next item".
+        public static func dueLines(_ config: ConfigState, bundle: Bundle? = nil) -> [String] {
+            let bundle = bundle ?? .module
+            return config.due.map { format("menu.canary.due", bundle, $0.provider.displayName) }
         }
 
         /// "Settings…"

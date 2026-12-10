@@ -3,7 +3,8 @@ import Foundation
 
 /// A throwaway git setup in a temporary folder: a bare `origin` whose `master` holds one commit,
 /// and a clone of it, the repository a test works in. Git runs with a home of its own, so the
-/// user's git config (signing, hooks, aliases) never reaches a test. Removed when dropped.
+/// user's git config (signing, hooks, aliases) never reaches a test. Removed when dropped. Built
+/// for worktrees (S-19); S-14 adds writing and committing a whole config source.
 public final class TempRepo: @unchecked Sendable {
     public let folder: URL
     public let origin: URL
@@ -49,6 +50,28 @@ public final class TempRepo: @unchecked Sendable {
     public func commit(_ file: String, _ contents: String, message: String, in checkout: URL) async throws -> String {
         try Data(contents.utf8).write(to: checkout.appendingPathComponent(file))
         try await git.run(["add", file], in: checkout)
+        try await git.run(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", message], in: checkout)
+        return try await head(of: checkout)
+    }
+
+    /// Writes `contents` to `file` in `checkout`, making its folders, and commits nothing.
+    public func write(_ file: String, _ contents: String, in checkout: URL) throws {
+        let url = checkout.appendingPathComponent(file)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(contents.utf8).write(to: url)
+    }
+
+    /// Copies every file in `fixture` into `checkout` and commits them all: a config source
+    /// under git, for the render tests (S-14). Returns the new `HEAD`.
+    @discardableResult
+    public func commitFolder(_ fixture: URL, message: String, in checkout: URL) async throws -> String {
+        let manager = FileManager.default
+        for name in try manager.contentsOfDirectory(atPath: fixture.path) {
+            let destination = checkout.appendingPathComponent(name)
+            if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
+            try manager.copyItem(at: fixture.appendingPathComponent(name), to: destination)
+        }
+        try await git.run(["add", "--all"], in: checkout)
         try await git.run(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", message], in: checkout)
         return try await head(of: checkout)
     }

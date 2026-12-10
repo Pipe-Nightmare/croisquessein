@@ -506,3 +506,40 @@ worked around by landing code with its row left open. Twenty slices waited on on
 **Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
 for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
 acceptance evidence.
+
+## D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each tool's latest render is a row in a new `config_renders` table
+> (`M005ConfigRenders`), and a target the render could not write makes its tool unconfigured until a render writes it
+> and a canary passes. The `config-edit` scenario runs through `croisquessein-dev render --scenario`, with its own
+> runner in `Config/`, not through `run --scenario`. The background agent watches the configured source with FSEvents,
+> and the menu lists each tool whose canary is due.
+
+**Context.** S-14's Owns names no migration, yet "one target failing ... marks only the failing tool unconfigured"
+must reach the eligibility S-28 reads and survive a relaunch, and S-13's `canaries` table has no place for a render
+failure. Its Demonstrate asks for "a scenario run of `config-edit`", but `ScenarioRunner.swift` is AGENTS' file:
+S-20 changed it while S-14 was built, and S-18 and S-27, in flight, rewrite much of it. "About a minute later the menu shows canaries due" needs the pipeline running in
+the agent and a menu line for due tools, and neither existed.
+
+**Options considered.** For render state: (1) a migration and one row per tool (chosen); (2) a failed canary result
+standing in for the render failure, which would show a canary that never ran and block the next one for 30 minutes;
+(3) state held only in memory, lost on relaunch. For the scenario: (a) a config scenario format and runner in
+`Config/`, run by CONFIG's own `render` command (chosen); (b) an `edit` step in `ScenarioRunner.swift`, taking a file
+whose lane has a slice in flight that changes it. For the app: (x) `RunService` takes optional file events and the
+agent passes FSEvents; the menu gains a due line (chosen); (y) leave the pipeline unwired until a later slice.
+
+**Reasons.** (1) follows every other slice that stores something and keeps the canary record truthful. (b) was what
+the lane rules forbade while S-20 was in flight, and would collide with S-18 and S-27; (a) needs no other lane's file and keeps the same export shape as other
+scenarios. FOUNDATION has no slice in flight or left in v1.0.0, so (x) collides with nothing, and tests opt in to file
+events, so none watches the real file system.
+
+**Consequences.** A config scenario has only `edit` and `advance` steps, and `run --scenario` does not read one. The
+first render happens on the first edit after the agent starts or the source setting changes, not at launch, so a
+launch costs no canary. A folder that cannot be watched renders nothing and shows no error until S-15's view.
+
+**Affected items.** S-14; S-15 (reads `ConfigState.render` and each tool's `target`, calls `ConfigPipeline.render()`
+for Re-render); S-21 (reads the render's commit); S-28 (eligibility now includes render failures).
+
+**Reconsider** when AGENTS has no slice touching `ScenarioRunner.swift` in flight and one scenario format is wanted,
+or if a launch should render once.
