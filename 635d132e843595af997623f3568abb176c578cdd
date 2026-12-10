@@ -1,0 +1,65 @@
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 35-36,66-67,72,82
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 9
+Sources/CroisquesseinKit/Store/Store.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 166-167
+Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-41
+DECISIONS.md
+  s_453bc945f5f45a::t_81fa7c7170019f 416-435
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 12-13,51-57
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 17,60
+Sources/CroisquesseinKit/Git/Git.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-67
+Sources/CroisquesseinTestSupport/TempRepo.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-73
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 29,105,148-152
+  s_453bc945f5f45a::t_1ea563dc514ce6 153-154
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 74,102,110,119
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 22
+Sources/CroisquesseinKit/Store/Migrations/M002Worktrees.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-19
+Tests/CroisquesseinKitTests/WorktreeManagerTests.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-133
+Sources/CroisquesseinUI/Resources/WorktreeSettings.xcstrings
+  s_453bc945f5f45a::t_81fa7c7170019f 1-150
+Tests/Fixtures/scenarios/worktree-basic.json
+  s_453bc945f5f45a::t_81fa7c7170019f 1-10
+LANES.md
+  s_453bc945f5f45a::t_81fa7c7170019f 15,29
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 19-22,24-26,30-32,35-36,40,42,44,46,78-91,93,98-99,106-107,112,114,148-149,152,154-156,159,161-165,171-178,185-216,254-310
+  s_453bc945f5f45a::t_a52df539f0ef40 311-312
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_81fa7c7170019f 220-251
+Sources/CroisquesseinKit/Worktrees/WorktreeManager.swift
+  s_453bc945f5f45a::t_81fa7c7170019f 1-219
+ROADMAP.md
+  s_453bc945f5f45a::t_81fa7c7170019f 31
+SLICES.md
+  s_453bc945f5f45a::t_81fa7c7170019f 135
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_81fa7c7170019f 434-471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e26099ebf2e75da5dbea4ba0aa377821fc4bdea",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
