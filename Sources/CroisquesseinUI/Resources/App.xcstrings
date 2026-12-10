@@ -36,6 +36,366 @@
           }
         }
       }
+    },
+    "serviceSettings.failed" : {
+      "comment" : "Settings → Background service: registering or unregistering failed. %@ is the system's reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start bei der Anmeldung konnte nicht geändert werden: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not change starting at login: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cambiar el inicio al iniciar sesión: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de modifier le démarrage à l’ouverture de session : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン時の起動を変更できませんでした: %@"
+          }
+        }
+      }
+    },
+    "serviceSettings.footer" : {
+      "comment" : "Settings → Background service: the footer explaining what the background service is for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Hintergrunddienst lässt Läufe weiterlaufen, wenn Croisquessein geschlossen ist. Mit dem Start bei der Anmeldung läuft er nach dem Anmelden wieder, bevor du die App öffnest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The background service keeps runs going when Croisquessein is closed. Starting at login brings it back after you log in, before you open the app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servicio en segundo plano mantiene los trabajos en marcha cuando Croisquessein está cerrado. Al iniciarse con la sesión, vuelve a funcionar antes de que abras la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service en arrière-plan poursuit les exécutions quand Croisquessein est fermé. Démarré à l’ouverture de session, il reprend avant même que vous ouvriez l’app."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックグラウンドサービスは、Croisquessein を閉じても実行を続けます。ログイン時に起動すると、アプリを開く前から動作します。"
+          }
+        }
+      }
+    },
+    "serviceSettings.openLoginItems" : {
+      "comment" : "Settings → Background service: the button that opens System Settings → Login Items.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldeobjekte in den Systemeinstellungen öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Login Items in System Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ítems de inicio en Ajustes del Sistema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir « Ouverture » dans Réglages Système"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定で「ログイン項目」を開く"
+          }
+        }
+      }
+    },
+    "serviceSettings.startAtLogin" : {
+      "comment" : "Settings → Background service: the switch that registers the background agent to start at login.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei der Anmeldung starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start at login"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar al iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrer à l’ouverture de session"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン時に起動"
+          }
+        }
+      }
+    },
+    "serviceSettings.status.enabled" : {
+      "comment" : "Settings → Background service: the system reports the agent registered and allowed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet bei der Anmeldung, und macOS startet ihn neu, wenn er unerwartet endet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts at login, and macOS restarts it if it stops unexpectedly"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se inicia al iniciar sesión, y macOS lo reinicia si se detiene inesperadamente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarre à l’ouverture de session, et macOS le relance s’il s’arrête de manière inattendue"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン時に起動し、予期せず停止した場合は macOS が再起動します"
+          }
+        }
+      }
+    },
+    "serviceSettings.status.notFound" : {
+      "comment" : "Settings → Background service: the system cannot find the agent in this copy of the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS findet den Hintergrunddienst in dieser Kopie von Croisquessein nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS cannot find the background service in this copy of Croisquessein"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS no encuentra el servicio en segundo plano en esta copia de Croisquessein"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS ne trouve pas le service en arrière-plan dans cette copie de Croisquessein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコピーの Croisquessein にバックグラウンドサービスが見つかりません"
+          }
+        }
+      }
+    },
+    "serviceSettings.status.notRegistered" : {
+      "comment" : "Settings → Background service: the agent is not registered as a login item.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet nicht bei der Anmeldung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does not start at login"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se inicia al iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne démarre pas à l’ouverture de session"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ログイン時に起動しません"
+          }
+        }
+      }
+    },
+    "serviceSettings.status.requiresApproval" : {
+      "comment" : "Settings → Background service: registered, but the user must allow it in System Settings → Login Items.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf deine Freigabe in den Systemeinstellungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your approval in System Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando tu aprobación en Ajustes del Sistema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre autorisation dans Réglages Système"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定での許可を待っています"
+          }
+        }
+      }
+    },
+    "serviceSettings.status.unavailable" : {
+      "comment" : "Settings → Background service: this run uses another service label or store folder, so it never registers a login item.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verfügbar, solange Croisquessein mit einem anderen Dienstnamen oder Speicherordner läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available while Croisquessein runs with another service label or store folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disponible mientras Croisquessein se ejecuta con otra etiqueta de servicio u otra carpeta de datos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indisponible tant que Croisquessein utilise un autre libellé de service ou un autre dossier de stockage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "別のサービスラベルまたは保存フォルダで実行中は利用できません"
+          }
+        }
+      }
+    },
+    "serviceSettings.title" : {
+      "comment" : "Settings → Background service: the section's header.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hintergrunddienst"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background service"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servicio en segundo plano"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service en arrière-plan"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックグラウンドサービス"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -170,7 +170,7 @@ tier's role down its leading edge and beside its tier word; an untiered card has
 and a word: eligible (`textPrimary`), waiting on an item (`statusWaiting`), waiting on a decision
 (`statusAttention`), running, built (their status roles) and parked (`statusFailed`). Running,
 built and parked come from Croisquessein's own state, which later slices supply
-([D-19](../DECISIONS.md)). Hovering a card raises it to `raised` with a ring in its tier's role and
+([D-20](../DECISIONS.md)). Hovering a card raises it to `raised` with a ring in its tier's role and
 draws its lines, beneath the cards, to each item it waits on and each that waits on it; nothing
 else draws a line. A stale queue shows its age and the failure in a banner on `raised`.
 

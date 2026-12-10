@@ -55,7 +55,7 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
 
 /// Where an item is in Croisquessein's own work, which the queue does not say. Sessions (S-35),
 /// outcomes (S-41) and parking (S-23, S-37) fill it; until they do the board is given none
-/// ([D-19](DECISIONS.md)).
+/// ([D-20](DECISIONS.md)).
 public enum ItemProgress: String, Sendable {
     case running
     case built

@@ -63,7 +63,17 @@ launchctl print gui/$(id -u)/com.pipe-nightmare.croisquessein.agent   # the job 
 launchctl bootout gui/$(id -u)/com.pipe-nightmare.croisquessein.agent # stop it; the app loads it again
 ```
 
-The job lasts until you log out or boot it out; starting at login and coming back after a crash arrive with S-59.
+launchd brings the agent back within seconds when it exits abnormally (`KeepAlive`), and the app reconnects. On the
+first launch the app also registers the agent with macOS's login-item service (`SMAppService`), so it starts at
+login before the app opens; Settings → Background service turns that off and shows what macOS reports: starting at
+login, not registered, or waiting for your approval, with a button to System Settings → Login Items. A run with
+`-CroisquesseinServiceLabel` or `-CroisquesseinStoreFolder` never touches Login Items. With starting at login off,
+the job lasts until you log out or boot it out.
+
+```sh
+kill -9 "$(pgrep -x CroisquesseinAgent)"; sleep 3; pgrep -x CroisquesseinAgent   # a new process id
+sfltool dumpbtm | grep -A6 croisquessein                                         # the login item macOS holds
+```
 
 ## Layout
 

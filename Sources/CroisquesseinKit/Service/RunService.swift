@@ -70,6 +70,7 @@ public actor RunService {
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
                 case .setConfigSettings(let settings): try await store.setConfigSettings(settings)
                 case .setWorkSourceSettings(let settings): try await store.setWorkSourceSettings(settings)
+                case .setLoginSettings(let settings): try await store.setLoginSettings(settings)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -96,12 +97,14 @@ public actor RunService {
         var searchPath = CLISearchPath.standard
         var config = ConfigSettings()
         var workSource = WorkSourceSettings()
+        var login = LoginSettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
                 searchPath = try await store.cliSearchPath()
                 config = try await store.configSettings()
                 workSource = try await store.workSourceSettings()
+                login = try await store.loginSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -109,6 +112,7 @@ public actor RunService {
         }
         return ServiceState(
             engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
-            cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource)
+            cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
+            loginSettings: login)
     }
 }

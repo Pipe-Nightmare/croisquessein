@@ -26,6 +26,8 @@ public final class MenuBarModel {
     public private(set) var cliSearchPathText: String
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
+    /// Settings → Background service: starting the agent at login (S-59).
+    public let login: LoginItemController
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
@@ -35,18 +37,23 @@ public final class MenuBarModel {
 
     /// Talks to the run service through `client`. Accounts and settings arrive once `reload()`
     /// has read them. `defaultCLISearchPath` applies until then; tests pass an empty one, so a
-    /// test that never sets a path cannot reach a real CLI.
+    /// test that never sets a path cannot reach a real CLI. `login` defaults to a controller that
+    /// cannot register, so a test never touches Login Items.
     public init(
-        client: ServiceClient, locator: CLILocator = CLILocator(), defaultCLISearchPath: CLISearchPath = .standard
+        client: ServiceClient, locator: CLILocator = CLILocator(), defaultCLISearchPath: CLISearchPath = .standard,
+        login: LoginItemController? = nil
     ) {
         self.client = client
+        self.login = login ?? LoginItemController(registrar: nil, client: client)
         self.locator = locator
         cliSearchPathText = defaultCLISearchPath.text
     }
 
     /// For the app's launch: connects to the background agent, loading it from the app bundle's
     /// launchd property list if it is not running, then reads its state and looks for each CLI.
-    /// `-CroisquesseinStoreFolder` and `-CroisquesseinServiceLabel` pass through to the agent.
+    /// `-CroisquesseinStoreFolder` and `-CroisquesseinServiceLabel` pass through to the agent. With
+    /// neither given, it then registers the agent to start at login if Settings says so (S-59);
+    /// with either, it never touches Login Items.
     public static func launch(
         appBundle: URL = Bundle.main.bundleURL, defaults: UserDefaults = .standard
     ) -> MenuBarModel {
@@ -55,9 +62,14 @@ public final class MenuBarModel {
         let storeFolder = moved ? Store.folder(defaults: defaults) : nil
         let launcher = AgentLauncher(label: label, appBundle: appBundle, storeFolder: storeFolder)
         let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
-        let model = MenuBarModel(client: client)
+        let ownAgent = label == ServiceIdentity.label && !moved
+        let login = LoginItemController(
+            registrar: ownAgent ? SystemLoginRegistrar() : nil, client: client,
+            bootOutLoadedAgent: { try await launcher.bootOut() })
+        let model = MenuBarModel(client: client, login: login)
         Task {
             await model.reload()
+            await login.launch()
             await model.locateCLIs()
         }
         return model

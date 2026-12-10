@@ -14,7 +14,6 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
 | S-19 — Every item gets its own worktree | AGENTS | Swift and `git worktree` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
-| S-59 — Croisquessein's service starts at login and comes back after a crash | FOUNDATION | Swift, `SMAppService` and launchd agents |
 **Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
 S-07, S-08 and S-11. S-11 landed on 2026-12-10, opening S-12. S-08 landed on 2026-12-10, opening S-09 and S-10. S-04
 landed on 2026-12-10 with Greg's look owed, opening S-05 (INTERFACE). S-05 landed on 2026-12-10 with Greg's look
@@ -23,6 +22,7 @@ S-16 and S-19 (AGENTS) and S-31 (LOOP). S-12 landed on 2026-12-10; it opens noth
 S-17. S-31 landed on 2026-12-10, opening S-32 (INTERFACE) and S-40 (LOOP). S-10 landed on 2026-12-10, opening S-59
 (FOUNDATION). S-40 landed on 2026-12-10; it opens nothing yet, since S-41 and S-50 also wait on other slices.
 S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits on S-19.
+S-59 landed on 2026-12-10; it opens nothing, and FOUNDATION has no slice left in v1.0.0.
 S-32 landed on 2026-12-10 with Greg's look owed; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
 slices.
 When Greg's approval of S-02 is recorded: S-06 (DESIGN).
