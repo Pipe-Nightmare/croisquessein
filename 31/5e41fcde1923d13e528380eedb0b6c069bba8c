@@ -1,0 +1,77 @@
+Sources/CroisquesseinKit/Adapters/CodexUsageSource.swift
+  s_453bc945f5f45a::t_567abf7f240120 1-120
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_453bc945f5f45a::t_febe8c44130acc 1-175
+Tests/Fixtures/usage/codex-weekly-only/2026/12/10/rollout-2026-12-10T11-40-00-0193a1d9-4e5f-7a60-9b72-c83d94e05f16.jsonl
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-2
+Sources/CroisquesseinKit/Store/Migrations/M003Usage.swift
+  s_453bc945f5f45a::t_ecb90312959be2 1-18
+DECISIONS.md
+  s_453bc945f5f45a::t_e75fa8b81668f2 436-466
+Tests/Fixtures/usage/claude-status-five-hour.json
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-9
+Tests/Fixtures/usage/codex-sessions/2026/12/10/rollout-2026-12-10T11-00-00-0193a1c4-1d2e-7f30-8a41-b52c63d74e85.jsonl
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-4
+Tests/CroisquesseinKitTests/LedgerTests.swift
+  s_453bc945f5f45a::t_f2d342d91b2fc3 1-142,144-168
+  s_453bc945f5f45a::t_e75fa8b81668f2 143
+SLICES.md
+  s_453bc945f5f45a::t_e75fa8b81668f2 142
+Tests/CroisquesseinKitTests/UsageSourceTests.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 27,52,67,147,191,195,199
+  s_453bc945f5f45a::t_e0f34120dc48bd 1-26,28-51,53-66,68-146,148-190,192-194,196-198,200-203
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 23-25,29,35-39,44,59-60,110-111,124-125,166-167,169-171,196-205,212-213
+Sources/CroisquesseinKit/Ledger/UsageSnapshot.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-150
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 46-47,51,58,93-94
+Tests/Fixtures/scenarios/usage-reported.json
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-11
+Tests/Fixtures/usage/claude-status-malformed.json
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-4
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_e75fa8b81668f2 472-512
+Sources/CroisquesseinKit/Adapters/ClaudeUsageSource.swift
+  s_453bc945f5f45a::t_461f60682b0ce0 1-7,9-103
+  s_453bc945f5f45a::t_45025935abd4a4 8
+Tests/Fixtures/usage/claude-status-both.json
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-14
+Tests/Fixtures/usage/codex-sessions/2026/12/09/rollout-2026-12-09T20-00-00-0193a1b2-6c7d-7e8f-9a0b-1c2d3e4f5a6b.jsonl
+  s_453bc945f5f45a::t_e75fa8b81668f2 1-3
+ROADMAP.md
+  s_453bc945f5f45a::t_e75fa8b81668f2 33
+Sources/CroisquesseinKit/Ledger/Ledger.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 176-186,190,195-196,208-209
+  s_453bc945f5f45a::t_423524f4e77015 1-175,187-189,191-194,197-207,210-214
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 48-49,53,60,95-96
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 23-24,28,34,42,54,63
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_61199112a13573 251-253
+  s_453bc945f5f45a::t_8e4239676edb30 248-250
+  s_453bc945f5f45a::t_1817b0548409c9 254-256
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 10
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_453bc945f5f45a::t_e75fa8b81668f2 129-130
+LANES.md
+  s_453bc945f5f45a::t_e75fa8b81668f2 17,30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "315e41fcde1923d13e528380eedb0b6c069bba8c",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
