@@ -5,6 +5,7 @@ App/Croisquessein/AppIcon.icon/Assets/2-car-dark.svg
   s_b5171578e83101::t_59fdbb35f52a11 1-5
 docs/DEVELOPMENT.md
   s_b5171578e83101::t_f14002b4052c15 66
+  s_b5171578e83101::t_f7dcf658a61079 5-7,28-31
 App/Croisquessein/AppIcon.icon/Assets/2-car-light.svg
   s_b5171578e83101::t_c15c89845aa808 1-5
 App/Croisquessein/Assets.xcassets/Contents.json
@@ -34,7 +35,7 @@ test/check_brand.py
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.7",
-  "base_commit_sha": "14f910c89efa2e4d3fceedf4c1fd4bcb138f9365",
+  "base_commit_sha": "4a3d45d12b97b48ea6a42a859767c427fd0aab40",
   "prompts": {},
   "sessions": {
     "s_b5171578e83101": {
