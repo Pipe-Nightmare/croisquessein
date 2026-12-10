@@ -1,16 +1,16 @@
 Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift
   s_b5171578e83101::t_51098f40df72e2 34-38
-  s_b5171578e83101::t_211a7b7a80a2b0 1-33,39-69
+  s_b5171578e83101::t_211a7b7a80a2b0 1-33,1-6,8-33,39-69
 Sources/CroisquesseinKit/Config/AtomicWrite.swift
   s_b5171578e83101::t_51098f40df72e2 1-71
 docs/adapters/config-render.md
-  s_b5171578e83101::t_af0dd801e03e33 1-62
+  s_b5171578e83101::t_af0dd801e03e33 1-62,1-4,6-26,28-62
 Sources/CroisquesseinKit/Config/CanaryValue.swift
   s_b5171578e83101::t_0545479417ea94 1-31
 Tests/Fixtures/source/AGENTS.md
   s_b5171578e83101::t_51098f40df72e2 1-4
 LANES.md
-  s_b5171578e83101::t_51098f40df72e2 16,19-20
+  s_b5171578e83101::t_51098f40df72e2 15,16,19-20
 Tests/CroisquesseinKitTests/RulesRendererTests.swift
   s_b5171578e83101::t_6287feda13beb2 1-17,19-311
   s_b5171578e83101::t_b4900130dc5b3c 18
@@ -26,17 +26,17 @@ Sources/CroisquesseinKit/Config/ConfigSource.swift
   s_b5171578e83101::t_66ea9b736e5c4c 1-4,6-21,23-176
   s_b5171578e83101::t_51098f40df72e2 5,22
 docs/slices/v1.0.0.md
-  s_b5171578e83101::t_51098f40df72e2 43-81
+  s_b5171578e83101::t_51098f40df72e2 43-81,43-45,48-81
 DECISIONS.md
-  s_b5171578e83101::t_51098f40df72e2 158-200
+  s_b5171578e83101::t_51098f40df72e2 158-200,158,184-207,209-224
 docs/DEVELOPMENT.md
-  s_b5171578e83101::t_57d483cc1e5f36 74-80
+  s_b5171578e83101::t_57d483cc1e5f36 74-80,97-103
 ROADMAP.md
   s_b5171578e83101::t_51098f40df72e2 28
 SLICES.md
-  s_b5171578e83101::t_51098f40df72e2 127,410-412
+  s_b5171578e83101::t_51098f40df72e2 127,410-412,410-411
 Sources/croisquessein-dev/main.swift
-  s_b5171578e83101::t_51098f40df72e2 20
+  s_b5171578e83101::t_51098f40df72e2 20,21
 Tests/Fixtures/source/skills/check-links/SKILL.md
   s_b5171578e83101::t_51098f40df72e2 1-6
 Sources/CroisquesseinKit/Config/CodexRenderTarget.swift
