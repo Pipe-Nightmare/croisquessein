@@ -26,7 +26,8 @@ import Foundation
 /// stream, against a scratch store on the scenario's clock.
 ///
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
-/// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it.
+/// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it. With
+/// `usage` set, a `run` step that ends at a limit records the limit error in the ledger (S-27).
 ///
 /// Every session runs through its adapter's `EnvironmentPolicy` (S-25): `inherited` stands for
 /// Croisquessein's own environment, `environment` for Settings → Environment, and the fixture
@@ -373,6 +374,14 @@ public struct ScenarioRunner: Sendable {
                 sessions.append(Self.record(
                     request: request, executable: executable, adapter: adapter, events: events,
                     startedAt: startedAt, endedAt: clock.now))
+                if scenario.usage != nil, let exit = sessions.last?.exit,
+                   let limit = LimitError(provider: adapter.provider, at: clock.now, exit: exit, events: events) {
+                    if ledger == nil {
+                        ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
+                    }
+                    await ledger?.recordLimit(limit)
+                    usage = await ledger?.state
+                }
             } else if let item = step.worktree ?? step.landed {
                 let label = step.worktree != nil ? "worktree \(item)" : "landed \(item)"
                 steps.append(.init(step: label, clock: clock.now))
@@ -384,11 +393,7 @@ public struct ScenarioRunner: Sendable {
             } else if step.readUsage == true {
                 steps.append(.init(step: "read usage", clock: clock.now))
                 if ledger == nil {
-                    ledger = try await Ledger(
-                        store: Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true)),
-                        sources: (scenario.usage ?? UsageSettings(claudeStatusFile: "", codexSessions: ""))
-                            .sources(home: home, base: folder, clock: clock),
-                        clock: clock)
+                    ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
                 }
                 usage = await ledger?.refresh()
             } else if let canary = step.canary {
@@ -624,6 +629,18 @@ public struct ScenarioRunner: Sendable {
                 executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
                 grace: grace, verification: verification, policy: policy), executable)
         }
+    }
+
+    /// The ledger `readUsage` steps and limit errors go to, over a scratch store, reading the
+    /// scenario's `usage` paths from its folder.
+    private static func usageLedger(
+        _ scenario: Scenario, folder: URL, home: URL, scratch: URL, clock: ScenarioClock
+    ) async throws -> Ledger {
+        try await Ledger(
+            store: Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true)),
+            sources: (scenario.usage ?? UsageSettings(claudeStatusFile: "", codexSessions: ""))
+                .sources(home: home, base: folder, clock: clock),
+            clock: clock)
     }
 
     /// The export as written to disk: pretty, sorted keys, ISO 8601 times.

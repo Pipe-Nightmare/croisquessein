@@ -735,3 +735,36 @@ exist fails the launch rather than being skipped. The scenario runner allows the
 **Affected items.** S-25; S-34 and S-37 (launch sessions with the stored policy); S-22 (relaunches through it).
 **Reconsider** if either CLI documents another credential variable or a different directory option, or when Greg
 names the paths a session needs by default.
+
+## D-31 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The probe after a cooldown's reset is the adapter's `readUsage()`, never a
+> headless call. Only a figure seen at or after the reset that is still full keeps the account cooling; anything else
+> returns it to work. A limit error fills the window its message names, else the reported window whose reset is
+> within 30 minutes of the stated one, else the fullest reported window, else the five-hour window. Cooldowns are
+> stored under `usage.cooldowns` in the `settings` table, and a `run` step in a scenario with `usage` paths records
+> its limit error in the scenario's ledger.
+**Context.** S-27's brief asks for "the adapter's `readUsage()`, or the cheapest headless call the CLI allows: check
+which", and marks "the window" full without saying which window a limit error belongs to. Claude Code names its
+window only in two of its four messages, Codex names none, and S-16 and S-17 parse a stated reset but no window.
+Claude Code's status file and Codex's session logs change only when a session runs, so a probe at the reset may read
+a figure from before it. The brief names a `limit-cooldown` scenario but not the scenario runner, which AGENTS holds,
+and S-18 (SAFETY) and S-20 (AGENTS), in flight beside it, change it too.
+**Options considered.** For the probe: (1) `readUsage()` (chosen); (2) a one-turn headless prompt, which costs tokens
+on every probe and, on Claude Code, needs a session to refresh the status file anyway. For a stale figure: (a) keep
+cooling until a fresh figure arrives, which could hold an account forever when no session runs; (b) let the reset
+decide and rely on a new limit error (chosen). For the window: (i) always the five-hour window, wrong for a weekly
+limit and for weekly-only plans; (ii) the chain above (chosen). For the scenario: (A) a small `run`-step hook in the
+runner, kept to a few lines so it merges in beside S-18's and S-20's changes (chosen); (B) no scenario, losing the
+brief's demonstration.
+**Reasons.** (1) and (b) never spend tokens or block an account on missing data, and the provider's reset is the best
+evidence there is; a still-limited account is caught by its next session's limit error, which cools it again at once.
+(ii) uses every clue a message or report gives before guessing. Storing cooldowns follows S-26's stored settings.
+**Consequences.** An account can take one item after its reset that hits the limit again; that session's limit error
+cools it again, so the cost is one short failed session. A message naming no window, with no reported figures, cools
+the five-hour window even if the weekly one ran out; its stated reset is still honoured, so the account waits the
+right time.
+**Affected items.** S-27; S-28 (adds reserve and pacing to `UsageEligibility`); S-33 (shows the cooling window);
+S-42 (calls `recordLimit` and `eligibility(for:)`).
+**Reconsider** when a CLI reports which window a limit error belongs to, or if real use shows accounts sent work
+straight back into their limit.

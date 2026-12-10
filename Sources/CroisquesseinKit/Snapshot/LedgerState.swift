@@ -26,8 +26,9 @@ public struct LedgerState: Codable, Equatable, Sendable {
     }
 }
 
-/// One account's usage: the newest good snapshot, how the last read went, and each window's
-/// reading from that snapshot.
+/// One account's usage: the newest good snapshot, how the last read went, any cooldown after a
+/// limit error (S-27), and each window's reading: the cooldown's full inferred window over the
+/// snapshot's figure for it.
 public struct AccountUsage: Codable, Equatable, Sendable {
     public var provider: Provider
     /// The newest good snapshot. A failed read never clears it.
@@ -38,22 +39,36 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     public var note: String?
     /// The latest read's failure, or nil when it did not fail.
     public var failure: UsageFailure?
+    /// The cooldown a limit error started, until its probe returns the account to work.
+    public var cooldown: Cooldown?
+    /// Every cooling and return to work since the ledger opened, oldest first.
+    public var cooldownLog: [CooldownEvent]
 
     public init(
         provider: Provider, snapshot: UsageSnapshot? = nil, readAt: Date? = nil, note: String? = nil,
-        failure: UsageFailure? = nil
+        failure: UsageFailure? = nil, cooldown: Cooldown? = nil, cooldownLog: [CooldownEvent] = []
     ) {
         self.provider = provider
         self.snapshot = snapshot
         self.readAt = readAt
         self.note = note
         self.failure = failure
+        self.cooldown = cooldown
+        self.cooldownLog = cooldownLog
+    }
+
+    /// Whether the account may take new work, as far as its usage goes: cooling refuses it.
+    public var eligibility: UsageEligibility {
+        cooldown.map { .cooling(until: $0.until) } ?? .eligible
     }
 
     /// Every window, in `UsageWindowKind` order, each with its figure or "no data".
     public var windows: [UsageWindowReading] {
         UsageWindowKind.allCases.map { kind in
-            UsageWindowReading(
+            if let cooldown, cooldown.window == kind {
+                return UsageWindowReading(kind: kind, figure: cooldown.figure, source: .inferred, observedAt: cooldown.since)
+            }
+            return UsageWindowReading(
                 kind: kind, figure: snapshot?.window(kind),
                 source: snapshot?.source, observedAt: snapshot?.observedAt)
         }
@@ -64,10 +79,11 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case provider, snapshot, readAt, note, failure, windows
+        case provider, snapshot, readAt, note, failure, windows, cooldown, cooldownLog, eligibility
     }
 
-    /// `windows` is written for a reader of the file and derived again on reading, never read.
+    /// `windows` and `eligibility` are written for a reader of the file and derived again on
+    /// reading, never read.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         provider = try container.decode(Provider.self, forKey: .provider)
@@ -77,16 +93,21 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         }
         note = try container.decodeIfPresent(String.self, forKey: .note)
         failure = try container.decodeIfPresent(UsageFailure.self, forKey: .failure)
+        cooldown = try container.decodeIfPresent(Cooldown.self, forKey: .cooldown)
+        cooldownLog = try container.decodeIfPresent([CooldownEvent].self, forKey: .cooldownLog) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(provider, forKey: .provider)
         try container.encode(windows, forKey: .windows)
+        try container.encode(eligibility.description, forKey: .eligibility)
         try container.encodeIfPresent(snapshot, forKey: .snapshot)
         try container.encodeIfPresent(readAt.map(ISO8601Text.text), forKey: .readAt)
         try container.encodeIfPresent(note, forKey: .note)
         try container.encodeIfPresent(failure, forKey: .failure)
+        try container.encodeIfPresent(cooldown, forKey: .cooldown)
+        if !cooldownLog.isEmpty { try container.encode(cooldownLog, forKey: .cooldownLog) }
     }
 }
 
