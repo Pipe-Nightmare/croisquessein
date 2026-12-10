@@ -3,7 +3,7 @@ Sources/CroisquesseinUI/Resources/App.xcstrings
 DECISIONS.md
   s_453bc945f5f45a::t_02597697caac41 324-325,365-390
 docs/slices/v1.0.0.md
-  s_453bc945f5f45a::t_02597697caac41 322-356
+  s_453bc945f5f45a::t_02597697caac41 322-356,363-397
 Sources/CroisquesseinUI/Settings/SettingsView.swift
   s_453bc945f5f45a::t_02597697caac41 21
 Sources/CroisquesseinKit/Service/LoginRegistration.swift
@@ -20,7 +20,7 @@ Sources/CroisquesseinKit/Service/AgentLauncher.swift
   s_453bc945f5f45a::t_02597697caac41 6-8,75-83
   s_453bc945f5f45a::t_4315744cf83d4d 84-86
 docs/ADAPTERS.md
-  s_453bc945f5f45a::t_02597697caac41 256,269-275
+  s_453bc945f5f45a::t_02597697caac41 256,269-275,298,311-317
 Sources/CroisquesseinTestSupport/FakeLoginRegistrar.swift
   s_453bc945f5f45a::t_02597697caac41 1-67
 Sources/CroisquesseinKit/Service/RunService.swift
@@ -32,7 +32,7 @@ Tests/CroisquesseinKitTests/LoginRegistrationTests.swift
   s_453bc945f5f45a::t_047ad068239f09 106-108
   s_453bc945f5f45a::t_1995cd28b3a1cf 111-113
 LANES.md
-  s_453bc945f5f45a::t_02597697caac41 23
+  s_453bc945f5f45a::t_02597697caac41 23,26
 Sources/CroisquesseinKit/Service/ServiceProtocol.swift
   s_453bc945f5f45a::t_02597697caac41 33-34,62-63,67-68,77
 Tests/CroisquesseinKitTests/ServiceClientTests.swift
