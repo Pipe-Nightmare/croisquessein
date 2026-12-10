@@ -32,16 +32,16 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-06 — A beautiful README | DESIGN | ready | Visual design; Markdown and HTML |
 | S-15 — The Config view | INTERFACE | ready | SwiftUI and an eye for detail |
 | H-01 — Config calls `Process` directly | CONFIG | ready | Swift and processes |
+| S-21 — Everything a session leaves is captured on exit | AGENTS | ready | Swift concurrency, processes, `git` |
 | S-18 — A clean stop ends only the session's own processes | SAFETY | in flight, [#15](https://github.com/Pipe-Nightmare/croisquessein/pull/15) | Swift, processes and signals |
-| S-20 — Work is snapshotted to a hidden ref | AGENTS | ready | Swift and `git` |
 | S-25 — A session sees only its allowlisted environment | SAFETY | ready, after S-18 | Swift and processes |
 | S-27 — A limit error cools the account until its reset | LEDGER | in flight, [#12](https://github.com/Pipe-Nightmare/croisquessein/pull/12) | Swift; testing with a manual clock |
 | S-69 — The account's remote CI queue is read | FORGE | ready | Swift; a JSON command contract; testing with a manual clock |
 
-**Next to open.** S-27 opens S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-14 landed on
-2026-12-10, opening S-15 (INTERFACE); S-21 (AGENTS) also waits on S-20. S-18 opens nothing alone: S-22 and S-23 also
-wait on S-21, and S-35 on S-34. S-25 opens nothing. S-69 opens S-71 (ACCOUNTS) once S-33 lands; S-70 also waits on S-37 and S-67. S-06 opens S-58
-once S-47 lands.
+**Next to open.** S-27 opens S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-14 and S-20 landed on
+2026-12-10, opening S-15 (INTERFACE) and S-21 (AGENTS). S-18 opens nothing alone: S-22 and S-23 also wait on S-21, and
+S-35 on S-34. S-25 opens nothing. S-69 opens S-71 (ACCOUNTS) once S-33 lands; S-70 also waits on S-37 and S-67. S-06
+opens S-58 once S-47 lands.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -54,7 +54,7 @@ once S-47 lands.
 | INTERFACE | S-15, S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
 | ACCOUNTS | S-33, S-38, S-57, S-71 | — | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | H-01 | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
-| AGENTS | S-20, S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
+| AGENTS | S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19, S-20 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-18, S-23, S-24, S-25 | — | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | S-27, S-28, S-29, S-30 | — | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
@@ -165,7 +165,7 @@ Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-4
 The expected shape of the rest of the build if each item takes one session, not a promise. Lanes in one step run
 side by side; each lane takes its items in its own order as their dependencies land.
 
-1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-20 (AGENTS), S-27 (LEDGER), S-69 (FORGE).
+1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-27 (LEDGER), S-69 (FORGE).
 2. S-15 (INTERFACE), S-21 (AGENTS), S-28 (LEDGER), S-33 (ACCOUNTS).
 3. S-22 (AGENTS), S-23 then S-24 (SAFETY), S-29 then S-30 (LEDGER), S-34 (DISPATCH), S-41 (LOOP), S-71 (ACCOUNTS).
 4. S-35 then S-36 (INTERFACE), S-37 (DISPATCH), S-38 (ACCOUNTS), S-50 (LOOP), S-73 (IMPROVE).

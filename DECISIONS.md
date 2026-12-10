@@ -506,6 +506,35 @@ worked around by landing code with its row left open. Twenty slices waited on on
 **Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
 for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
 acceptance evidence.
+## D-26 · Where does S-20 keep its snapshots, when is a worktree abandoned, and how does the scenario stand in for the CLI? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Snapshots go to `refs/croisquessein/snapshots/<item>`, not
+> `refs/croisquessein/<item>`. A worktree is abandoned once it has had no session for 7 days (Settings → Worktrees,
+> 1 to 90 days), counted from the last session's end or, with none, from the worktree's creation. An item's first
+> snapshot has its worktree's `HEAD` as parent. The `snapshot-edits` scenario's `exit` step stands for the CLI exiting;
+> the real exit hook is `Snapshotter.snapshotting(_:worktree:every:)`, tested with the fake `claude`.
+**Context.** SPEC names the ref `refs/croisquessein/<item>`, and S-19 named each item's branch `croisquessein/<item>`.
+git reads a short name `x` as `refs/x` before `refs/heads/x`, so with both refs `git push origin croisquessein/S-20`
+fails with "src refspec matches more than one", and `git checkout croisquessein/S-20` warns the same way. SPEC gives
+no default abandon time and lists snapshot defaults as an open question. S-20's Owns gives the scenario runner only
+"an edit step", but its Demonstrate needs the CLI's exit; a `run` step in the item's worktree would rewrite the
+section S-18 (#15) and S-27 (#12) are both changing.
+**Options considered.** For the ref: (1) `refs/croisquessein/snapshots/<item>` (chosen); (2) keep SPEC's name and
+rename the branches, which changes S-19's landed contract and every existing branch; (3) keep both and make every
+command spell the branch in full, which leaves the user's own short-name commands broken. For the abandon time: 7
+days (chosen), 3 days, or 30. For the exit: an `exit` step that calls the same snapshot as the hook (chosen), or the
+`run` step working in the item's worktree.
+**Reasons.** Option 1 is still a hidden ref under `refs/croisquessein/`, still never pushed by a branch push, and
+leaves every branch name as S-19 made it. Seven days outlasts a weekend and a week's reset on either account, so a
+worktree waiting on a reset is not taken from under it; the final snapshot keeps its work either way. The `exit` step
+keeps the scenario change to new steps, so the other lanes' open changes to `run` merge cleanly.
+**Consequences.** S-21 and S-22 read and restore `Snapshotter.ref(for:)`. The snapshot interval defaults to SPEC's 3
+minutes. Snapshot commits carry Croisquessein's own name and the clock's time, so they never need the user's git
+identity or signing setup.
+**Affected items.** S-20; S-21 (the snapshot tree it diffs); S-22 (checks the snapshot ref out); S-23 (no-progress reads
+the snapshot tree).
+**Reconsider** when Greg names the ref, the abandon time or the snapshot interval, or when phase 3 tunes the defaults.
+
 
 ## D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION
 
