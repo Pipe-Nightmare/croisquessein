@@ -1,0 +1,90 @@
+Tests/Fixtures/scenarios/stop-stubborn.json
+  s_453bc945f5f45a::t_00a53f17b4d60b 1-12
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_a7dddba5a4980d 13-14,61-66
+  s_453bc945f5f45a::t_8d0ec3b3ab5ad9 67
+Tests/CroisquesseinKitTests/ClaudeAdapterTests.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 51,56-58
+DECISIONS.md
+  s_453bc945f5f45a::t_00a53f17b4d60b 465-494
+LANES.md
+  s_453bc945f5f45a::t_00a53f17b4d60b 30
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_453bc945f5f45a::t_00a53f17b4d60b 1-186
+Tests/Fixtures/bin/codex
+  s_453bc945f5f45a::t_00a53f17b4d60b 27
+SLICES.md
+  s_453bc945f5f45a::t_00a53f17b4d60b 134
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 75,105,115,124-125
+Tests/CroisquesseinKitTests/CodexAdapterTests.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 36,41-43
+Tests/CroisquesseinKitTests/CleanStopTests.swift
+  s_453bc945f5f45a::t_2e6b25d48a60fe 1-277,284-285
+  s_453bc945f5f45a::t_7c40a6432cdefa 278-283
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_fa3504cd6556d2 170-171
+  s_453bc945f5f45a::t_321d5d30f4a685 263-302
+Sources/CroisquesseinKit/Adapters/CleanStop.swift
+  s_453bc945f5f45a::t_02ffef5d36aeab 69
+  s_453bc945f5f45a::t_3a678b767bf227 1-68,70-95,97-99,103-128,139,144-145,161,163,173-191
+  s_453bc945f5f45a::t_b241005382b436 100-102
+  s_453bc945f5f45a::t_98910ad404c1ba 96
+  s_453bc945f5f45a::t_8b7a883ebc652e 129-131,136-138
+  s_453bc945f5f45a::t_113e76b8b29e16 140-143
+  s_453bc945f5f45a::t_d068dc9fe51c77 146-148,158-160
+  s_453bc945f5f45a::t_e7ee680d309b4b 162
+  s_453bc945f5f45a::t_028a900b3cb0cf 164-166,170-172
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 48-51,55-56,63-64,82,107-112
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_00a53f17b4d60b 512-553
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 37-38,72-73,79,91
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 18,65
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 32-33,111,161-165
+  s_453bc945f5f45a::t_e1c706930026b9 166-167
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 23
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 27-31,36,43-44,47,54-55,84-90,132-143,166-167,179-180,188,192,233-234,236-237,242-264,313-368,434-439,443-444,447-448,462,479,547-548,551,553-558,565,573,575-592,594,608-688
+Sources/CroisquesseinKit/Adapters/VerificationAdapter.swift
+  s_453bc945f5f45a::t_41d5c6c463aabf 1-4,6-21,54-135
+  s_453bc945f5f45a::t_00a53f17b4d60b 22-53
+  s_453bc945f5f45a::t_f0c66cf1cf2062 5
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 38-49,53-55,60,71-73,76-82,168-172
+Tests/Fixtures/streams/stubborn.jsonl
+  s_453bc945f5f45a::t_00a53f17b4d60b 1-4
+ROADMAP.md
+  s_453bc945f5f45a::t_75f9ba48c649db 30
+  s_453bc945f5f45a::t_00a53f17b4d60b 32
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_453bc945f5f45a::t_00a53f17b4d60b 46-49,53-54,61-62,80,108-113
+Tests/Fixtures/bin/claude
+  s_453bc945f5f45a::t_00a53f17b4d60b 27
+Tests/Fixtures/bin/README.md
+  s_453bc945f5f45a::t_00a53f17b4d60b 30,73-80
+Sources/CroisquesseinUI/Settings/RunSettingsSection.swift
+  s_453bc945f5f45a::t_28b33e23e89579 1-45
+Tests/Fixtures/bin/verify-stop
+  s_453bc945f5f45a::t_00a53f17b4d60b 1-12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a032633a02df001ad8deb16001437d4cef348571",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
