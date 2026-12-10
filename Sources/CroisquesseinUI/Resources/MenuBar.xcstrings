@@ -1,0 +1,150 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "menu.pause" : {
+      "comment" : "A menu bar item, checked while the account is paused. %@ is the provider's name, e.g. Codex.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pausieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre %@ en pause"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を一時停止"
+          }
+        }
+      }
+    },
+    "menu.store.failed" : {
+      "comment" : "Shown in the menu when the database cannot be opened or written. %@ is the reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein konnte seine Datenbank nicht öffnen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein couldn’t open its database: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein no pudo abrir su base de datos: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein n’a pas pu ouvrir sa base de données : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein はデータベースを開けませんでした: %@"
+          }
+        }
+      }
+    },
+    "menu.store.newer" : {
+      "comment" : "Shown in the menu when the database on disk was written by a newer version of the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datenbank stammt von einem neueren Croisquessein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This database is from a newer Croisquessein"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta base de datos es de un Croisquessein más reciente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette base de données vient d’un Croisquessein plus récent"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデータベースは新しい Croisquessein のものです"
+          }
+        }
+      }
+    },
+    "menu.store.newer.detail" : {
+      "comment" : "Below the newer-database line. %1$lld is the file's schema version, %2$lld the newest this build reads.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$lld; dieser Build liest bis Version %2$lld. Sie wurde nicht verändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$lld; this build reads up to %2$lld. It was left untouched."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %1$lld; esta versión lee hasta la %2$lld. No se ha modificado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %1$lld ; cette version lit jusqu’à la %2$lld. Elle n’a pas été modifiée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %1$lld（このビルドが読めるのは %2$lld まで）。変更していません。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

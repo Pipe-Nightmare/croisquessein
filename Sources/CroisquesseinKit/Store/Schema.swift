@@ -1,0 +1,13 @@
+/// The store's schema, as the ordered list of its migrations. A migration's version is its
+/// place in this list, counted from 1, and is the file's `PRAGMA user_version` once applied.
+///
+/// A hub file: each slice that stores something adds one line at the end, taking the next
+/// place as it rebases onto `master`. Never reorder, remove or edit a line that has landed.
+public enum Schema {
+    public static let migrations: [Migration] = [
+        M001Accounts.migration,
+    ]
+
+    /// The version a fully migrated file is at.
+    public static var latestVersion: Int { migrations.count }
+}

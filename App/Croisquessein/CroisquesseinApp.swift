@@ -4,12 +4,15 @@ import SwiftUI
 
 @main
 struct CroisquesseinApp: App {
+    @State private var menuBar = MenuBarModel.launch() // opens the runtime store (S-08)
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
             MainWindow()
         }
         MenuBarExtra {
-            EmptyMenu()
+            MenuBarContent(accounts: menuBar.state) { provider, paused in
+                Task { await menuBar.setPaused(paused, for: provider) }
+            }
         } label: {
             // Labelled explicitly: otherwise the item's accessible name is the image's name.
             // MenuBarGlyph is a template image in Assets.xcassets, so macOS tints it for each bar.

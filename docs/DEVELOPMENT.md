@@ -101,6 +101,35 @@ swift run croisquessein-dev render --source Tests/Fixtures/source --codex-overri
 renders a config source into the given home folder and lists what it wrote and what it refused;
 [adapters/config-render.md](adapters/config-render.md) describes the targets.
 
+## Runtime state
+
+Croisquessein keeps its runtime state in one SQLite file,
+`~/Library/Application Support/Croisquessein/croisquessein.sqlite`, opened through Apple's
+`SQLite3` module by the `Store` actor (`Sources/CroisquesseinKit/Store/`). The file is in WAL
+mode, and `PRAGMA user_version` is its schema version. Read it headless with:
+
+```sh
+sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'select * from accounts'
+```
+
+- **Migrations** are listed in order in `Store/Schema.swift`; a migration's version is its
+  place in that list, counted from 1. A slice that stores something adds one file under
+  `Store/Migrations/` and one line at the end of the list, taking the next place when it
+  rebases onto `master`. Each migration runs in its own transaction, so one that fails leaves
+  the file at the version and tables it had.
+- **A newer file is refused.** When `user_version` is higher than this build knows, the store
+  is not opened, nothing is written to the file, and the menu says the database is from a
+  newer Croisquessein, with both versions.
+- **Accounts** are keyed by provider: Claude Code and Codex are seeded, and a second row for
+  either cannot exist. **Settings** go in the `settings` key/value table
+  (`Store.setting(_:)`, `Store.setSetting(_:for:)`).
+- **Another folder.** Tests pass a temporary folder to `Store(folder:)`. To run the app against
+  a scratch store instead of your own, launch it with a launch argument, which is never saved:
+
+  ```sh
+  open -n build/dd/Build/Products/Debug/Croisquessein.app --args -CroisquesseinStoreFolder /tmp/croisquessein-scratch
+  ```
+
 ## Strings
 
 Every user-facing string lives in a string catalog, one per area, under

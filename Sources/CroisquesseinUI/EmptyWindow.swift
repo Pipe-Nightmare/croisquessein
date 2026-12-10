@@ -43,12 +43,3 @@ public struct EmptyWindow: View {
             .frame(minWidth: 480, maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
     }
 }
-
-/// The menu bar item's menu until S-08 gives it real content: the same one line.
-public struct EmptyMenu: View {
-    public init() {}
-
-    public var body: some View {
-        Text(EmptyWindow.Strings.noWorkSource())
-    }
-}
