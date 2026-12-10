@@ -9,16 +9,18 @@ public struct MenuBarContent: View {
     let accounts: AccountsState
     let clis: [CLIEntry]
     let service: ServiceStatus
+    let config: ConfigState
     let setPaused: (Provider, Bool) -> Void
     @Environment(\.openWindow) private var openWindow
 
     public init(
-        accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus,
+        accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus, config: ConfigState = ConfigState(),
         setPaused: @escaping (Provider, Bool) -> Void
     ) {
         self.accounts = accounts
         self.clis = clis
         self.service = service
+        self.config = config
         self.setPaused = setPaused
     }
 
@@ -29,6 +31,15 @@ public struct MenuBarContent: View {
             NSApplication.shared.activate()
         }
         Text(Strings.serviceLine(service))
+        // S-13: each tool whose last canary failed, until a canary passes.
+        if !config.unconfigured.isEmpty {
+            Divider()
+            ForEach(config.unconfigured, id: \.provider) { tool in
+                let lines = Strings.unconfiguredLines(tool)
+                Label(lines[0], systemImage: "exclamationmark.triangle.fill")
+                ForEach(lines.dropFirst(), id: \.self) { Text($0) }
+            }
+        }
         Divider()
         Text(EmptyWindow.Strings.noWorkSource())
         Divider()
@@ -90,6 +101,19 @@ public struct MenuBarContent: View {
             case .running: return bundle.localizedString(forKey: "menu.service.running", value: nil, table: table)
             case .unavailable(let reason): return format("menu.service.unavailable", bundle, reason)
             }
+        }
+
+        /// The warning for a tool whose last canary failed: "Codex is unconfigured and gets no work",
+        /// then "Canary failed: <reason>".
+        public static func unconfiguredLines(_ tool: ToolConfig, bundle: Bundle? = nil) -> [String] {
+            let bundle = bundle ?? .module
+            return [format("menu.canary.unconfigured", bundle, tool.provider.displayName)]
+                + (tool.reason.map { [format("menu.canary.reason", bundle, $0)] } ?? [])
+        }
+
+        /// Every line of the menu's canary warning, tool by tool; empty when no tool is unconfigured.
+        public static func canaryWarning(_ config: ConfigState, bundle: Bundle? = nil) -> [String] {
+            config.unconfigured.flatMap { unconfiguredLines($0, bundle: bundle) }
         }
 
         /// "Settings…"

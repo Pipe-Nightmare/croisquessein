@@ -10,7 +10,7 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 
 | Slice | Lane | Needs |
 |---|---|---|
-| S-13 — A canary marks each tool configured or unconfigured | AGENTS | Swift and processes |
+| S-14 — A source edit re-renders once it settles | AGENTS | Swift, file events and `git` |
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
 | S-20 — Work is snapshotted to a hidden ref | AGENTS | Swift and `git` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
@@ -27,6 +27,7 @@ S-59 landed on 2026-12-10; it opens nothing, and FOUNDATION has no slice left in
 S-32 landed on 2026-12-10 with Greg's look owed; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
 slices. S-17 landed on 2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 and S-34 also wait on other slices.
 S-19 landed on 2026-12-10, opening S-20 (AGENTS); S-34 also waits on S-33.
+S-13 landed on 2026-12-10, opening S-14 (AGENTS); S-28, S-33 and S-51 also wait on other slices.
 When Greg's approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
