@@ -223,8 +223,8 @@ public struct Eligibility: Equatable, Sendable, CustomStringConvertible {
         if rule.weeklyPacing, let weekly = current.first(where: { $0.kind == .weekly }),
            let used = weekly.usedPercent, let resetsAt = weekly.resetsAt {
             let length = UsageWindowKind.weekly.length
-            let gone = min(max(now.timeIntervalSince(resetsAt - length) / length, 0), 1)
-            let pace = gone * 100
+            // Multiplied before dividing, so a whole-second moment gives the exact pace S-30 releases at.
+            let pace = min(max(now.timeIntervalSince(resetsAt - length) * 100 / length, 0), 100)
             if used > pace { refusals.append(.pacing(usedPercent: used, pacePercent: pace)) }
         }
         return Eligibility(refusals)

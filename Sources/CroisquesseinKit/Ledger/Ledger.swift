@@ -69,8 +69,9 @@ public struct UsageSettings: Codable, Equatable, Sendable {
 /// still showing the limit cools it until the next reset. Cooldowns are stored, so a relaunch
 /// keeps them.
 ///
-/// Each account's usage eligibility (S-28: cooling, reserve, weekly pacing) is judged under the
-/// stored account rules at every read, limit error and question, and kept in `state`.
+/// Each account's usage eligibility (S-28: cooling, reserve, weekly pacing) and next reset (S-30)
+/// are judged under the stored account rules at every read, limit error and question, and kept in
+/// `state`.
 public actor Ledger {
     public private(set) var state: LedgerState
     private let store: Store
@@ -159,13 +160,27 @@ public actor Ledger {
         }
     }
 
+    /// What a ready item waits for (S-30), among `accounts`, the ones that could take it: those
+    /// `accountEligibility(for:)` lets take it now, or the earliest moment one would be.
+    public func itemWait(accounts: [Provider] = Provider.allCases) async -> ItemWait {
+        var judged: [(provider: Provider, eligibility: Eligibility, usage: AccountUsage)] = []
+        for provider in accounts {
+            let eligibility = await accountEligibility(for: provider)
+            judged.append((provider, eligibility, state.account(provider) ?? AccountUsage(provider: provider)))
+        }
+        return ResetSchedule.wait(judged, at: clock.now)
+    }
+
     /// Judges every account's usage under the stored rules, or the defaults when they cannot be
-    /// read.
+    /// read, and finds each next reset (S-30).
     private func assessAll() async {
         let rules = (try? await store.accountRules()) ?? AccountRules()
         let now = clock.now
         for provider in Provider.allCases {
-            update(provider) { $0.eligibility = Eligibility.usage($0, rule: rules[provider], at: now) }
+            update(provider) {
+                $0.eligibility = Eligibility.usage($0, rule: rules[provider], at: now)
+                $0.nextReset = ResetSchedule.nextReset($0, at: now)
+            }
         }
     }
 

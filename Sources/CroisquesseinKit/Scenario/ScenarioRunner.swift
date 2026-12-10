@@ -29,7 +29,8 @@ import Foundation
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it. With
 /// `usage` set, a `run` step that ends at a limit records the limit error in the ledger (S-27).
 /// With `rules` set too (S-28), each account's eligibility under them, with the scenario's
-/// `paused` accounts and any canary steps' results, is recorded after every step.
+/// `paused` accounts and any canary steps' results, is recorded after every step, with each
+/// account's next reset and what a ready item no account can take waits for (S-30).
 ///
 /// Every session runs through its adapter's `EnvironmentPolicy` (S-25): `inherited` stands for
 /// Croisquessein's own environment, `environment` for Settings → Environment, and the fixture
@@ -254,6 +255,11 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         public var clock: Date
         /// `eligible`, or every reason, by account.
         public var accounts: [String: String]
+        /// Each account's next reset, ISO 8601, or `no known reset` (S-30).
+        public var nextResets: [String: String]
+        /// What a ready item that any account could take waits for: `eligible on <accounts>`,
+        /// `held until <time> for <account>` or `held: no known reset` (S-30).
+        public var itemWait: String
     }
 
     /// The remote CI queue after one step, read at that step's clock.
@@ -478,13 +484,21 @@ public struct ScenarioRunner: Sendable {
                 }
                 guard let ledger else { continue }
                 var accounts: [String: String] = [:]
+                var nextResets: [String: String] = [:]
+                var judged: [(provider: Provider, eligibility: Eligibility, usage: AccountUsage)] = []
                 for provider in Provider.allCases {
                     let canary = try await canaryStore?.canaryRecord(provider).eligibility ?? .eligible
-                    accounts[provider.rawValue] = Eligibility.decide(
+                    let eligibility = Eligibility.decide(
                         paused: scenario.paused?.contains(provider) ?? false, canary: canary,
-                        usage: await ledger.eligibility(for: provider)).description
+                        usage: await ledger.eligibility(for: provider))
+                    let account = await ledger.state.account(provider) ?? AccountUsage(provider: provider)
+                    accounts[provider.rawValue] = eligibility.description
+                    nextResets[provider.rawValue] = account.nextReset.map(ISO8601Text.text) ?? "no known reset"
+                    judged.append((provider, eligibility, account))
                 }
-                eligibilityLog.append(.init(step: steps.last?.step ?? "", clock: clock.now, accounts: accounts))
+                eligibilityLog.append(.init(
+                    step: steps.last?.step ?? "", clock: clock.now, accounts: accounts, nextResets: nextResets,
+                    itemWait: ResetSchedule.wait(judged, at: clock.now).description))
                 usage = await ledger.state
             }
         }
