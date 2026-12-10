@@ -7,7 +7,7 @@ Tests/Fixtures/scenarios/codex-limit.json
 Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
   s_453bc945f5f45a::t_08133d0b464662 22-28,45-60,69-76,157-227
 docs/slices/v1.0.0.md
-  s_453bc945f5f45a::t_08133d0b464662 363-398
+  s_453bc945f5f45a::t_08133d0b464662 363-398,398-433
 Sources/CroisquesseinKit/Adapters/CodexEventParser.swift
   s_453bc945f5f45a::t_bb4a0b312deb79 1-185
 Tests/Fixtures/streams/codex-limit.jsonl
