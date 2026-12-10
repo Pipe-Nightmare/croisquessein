@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","session_id":"fixture-session-2","model":"claude-fixture-1","cwd":"/fixture/worktree","tools":["Read","Edit"],"uuid":"u-11"}
+{"type":"rate_limit_event","session_id":"fixture-session-2","uuid":"u-12","rate_limit_info":{"status":"rejected","resetsAt":1796917500}}
+{"type":"assistant","session_id":"fixture-session-2","parent_tool_use_id":null,"uuid":"u-13","error":"rate_limit","message":{"id":"msg_11","type":"message","role":"assistant","content":[{"type":"text","text":"You've hit your session limit · resets 3:45pm"}],"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":300,"num_turns":1,"result":"You've hit your session limit · resets 3:45pm","session_id":"fixture-session-2","total_cost_usd":0,"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"modelUsage":{},"uuid":"u-14"}
+#exit 1
