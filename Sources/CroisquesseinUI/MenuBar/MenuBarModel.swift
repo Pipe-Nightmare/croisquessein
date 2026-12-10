@@ -27,6 +27,7 @@ public final class MenuBarModel {
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
     public private(set) var worktreeSettings = WorktreeSettings()
+    public private(set) var remoteCISettings = RemoteCISettings()
     /// Each tool's canary, as the service last reported it (S-13).
     public private(set) var config = ConfigState()
     /// Settings → Runs (S-18).
@@ -109,6 +110,7 @@ public final class MenuBarModel {
             workSourceSettings = answer.workSourceSettings
             worktreeSettings = answer.worktreeSettings
             stopSettings = answer.stopSettings
+            remoteCISettings = answer.remoteCISettings
         }
     }
 
@@ -163,6 +165,13 @@ public final class MenuBarModel {
     public func setStopSettings(_ settings: StopSettings) -> Task<Void, Never> {
         stopSettings = settings
         return write(.setStopSettings(settings)) {}
+    }
+
+    /// Takes Settings → Remote CI at once, then stores it (S-69).
+    @discardableResult
+    public func setRemoteCISettings(_ settings: RemoteCISettings) -> Task<Void, Never> {
+        remoteCISettings = settings
+        return write(.setRemoteCISettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

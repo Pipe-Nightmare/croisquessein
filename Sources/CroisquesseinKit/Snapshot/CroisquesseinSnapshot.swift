@@ -24,11 +24,13 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var config: ConfigState
     /// Each account's usage windows (S-26). Absent: every window reads "no data".
     public var ledger: LedgerState
+    /// The account's remote CI queue (S-69). Absent: no command set, every runner kind "no data".
+    public var remoteCI: RemoteCIState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
         queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState(),
-        ledger: LedgerState = LedgerState()
+        ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState()
     ) {
         self.version = version
         self.accounts = accounts
@@ -36,6 +38,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.now = now
         self.config = config
         self.ledger = ledger
+        self.remoteCI = remoteCI
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -45,6 +48,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case now
         case config
         case ledger
+        case remoteCI
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -58,6 +62,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         }
         config = try container.decodeIfPresent(ConfigState.self, forKey: .config) ?? ConfigState()
         ledger = try container.decodeIfPresent(LedgerState.self, forKey: .ledger) ?? LedgerState()
+        remoteCI = try container.decodeIfPresent(RemoteCIState.self, forKey: .remoteCI) ?? RemoteCIState()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -68,6 +73,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(now.map(ISO8601Text.text), forKey: .now)
         try container.encode(config, forKey: .config)
         try container.encode(ledger, forKey: .ledger)
+        try container.encode(remoteCI, forKey: .remoteCI)
     }
 
     /// The state before any work source is set: nothing to show yet.

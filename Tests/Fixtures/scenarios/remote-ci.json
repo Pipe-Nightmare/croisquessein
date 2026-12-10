@@ -1,0 +1,10 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "steps": [
+    { "readRemoteCI": "../forge/ci-saturated.json" },
+    { "advance": 90 },
+    { "readRemoteCI": "../forge/ci-idle.json" },
+    { "advance": 180 }
+  ]
+}

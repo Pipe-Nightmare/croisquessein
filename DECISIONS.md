@@ -132,7 +132,12 @@ acceptance in ROADMAP.md is untouched. A *Greg's look* row counts as open in the
 **Reconsider** when Greg rules on this, or when his look rejects a landed slice in a way that forces dependants to be
 rebuilt.
 
-## D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION
+## D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep direction A, the pit-lane C: the pink track curled into a C with the blue car in the gap.**
+>
+> **What was rejected and why.** Direction B (two on the loop) and direction C (never-empty gauge), for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The mark is the **pit-lane C**: a thick pink track curled into a C, open on the
 > right where the pit lane leaves it, with one blue car in the gap. S-02 finishes that direction in `docs/brand/`.
@@ -157,7 +162,12 @@ redrawing S-02's masters and, if S-04, S-06 or S-07 have landed, their artwork; 
 **Affected items.** S-02, and through its artwork S-04, S-06, S-07 and S-39.
 **Reconsider** when Greg looks at S-02 and prefers another direction or asks for a new one.
 
-## D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION
+## D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The app icon is an Icon Composer document, `App/Croisquessein/AppIcon.icon`, built
 > from S-02's masters as a light-and-dark background fill and one group of two layers (track, car), with Icon
@@ -208,7 +218,12 @@ S-34, S-37, S-52, S-53, S-59) may follow the same table-per-section pattern or S
 **Closed** 2026-12-10 by S-09: `SettingsView.swift` registers the section, bound to a `ConfigSettings` stored
 under `config.settings`; the notes are `docs/ADAPTERS.md#render-targets`; Settings keeps one string table per section.
 
-## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION
+## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The Codex skills target defaults to `~/.agents/skills/<name>`, not the
 > `~/.codex/skills/<name>` that SPEC.md's render-target table named. The rules target stays `~/.codex/AGENTS.md`.
@@ -226,7 +241,11 @@ now reads `~/.agents/skills/<name>` for Codex.
 **Affected items.** S-11; S-15 (the Config view shows the path); SPEC.md's render-target table.
 **Reconsider** when Codex moves its skills folder again, or when Greg prefers the older path.
 
-## D-14 · Where does Claude Code's canary file go, and which imports count? — UNATTENDED AGENT DECISION
+## D-14 · Where does Claude Code's canary file go, and which imports count? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
 
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The canary file defaults to `~/.claude/croisquessein-canary.md`, a setting, and the
@@ -263,7 +282,11 @@ table.
 
 **Reconsider** when Claude Code changes its import syntax, or if a real source relies on a nested import.
 
-## D-15 · How does S-31 demonstrate `queue-read` before the scenario runner exists? — UNATTENDED AGENT DECISION
+## D-15 · How does S-31 demonstrate `queue-read` before the scenario runner exists? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
 
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-31 lands without `Tests/Fixtures/scenarios/queue-read.json`. Its demonstration
@@ -298,7 +321,12 @@ with a scenario demonstration that lands after S-16 writes `Tests/Fixtures/scena
 
 **Reconsider** when S-16 lands: the next LOOP slice with a scenario demonstration writes `queue-read.json` and closes
 this.
-## D-16 · How does the app start the background agent before S-59 registers it? — UNATTENDED AGENT DECISION
+## D-16 · How does the app start the background agent before S-59 registers it? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** When the app cannot find the agent's job, it resolves the property list bundled at
 > `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist` against where the app is now (an
@@ -325,7 +353,12 @@ must boot out a job this route loaded first.
 **Revisited** 2026-12-10 by S-59: the route stays for runs the login-item service does not hold (starting at
 login off, a scratch label or store, a failed registration); registering boots its job out first ([D-19](DECISIONS.md)).
 
-## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION
+## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The queue command names the current slice version in an optional top-level
 > `currentVersion` field. A slice of any other version is not eligible; with no `currentVersion`, no slice is. A row is
@@ -364,7 +397,12 @@ bypasses the ruleset. One pull request carries one slice or issue, titled with i
 an unchecked commit reach `master`.
 
 
-## D-19 · How does S-59 show starting at login and its Settings states without Greg at the Mac? — UNATTENDED AGENT DECISION
+## D-19 · How does S-59 show starting at login and its Settings states without Greg at the Mac? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-59 lands with its relaunch-after-`kill -9` demonstration run under a scratch
 > service label, and with its two other demonstrations left to Greg's run of F-01: logging out and in to find the agent
@@ -390,7 +428,12 @@ while the app is open. No Settings captures are committed.
 **Affected items.** S-59; F-01's acceptance; D-16 (its route stays as the fallback).
 **Reconsider** when Greg's F-01 run shows the agent missing after a login, or when a Settings capture body exists.
 
-## D-20 · Where do the board's running, built and parked statuses come from before their slices land? — UNATTENDED AGENT DECISION
+## D-20 · Where do the board's running, built and parked statuses come from before their slices land? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The board reads only `QueueState`, which gives eligible, waiting on an item and
 > waiting on a decision. Running, built and parked are Croisquessein's own state: `BoardViewModel` takes them as an
@@ -415,7 +458,12 @@ optional `now`, so the stale age (and S-33's countdowns) come from the state, ne
 landed state).
 **Reconsider** when S-35 or S-41 lands, or if Greg wants all six statuses in the board's capture pair before then.
 
-## D-21 · How does S-19 get a test repository and a store table before the slices it names? — UNATTENDED AGENT DECISION
+## D-21 · How does S-19 get a test repository and a store table before the slices it names? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-19 creates `TempRepo` itself, and adds its `worktrees` table and its Settings
 > value through the smallest additions to FOUNDATION's store, service and menu bar model: `Store.open()` becomes
@@ -435,7 +483,12 @@ query through `Store.open()` from their own extension instead of adding methods 
 **Affected items.** S-19; S-14 (reuses `TempRepo`); S-20, S-21, S-23 (store their rows the same way).
 **Reconsider** if FOUNDATION wants store queries kept inside `Store.swift`.
 
-## D-22 · How does S-13 ask the canary, judge its answer and reach the menu? — UNATTENDED AGENT DECISION
+## D-22 · How does S-13 ask the canary, judge its answer and reach the menu? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Each CLI is asked `What is the Croisquessein canary? Reply with the value only.`
 > in a new empty folder (Codex with `--skip-git-repo-check`), and passes only when its session completes with a final
@@ -464,7 +517,12 @@ loop call `CanaryChecker`; the menu shows stored failures only.
 and S-51 (show the status).
 **Reconsider** if a real CLI answers the canary in another form, or when S-18's clean stop can bound a canary's time.
 
-## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION
+## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Claude Code's `rate_limits` reach Croisquessein through a status line command the
 > user adds to `~/.claude/settings.json`, which saves its standard input to `~/.claude/croisquessein-status.json`;
@@ -495,7 +553,12 @@ AGENTS, gains a `usage` path pair, a `readUsage` step and a `usage` export field
 **Reconsider** when the installed CLI shows print mode runs the status line or not, when Claude Code documents
 `rate_limits` anywhere else, or when a Settings section for the usage paths is wanted.
 
-## D-24 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION
+## D-24 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The clean stop sends `SIGINT` to the session's process group as the request to end
 > its turn, waits a 10-second grace period, runs the verification-stop command once, then sends `SIGKILL` to the group
@@ -538,7 +601,12 @@ worked around by landing code with its row left open. Twenty slices waited on on
 **Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
 for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
 acceptance evidence.
-## D-26 · Where does S-20 keep its snapshots, when is a worktree abandoned, and how does the scenario stand in for the CLI? — UNATTENDED AGENT DECISION
+## D-26 · Where does S-20 keep its snapshots, when is a worktree abandoned, and how does the scenario stand in for the CLI? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Snapshots go to `refs/croisquessein/snapshots/<item>`, not
 > `refs/croisquessein/<item>`. A worktree is abandoned once it has had no session for 7 days (Settings → Worktrees,
@@ -599,3 +667,31 @@ right time.
 S-42 (calls `recordLimit` and `eligibility(for:)`).
 **Reconsider** when a CLI reports which window a limit error belongs to, or if real use shows accounts sent work
 straight back into their limit.
+
+## D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The command prints `{"format": 1, "runnerKinds": [{"name", "running", "queued",
+> "oldestQueuedAt"}]}`, with `oldestQueuedAt` required only while jobs are queued. Croisquessein works out each kind's
+> oldest wait at the moment of the read and tags the reading `reported`. A kind reads "no data" with no command, before
+> the first good read and when the command does not list it. Settings → Remote CI travels through the run service
+> and the menu bar model as Settings → Worktrees does, and scenarios gain a `readRemoteCI` step. Nothing in the app
+> starts the read loop yet.
+**Context.** S-69's brief gives the contract's fields but not their names, says a missing command reads "no data",
+and leaves open what an unlisted kind reads. Its Owns names a Settings section and a scenario but not the FOUNDATION
+service, protocol and model files every setting passes through since S-10, nor AGENTS' `ScenarioRunner.swift`.
+**Options considered.** For an unlisted kind: (1) "no data" (chosen); (2) zero jobs, taking the list as complete.
+For the wait: (1) worked out at the read, so a stale reading keeps the wait it had (chosen); (2) worked out at every
+view from the snapshot's "now", which grows a wait nobody has seen. For the settings: (1) the smallest additions to
+FOUNDATION's files, following D-21 (chosen); (2) a store-only setting with no Settings section, which drops the
+brief's section. For the loop: (1) `RemoteCI.run()` exists and is tested, started by its first consumer (chosen);
+(2) start it in the run service now, which adds a part of the service's state no view reads yet.
+**Reasons.** S-26's rule is that a missing figure is never zero, and S-70 dispatches on "no data", so reading an
+unlisted kind as idle is the one way the hold could be wrong. A wait measured at the read is a figure the command
+gave; its age says how old. FOUNDATION has no slice left in v1.0.0, and S-18 (now landed) added its setting the same
+way. AGENTS has no slice in flight touching `ScenarioRunner.swift`, and the step is new, beside S-18's.
+**Consequences.** A command must list every kind it watches, with zeros when idle. S-70 starts the loop and reads
+`RemoteCIState.runnerKind(_:at:)` for a repository's kind; S-71 reads `runnerKinds(at:)` with the snapshot's "now".
+A stale reading is marked on each kind, so neither needs `CommandRead` itself.
+**Affected items.** S-69; S-70 (starts the loop, adds the threshold to the same Settings section); S-71 (the card).
+**Reconsider** if Greg wants an unlisted kind read as idle, or the reference setup's command cannot list kinds it
+has not seen used.

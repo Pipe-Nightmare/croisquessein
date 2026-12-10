@@ -573,6 +573,66 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
 
+## Remote CI queue
+
+The remote CI adapter runs a command the user sets that prints the account's remote CI queue: per runner kind, the
+jobs running, the jobs queued and when the oldest queued job was queued ([SPEC.md → Remote
+CI](../SPEC.md#usage-ledger-and-session-rules)). The reference setup's command reads the GitHub Actions runs of the
+account's repositories with its own login, so Croisquessein holds no forge token. Code:
+`Sources/CroisquesseinKit/Forge/RemoteCI.swift` and `RemoteCIAdapter.swift`; the state views read is
+`RemoteCIState` in the snapshot's `remoteCI`.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. Until the saturation hold (S-70) starts it, nothing in the app runs the loop |
+| **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "runnerKinds": [
+    { "name": "macos-latest", "running": 5, "queued": 12, "oldestQueuedAt": "2026-12-10T10:55:00Z" },
+    { "name": "ubuntu-latest", "running": 2, "queued": 0 }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `name` | yes | The runner label a workflow's `runs-on` asks for (`macos-latest`, `xcode-27`), not empty, unique in the list |
+| `running`, `queued` | yes | Jobs running and queued on that kind, 0 or more |
+| `oldestQueuedAt` | when `queued` is above 0 | When the oldest queued job was queued, ISO 8601 |
+
+- **The oldest wait is Croisquessein's.** It is the time from `oldestQueuedAt` to the moment the command was read,
+  on the injected clock, so the command never needs to know the time. A kind with nothing queued has no wait.
+- **No data is never zero.** With no command, before the first good read, or for a kind the command does not list,
+  the kind reads `no data` with no figures at all. A command should list every kind it watches, with zeros when idle.
+- **A failing command never leaves a silent stale queue.** A non-zero exit (with its standard error), a signal, the
+  time limit or output that is not a queue records the failure and when it happened; the last good reading is kept,
+  marked stale, with its age. A command that has never succeeded reads *failed*. Changing the command drops the old
+  reading and reads at once.
+- **A bad row is refused, the rest kept**, as for the work source: a row missing a field, with a negative count,
+  queued jobs but no `oldestQueuedAt`, or an earlier row's name is listed in `refused` with its position and reason.
+  Unknown fields are ignored.
+
+**Doubles.** `Tests/Fixtures/bin/ci-queue` prints the fixture file named by its first argument from
+[`Tests/Fixtures/forge/`](../Tests/Fixtures/bin/README.md#remote-ci-command): `ci-saturated.json` (macOS 12 queued,
+the oldest since 10:55) and `ci-idle.json` (nothing queued). Tests also drive the adapter through `FakeProcessRunner`
+and `ManualClock`; none runs `gh` or reaches the network. A scenario's `readRemoteCI` step reads one fixture through
+`RemoteCI`, and the export's `remoteCI` records the queue after every step from then on:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/remote-ci.json --export <tmp>/out.json
+```
+
+The export shows the saturated reading (`macos-latest` 5 running, 12 queued, a 3900-second wait, `reported`) at ages
+0 and 90 seconds, then the idle one at ages 0 and 180.
+
 ## Background agent
 
 `AgentLauncher` (`Sources/CroisquesseinKit/Service/AgentLauncher.swift`) loads the run service's agent into the

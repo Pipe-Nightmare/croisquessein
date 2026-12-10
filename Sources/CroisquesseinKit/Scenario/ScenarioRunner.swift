@@ -39,6 +39,10 @@ import Foundation
 /// reaches the snapshot interval (3 minutes) since the last, and at an `exit` step, which stands
 /// for the item's CLI exiting. The export's `snapshots` holds each attempt and `snapshotLogs` the
 /// `git log` of each item's `refs/croisquessein/snapshots/<item>`.
+///
+/// A `readRemoteCI` step (S-69) reads the remote CI queue once through `RemoteCI`, running the
+/// fake `ci-queue` in `bin` on the fixture file it names. From then on the export's `remoteCI`
+/// records the queue after every step, so each reading's source and age show as the clock moves.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -55,10 +59,12 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var stop: Bool?
         public var edit: EditStep?
         public var exit: String?
+        /// The remote CI fixture `ci-queue` prints (S-69), relative to the scenario file.
+        public var readRemoteCI: String?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
-            edit: EditStep? = nil, exit: String? = nil
+            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -70,6 +76,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.stop = stop
             self.edit = edit
             self.exit = exit
+            self.readRemoteCI = readRemoteCI
         }
     }
 
@@ -218,6 +225,21 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var snapshots: [SnapshotStepRecord]? = nil
     /// `git log --format="%H %s"` of each snapshotted item's ref after the last step, newest first.
     public var snapshotLogs: [String: [String]]? = nil
+    /// The remote CI queue after each step from the first `readRemoteCI` on (S-69). Absent when
+    /// the scenario has none.
+    public var remoteCI: [RemoteCIStepRecord]? = nil
+
+    /// The remote CI queue after one step, read at that step's clock.
+    public struct RemoteCIStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var clock: Date
+        /// `notSet`, `notRead`, `fresh`, `stale` or `failed`.
+        public var status: CommandRead.Status
+        /// Seconds since the kept reading was read; nil with none.
+        public var ageSeconds: Double?
+        public var failure: String?
+        public var runnerKinds: [RunnerKindReading]
+    }
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
@@ -232,18 +254,21 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case missingForRun(String)
     /// An `edit` or `exit` step names an item with no worktree yet, or a file outside it.
     case badEdit(index: Int)
+    /// A `readRemoteCI` step needs the scenario's `bin`.
+    case missingForRemoteCI(String)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit and exit"
+                + "start, stop, edit, exit and readRemoteCI"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
         case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
         case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
+        case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
         }
     }
 }
@@ -290,10 +315,13 @@ public struct ScenarioRunner: Sendable {
         var started: StartedSession?
         var snapshots: [ScenarioExport.SnapshotStepRecord] = []
         var snapshotDue: [String: Date] = [:]
+        var remoteCI: RemoteCI?
+        var remoteCIRecords: [ScenarioExport.RemoteCIStepRecord] = []
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
+                step.readRemoteCI != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -385,6 +413,18 @@ public struct ScenarioRunner: Sendable {
                 else { throw ScenarioError.badEdit(index: index) }
                 snapshots.append(snapshot)
                 snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
+            } else if let fixture = step.readRemoteCI {
+                steps.append(.init(step: "read remote CI \(fixture)", clock: clock.now))
+                guard let bin = scenario.bin else { throw ScenarioError.missingForRemoteCI("bin") }
+                let command = [folder.appendingPathComponent(bin).appendingPathComponent("ci-queue"),
+                               folder.appendingPathComponent(fixture)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                if remoteCI == nil {
+                    remoteCI = RemoteCI(settings: RemoteCISettings(), runner: runner, clock: clock, home: home)
+                }
+                await remoteCI?.update(RemoteCISettings(command: command))
+                await remoteCI?.refresh()
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -396,6 +436,13 @@ public struct ScenarioRunner: Sendable {
                     }
                     snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
                 }
+            }
+            if let remoteCI {
+                let state = await remoteCI.state
+                remoteCIRecords.append(.init(
+                    step: steps.last?.step ?? "", clock: clock.now, status: state.read.status,
+                    ageSeconds: state.age(at: clock.now), failure: state.read.failure?.description,
+                    runnerKinds: state.runnerKinds(at: clock.now)))
             }
         }
         var snapshotLogs: [String: [String]] = [:]
@@ -417,7 +464,8 @@ public struct ScenarioRunner: Sendable {
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
             canaries: canaries.isEmpty ? nil : canaries, stops: stops.isEmpty ? nil : stops, config: config,
             eligibility: eligibility, usage: usage,
-            snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs)
+            snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
+            remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.
