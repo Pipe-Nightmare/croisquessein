@@ -107,3 +107,26 @@ The specification has unattended dispatch "pick the cheapest eligible account", 
   Self-balancing, but it would send a tier-1 item to Claude whenever Claude has more room, against the example.
 - **Smallest share of remaining budget the item would use.** Needs D-07's estimate first, and behaves like the option
   above in most cases.
+## D-09 · Does a slice that awaits Greg's look land before he has looked? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A *Greg's look* slice lands its code on `master` once its gate passes, with its
+> capture pair (or, for S-02, its directions and exports) in the pull request. Its row stays **unstruck**, with its
+> `Landed` cell reading `YYYY-MM-DD, look owed`, and its brief stays in SLICES.md. Such a slice counts as landed for
+> other slices' `Depends on`, except where LANES.md asks for Greg's approval to be recorded first (S-06 waits for S-02's
+> approval). Greg's look strikes the row; anything he asks to change is a new issue or slice.
+**Context.** Twenty slices end in *Greg's look* (S-02 to S-07, S-15, S-32, S-33, S-35, S-36, S-38, S-39, S-44, S-45,
+S-47, S-51, S-56 to S-58), and SLICES.md strikes them only after he has looked. S-03 creates hub files
+(`CroisquesseinSnapshot.swift`, `ViewCatalog.swift`) that S-08, S-13, S-26 and others add to, so holding its code back
+stalls lanes that need no look at all.
+**Options considered.** (1) Hold each *Greg's look* slice as an open pull request until he looks: nothing unapproved
+reaches `master`, but FOUNDATION, AGENTS and LOOP stall on S-03's hub files and most of the cut waits on one person.
+(2) Land the code, leave the row unstruck and let dependants build on it (chosen). (3) Land the code but keep
+dependants waiting for the strike: unblocks the hub files only, and still stalls every view.
+**Reasons.** Option 2 is the smallest reversible step that keeps the build moving: views read named palette roles
+(S-04), so a rejected look is mostly a palette or layout change in one place, and git keeps every landing revertible.
+It keeps Greg's look as the only thing that strikes a row, so landing and acceptance stay separate.
+**Consequences.** `master` may hold views Greg has not yet seen. Any rework his look asks for is new work. Feature
+acceptance in ROADMAP.md is untouched. A *Greg's look* row counts as open in the ROADMAP progress counts until struck.
+**Affected items.** Every *Greg's look* slice above, and every slice that depends on one.
+**Reconsider** when Greg rules on this, or when his look rejects a landed slice in a way that forces dependants to be
+rebuilt.
