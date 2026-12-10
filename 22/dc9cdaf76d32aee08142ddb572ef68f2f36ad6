@@ -15,8 +15,8 @@ Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
 Sources/croisquessein-dev/RenderCommand.swift
   s_b5171578e83101::t_9f385543fad657 2
 docs/DEVELOPMENT.md
-  s_b5171578e83101::t_9f385543fad657 102,165-177
-  s_b5171578e83101::t_e41faa965588f8 178
+  s_b5171578e83101::t_9f385543fad657 102,108,165-177,172-184
+  s_b5171578e83101::t_e41faa965588f8 178,185
 DECISIONS.md
   s_b5171578e83101::t_9f385543fad657 207-208
 docs/ADAPTERS.md
@@ -25,7 +25,7 @@ Sources/CroisquesseinKit/Store/StoredSettings.swift
   s_b5171578e83101::t_9f385543fad657 16
   s_b5171578e83101::t_1478767e5b36ce 1-15,17-38
 LANES.md
-  s_b5171578e83101::t_9f385543fad657 16-18,21
+  s_b5171578e83101::t_9f385543fad657 15-17,16-18,21
 Tests/CroisquesseinKitTests/ManualClockTests.swift
   s_b5171578e83101::t_fb5823bfccd5fe 1-88
 Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
