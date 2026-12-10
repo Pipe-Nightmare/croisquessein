@@ -122,7 +122,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
 | S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10, look owed | DESIGN |
 | ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
-| S-09 | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | | FOUNDATION |
+| ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
 | S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | S-12 | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | | AGENTS |
@@ -363,45 +363,6 @@ then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the
 acceptance.
 
 **Out of scope** Menu bar state variants S-39; the README S-06.
-
-### S-09 — Each CLI is found or visibly missing
-
-**Feature** F-01 — Native foundation.
-
-**Owns** new `Sources/CroisquesseinKit/Process/ProcessRunner.swift` (protocol and `SystemProcessRunner`, each child in its own
-process group), `Sources/CroisquesseinKit/Time/CroisquesseinClock.swift` (an injected `Clock` and wall-clock `now`),
-`Sources/CroisquesseinKit/Adapters/CLILocator.swift`; new `Sources/CroisquesseinTestSupport/ManualClock.swift`,
-`FakeProcessRunner.swift`; new `Tests/Fixtures/bin/claude`, `codex`, `README.md`; new `docs/ADAPTERS.md`; new
-`Sources/CroisquesseinUI/Settings/SettingsView.swift` (a hub file), `Settings/CLISettingsSection.swift`;
-`MenuBarContent.swift`; new `ProcessRunnerTests.swift`, `CLILocatorTests.swift`, `ManualClockTests.swift`.
-It also registers S-11's `ConfigSettingsSection` in `SettingsView.swift`, bound to a stored `ConfigSettings`, and moves
-`docs/adapters/config-render.md` into `docs/ADAPTERS.md` as its *Render targets* section, deleting the file
-([D-12](DECISIONS.md)).
-
-**Context** [Integration](SPEC.md#integration): every external command sits behind an adapter with a fixture double;
-this is the seam all of them use. The fake CLIs are small bash scripts that replay a stream file named by
-`CROISQUESSEIN_FIXTURE`: JSON lines, plus directives such as `#exit 3`, `#stderr …`, `#ignore-sigint`, `#env` and
-`#spawn N`, documented in `Tests/Fixtures/bin/README.md` and added to by later slices; `--version` prints a fixture
-version. `docs/ADAPTERS.md` starts here: one section per adapter, its command, inputs and output, which later slices
-extend. Trap: an app opened from Finder gets a minimal `PATH`, not the shell's, and the CLIs often live in
-`~/.local/bin` or Homebrew's folder; so the search path is a user setting with those common places as its default,
-never the maintainer's own path. Tests pass the fixture folder explicitly and fail if a resolved CLI lies outside it,
-so no test can reach a real `claude`. Every later timer reads `CroisquesseinClock`; `ManualClock` resumes a sleeper only when
-advanced past its deadline.
-
-**Tests** Swift Testing:
-- `ProcessRunnerTests.swift`: the fake `claude` with a three-line fixture yields three lines then exit 0; its process
-  group differs from the test's; a non-zero exit and its stderr are captured; the child's environment is exactly what
-  was passed, with nothing inherited;
-- `CLILocatorTests.swift`: both fakes are found with their versions; an empty path finds neither ("not found"); a
-  non-executable file with the right name is not found, with the reason;
-- `ManualClockTests.swift`: a sleeping task resumes only after the clock passes its deadline.
-
-**Demonstrate** Settings → CLI search path = `<clone>/Tests/Fixtures/bin`: the menu lists Claude Code and Codex with
-the fixture versions; clear the path: both read "not found". Acceptance note: with the real CLIs installed, the menu
-shows their real versions.
-
-**Out of scope** Headless sessions S-16 and S-17; the environment allowlist S-25.
 
 ### S-10 — Runs live in Croisquessein's own background process
 

@@ -8,6 +8,7 @@ A native macOS dispatcher for AI coding agents.
 | --- | --- |
 | [Contributing](../CONTRIBUTING.md) | Picking a slice, building it and opening a pull request. |
 | [Development guide](DEVELOPMENT.md) | Requirements, the check command and what exists today. |
+| [Adapters](ADAPTERS.md) | Every external command Croisquessein runs: its inputs, its output and its fixture double. |
 | [Design system](DESIGN.md) | Every colour role with its light and dark value, the surfaces and the type styles. Read it before building a view. |
 | [Security](SECURITY.md) | Private vulnerability reporting. |
 

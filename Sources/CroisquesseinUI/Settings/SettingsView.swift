@@ -1,0 +1,31 @@
+import CroisquesseinKit
+import SwiftUI
+
+/// The Settings window: one section per area, each bound to a setting the model stores.
+///
+/// A hub file (LANES.md): a slice registers its section with one line in `body`, editing a value
+/// the model reads from and writes to the store. Each section keeps its strings in its own table,
+/// `Resources/<Section>Settings.xcstrings` (D-12).
+public struct SettingsView: View {
+    private let model: MenuBarModel
+
+    public init(model: MenuBarModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        Form {
+            CLISettingsSection(searchPath: binding(\.cliSearchPathText) { _ = model.setCLISearchPath($0) }) // S-09
+            ConfigSettingsSection(settings: binding(\.configSettings) { _ = model.setConfigSettings($0) }) // S-11
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 520, minHeight: 360)
+    }
+
+    /// A binding that reads the model's value and hands every edit to `set`.
+    private func binding<Value>(
+        _ keyPath: KeyPath<MenuBarModel, Value>, set: @escaping (Value) -> Void
+    ) -> Binding<Value> {
+        Binding(get: { model[keyPath: keyPath] }, set: { set($0) })
+    }
+}

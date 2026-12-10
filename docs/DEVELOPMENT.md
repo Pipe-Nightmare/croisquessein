@@ -105,7 +105,7 @@ swift run croisquessein-dev render --source Tests/Fixtures/source --codex-overri
 ```
 
 renders a config source into the given home folder and lists what it wrote and what it refused;
-[adapters/config-render.md](adapters/config-render.md) describes the targets.
+[ADAPTERS.md](ADAPTERS.md#render-targets) describes the targets.
 
 ## Runtime state
 
@@ -168,6 +168,20 @@ Croisquessein drives provider CLIs and, in the maintainer's reference setup, a f
 protocol with a fixture double, so the app builds, runs and tests from a fresh clone with no
 provider account and none of those scripts. A slice that needs a real CLI says so in its brief
 and keeps that check out of `./test/run.sh`.
+
+Each adapter's command, inputs and output are in [ADAPTERS.md](ADAPTERS.md). The fake `claude` and
+`codex` in `Tests/Fixtures/bin/` replay a stream file and print fixture versions; their directives are
+in [its README](../Tests/Fixtures/bin/README.md). Code that runs a command takes a `ProcessRunner`, and
+code that waits or stamps the time takes a `CroisquesseinClock`, so tests use `FakeProcessRunner` and
+`ManualClock` and never sleep.
+
+To see the menu find the fake CLIs, open the app against a scratch store, then set Settings →
+Command-line tools → CLI search path to the clone's `Tests/Fixtures/bin`: the menu lists Claude Code
+and Codex with their fixture versions. Clear the field and both read "not found".
+If the clone sits under `~/Documents`, `~/Desktop` or `~/Downloads`, macOS's privacy protection
+checks the app's first read of the fake scripts there, and that first lookup can say the version
+could not be read, with the reason underneath. Relaunch the app once the check has passed, or copy
+`Tests/Fixtures/bin` somewhere else, such as `/tmp`, and point the search path there.
 
 ## Repository hosting
 

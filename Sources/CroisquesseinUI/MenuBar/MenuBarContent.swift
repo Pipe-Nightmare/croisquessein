@@ -6,10 +6,12 @@ import SwiftUI
 /// without a store. A hub file: later slices add their section here (S-09, S-10, S-13, …).
 public struct MenuBarContent: View {
     let accounts: AccountsState
+    let clis: [CLIEntry]
     let setPaused: (Provider, Bool) -> Void
 
-    public init(accounts: AccountsState, setPaused: @escaping (Provider, Bool) -> Void) {
+    public init(accounts: AccountsState, clis: [CLIEntry], setPaused: @escaping (Provider, Bool) -> Void) {
         self.accounts = accounts
+        self.clis = clis
         self.setPaused = setPaused
     }
 
@@ -29,6 +31,12 @@ public struct MenuBarContent: View {
         case .failed(let reason):
             Text(Strings.storeFailed(reason))
         }
+        Divider()
+        // S-09: each CLI with its version, or why it is missing.
+        ForEach(clis, id: \.provider) { entry in
+            ForEach(Strings.cliLines(entry), id: \.self) { Text($0) }
+        }
+        SettingsLink { Text(Strings.settings()) }
     }
 
     /// Strings in the `MenuBar` table, `Resources/MenuBar.xcstrings`.
@@ -53,6 +61,45 @@ public struct MenuBarContent: View {
         /// "Croisquessein couldn't open its database: <reason>"
         public static func storeFailed(_ reason: String, bundle: Bundle? = nil) -> String {
             format("menu.store.failed", bundle ?? .module, reason)
+        }
+
+        /// "Settings…"
+        public static func settings(bundle: Bundle? = nil) -> String {
+            (bundle ?? .module).localizedString(forKey: "menu.settings", value: nil, table: table)
+        }
+
+        /// The menu's lines for one CLI: "Claude Code 2.1.0", or "Codex: not found" followed by one
+        /// line per file with the right name that could not be used.
+        public static func cliLines(_ entry: CLIEntry, bundle: Bundle? = nil) -> [String] {
+            let bundle = bundle ?? .module
+            let name = entry.provider.displayName
+            switch entry.status {
+            case .checking:
+                return [format("menu.cli.checking", bundle, name)]
+            case .found(_, let version):
+                return [format("menu.cli.found", bundle, name, version)]
+            case .versionUnreadable(let path, let problem):
+                return [format("menu.cli.versionUnreadable", bundle, name), path] + problemLines(problem, bundle)
+            case .notFound(let rejected):
+                return [format("menu.cli.notFound", bundle, name)] + rejected.map { rejection in
+                    switch rejection {
+                    case .notExecutable(let path): format("menu.cli.notExecutable", bundle, path)
+                    case .notAFile(let path): format("menu.cli.notAFile", bundle, path)
+                    }
+                }
+            }
+        }
+
+        /// Why `--version` gave no version, and the first line it wrote to standard error, if any.
+        private static func problemLines(_ problem: CLIVersionProblem, _ bundle: Bundle) -> [String] {
+            switch problem {
+            case .exited(let status, let detail):
+                [format("menu.cli.problem.exited", bundle, status)] + (detail.isEmpty ? [] : [detail])
+            case .signalled(let signal): [format("menu.cli.problem.signalled", bundle, signal)]
+            case .printedNothing: [format("menu.cli.problem.printedNothing", bundle)]
+            case .timedOut: [format("menu.cli.problem.timedOut", bundle)]
+            case .couldNotStart(let reason): [format("menu.cli.problem.couldNotStart", bundle, reason)]
+            }
         }
 
         private static func format(_ key: String, _ bundle: Bundle, _ arguments: any CVarArg...) -> String {

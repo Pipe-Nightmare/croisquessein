@@ -1,0 +1,150 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "cliSettings.footer" : {
+      "comment" : "Explains the search path field. claude, codex and PATH are not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner, in denen nacheinander nach claude und codex gesucht wird, durch Doppelpunkte getrennt. Eine aus dem Finder geöffnete App sieht den PATH deiner Shell nicht. Leer lassen, um nirgends zu suchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders to look in for claude and codex, in order, separated by colons. An app opened from Finder does not see your shell’s PATH. Leave it empty to look nowhere."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpetas donde buscar claude y codex, en orden, separadas por dos puntos. Una app abierta desde Finder no ve el PATH de tu shell. Déjalo vacío para no buscar en ninguna parte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossiers où chercher claude et codex, dans l’ordre, séparés par des deux-points. Une app ouverte depuis le Finder ne voit pas le PATH de votre shell. Laissez vide pour ne chercher nulle part."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "claude と codex を探すフォルダを、順にコロンで区切って指定します。Finder から開いたアプリにはシェルの PATH が見えません。空にすると、どこも探しません。"
+          }
+        }
+      }
+    },
+    "cliSettings.searchPath" : {
+      "comment" : "Label of the field holding the folders to look in for the CLIs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI-Suchpfad"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI search path"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruta de búsqueda de CLI"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chemin de recherche des CLI"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI の検索パス"
+          }
+        }
+      }
+    },
+    "cliSettings.title" : {
+      "comment" : "Settings section title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehlszeilenwerkzeuge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herramientas de línea de comandos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils en ligne de commande"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コマンドラインツール"
+          }
+        }
+      }
+    },
+    "cliSettings.useStandard" : {
+      "comment" : "Button that puts back the standard folders.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardordner verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use standard folders"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar carpetas estándar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser les dossiers standard"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標準のフォルダを使う"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

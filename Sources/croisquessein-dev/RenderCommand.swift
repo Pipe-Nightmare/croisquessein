@@ -1,5 +1,5 @@
 // `croisquessein-dev render`: render a config source into a home folder and list what it wrote
-// and what it refused. See docs/adapters/config-render.md.
+// and what it refused. See docs/ADAPTERS.md, Render targets.
 import CroisquesseinKit
 import Foundation
 

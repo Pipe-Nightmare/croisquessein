@@ -204,6 +204,8 @@ shows no Config source section. S-09's brief carries the two extra steps. The de
 **Affected items.** S-11, S-09; later sections that would share a Settings table (S-18, S-19, S-21, S-25, S-28, S-31,
 S-34, S-37, S-52, S-53, S-59) may follow the same table-per-section pattern or S-09's, whichever S-09 sets.
 **Reconsider** when S-09 lands (its registrations close this), or if Greg asks for one Settings string table.
+**Closed** 2026-12-10 by S-09: `SettingsView.swift` registers the section, bound to a `ConfigSettings` stored
+under `config.settings`; the notes are `docs/ADAPTERS.md#render-targets`; Settings keeps one string table per section.
 
 ## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
