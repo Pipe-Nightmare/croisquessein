@@ -1,0 +1,57 @@
+LANES.md
+  s_453bc945f5f45a::t_d7281b6de5b314 13-14,16,26
+ROADMAP.md
+  s_453bc945f5f45a::t_d7281b6de5b314 30
+SLICES.md
+  s_453bc945f5f45a::t_d7281b6de5b314 132
+Sources/croisquessein-dev/main.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 22
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_d7281b6de5b314 146-187
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-168
+Sources/CroisquesseinKit/Adapters/ClaudeStreamParser.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-207
+Tests/CroisquesseinKitTests/ClaudeAdapterTests.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-111
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-125
+Tests/Fixtures/streams/claude-crash.jsonl
+  s_453bc945f5f45a::t_d7281b6de5b314 1-4
+Tests/Fixtures/streams/claude-limit.jsonl
+  s_453bc945f5f45a::t_d7281b6de5b314 1-5
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-75
+Sources/CroisquesseinKit/Sessions/ExitClass.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-63
+Sources/CroisquesseinKit/Sessions/SessionEvent.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-182
+Tests/CroisquesseinKitTests/ClaudeStreamParserTests.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-140
+Tests/Fixtures/streams/claude-complete.jsonl
+  s_453bc945f5f45a::t_d7281b6de5b314 1-7
+Tests/Fixtures/scenarios/claude-complete.json
+  s_453bc945f5f45a::t_d7281b6de5b314 1-14
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_d7281b6de5b314 322-362
+Tests/Fixtures/scenarios/claude-limit.json
+  s_453bc945f5f45a::t_d7281b6de5b314 1-13
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_d7281b6de5b314 1-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d113c2057a22770640e163516e684211d7bf9125",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
