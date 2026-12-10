@@ -13,6 +13,7 @@ import Testing
         .setCLISearchPath(CLISearchPath(folders: [])),
         .setConfigSettings(ConfigSettings(sourceFolder: "~/config", codexOverrideFile: "CODEX.md")),
         .setWorkSourceSettings(WorkSourceSettings(queueCommand: "backlog queue", decisionsCommand: "backlog owed")),
+        .setLoginSettings(LoginSettings(startsAtLogin: false)),
     ]
 
     static func sampleState() -> ServiceState {
@@ -22,7 +23,8 @@ import Testing
             accounts: AccountsState(accounts: [Account(provider: .codex, paused: true)], store: .failed("disk full")),
             cliSearchPath: CLISearchPath(folders: ["/a", "/b"]),
             configSettings: ConfigSettings(sourceFolder: "/s"),
-            workSourceSettings: WorkSourceSettings(queueCommand: "q"))
+            workSourceSettings: WorkSourceSettings(queueCommand: "q"),
+            loginSettings: LoginSettings(startsAtLogin: false))
     }
 
     @Test(arguments: requests)
@@ -53,6 +55,7 @@ import Testing
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)
             case .setConfigSettings(let settings): #expect(answer.configSettings == settings)
             case .setWorkSourceSettings(let settings): #expect(answer.workSourceSettings == settings)
+            case .setLoginSettings(let settings): #expect(answer.loginSettings == settings)
             }
         }
         #expect(await client.connections == 1)

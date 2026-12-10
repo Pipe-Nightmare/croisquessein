@@ -253,7 +253,7 @@ XPC.
 | --- | --- |
 | **Command** | `/bin/launchctl print gui/<uid>/<label>` (exit 0: loaded), then, if not loaded, `/bin/launchctl bootstrap gui/<uid> <tmp>/<label>.plist` |
 | **Label and Mach service** | `com.pipe-nightmare.croisquessein.agent`, or `-CroisquesseinServiceLabel <label>` |
-| **Property list** | The app's `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist`, with `BundleProgram` replaced by an absolute `ProgramArguments` for `Contents/MacOS/CroisquesseinAgent`, plus `RunAtLoad` and the Mach service; `-CroisquesseinStoreFolder` passes through when the app was given one |
+| **Property list** | The app's `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist`, with `BundleProgram` replaced by an absolute `ProgramArguments` for `Contents/MacOS/CroisquesseinAgent`, its own label's Mach service and `RunAtLoad`, and the list's `KeepAlive` kept; `-CroisquesseinStoreFolder` passes through when the app was given one |
 | **Environment** | None |
 | **Output** | Loaded, or "the background service could not be started" with launchctl's standard error, shown in the menu |
 
@@ -266,3 +266,10 @@ XPC.
   running. `FakeProcessRunner` stands in for `launchctl`. One test runs the real XPC transport against an anonymous
   listener in the test process; launchd itself is only exercised by the app (see
   [DEVELOPMENT.md](DEVELOPMENT.md#running-the-app)).
+- **Starting at login** (S-59, `Service/LoginRegistration.swift`). `SystemLoginRegistrar` registers the same bundled
+  list with `SMAppService.agent(plistName:)`, so launchd starts the agent at login; the list's `KeepAlive`
+  (`SuccessfulExit` false) brings it back after a crash on either route. `LoginItemController` registers once per
+  launch when Settings → Background service → Start at login is on (the default, stored under `service.login`) and
+  macOS reports the agent not registered, booting out the job `AgentLauncher` loaded first, since launchd holds one
+  job per label. A failure is shown with its reason and not retried. Turning the switch off unregisters it, and the
+  launcher's route takes over until logout. `FakeLoginRegistrar` stands in for `SMAppService` in tests.

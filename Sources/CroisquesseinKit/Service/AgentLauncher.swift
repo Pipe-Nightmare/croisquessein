@@ -3,8 +3,9 @@ import Foundation
 
 /// Loads the background agent into the user's launchd domain from the property list bundled in
 /// the app (`Contents/Library/LaunchAgents/`), so launchd owns the agent and it outlives the app.
-/// The job lasts until logout or `launchctl bootout`; starting at login and coming back after a
-/// crash are S-59's.
+/// The job lasts until logout or `launchctl bootout`, and launchd relaunches it if it exits
+/// abnormally (`KeepAlive`). Once the agent is registered as a login item (S-59,
+/// `LoginItemController`) launchd already holds it and this launcher leaves it alone.
 ///
 /// launchd needs an absolute program path, so the bundled list (written for `SMAppService`, with
 /// a `BundleProgram` relative to the app) is resolved against where the app is now and written to
@@ -68,6 +69,18 @@ public struct AgentLauncher: Sendable {
         if !result.exit.succeeded, try await !isLoaded() {
             let reason = result.exit.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             throw ServiceConnectionError.launchFailed("launchctl bootstrap \(domain) failed: \(reason)")
+        }
+    }
+
+    /// Removes this label's job from the user's domain if it is loaded. S-59 does this before it
+    /// registers the same label with the system's login-item service, which cannot take a label
+    /// launchd already holds (D-16).
+    public func bootOut() async throws {
+        guard try await isLoaded() else { return }
+        let result = try await launchctl(["bootout", "\(domain)/\(label)"])
+        if !result.exit.succeeded, try await isLoaded() {
+            let reason = result.exit.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw LoginRegistrationError.bootOutFailed("launchctl bootout \(domain)/\(label) failed: \(reason)")
         }
     }
 
