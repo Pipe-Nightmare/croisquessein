@@ -224,3 +224,40 @@ anything it did not link alone and reports a real file in a skill's place. SPEC.
 now reads `~/.agents/skills/<name>` for Codex.
 **Affected items.** S-11; S-15 (the Config view shows the path); SPEC.md's render-target table.
 **Reconsider** when Codex moves its skills folder again, or when Greg prefers the older path.
+
+## D-14 · Where does Claude Code's canary file go, and which imports count? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The canary file defaults to `~/.claude/croisquessein-canary.md`, a setting, and the
+> line to add is written in the setting's own form (`@~/.claude/croisquessein-canary.md`). Only a direct import in the
+> source's `CLAUDE.md` counts: an `@` at the start of a line or after whitespace, outside code spans, fenced blocks and
+> HTML comments.
+
+**Context.** S-12's brief says Claude Code imports a generated canary file but names no path, and asks for the import
+syntax to be checked against Claude Code's current memory documentation
+([code.claude.com/docs/en/memory](https://code.claude.com/docs/en/memory), "Import additional files", read on
+2026-12-10). That page allows relative paths (resolved against the importing file's folder), absolute paths and home
+paths (`@~/...`); a space is escaped with a backslash; a quoted path is not imported; code spans and fenced blocks
+are skipped; imports nest up to four hops; block-level HTML comments are stripped before the file reaches the model;
+and imports in user-scope files such as `~/.claude/CLAUDE.md` load without the approval dialog project files get.
+
+**Options considered.** For the path: (1) `~/.claude/croisquessein-canary.md` (chosen); (2) a file under
+`~/Library/Application Support/Croisquessein/`, which never lands in a source repository but needs an escaped space in
+the import and sits outside the folder a Claude Code user looks in; (3) a path relative to the source, which puts the
+canary in the source by default. For which imports count: (a) direct imports only, read strictly (chosen); (b) follow
+nested imports up to four hops, as Claude Code does.
+
+**Reasons.** Option 1 sits beside `~/.claude/CLAUDE.md`, needs no escaping, and its home-path import works wherever
+the source lives. Where `~/.claude` is itself the git source (the reference setup), the `git check-ignore` warning
+names the file to ignore. Option (a) keeps the check to one file Croisquessein already reads; a missing or doubtful
+import fails visible with the exact line, which costs the user one line, while a wrong "imported" would send work to a
+tool that never loaded its canary.
+
+**Consequences.** A source that imports the canary file only through a nested file, or inside an HTML comment, is
+reported as not importing it. A user whose `~/.claude` is a git repository adds `croisquessein-canary.md` to its
+`.gitignore` or moves the file in Settings.
+
+**Affected items.** S-12; S-13 (asks the canary this file carries); S-15 (shows the path); SPEC.md's render-target
+table.
+
+**Reconsider** when Claude Code changes its import syntax, or if a real source relies on a nested import.

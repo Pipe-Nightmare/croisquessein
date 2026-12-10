@@ -136,7 +136,7 @@ the tool follows links and copied only where it does not.
 
 | Tool | Rules | Skills | Notes |
 | --- | --- | --- | --- |
-| Claude Code | `~/.claude/CLAUDE.md` read in place; canary in a generated file it imports | read in place | Reads `AGENTS.md` only when a folder has no `CLAUDE.md` |
+| Claude Code | `~/.claude/CLAUDE.md` read in place; canary in a generated file it imports (`~/.claude/croisquessein-canary.md`, [D-14](DECISIONS.md)) | read in place | Reads `AGENTS.md` only when a folder has no `CLAUDE.md` |
 | Codex | `~/.codex/AGENTS.md`, generated | `~/.agents/skills/<name>`, linked ([D-13](DECISIONS.md)) | Still reads the deprecated `~/.codex/skills/` |
 | Antigravity (1.1) | `~/.gemini/config/AGENTS.md`, generated | `~/.gemini/config/skills/<name>`, linked | 24,000-byte cap per rule file; `GEMINI.md` overrides `AGENTS.md`, so write only one |
 | Kiro (1.1) | `~/.kiro/steering/AGENTS.md`, generated | copied | Linked steering files are reported not to load |

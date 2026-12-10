@@ -33,6 +33,13 @@ public enum RulesRenderer {
         return parts.joined(separator: "\n\n") + "\n"
     }
 
+    /// Claude Code's canary file: the header and the canary line, nothing else. Claude Code reads
+    /// the rules in place, so the source's `CLAUDE.md` imports this file rather than Croisquessein
+    /// rewriting the rules.
+    public static func renderCanaryFile(canary: CanaryValue, sourcePath: String, commit: String?) -> String {
+        header(sourcePath: sourcePath, commit: commit) + "\n\n" + canary.line + "\n"
+    }
+
     /// True when `contents` starts with Croisquessein's header.
     public static func isGenerated(_ contents: Data) -> Bool {
         contents.starts(with: Data(headerMarker.utf8))

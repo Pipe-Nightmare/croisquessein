@@ -46,6 +46,26 @@ public struct RenderReport: Sendable, Equatable {
     public let tool: String
     public let entries: [RenderEntry]
     public let configured: Bool
+    /// What the render found beyond each path's action, in the order found.
+    public let notes: [RenderNote]
+
+    public init(tool: String, entries: [RenderEntry], configured: Bool, notes: [RenderNote] = []) {
+        self.tool = tool
+        self.entries = entries
+        self.configured = configured
+        self.notes = notes
+    }
+}
+
+/// A finding a render reports besides what it did to each path.
+public enum RenderNote: Sendable, Equatable {
+    /// The rules were written and the tool's canary must pass before it gets work (S-13).
+    case canaryDue
+    /// The source's rules file does not import the canary file; `line` is the exact line to add.
+    case importMissing(rulesFile: URL, line: String)
+    /// The canary file is inside the source's git repository and git does not ignore it, so every
+    /// canary rotation leaves the source with an uncommitted change.
+    case canaryFileNotIgnored(URL)
 }
 
 /// Renders the source for Codex: the generated `AGENTS.md` and one link per skill
@@ -161,8 +181,8 @@ public struct CodexRenderTarget: Sendable {
     }
 }
 
-/// What is at a path, without following a link.
-private enum Entry {
+/// What is at a path, without following a link. Shared by the render targets.
+enum Entry {
     case missing
     case file
     case folder

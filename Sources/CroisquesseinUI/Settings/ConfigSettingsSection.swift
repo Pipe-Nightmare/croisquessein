@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 
 /// Settings → Config source: the source folder, the shared rules file, Codex's override and the
-/// skills folder inside it, and where Codex reads its rules and skills. Settings' own view
+/// skills folder inside it, where Codex reads its rules and skills, and Claude Code's canary file. Settings' own view
 /// registers this section (D-12); it edits a `ConfigSettings` value and stores nothing itself.
 public struct ConfigSettingsSection: View {
     @Binding private var settings: ConfigSettings
@@ -23,11 +23,12 @@ public struct ConfigSettingsSection: View {
         public static let skillsFolderKey = "configSettings.skillsFolder"
         public static let codexRulesFileKey = "configSettings.codexRulesFile"
         public static let codexSkillsFolderKey = "configSettings.codexSkillsFolder"
+        public static let claudeCanaryFileKey = "configSettings.claudeCanaryFile"
         public static let footerKey = "configSettings.footer"
 
         public static let keys = [
             titleKey, sourceFolderKey, sharedRulesFileKey, codexOverrideFileKey, noneKey, skillsFolderKey,
-            codexRulesFileKey, codexSkillsFolderKey, footerKey,
+            codexRulesFileKey, codexSkillsFolderKey, claudeCanaryFileKey, footerKey,
         ]
 
         /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
@@ -52,6 +53,7 @@ public struct ConfigSettingsSection: View {
             TextField(Strings.string(Strings.skillsFolderKey), text: $settings.skillsFolder)
             TextField(Strings.string(Strings.codexRulesFileKey), text: $settings.codexRulesFile)
             TextField(Strings.string(Strings.codexSkillsFolderKey), text: $settings.codexSkillsFolder)
+            TextField(Strings.string(Strings.claudeCanaryFileKey), text: $settings.claudeCanaryFile)
         } header: {
             Text(Strings.string(Strings.titleKey))
         } footer: {

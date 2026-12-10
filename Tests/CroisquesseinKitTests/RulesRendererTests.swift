@@ -213,7 +213,7 @@ private func linkDestination(_ url: URL) -> String? {
         let files = FileManager.default.enumerator(at: temp.source, includingPropertiesForKeys: nil)!
             .compactMap { $0 as? URL }
             .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-        #expect(files.count == 4)
+        #expect(files.count == 5)
         for file in files {
             #expect(!(try temp.contents(file)).contains(canary.value), "\(file.path) holds the canary")
         }
@@ -284,7 +284,8 @@ private func renderTool(_ arguments: [String]) throws -> (status: Int32, output:
             "--canary", "cq-cli",
         ])
         #expect(run.status == 0, "\(run.error)")
-        #expect(run.output.hasPrefix("Codex: configured\n"))
+        #expect(run.output.hasPrefix("Claude Code: written, canary due\n"))
+        #expect(run.output.contains("Codex: configured\n"))
         #expect(run.output.contains("  written   \(temp.rulesFile.path)\n"))
         #expect(run.output.contains("  linked    \(temp.skillsFolder.path)/check-links -> "))
         #expect(try temp.contents(temp.rulesFile).contains("`cq-cli`"))
@@ -298,7 +299,7 @@ private func renderTool(_ arguments: [String]) throws -> (status: Int32, output:
         try Data("# mine\n".utf8).write(to: temp.rulesFile)
         let run = try renderTool(["--source", temp.source.path, "--home", temp.home.path])
         #expect(run.status == 1)
-        #expect(run.output.hasPrefix("Codex: unconfigured\n"))
+        #expect(run.output.contains("Codex: unconfigured\n"))
         #expect(run.output.contains("  refused   \(temp.rulesFile.path): not written by Croisquessein\n"))
         #expect(try temp.contents(temp.rulesFile) == "# mine\n")
     }

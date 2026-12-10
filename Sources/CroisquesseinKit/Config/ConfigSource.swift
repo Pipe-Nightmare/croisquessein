@@ -1,8 +1,8 @@
 import Foundation
 
-/// The settings that name the user's config source and where Codex reads from. Croisquessein never
-/// invents a source: the user picks the folder, and within it the shared rules file, each tool's
-/// override and the skills folder (SPEC.md, "Central config").
+/// The settings that name the user's config source and where Claude Code and Codex read from.
+/// Croisquessein never invents a source: the user picks the folder, and within it the shared rules
+/// file, each tool's override and the skills folder (SPEC.md, "Central config").
 ///
 /// Relative source paths resolve inside `sourceFolder`. Target paths may start with `~/`, which
 /// resolves against the home folder the renderer is given, never the process's own home, so a test
@@ -21,11 +21,16 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
     /// Where Codex reads user skills. Current Codex reads `~/.agents/skills/` and still reads the
     /// deprecated `~/.codex/skills/` (D-13 in DECISIONS.md).
     public var codexSkillsFolder: String
+    /// The generated file holding Claude Code's canary, which the source's `CLAUDE.md` imports
+    /// (D-14 in DECISIONS.md). Claude Code reads its rules in place, so this is the only file
+    /// Croisquessein writes for it.
+    public var claudeCanaryFile: String
 
     public static let defaultSharedRulesFile = "AGENTS.md"
     public static let defaultSkillsFolder = "skills"
     public static let defaultCodexRulesFile = "~/.codex/AGENTS.md"
     public static let defaultCodexSkillsFolder = "~/.agents/skills"
+    public static let defaultClaudeCanaryFile = "~/.claude/croisquessein-canary.md"
 
     public init(
         sourceFolder: String? = nil,
@@ -33,7 +38,8 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         codexOverrideFile: String? = nil,
         skillsFolder: String = ConfigSettings.defaultSkillsFolder,
         codexRulesFile: String = ConfigSettings.defaultCodexRulesFile,
-        codexSkillsFolder: String = ConfigSettings.defaultCodexSkillsFolder
+        codexSkillsFolder: String = ConfigSettings.defaultCodexSkillsFolder,
+        claudeCanaryFile: String = ConfigSettings.defaultClaudeCanaryFile
     ) {
         self.sourceFolder = sourceFolder
         self.sharedRulesFile = sharedRulesFile
@@ -41,6 +47,7 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         self.skillsFolder = skillsFolder
         self.codexRulesFile = codexRulesFile
         self.codexSkillsFolder = codexSkillsFolder
+        self.claudeCanaryFile = claudeCanaryFile
     }
 
     /// The source these settings name, or nil when no folder is set.
@@ -59,6 +66,16 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         CodexTargetPaths(
             rulesFile: Self.resolve(codexRulesFile, home: home, isDirectory: false),
             skillsFolder: Self.resolve(codexSkillsFolder, home: home, isDirectory: true)
+        )
+    }
+
+    /// Claude Code's target, resolved against `home`, with the import line the source's
+    /// `CLAUDE.md` needs.
+    public func claudeTarget(home: URL) -> ClaudeTargetPaths {
+        ClaudeTargetPaths(
+            canaryFile: Self.resolve(claudeCanaryFile, home: home, isDirectory: false),
+            home: home,
+            importLine: ClaudeImports.line(for: claudeCanaryFile)
         )
     }
 
@@ -103,6 +120,10 @@ public struct ConfigSource: Sendable, Equatable {
     public let codexOverrideFile: String?
     public let skillsFolder: String
 
+    /// Claude Code's own rules file in the source. Claude Code reads `AGENTS.md` only where a
+    /// folder has no `CLAUDE.md`, so the source keeps a `CLAUDE.md` that imports `AGENTS.md`.
+    public static let claudeRulesFile = "CLAUDE.md"
+
     public init(
         folder: URL,
         sharedRulesFile: String = ConfigSettings.defaultSharedRulesFile,
@@ -126,6 +147,15 @@ public struct ConfigSource: Sendable, Equatable {
     public func codexOverride() throws -> String? {
         guard let name = codexOverrideFile else { return nil }
         return try read(folder.appendingPathComponent(name), missing: ConfigSourceError.overrideMissing)
+    }
+
+    /// Claude Code's rules file in the source.
+    public var claudeRulesURL: URL { folder.appendingPathComponent(Self.claudeRulesFile).standardizedFileURL }
+
+    /// Claude Code's rules text, or nil when the source has no `CLAUDE.md`.
+    public func claudeRules() throws -> String? {
+        guard FileManager.default.fileExists(atPath: claudeRulesURL.path) else { return nil }
+        return try read(claudeRulesURL, missing: ConfigSourceError.unreadable)
     }
 
     /// Every skill folder in the skills folder, by name. A missing skills folder means no skills.

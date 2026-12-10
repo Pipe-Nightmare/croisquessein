@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "configSettings.claudeCanaryFile" : {
+      "comment" : "Label: the generated file holding Claude Code's canary, which the source's CLAUDE.md imports.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude-Code-Canary-Datei"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code canary file"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo canario de Claude Code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier canari de Claude Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code のカナリアファイル"
+          }
+        }
+      }
+    },
     "configSettings.codexOverrideFile" : {
       "comment" : "Label: the file inside the source with rules only Codex reads.",
       "extractionState" : "manual",
