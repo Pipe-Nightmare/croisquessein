@@ -322,7 +322,7 @@ the file either way, and F-09's acceptance checks it on a real machine.
 An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
 ledger's figures and history survive a relaunch.
 
-**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-24](../DECISIONS.md)). A session that ends at its limit gives a
+**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-27](../DECISIONS.md)). A session that ends at its limit gives a
 `LimitError` (`LimitError(provider:at:exit:events:)`), and `Ledger.recordLimit(_:)` cools the account:
 
 - **The window.** The one the message names (Claude Code's "session limit" is the five-hour window, its "weekly

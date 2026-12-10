@@ -107,7 +107,8 @@ The specification has unattended dispatch "pick the cheapest eligible account", 
   Self-balancing, but it would send a tier-1 item to Claude whenever Claude has more room, against the example.
 - **Smallest share of remaining budget the item would use.** Needs D-07's estimate first, and behaves like the option
   above in most cases.
-## D-09 · Does a slice that awaits Greg's look land before he has looked? — UNATTENDED AGENT DECISION
+## D-09 · Does a slice that awaits Greg's look land before he has looked? — SUPERSEDED
+**SUPERSEDED 2026-12-10 by [D-25](#d-25--who-accepts-a-designed-view--resolved):** there is no maintainer's look to wait for.
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** A *Greg's look* slice lands its code on `master` once its gate passes, with its
 > capture pair (or, for S-02, its directions and exports) in the pull request. Its row stays **unstruck**, with its
@@ -176,8 +177,8 @@ palette's pink and blue as drawn; the other glass settings are Apple's defaults.
 **Consequences.** Xcode 16 and earlier cannot build the icon; `docs/DEVELOPMENT.md` names Xcode 26 as the minimum. The
 macOS 14 and 15 icon is Xcode's generated version of the default appearance, with a little glass highlight baked in.
 **Affected items.** S-07; S-39 (adds the glyph's state variants to `Assets.xcassets`); anyone redrawing the icon after
-Greg's look edits the `.icon` layers and the `docs/brand/` masters together.
-**Reconsider** when Greg's look rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
+it edits the `.icon` layers and the `docs/brand/` masters together.
+**Reconsider** when Greg rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
 building the `.icon` file.
 
 ## D-12 · Where do S-11's settings section and adapter notes go before S-09 creates their hub files? — UNATTENDED AGENT DECISION
@@ -493,8 +494,20 @@ AGENTS, gains a `usage` path pair, a `readUsage` step and a `usage` export field
 **Affected items.** S-26; S-27 (probes through `readUsage()`); S-33 (shows `no data`); F-09's acceptance.
 **Reconsider** when the installed CLI shows print mode runs the status line or not, when Claude Code documents
 `rate_limits` anywhere else, or when a Settings section for the usage paths is wanted.
+## D-25 · Who accepts a designed view? — RESOLVED
+**RESOLVED 2026-12-10 by Greg:** its checks, not the maintainer. A designed view, the mark, the icon
+or the README is done when its slice's checks pass, with its light and dark capture pair (or
+screenshots) in the pull request that lands it. Greg does not review each change; anything he
+later wants changed is a new issue or slice. Feature acceptance in ROADMAP.md stays a real use on
+a real Mac, recorded apart from slices landing.
+**Rejected:** the maintainer's own look as each slice's acceptance, which [SPEC.md](SPEC.md#ui)
+asked for until this ruling and [D-09](#d-09--does-a-slice-that-awaits-gregs-look-land-before-he-has-looked--superseded)
+worked around by landing code with its row left open. Twenty slices waited on one person.
+**Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
+for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
+acceptance evidence.
 
-## D-24 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
+## D-27 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The probe after a cooldown's reset is the adapter's `readUsage()`, never a
 > headless call. Only a figure seen at or after the reset that is still full keeps the account cooling; anything else
@@ -507,14 +520,14 @@ which", and marks "the window" full without saying which window a limit error be
 window only in two of its four messages, Codex names none, and S-16 and S-17 parse a stated reset but no window.
 Claude Code's status file and Codex's session logs change only when a session runs, so a probe at the reset may read
 a figure from before it. The brief names a `limit-cooldown` scenario but not the scenario runner, which AGENTS holds,
-and S-18 (in flight) changes it too.
+and S-18 (SAFETY) and S-20 (AGENTS), both in flight, change it too.
 **Options considered.** For the probe: (1) `readUsage()` (chosen); (2) a one-turn headless prompt, which costs tokens
 on every probe and, on Claude Code, needs a session to refresh the status file anyway. For a stale figure: (a) keep
 cooling until a fresh figure arrives, which could hold an account forever when no session runs; (b) let the reset
 decide and rely on a new limit error (chosen). For the window: (i) always the five-hour window, wrong for a weekly
 limit and for weekly-only plans; (ii) the chain above (chosen). For the scenario: (A) a small `run`-step hook in the
-runner, landed after S-18 so no AGENTS slice touching the file is in flight (chosen); (B) no scenario, losing the
-brief's demonstration.
+runner, kept to a few lines so S-18 and S-20 merge it in beside their own changes (chosen); (B) no scenario, losing
+the brief's demonstration.
 **Reasons.** (1) and (b) never spend tokens or block an account on missing data, and the provider's reset is the best
 evidence there is; a still-limited account is caught by its next session's limit error, which cools it again at once.
 (ii) uses every clue a message or report gives before guessing. Storing cooldowns follows S-26's stored settings.

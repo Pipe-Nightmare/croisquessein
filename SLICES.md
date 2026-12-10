@@ -1,10 +1,12 @@
 # Croisquessein — Slices
 
-These sixty-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
+These seventy-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
 an unattended run works one repository's backlog across Claude Code and Codex, checkpoints and hands work between
 them, stops runaways, keeps its own usage rules, and shows all of it on a designed board, with an inbox, notifications
-and metrics; recurring friction is raised as improvements, each checked against the figure it meant to move. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
+and metrics; recurring friction is raised as improvements, each checked against the figure it meant to move; landings by pull
+request are followed to the merge, remote CI is respected, tracker-only results land together, and a past run can be
+replayed against new settings. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
@@ -25,8 +27,8 @@ tool (S-03), the palette and type (S-04) and the motion vocabulary (S-05) come b
 on them. Bright, saturated colour on a calm ground, Croisquessein's own palette, **never Signalbox's hazard yellow `#FFD400`
 on near-black `#111315`**. Motion means something: a live session breathes, a hand-off travels from one account to the
 next, a landing lands, and nothing moves for decoration. Every interface slice ends with **a capture pair**, light and
-dark, and **Greg's own look** at it is its acceptance: a slice marked *Greg's look* is struck only after he has looked.
-Tests and agent review never stand in for that look.
+dark, in the pull request that lands it. The slice is struck when its checks pass; Greg does not review each change,
+and anything he later wants changed is a new issue or slice ([D-25](DECISIONS.md)).
 
 Conventions the briefs use without repeating:
 
@@ -115,43 +117,43 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 |---|---|---|---|---|---|
 | ~~S-01~~ | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | 2026-12-10 | FOUNDATION |
-| S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | 2026-12-10, look owed | DESIGN |
-| S-03 | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | 2026-12-10, look owed | INTERFACE |
-| S-04 | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | 2026-12-10, look owed | INTERFACE |
-| S-05 | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | 2026-12-10, look owed | INTERFACE |
+| ~~S-02~~ | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette | — | 2026-12-10 | DESIGN |
+| ~~S-03~~ | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | 2026-12-10 | INTERFACE |
+| ~~S-04~~ | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | 2026-12-10 | INTERFACE |
+| ~~S-05~~ | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | 2026-12-10 | INTERFACE |
 | S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
-| S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10, look owed | DESIGN |
+| ~~S-07~~ | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10 | DESIGN |
 | ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
 | ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
 | ~~S-10~~ | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | 2026-12-10 | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | ~~S-13~~ | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | 2026-12-10 | AGENTS |
-| S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
+| S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | CONFIG |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
-| S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
+| S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | SAFETY |
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
-| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | AGENTS |
-| S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | AGENTS |
-| S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | AGENTS |
+| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
+| S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
+| S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
-| ~~S-27~~ | ~~A limit error cools the account until its reset~~ | ~~A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work~~ | ~~S-26~~ | ~~2026-12-10~~ | ~~LOOP~~ |
-| S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LOOP |
-| S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
-| S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
+| ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
+| S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LEDGER |
+| S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
+| S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
-| S-32 | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10, look owed | INTERFACE |
-| S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | INTERFACE |
-| S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | LOOP |
+| ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
+| S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | ACCOUNTS |
+| S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | DISPATCH |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
-| S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | LOOP |
-| S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | INTERFACE |
+| S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | DISPATCH |
+| S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
 | S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | S-41 | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | | LOOP |
@@ -162,155 +164,34 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
 | S-47 | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | | INTERFACE |
 | S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41 | | LOOP |
-| S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | LOOP |
+| S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | DISPATCH |
 | S-50 | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | | LOOP |
 | S-51 | One inbox for everything that needs a human | The Inbox capture pair lists, newest first, a deferred decision, a gate digest, a built item, a runaway stop, a hand-off-limit park and a failed canary, each with reason, last output and snapshot diff | S-13; S-23; S-41; S-44; S-50 | | INTERFACE |
-| S-52 | Answering from the inbox | Answering a fixture decision calls the decision tool with the ruling and the row leaves when the decisions command stops listing it; requeue, re-tier and drop each log | S-51 | | LOOP |
-| S-53 | Mac notifications with quiet hours | Inbox items, all accounts cooling and a finished unattended run each post through the notifier, quiet hours hold the kinds not chosen, and permission is asked only from Settings | S-36; S-51 | | LOOP |
-| S-54 | The morning summary | At the set time one notification lists items landed, items parked and why, the inbox count, cooling accounts with their resets, and tokens per account | S-29; S-53 | | LOOP |
-| S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | LOOP |
+| S-52 | Answering from the inbox | Answering a fixture decision calls the decision tool with the ruling and the row leaves when the decisions command stops listing it; requeue, re-tier and drop each log | S-51 | | REPORTING |
+| S-53 | Mac notifications with quiet hours | Inbox items, all accounts cooling and a finished unattended run each post through the notifier, quiet hours hold the kinds not chosen, and permission is asked only from Settings | S-36; S-51 | | REPORTING |
+| S-54 | The morning summary | At the set time one notification lists items landed, items parked and why, the inbox count, cooling accounts with their resets, and tokens per account | S-29; S-53 | | REPORTING |
+| S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | REPORTING |
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
-| S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
+| S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | ACCOUNTS |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
 | ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
-| S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | LOOP |
-| S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | LOOP |
-| S-62 | Recurring friction becomes an improvement candidate | Notes with the same category and target on three fixture items make one candidate holding all three sightings' evidence, two items make none, and the next milestone digest lists the candidate | S-44; S-61 | | LOOP |
-| S-63 | A candidate is accepted or dropped from the inbox | The Inbox capture pair shows a candidate with its sightings; Accept calls the fixture filing command and stores the row id it prints, Drop mutes the fingerprint with its reason, and a failing command keeps the entry with its error | S-52; S-62 | | LOOP |
-| S-64 | A filed improvement gets its turn each milestone | In a fixture run of ten slices and one filed improvement chore, the improvement runs sixth, straight after the five-item milestone, logged as "improvement turn"; with the turn setting at 0 it waits at its rank | S-40; S-44; S-63 | | LOOP |
-| S-65 | Each accepted improvement is checked against its figure | From fixture sessions around accepted improvements, the export reads "moved" with baseline and after figures for a tokens fix, "not moved" for an unchanged tooling fix, and "too few items" for one with four items since | S-14; S-55; S-63 | | LOOP |
+| S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | IMPROVE |
+| S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | IMPROVE |
+| S-62 | Recurring friction becomes an improvement candidate | Notes with the same category and target on three fixture items make one candidate holding all three sightings' evidence, two items make none, and the next milestone digest lists the candidate | S-44; S-61 | | IMPROVE |
+| S-63 | A candidate is accepted or dropped from the inbox | The Inbox capture pair shows a candidate with its sightings; Accept calls the fixture filing command and stores the row id it prints, Drop mutes the fingerprint with its reason, and a failing command keeps the entry with its error | S-52; S-62 | | IMPROVE |
+| S-64 | A filed improvement gets its turn each milestone | In a fixture run of ten slices and one filed improvement chore, the improvement runs sixth, straight after the five-item milestone, logged as "improvement turn"; with the turn setting at 0 it waits at its rank | S-40; S-44; S-63 | | IMPROVE |
+| S-65 | Each accepted improvement is checked against its figure | From fixture sessions around accepted improvements, the export reads "moved" with baseline and after figures for a tokens fix, "not moved" for an unchanged tooling fix, and "too few items" for one with four items since | S-14; S-55; S-63 | | IMPROVE |
 | S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
-
-### S-02 — Croisquessein's mark and app icon
-
-**Feature** F-02 — Identity: mark and app icon.
-
-**Owns** new `docs/brand/README.md`; new `docs/brand/croisquessein-mark-light.svg`, `croisquessein-mark-dark.svg` and their
-1024 × 1024 PNG exports `croisquessein-light.png`, `croisquessein-dark.png`; new `croisquessein-icon-light.svg`/`.png` and
-`croisquessein-icon-dark.svg`/`.png` (the macOS app icon masters, 1024 × 1024); new `croisquessein-glyph.svg` (the menu bar
-glyph, one colour); new `test/check_brand.py` and its one line in `test/run.sh`.
-
-**Context** No Swift needed. [Design direction](SPEC.md#design-direction): bright, saturated colour on a calm ground,
-Croisquessein's own palette. **Do not use Signalbox's colour theme — hazard yellow `#FFD400` on near-black `#111315` — or
-anything that reads as it.** Signalbox's identity record (`docs/brand/README.md` in
-github.com/Pipe-Nightmare/signalbox-core) shows the shape of a brand README worth matching: which variant is which,
-the palette, the approval line. Take its care, not its colours. The concept is yours to find; the name (a race's pit
-wall, sending each car out and bringing it in before it runs dry) and the line "Every agent on track. None of them
-running dry." are the brief. The current README's badge colours (`#FF2D78`, `#00C2FF`, `#FFB000`, `#3DDC84`) are a
-starting point to keep or replace; whatever you choose becomes the palette S-04 builds the app from, so record each
-hex with its role. Show Greg two or three directions as rough PNGs in the pull request before finishing one. SVG is the
-source of truth so anyone can edit with free tools; PNGs are exports. The icon must still read at 16 points, and the
-glyph must work as a one-colour template in a light and a dark menu bar. Check Apple's current Human Interface
-Guidelines for the macOS icon grid, shape and appearance variants (light, dark, and any tinted or clear variant the
-current macOS asks for) rather than recalling them, and cite the page and date in the brand README.
-
-**Tests** in new `test/check_brand.py`, plain Python run by `./test/run.sh`:
-- every file the brand README links exists, and each PNG master is square, 1024 pixels a side (read from its header);
-- each SVG has a square `viewBox`, and the glyph uses exactly one fill colour;
-- the README's palette table parses as hex colours with roles, and none is `#FFD400` or `#111315`;
-- the mark's main colour has at least 3:1 contrast (WCAG formula) against each ground in the table.
-The look cannot be tested: Greg's approval, recorded with its date in the brand README, is the acceptance.
-
-**Demonstrate** `docs/brand/README.md` on GitHub with the system in light and in dark: both marks, both icon masters
-and the glyph, with the palette. The pull request shows the icon at 16, 32, 128 and 512 points and the glyph on a light
-and a dark bar. *Greg's look.*
-
-**Out of scope** Putting the icon and glyph into the app is S-07, the README S-06, the app's full palette S-04.
-
-### S-03 — A capture renders any view headless in either appearance
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/croisquessein-dev/CaptureCommand.swift` and its line in `main.swift`; new
-`Sources/CroisquesseinUI/Capture/ViewCatalog.swift` (view name to view, built from a snapshot; a hub file),
-`Capture/Renderer.swift`, `Sources/CroisquesseinUI/MainWindow.swift` (a split view whose sidebar lists the catalog's main
-views, empty until S-15 adds the first); new `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift` (the Codable state
-every view reads; a hub file); new `Tests/Fixtures/state/empty.json`, `Tests/CroisquesseinUITests/CaptureTests.swift`;
-`App/Croisquessein/CroisquesseinApp.swift` (show `MainWindow`).
-
-**Context** [UI](SPEC.md#ui): every view is captured in light and dark before Greg looks at it, and the build Macs run
-without a display, so a capture never opens a window. Render with SwiftUI's `ImageRenderer` at a stated size and scale
-2, with both `.environment(\.colorScheme, …)` and the matching `NSAppearance` set: colours resolved through AppKit
-follow the drawing appearance, not the SwiftUI environment, so setting only one gives a half-light capture. Check
-`ImageRenderer`'s limits in current documentation: views backed by AppKit (lists, scroll views, text fields) can render
-blank, so a view meant for capture lays its content out in plain stacks or provides a capture body. Command: `capture
---view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]`, default 1280 × 800, writing
-`<name>-<appearance>.png`. An unknown view lists the known ones and exits 2.
-
-**Tests** in new `CaptureTests.swift`, Swift Testing, on the rendered bitmaps:
-- `empty` captured dark has mean background luminance below a stated threshold, and captured light above it;
-- the image's pixel size is the requested size times the scale;
-- an unknown view name returns the known names and a non-zero status and writes no file;
-- a state file that fails to decode names the failing field and writes nothing;
-- the same state captured twice gives pixel-identical images (no clock or random input leaks into a view).
-
-**Demonstrate** The capture pair of `--view empty --state Tests/Fixtures/state/empty.json`: the same window, one
-light-surfaced and one dark-surfaced. *Greg's look.*
-
-**Out of scope** Colours and type S-04, frames of motion S-05, scenario runs S-16.
-
-### S-04 — Croisquessein's palette, type and surfaces
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/CroisquesseinUI/Design/Palette.swift`, `TypeScale.swift`, `Surfaces.swift`, `Specimen.swift`
-(registered in `ViewCatalog.swift`); new `Sources/CroisquesseinUI/Resources/Design.xcstrings`; new
-`Tests/CroisquesseinUITests/PaletteTests.swift`, `TypeScaleTests.swift`; new `docs/DESIGN.md` (every role, its light and
-dark value, and the type styles).
-
-**Context** [Design direction](SPEC.md#design-direction). Start from the approved palette in `docs/brand/README.md`
-(S-02). **Never Signalbox's yellow `#FFD400` or near-black `#111315`.** Work in roles, not raw colours: a vivid hue per
-account (Claude Code, Codex, and room for three more in 1.1), one per tier (1 to 3), status roles (running, waiting,
-cooling, attention, built, landed, failed), a calm ground and two surface levels, each with a light and a dark value
-designed in its own right rather than inverted. Resolve every role from the SwiftUI `colorScheme` into plain values, so
-captures (S-03) and the running app agree. Status never relies on colour alone: each status role carries an SF Symbol
-name and a word, and later views show all three. Type uses system fonts only, four named styles (headline numeral,
-title, body, monospaced detail) with sizes in one place. `docs/DESIGN.md` is what contributors read before building a
-view; keep it in step with `Palette.swift`.
-
-**Tests** Swift Testing:
-- `PaletteTests.swift`: every text role meets 4.5:1 and every graphic role 3:1 against each ground, in both appearances;
-- the account and tier hues are pairwise apart by at least the hue-angle difference recorded in `Palette.swift`, and
-  each meets the saturation floor recorded there, so the board reads across a room;
-- no role is `#FFD400` or `#111315` in either appearance;
-- every status role has a symbol name and a word whose key has all five locales;
-- `TypeScaleTests.swift`: the four styles exist, the numeral is the largest, the detail style is monospaced.
-
-**Demonstrate** The capture pair of `--view specimen --state Tests/Fixtures/state/empty.json`: swatches with role names
-and hex values, the status roles with symbol and word, and the four type styles. *Greg's look* (F-03's acceptance also
-takes S-05's motion specimen).
-
-**Out of scope** Motion S-05; the first view built on these roles is S-15.
-
-### S-05 — Motion that means something: breathe, travel, land
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/CroisquesseinUI/Design/Motion.swift` (breathe, travel and land as functions of a phase from 0 to 1),
-`Design/MotionSpecimen.swift` (registered in `ViewCatalog.swift`); `Sources/croisquessein-dev/CaptureCommand.swift`
-(`--frames`); new `Tests/CroisquesseinUITests/MotionTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a live session breathes, a hand-off visibly travels from one
-account to the next, a landing lands, and nothing animates for decoration. Make each motion a pure function from a
-phase to values (scale, opacity, position along a path, settling offset) and drive views from those values, so a
-capture can pin any point and a test can check the curve without a clock. Breathing is a slow, continuous loop meaning
-"alive": it stops the moment a session stops, so a still mark always means a still session. Travel follows a curve from
-one card's anchor to another's and arrives; it never loops. A landing settles once, with one small overshoot, and rests.
-Durations are named constants in `Motion.swift`; no test or brief measures them in real time. `--frames
-0,0.25,0.5,0.75,1` writes one image per phase and a strip laying them side by side.
-
-**Tests** in `MotionTests.swift`, Swift Testing:
-- breathe at phase 0 equals breathe at phase 1 (a seamless loop) and peaks between them;
-- breathe for a stopped session is constant at every phase;
-- travel is at the source anchor at 0 and the destination at 1, and moves monotonically along its path;
-- land rests at its final value at 1 and overshoots exactly once;
-- `--frames` with five phases writes five frames and one strip five frames wide.
-
-**Demonstrate** The capture pair of `--view motion --state Tests/Fixtures/state/empty.json --frames
-0,0.25,0.5,0.75,1`: a breathing session mark, a token travelling between two account swatches and a card landing.
-*Greg's look*; with S-04's specimen this is F-03's acceptance.
-
-**Out of scope** Where the motions are used: Sessions S-35, the hand-off S-38, the landing S-47.
+| S-67 | A pull request is followed until it merges | A fixture item whose receipt names pull request 12 closes only once the fixture forge reports it merged and its merge commit is on `origin/master`; closed unmerged is a failed landing, a failed check makes a repair item, and no auto-merge raises an inbox entry | S-41; S-51 | | IMPROVE |
+| S-68 | A stalled pull request is brought up to date | A fixture pull request whose latest check was cancelled gets one update through the fixture forge and then merges; a refused update, or a third stall, makes a repair item instead | S-67 | | FORGE |
+| S-69 | The account's remote CI queue is read | From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero | S-09 | | FORGE |
+| S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
+| S-71 | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | | ACCOUNTS |
+| S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
+| S-73 | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | | IMPROVE |
+| S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
+| S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
+| S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
 
 ### S-06 — A beautiful README
 
@@ -323,7 +204,7 @@ Durations are named constants in `Motion.swift`; no test or brief measures them 
 spirit: a centred `<picture>` whose `prefers-color-scheme` sources pick the light or dark mark from `docs/brand/`
 (S-02), with the light one as the `<img>` fallback; the name; one strong line in bold; one line saying what it is;
 flat badges; a row of links; then a short, confident account of what it does. Keep Croisquessein's line and its four promises
-from the current README unless Greg approves better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
+from the current README unless SPEC.md gives better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
 colours come from the S-02 palette, never Signalbox's. Add a short contributing path: pick a ready slice in
 [LANES.md](LANES.md), say you are taking it, build it as briefed ([CONTRIBUTING.md](CONTRIBUTING.md)). The status badge
 and preview line say honestly what exists. There is no board yet, so the hero picture is a designed banner (the mark,
@@ -334,42 +215,11 @@ replaces it with real board captures.
 - every `src` and `srcset` path in `README.md` exists;
 - each `<picture>` has a dark source, a light source and an `<img>` fallback with alt text;
 - every badge colour in the README is in the brand palette table.
-How it renders on GitHub cannot be tested: Greg's look at the page in light and dark is the acceptance.
 
 **Demonstrate** The pull request branch's README on GitHub with the system in light, then dark: the matching mark and
-banner, the line, badges and links, with screenshots of both in the pull request. *Greg's look.*
+banner, the line, badges and links, with screenshots of both in the pull request.
 
 **Out of scope** The real board picture S-58; other documentation pages are not in this cut.
-
-### S-07 — The app wears its icon and menu bar glyph
-
-**Feature** F-02 — Identity: mark and app icon.
-
-**Owns** new `App/Croisquessein/Assets.xcassets` (`AppIcon`, `MenuBarGlyph`), or an Icon Composer `.icon` file if the
-installed Xcode builds one for this deployment target; `App/Croisquessein/CroisquesseinApp.swift` (the `MenuBarExtra` image);
-`App/Croisquessein.xcodeproj` (asset membership and icon name); `test/check_brand.py` (`--app <path>` bundle check) and the
-line in `test/run.sh` that runs it after the build.
-
-**Context** Little Swift: asset work and one image line. Use S-02's approved masters unchanged; preserve their geometry
-when exporting sizes. Croisquessein targets macOS 14. Whether the Dock can show a dark icon variant depends on the macOS
-version and on what Xcode generates: check Apple's current documentation for app icon appearances and Icon Composer
-rather than recalling, record what you found in `docs/brand/README.md`, and make sure macOS 14 still gets a complete
-icon. The menu bar glyph is a template image (rendered as template, one colour), so macOS tints it for light and dark
-bars; a coloured glyph would be wrong in one of them. The glyph's state variants for running, idle and attention are
-S-39's.
-
-**Tests** in `test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app`, run by `./test/run.sh` after the
-build:
-- the bundle's `Info.plist` names the icon, and the compiled asset catalog lists it (`assetutil --info` on `Assets.car`);
-- the compiled catalog holds the menu bar glyph marked as a template;
-- with no built app the check reports "skipped: no app" and does not fail the planning-only run.
-How the icon looks in the Dock and the glyph in the menu bar is Greg's look, not a test.
-
-**Demonstrate** Build, then Finder → Get Info on `Croisquessein.app` shows the icon; open the app with the menu bar light and
-then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the menu bar, light and dark, is F-02's
-acceptance.
-
-**Out of scope** Menu bar state variants S-39; the README S-06.
 
 ### S-14 — A source edit re-renders once it settles
 
@@ -427,7 +277,7 @@ by its attention role, never by a modal. Commit history with success rates is S-
 The view's layout cannot be unit-tested; the capture pair covers it.
 
 **Demonstrate** The capture pair of `--view config --state Tests/Fixtures/state/config-mixed.json`, and the view in
-the running app's sidebar. *Greg's look.*
+the running app's sidebar.
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
 
@@ -728,35 +578,6 @@ the right one.
 
 **Out of scope** The best account now S-37; scheduled runs S-45.
 
-### S-32 — The board
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Board/BoardView.swift`, `Board/BoardViewModel.swift`, `Board/ItemCard.swift`,
-`Board/DependencyLines.swift`, `Sources/CroisquesseinUI/Resources/Board.xcstrings`; its line in `ViewCatalog.swift`;
-`CaptureCommand.swift` (`--focus <item>`, the hovered item, since a capture has no pointer); new
-`Tests/Fixtures/state/board-mixed.json`, `board-empty.json`; new `Tests/CroisquesseinUITests/BoardViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Board row: the queue as columns by class and lane, colour by tier,
-badge by status, dependency lines on hover. This is the view people watch from across the room, and the README's
-picture (S-58), so it carries the most care: S-04's tier hues on S-04's grounds, status as colour, symbol and word
-(eligible, waiting on an item, waiting on a decision, running, built, parked), untiered items marked as such. Lines
-appear only for the focused item, so the board stays calm. Read only `QueueState` (S-31). A stale queue shows its age
-on the board, never silently. Drag, Dispatch, change tier and park are S-34 and S-37.
-
-**Tests** in `BoardViewModelTests.swift`, Swift Testing, on the composed model:
-- columns are ordered by class rank, then lane, and cards within a column keep queue order;
-- each card's colour role follows its tier, and an untiered card carries the untiered mark;
-- each status gives its role, symbol and word;
-- the focused item's lines connect exactly its dependencies and dependents, and no line shows without focus;
-- an empty queue gives the empty state; a stale queue gives the stale mark with its age;
-- counts use plural forms in all five locales.
-
-**Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-mixed.json --focus <item>`, and
-`board-empty.json`. *Greg's look.*
-
-**Out of scope** Dragging S-34; Dispatch, tier and park S-37; the landing motion S-47.
-
 ### S-33 — One card per account
 
 **Feature** F-10 — Board, accounts and sessions.
@@ -782,7 +603,7 @@ resume, set rules and run canary arrive with S-57.
 - each card exposes a stable anchor named for its account.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-mixed.json`: one card
-reported, one cooling. *Greg's look.*
+reported, one cooling.
 
 **Out of scope** Card actions and rules S-57; the hand-off motion S-38.
 
@@ -847,7 +668,7 @@ Finder through an injected opener, so tests do not open Finder. Each row wears i
 - the tail shows at most the configured lines; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view sessions --state Tests/Fixtures/state/sessions-live.json --frames
-0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still. *Greg's look.*
+0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still.
 
 **Out of scope** The hand-off motion S-38; the menu's session count S-39.
 
@@ -874,7 +695,7 @@ their own. Monospaced detail style for item IDs and times, body for reasons.
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view decisions --state Tests/Fixtures/state/decisions-run.json`, unfiltered and
-filtered to one account. *Greg's look.*
+filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
 
@@ -935,7 +756,7 @@ so frames are reproducible.
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/handoff-midway.json --frames
-0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's. *Greg's look.*
+0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's.
 
 **Out of scope** The resume policy S-50.
 
@@ -965,7 +786,7 @@ never by colour alone in the bar; the open menu may use the palette.
 - every state has a distinct glyph asset; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view menubar` for each of the four fixtures; in the running app, the glyph in a
-light and a dark menu bar. *Greg's look.*
+light and a dark menu bar.
 
 **Out of scope** Inbox count S-51; starting a run S-45.
 
@@ -1079,7 +900,7 @@ Rulings are never written by Croisquessein editing `DECISIONS.md` (S-52 writes t
 The sheets' layout is covered by the captures, not tests.
 
 **Demonstrate** Scenario runs of `attended-gate` and `unattended-digest`, and the capture pairs of `--view gate` and
-`--view digest`. *Greg's look* at both sheets.
+`--view digest`.
 
 **Out of scope** The run control S-45; notifications S-53; the inbox S-51.
 
@@ -1107,7 +928,7 @@ in the toolbar of the window S-03 made; captures render it in a slim line, since
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view runcontrol --state Tests/Fixtures/state/runcontrol.json`, and a scenario run
-of `run-at-reset`: the export shows the run starting at the reset. *Greg's look.*
+of `run-at-reset`: the export shows the run starting at the reset.
 
 **Out of scope** What a run does S-42 to S-44.
 
@@ -1160,7 +981,7 @@ arrival, not a celebration: one settle, no confetti, no loop.
 - a landing confirmed while the card is focused keeps the focus on it.
 
 **Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-landing.json --frames
-0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still. *Greg's look.*
+0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still.
 
 **Out of scope** Notifications about landings S-53.
 
@@ -1277,7 +1098,7 @@ and word, marks what blocks the most work.
 - `InboxViewModelTests.swift`: each kind gives its symbol and word; strings carry all five locales with plural counts.
 
 **Demonstrate** The capture pair of `--view inbox --state Tests/Fixtures/state/inbox-all.json`: one entry of each
-kind. *Greg's look.*
+kind.
 
 **Out of scope** Acting on entries S-52; notifying S-53.
 
@@ -1418,7 +1239,7 @@ framework), in palette roles. "Too few items" from S-55 is shown as such, never 
 - strings carry all five locales, with plural counts.
 
 **Demonstrate** The capture pairs of `--view metrics --state Tests/Fixtures/state/metrics-month.json` and `--view config`
-with the same state. *Greg's look.* Acceptance note: Greg reads a week of real figures and compares two commits.
+with the same state. Acceptance note: Greg reads a week of real figures and compares two commits.
 
 **Out of scope** New figures beyond SPEC's list.
 
@@ -1445,7 +1266,7 @@ this sheet edit the same stored values.
 - the sheet and Settings read and write the same stored value; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-rules.json`, with the rules
-sheet open. *Greg's look.*
+sheet open.
 
 **Out of scope** Rules SPEC does not name.
 
@@ -1464,12 +1285,11 @@ data and must look it: no real repository names or people. Keep S-06's `<picture
 capture to dark readers. Update the README's status badge and preview line to what exists by then.
 
 **Tests** `test/check_brand.py` (from S-02 and S-06) already checks every image path and each picture's light and dark
-sources; extend it so the README's hero picture must name both board captures. Whether the picture does the README
-justice is Greg's look, not a test.
+sources; extend it so the README's hero picture must name both board captures.
 
 **Demonstrate** `swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
-1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. *Greg's look* at the
-rendered README is F-04's acceptance.
+1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. The
+rendered README, captured in light and dark, is F-04's acceptance.
 
 **Out of scope** Any other README rewrite.
 
@@ -1619,7 +1439,7 @@ decision log (S-34) with who did them.
   locales, with plural sighting counts.
 
 **Demonstrate** The capture pair of `--view inbox --state Tests/Fixtures/state/inbox-candidate.json`, and a scenario run
-showing what the fixture filing command received. *Greg's look* at the entry.
+showing what the fixture filing command received.
 
 **Out of scope** Its turn in the queue S-64; checking the effect S-65.
 
@@ -1720,6 +1540,333 @@ The section's layout is covered by the captures, not tests.
 look.* Acceptance note: Greg accepts a real candidate raised by a real run, and later reads its verdict here.
 
 **Out of scope** New figures beyond SPEC's categories.
+
+---
+
+### S-67 — A pull request is followed until it merges
+
+**Feature** F-20 — Pull request landings.
+
+**Owns** new `Sources/CroisquesseinKit/Forge/PullRequestAdapter.swift` (protocol and command adapter),
+`Forge/PullRequestFollower.swift`; `Loop/Outcome.swift` (the pull request outcome); new
+`Store/Migrations/M00xPullRequests.swift` and its line in `Schema.swift`; `Inbox/InboxItem.swift` (an "awaiting merge"
+kind; INTERFACE's file, taken when no INTERFACE slice touching it is in flight); new
+`Sources/CroisquesseinUI/Settings/PullRequestSettingsSection.swift`, `Resources/PullRequestSettings.xcstrings`, and its
+line in `SettingsView.swift`; new `Tests/Fixtures/bin/pr-status` (prints the next state of a scripted sequence),
+`Tests/Fixtures/forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`,
+`Tests/Fixtures/receipts/pull-request.md`, `Tests/Fixtures/scenarios/pr-landing.json`; `docs/ADAPTERS.md` (the pull
+request status contract); new `Tests/CroisquesseinKitTests/PullRequestTests.swift`.
+
+**Context** [Pull request landings](SPEC.md#pull-request-landings). [D-18](DECISIONS.md) is this repository's own
+landing and the reference setup's shape: `gh pr merge --squash --auto`. The trap that makes this slice necessary: a
+squash merge writes a new commit, so S-41's `rev-list --count origin/master..HEAD` never prints 0 for a real landing.
+Confirm by the merge commit the status command reports: after a fetch, `git merge-base --is-ancestor <oid>
+origin/master`. A forge that says merged before the fetch shows it is rechecked, never closed early. Contract (one JSON
+object): state (open, merged, closed), merge commit, auto-merge set, merge state (clean, behind, blocked, dirty,
+unknown), and checks, each with name, state, queued and started times and a log URL. Poll on the injected clock
+(default 3 minutes). A waiting pull request is an item state, "awaiting merge", not a session: it holds no account and
+no worker slot. A failed check reuses S-41's repair item. A failing status command is never read as merged.
+
+**Tests** in `PullRequestTests.swift`, Swift Testing, with `TempRepo` and `ManualClock`:
+- open, then merged with its merge commit on the bare origin: confirmed and closed;
+- merged on the forge but the commit not yet on `origin/master`: not closed, rechecked at the next poll;
+- closed unmerged: a failed landing, counted as S-43 counts one;
+- a failed check: a repair item carrying the branch, the check's name and its log URL;
+- open with no auto-merge: one inbox entry, which leaves once auto-merge is set;
+- while waiting, the item reads "awaiting merge" and the account's workers in use are unchanged; a status command
+  exiting non-zero leaves it waiting with the error shown.
+
+**Demonstrate** A scenario run of `pr-landing`: the export shows each fixture pull request's states and step taken.
+
+**Out of scope** Cancelled checks and branches behind S-68; runner wait S-70.
+
+---
+
+### S-68 — A stalled pull request is brought up to date
+
+**Feature** F-20 — Pull request landings.
+
+**Owns** `Sources/CroisquesseinKit/Forge/PullRequestFollower.swift`; new `Forge/BranchUpdater.swift` (the update command
+adapter); `PullRequestSettingsSection.swift` and `PullRequestSettings.xcstrings` (update command, update limit); new
+`Tests/Fixtures/bin/pr-update` (records each call; a `#refuse` directive exits 1 with a conflict message),
+`Tests/Fixtures/forge/cancelled-then-merged.json`, `behind-then-merged.json`, `refused.json`,
+`Tests/Fixtures/scenarios/pr-update.json`; `docs/ADAPTERS.md` (the update contract); `PullRequestTests.swift`.
+
+**Context** [Pull request landings](SPEC.md#pull-request-landings). The incident this answers: on 2026-12-10 this
+repository's PR #4 had its queued check cancelled when master moved on, then sat with a cancelled check and auto-merge
+set, and nothing noticed until a person asked. Update when the latest check of any required name reads cancelled, or
+when the merge state reads behind (GitHub reports that only where the branch must be up to date, so a clean branch
+that is merely older is left alone). The update goes through the forge command only (the reference setup's wraps
+`gh pr update-branch --rebase`); Croisquessein never pushes. The trap: a cancelled run stays in the check history after
+an update starts a new one, so judge only the latest run of each check name by its queued time. A refusal (a conflict)
+or a stall after the limit (default two updates) makes S-41's repair item with the command's message. Every update goes
+in the decision log with its reason.
+
+**Tests** in `PullRequestTests.swift`, Swift Testing, with `ManualClock`:
+- a latest check cancelled: one update call, then the new check passes and the merge is confirmed;
+- merge state behind: one update; merge state clean on an older base: no update;
+- an older cancelled run followed by a newer passing one: no update;
+- a refused update: a repair item carrying the message, and no second call;
+- a third stall after two updates: a repair item, and no third call;
+- each update is in the decision log with "check cancelled" or "branch behind".
+
+**Demonstrate** A scenario run of `pr-update`: the export shows the fixture forge's calls and the outcome of each
+pull request.
+
+**Out of scope** Runner wait and the saturation hold S-70.
+
+---
+
+### S-69 — The account's remote CI queue is read
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** new `Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift` (protocol and command adapter), `Forge/RemoteCI.swift`;
+new `Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift` and its property in `CroisquesseinSnapshot.swift`; new
+`Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`, and its line in
+`SettingsView.swift`; new `Tests/Fixtures/bin/ci-queue`, `Tests/Fixtures/forge/ci-saturated.json`, `ci-idle.json`,
+`Tests/Fixtures/scenarios/remote-ci.json`; `docs/ADAPTERS.md` (the remote CI contract); new
+`Tests/CroisquesseinKitTests/RemoteCITests.swift`.
+
+**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). On 2026-12-10 the account's free macOS runners were
+held by about twenty Signalbox runs for over an hour, and every landing in every repository waited behind them. Contract
+(one JSON object): runner kinds, each with its name (the label a workflow asks for, such as `macos-latest` or
+`xcode-27`), jobs running, jobs queued and the oldest queued job's time; Croisquessein works out the oldest wait from the
+injected clock. Read every few minutes (a setting, default 3). Follow S-26's discipline for figures: every reading
+carries its source and age, a missing command reads "no data" and never zero, and a failing command keeps the previous
+reading marked stale with its age and shows the error. The command is the user's; the reference setup's reads the
+GitHub Actions runs of the account's repositories, so it needs no token Croisquessein holds.
+
+**Tests** in `RemoteCITests.swift`, Swift Testing, with fixture commands and `ManualClock`:
+- the saturated fixture gives each runner kind's running and queued counts and the oldest wait from the clock;
+- with no command set, every runner kind reads "no data", not zero;
+- a failing command keeps the previous reading, marked stale with its age, and shows its error;
+- a second read happens only once the interval has passed on the clock;
+- the snapshot carries the reading, so a view can be captured from it.
+
+**Demonstrate** A scenario run of `remote-ci`: the export shows both fixtures' readings with source and age.
+
+**Out of scope** Holding work S-70; the card S-71.
+
+---
+
+### S-70 — New work waits while remote CI is saturated
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** new `Sources/CroisquesseinKit/Dispatch/RemoteCIHold.swift`; `Dispatch/Dispatcher.swift`; `Forge/PullRequestFollower.swift`
+(runner wait); new `Store/Migrations/M00xRunnerWait.swift` and its line in `Schema.swift`; `RemoteCISettingsSection.swift`
+and `RemoteCISettings.xcstrings` (threshold, the runner kind each work source's repository needs); new
+`Tests/Fixtures/scenarios/remote-ci-hold.json`; new `Tests/CroisquesseinKitTests/RemoteCIHoldTests.swift`.
+
+**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). The hold is per repository, not per account: a work
+source's repository names the runner kind its CI needs (a setting, default `macos-latest`), and while that kind's queue
+is longer than the threshold (default 5), automatic dispatch (S-37) starts nothing there and logs "remote CI
+saturated". A manual drop (S-34) on a saturated repository asks for an explicit override and logs it, like S-37's tier
+override. A running session is never stopped. Missing data never holds: "no data", or a reading older than three
+intervals, logs "remote CI unknown" and dispatches, because a guard that blocks on its own blindness would stall every
+user without the command. Runner wait is a merged pull request's first required check, from queued to started (S-67's
+check times), stored with its item for metrics to read later.
+
+**Tests** in `RemoteCIHoldTests.swift`, Swift Testing, with `ManualClock`:
+- macOS queue 12 against threshold 5: Dispatch starts nothing in a macOS repository and logs "remote CI saturated";
+- queue 4: the item starts;
+- a repository whose runner kind is `ubuntu-latest` is not held by a saturated macOS queue;
+- saturation beginning mid-session does not stop the session;
+- "no data" and a reading three intervals old each dispatch, logging "remote CI unknown";
+- a manual drop on a saturated repository proceeds only with the override, which is logged;
+- a merged pull request's runner wait is stored with its item.
+
+**Demonstrate** A scenario run of `remote-ci-hold`: the export's decision log shows the hold, the release and the wait.
+
+**Out of scope** The card S-71; figures over runner wait, which are metrics' (S-55) to add.
+
+---
+
+### S-71 — Remote CI sits beside the accounts
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** `Sources/CroisquesseinUI/Accounts/AccountsView.swift`, `Accounts/AccountsViewModel.swift`; new
+`Accounts/RemoteCICard.swift`; `Resources/Accounts.xcstrings`; new `Tests/Fixtures/state/accounts-remote-ci.json`;
+`Tests/CroisquesseinUITests/AccountsViewModelTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window), Accounts row: remote CI's running and queued jobs beside the accounts,
+from S-69's `RemoteCIState`. It reads at a glance from across the room like the account cards (S-33) but is not one:
+it has no hue of its own, takes no drops (S-34's drop target excludes it) and has no Pause. Each runner kind shows
+running, queued and the oldest wait; a kind over its threshold is marked saturated with S-04's waiting role, symbol and
+word, never colour alone. Source and age sit beside the figures as S-33 shows a usage source, and "no data" and stale
+readings are shown as such. Times come from the snapshot's "now", so a capture is stable. The fixture state holds one
+saturated kind, one idle kind and one stale reading.
+
+**Tests** in `AccountsViewModelTests.swift`, Swift Testing:
+- a saturated kind gives its symbol, word and role, an idle kind none;
+- "no data" and a stale reading each give their own text, never a zero;
+- the card is not offered as a drop target;
+- strings carry all five locales, with plural job counts.
+The card's layout is covered by the captures, not tests.
+
+**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-remote-ci.json`. *Greg's
+look.*
+
+**Out of scope** The menu bar item; any action on the queue.
+
+---
+
+### S-72 — A push refused by branch protection raises a rules flag
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** `Sources/CroisquesseinKit/Improve/FrictionFlags.swift`; new `Improve/RefusedPush.swift`;
+`ImprovementSettingsSection.swift` and `ImprovementSettings.xcstrings` (refusal patterns, instruction file names); new
+`Tests/Fixtures/streams/claude-push-refused.jsonl`, `Tests/Fixtures/scenarios/refused-push.json`;
+`Tests/CroisquesseinKitTests/FrictionFlagTests.swift`.
+
+**Context** [Measured friction](SPEC.md#measured-friction) and [Recurrence](SPEC.md#recurrence-and-candidates). On
+2026-12-10 both Signalbox repositories' `CLAUDE.md` still said to push to `master` after the remote began refusing it,
+so every worker following them was refused. Read the session's tool results (S-21's record) where the command is a
+`git push` and the output matches a refusal pattern (a setting; defaults `GH006`, `protected branch hook declined`,
+`Changes must be made through a pull request`). The flag is rules-and-skills, its target the first instruction file
+(a setting; default `CLAUDE.md`, then `AGENTS.md`) present in the worktree, its evidence the command and the matching
+lines. One flag per session however often the worker retries. It counts for recurrence as a note does (S-62's
+distinct items in the window), not by the consecutive rule, because a refusal is a fact rather than spread. A push
+refused for any other reason (behind, rejected non-fast-forward) is not this flag.
+
+**Tests** in `FrictionFlagTests.swift`, Swift Testing, over fixture streams:
+- a refused push gives one rules-and-skills flag targeting `CLAUDE.md`, with the command and message;
+- three refused retries in one session still give one flag;
+- a non-fast-forward rejection gives none;
+- a worktree with only `AGENTS.md` targets `AGENTS.md`;
+- refused-push flags on three items raise a candidate; on two they do not.
+
+**Demonstrate** A scenario run of `refused-push`: the export shows the flag with its evidence and the candidate.
+
+**Out of scope** Editing instruction files, which is the filed improvement's worker's job (S-63).
+
+---
+
+### S-73 — A result that only records tracker state is held
+
+**Feature** F-22 — Held results.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/HeldResults.swift`; `Loop/Outcome.swift` (held); `Dispatch/BriefWriter.swift`
+(the held instruction); new `Store/Migrations/M00xHeld.swift` and its line in `Schema.swift`; new
+`Sources/CroisquesseinUI/Settings/HeldSettingsSection.swift`, `Resources/HeldSettings.xcstrings`, and its line in
+`SettingsView.swift`; new `Tests/Fixtures/receipts/held.md`, `Tests/Fixtures/scenarios/held.json`; new
+`Tests/CroisquesseinKitTests/HeldResultsTests.swift`; `BriefWriterTests.swift`.
+
+**Context** [Held results](SPEC.md#held-results). On 2026-12-10 about ten Signalbox pull requests each landed one line
+recording a blocker, each taking its own CI run and review slot. The brief's instruction (a setting) defaults to: "If
+your only change records tracker state, such as a blocker you found, commit it on your branch, do not open a pull
+request, and end with outcome held." S-41's outcome patterns gain held. Croisquessein then diffs the item's branch
+against `origin/master` in its worktree (S-19): when every path matches the tracker patterns (a setting; defaults
+`ISSUES.md`, `DECISIONS.md`, `SLICES.md`, `ROADMAP.md`, `ROADMAP-LINKS.md`, `LANES.md`, `FIX-BACKLOG.md`), the result is
+stored as held with its branch and commits. Otherwise it is parked naming the first other path, as S-41 parks an
+outcome it cannot trust. A held item's worktree is kept: S-19's clean-up removes only landed ones.
+
+**Tests** Swift Testing, with `TempRepo`:
+- `HeldResultsTests.swift`: a held receipt with a diff touching only `ISSUES.md` is stored held with branch and commits;
+- a held receipt whose diff also touches `Sources/X.swift` is parked naming that path;
+- a held receipt with an empty diff is parked "nothing to hold";
+- a held item's worktree survives S-19's clean-up;
+- `BriefWriterTests.swift`: the brief carries the held instruction, and an empty setting adds nothing.
+
+**Demonstrate** A scenario run of `held`: the export shows one held result and one parked with its path.
+
+**Out of scope** Combining and landing S-74.
+
+---
+
+### S-74 — Held results land together
+
+**Feature** F-22 — Held results.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/HeldBatch.swift`; `Loop/Milestones.swift` (the trigger);
+`HeldSettingsSection.swift` and `HeldSettings.xcstrings` (batch size, the landing class's prompt); new
+`Tests/Fixtures/scenarios/held-batch.json`; new `Tests/CroisquesseinKitTests/HeldBatchTests.swift`.
+
+**Context** [Held results](SPEC.md#held-results). At a milestone (S-44), or once the held count reaches the batch size
+(default 3), make one worktree from `origin/master` through S-19's worktree code and cherry-pick each held branch's
+commits in the order they were held. A conflict aborts that one pick (`git cherry-pick --abort`) and leaves it apart;
+the rest continue. Then queue one tier-1 landing item inside Croisquessein, as S-41 queues a repair item, whose brief
+is the landing class's prompt (a setting, through S-34's templates) naming the combined branch, plus one landing item
+per conflicting result. Croisquessein builds the branch and never pushes it: a worker lands it through the repository's
+own landing, and S-41 or S-67 confirms. Once the combined landing is confirmed, each held record clears and its
+worktree is removed. A held branch that has vanished is reported in the decision log and skipped.
+
+**Tests** in `HeldBatchTests.swift`, Swift Testing, with `TempRepo`:
+- three held tracker-only results give one branch from `origin/master` holding their three commits in order, and one
+  tier-1 landing item;
+- when the second conflicts, the combined branch holds the first and third, and the second gets its own landing item;
+- two held results and no milestone: nothing is combined;
+- the combined landing confirmed: every held record is cleared and its worktree removed;
+- a vanished held branch is logged and skipped while the others combine.
+
+**Demonstrate** A scenario run of `held-batch`: the export shows the combined branch's commits and the landing items.
+
+**Out of scope** Any landing by Croisquessein itself.
+
+---
+
+### S-75 — Every decision records the inputs it was made from
+
+**Feature** F-23 — Replay.
+
+**Owns** `Sources/CroisquesseinKit/Dispatch/DecisionLog.swift` (the inputs); new `Dispatch/DecisionInputs.swift`; new
+`Store/Migrations/M00xDecisionInputs.swift` and its line in `Schema.swift`; new
+`Tests/CroisquesseinKitTests/DecisionInputsTests.swift`.
+
+**Context** [Replay](SPEC.md#metrics-and-config-versioning). Replay needs every decision to carry what it was made
+from, and the decision log (S-34) stores only the choice and its reason. This is the seam S-76 needs, so it comes
+first. Record, per decision, the queue's order with each row's eligibility and skip reason (S-40), each account's
+eligibility answer with every reason and the ledger figures behind it (S-28), and the values of every setting the
+decision read: reserve, pacing, cost order (S-37) and tier rules, not a digest that cannot be replayed. Keep it
+`Codable` and versioned so a later change can still read old records. A decision stored before this slice reads
+"inputs not recorded" rather than failing to load. Nothing about how decisions are made changes.
+
+**Tests** in `DecisionInputsTests.swift`, Swift Testing, with fixture queues and `ManualClock`:
+- an automatic dispatch stores the queue's order with eligibility, each account's eligibility and figures, and the
+  setting values it read;
+- a manual drop stores the same and records "by hand";
+- a departure from the order stores the order and its logged reason;
+- stored inputs read back equal to what was written;
+- a decision row without inputs reads "inputs not recorded";
+- the choices made are the same as before this slice for the same fixture run.
+
+**Demonstrate** A scenario run of `auto-dispatch` (S-37's) with the export showing each decision's recorded inputs.
+
+**Out of scope** Replaying them S-76.
+
+---
+
+### S-76 — A past run replays against changed settings
+
+**Feature** F-23 — Replay.
+
+**Owns** new `Sources/CroisquesseinKit/Dispatch/Replay.swift`; new `Sources/croisquessein-dev/ReplayCommand.swift` and its
+line in `main.swift`; new `Tests/Fixtures/replay/night.json` (a stored run with its decisions and inputs),
+`replay/reserve-70.json`, `replay/tier-rule.json`; new `Tests/CroisquesseinKitTests/ReplayTests.swift`.
+
+**Context** [Replay](SPEC.md#metrics-and-config-versioning). Re-run the same pure decisions, S-28's eligibility, S-37's
+account choice, S-40's order and S-48's tiers, over each recorded decision's inputs (S-75) with the changed settings
+applied. Never read the live queue or ledger and never launch: replay is arithmetic over records. The trap: later
+decisions depend on earlier ones, because a different account choice changes the ledger after it, and replay does not
+simulate that. It judges each decision on its own recorded inputs, and the export says so in its header. Export per
+decision: unchanged, or changed with the old choice, the new one and both reasons. Decisions without inputs are listed
+"not replayable", never guessed. The run comes from S-42's run records.
+
+**Tests** in `ReplayTests.swift`, Swift Testing, with `FakeProcessRunner`:
+- replay with unchanged settings reports no changed decision;
+- with the reserve at 70%, the decision made at 75% Claude usage changes to Codex, with both reasons;
+- a changed tier rule changes the decision it governs and no other;
+- decisions without inputs are listed "not replayable";
+- nothing is launched: the fake process runner records no calls.
+
+**Demonstrate** `swift run croisquessein-dev replay --run Tests/Fixtures/replay/night.json --settings
+Tests/Fixtures/replay/reserve-70.json --export <dir>/out.json`: the export lists the one changed decision. Acceptance note:
+Greg replays a real night against a changed reserve.
+
+**Out of scope** A view for replay; simulating later decisions forward.
 
 ---
 

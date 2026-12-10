@@ -5,9 +5,9 @@ keeps product scope and prose; this file records which work fulfils that scope.
 IDs are never reused. Titles and milestone headings match ROADMAP.md after removing
 completion marks. Several features may require the same slice.
 
-v1.0.0's sixteen features, F-01 to F-15 and F-19, map to S-01..S-66 in [SLICES.md](SLICES.md) with no construction left
-unsliced. Every acceptance is pending: each is Greg's own use on his Mac, recorded apart from slices landing. S-18
-serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 belongs to v1.0.0 although its ID follows v1.1.0's, since
+v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-76 in [SLICES.md](SLICES.md) with no construction left
+unsliced. Every acceptance is pending: each is a real use on a real Mac, recorded apart from slices landing. S-18
+serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
 IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
 rows say "not sliced".
 
@@ -43,7 +43,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg approves the mark and the icon in the Dock and the menu bar, in light and dark."
+        "evidence": "The built app on a real Mac shows the icon in the Dock and the glyph in the menu bar, in light and dark."
       }
     },
     {
@@ -58,7 +58,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg's own look at the palette, type and motion specimens in both appearances."
+        "evidence": "The palette, type and motion specimens captured on a real Mac in both appearances."
       }
     },
     {
@@ -72,7 +72,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg approves the README as rendered on GitHub in light and dark."
+        "evidence": "The README as rendered on GitHub, captured in light and dark."
       }
     },
     {
@@ -175,7 +175,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg's own look at the running window during a real session, in light and dark."
+        "evidence": "The running window during a real session, captured in light and dark."
       }
     },
     {
@@ -267,12 +267,70 @@ rows say "not sliced".
         "S-63",
         "S-64",
         "S-65",
-        "S-66"
+        "S-66",
+        "S-72"
       ],
       "remaining": [],
       "acceptance": {
         "state": "pending",
         "evidence": "Greg accepts a real candidate raised by a real run, and later reads whether the improvement moved its figure."
+      }
+    },
+    {
+      "id": "F-20",
+      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "title": "Pull request landings",
+      "slices": [
+        "S-67",
+        "S-68"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "pending",
+        "evidence": "A real item lands by squash-merged pull request and closes only when merged, and a pull request whose check was cancelled is updated and lands without a hand."
+      }
+    },
+    {
+      "id": "F-21",
+      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "title": "Remote CI capacity",
+      "slices": [
+        "S-69",
+        "S-70",
+        "S-71"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "pending",
+        "evidence": "During a real queue of other repositories' runs, a run holds new items with the reason shown and resumes when the queue drains."
+      }
+    },
+    {
+      "id": "F-22",
+      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "title": "Held results",
+      "slices": [
+        "S-73",
+        "S-74"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "pending",
+        "evidence": "Three real blocker notes from one run land as one pull request."
+      }
+    },
+    {
+      "id": "F-23",
+      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "title": "Replay",
+      "slices": [
+        "S-75",
+        "S-76"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "pending",
+        "evidence": "Greg replays a real night against a changed reserve and reads which decisions would have moved."
       }
     }
   ],
