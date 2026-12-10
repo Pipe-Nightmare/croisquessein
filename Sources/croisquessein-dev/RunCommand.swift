@@ -10,7 +10,8 @@ enum RunCommand {
           --scenario  a scenario file, such as Tests/Fixtures/scenarios/claude-complete.json
           --export    where to write the export as JSON (its folder is created)
         Prints one line per session (account, item and exit class), per worktree step and, after
-        canary steps, per tool (configured, unconfigured with its reason, or due). Exits 0
+        canary steps, per tool (configured, unconfigured with its reason, or due), and per
+        snapshot attempt, then each snapshot ref's git log. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -56,6 +57,14 @@ enum RunCommand {
             let branch = step.branchExists ? "branch \(step.branch) kept" : "no branch \(step.branch)"
             let base = step.baseCommit.map { " from \($0.prefix(12))" } ?? ""
             print("\(step.step): \(step.removal.map { "\($0), " } ?? "")\(state), \(branch)\(base)")
+        }
+        for snapshot in result.snapshots ?? [] {
+            let outcome = snapshot.commit.map { "snapshot \($0.prefix(12)) (\(snapshot.files.count) files)" } ?? "unchanged"
+            print("\(snapshot.step): \(snapshot.reason.rawValue) \(snapshot.item), \(outcome)")
+        }
+        for (item, log) in (result.snapshotLogs ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("git log \(Snapshotter.ref(for: item)):")
+            log.forEach { print("  \($0)") }
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

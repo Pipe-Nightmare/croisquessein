@@ -372,6 +372,7 @@ and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-of
 | --- | --- |
 | **Commands** | In the repository's main checkout: `git fetch --quiet origin`, `git rev-parse --verify --quiet <base>^{commit}`, `git worktree add --quiet -b croisquessein/<item> <root>/<repo>-<item> <commit>` (or, when the branch was kept from an earlier worktree, `git worktree add --quiet <folder> croisquessein/<item>`) and `git worktree remove <folder>`. In the worktree: `git status --porcelain=v1 --untracked-files=all` |
 | **Root** | Settings → Worktrees → Worktree folder, stored as JSON under `worktrees.settings` in the `settings` table. Empty means `Worktrees` in Croisquessein's Application Support folder; `~/` is the user's home |
+| **Timing** | Settings → Worktrees → Snapshot interval (minutes, default 3) and Abandoned after (days, default 7), stored in the same JSON as `snapshotMinutes` and `abandonDays`. Settings stored before S-20 read both as their defaults |
 | **Environment** | `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin` and the user's `HOME`, so fetching finds their git config and credential helper. Nothing else |
 | **Store** | The `worktrees` table: repository, item, path, branch, base ref, base commit, created and removed times. A removed worktree's row stays, with its removal time |
 
@@ -381,7 +382,10 @@ and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-of
   remote has done since. A worktree survives account changes.
 - **Removal.** Only when the caller says the item is confirmed landed (S-41 confirms it on the remote) and the
   worktree is clean, untracked files included. A dirty one stays, and the answer names its changed files. The branch
-  is always kept. Removing an abandoned worktree waits for S-20, which snapshots it first.
+  is always kept.
+- **Abandoned.** `removeIfAbandoned` takes the end of the item's last session (none: the worktree's creation). Once
+  the abandon time has passed, the worktree gets a final snapshot and is removed with `git worktree remove --force`,
+  dirty or not; its branch and snapshot ref stay. Before then the answer is `notAbandoned`.
 - **Item ids** name a branch and a folder, so only letters, digits, `.`, `_` and `-` are accepted.
 - **Doubles.** `TempRepo` (`Sources/CroisquesseinTestSupport/`) makes a bare origin with one commit on `master` and
   a clone, with git given a home of its own so the user's git config never reaches a test. A scenario's `worktree`
@@ -393,6 +397,37 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/worktree-bas
 
 prints the worktree's path, branch and base commit, then, after the landed step, `removed, worktree gone, branch
 croisquessein/S-900 kept`.
+
+### Snapshots
+
+`Snapshotter` (`Sources/CroisquesseinKit/Worktrees/Snapshotter.swift`) checkpoints an item's worktree without the
+agent knowing ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off), [D-26](../DECISIONS.md)).
+
+| | |
+| --- | --- |
+| **Ref** | `refs/croisquessein/snapshots/<item>`, in the main repository, so it outlives the worktree. Not `refs/croisquessein/<item>`, which would make the branch's short name `croisquessein/<item>` ambiguous |
+| **Commands** | In the worktree: `git rev-parse --path-format=absolute --git-path index`, then, with `GIT_INDEX_FILE` set to a temporary copy of that index, `git add --all` and `git write-tree`; `git commit-tree --no-gpg-sign <tree> -m "Snapshot of <item> (<reason>)" -p <parent>` and `git update-ref -m <message> <ref> <commit> <previous>` |
+| **Commit** | Author and committer `Croisquessein <snapshots@croisquessein.invalid>`, dated by the clock, so no git identity or signing setup of the user's is needed. Parent: the previous snapshot, or the worktree's `HEAD` for the first |
+| **When** | Every snapshot interval while the item runs (`watch`), and when its CLI exits (`snapshotting(_:worktree:every:)` wraps the session and snapshots before passing its `.exit` on, so a clean stop is covered), and before an abandoned worktree is removed |
+
+- **Untouched.** Only the temporary index is written to: the branch, the real index (staged changes included) and
+  the agent's commits stay as they were.
+- **Content.** Everything git does not ignore, untracked files included. A worktree whose tree matches the last
+  snapshot (before the first, its `HEAD`) adds nothing.
+- **Never pushed.** Croisquessein pushes nothing, and a branch push, `--all` or `--tags`, sends no
+  `refs/croisquessein/` ref.
+- **Moved safely.** `update-ref` names the previous snapshot as the expected old value, so two snapshots racing
+  cannot drop one.
+- **Scenario.** An `edit` step writes a file in an item's worktree; from then on an `advance` that reaches the interval
+  takes a snapshot, and an `exit` step stands for the CLI exiting:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/snapshot-edits.json --export <tmp>/out.json
+```
+
+prints each attempt (`advance 120s: interval S-900, snapshot <commit> (3 files)`, `advance 180s: interval S-900,
+unchanged`, `exit S-900: exit S-900, snapshot <commit> (4 files)`), then `git log` of
+`refs/croisquessein/snapshots/S-900`, the two snapshots above the base commit.
 
 ## Work source
 

@@ -28,6 +28,12 @@ import Foundation
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it. With
 /// `usage` set, a `run` step that ends at a limit records the limit error in the ledger (S-27).
+///
+/// An `edit` step (S-20) writes a file in an item's worktree, made by an earlier `worktree` step.
+/// From that step on the item's worktree is snapshotted as a running item's is: once an `advance`
+/// reaches the snapshot interval (3 minutes) since the last, and at an `exit` step, which stands
+/// for the item's CLI exiting. The export's `snapshots` holds each attempt and `snapshotLogs` the
+/// `git log` of each item's `refs/croisquessein/snapshots/<item>`.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -40,9 +46,11 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var landed: String?
         public var canary: CanaryStep?
         public var readUsage: Bool?
+        public var edit: EditStep?
+        public var exit: String?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
-            canary: CanaryStep? = nil, readUsage: Bool? = nil
+            canary: CanaryStep? = nil, readUsage: Bool? = nil, edit: EditStep? = nil, exit: String? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -50,6 +58,20 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.landed = landed
             self.canary = canary
             self.readUsage = readUsage
+            self.edit = edit
+            self.exit = exit
+        }
+    }
+
+    /// An `edit` step (S-20): writes `contents` to `file`, a path inside the item's worktree.
+    public struct EditStep: Codable, Equatable, Sendable {
+        public var item: String
+        public var file: String
+        public var contents: String
+        public init(item: String, file: String, contents: String) {
+            self.item = item
+            self.file = file
+            self.contents = contents
         }
     }
 
@@ -121,6 +143,18 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         public var removal: String?
     }
 
+    /// One snapshot attempt (S-20), after an `advance` or at an `exit` step.
+    public struct SnapshotStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var item: String
+        public var reason: SnapshotReason
+        /// The snapshot's commit; nil when the worktree was unchanged and none was added.
+        public var commit: String?
+        public var parent: String?
+        /// The files the snapshot holds, sorted; empty when none was added.
+        public var files: [String]
+    }
+
     /// A `canary` step's result (S-13).
     public struct CanaryStepRecord: Codable, Equatable, Sendable {
         public var step: String
@@ -149,6 +183,10 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var eligibility: [String: String]?
     /// The ledger after the last `readUsage` step. Absent when the scenario has none.
     public var usage: LedgerState?
+    /// Every snapshot attempt (S-20). Absent when the scenario has no `edit` or `exit` steps.
+    public var snapshots: [SnapshotStepRecord]? = nil
+    /// `git log --format="%H %s"` of each snapshotted item's ref after the last step, newest first.
+    public var snapshotLogs: [String: [String]]? = nil
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
@@ -159,15 +197,19 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case missingCLI(path: String)
     /// A `run` step needs the scenario's account, prompt, stream and `bin`.
     case missingForRun(String)
+    /// An `edit` or `exit` step names an item with no worktree yet, or a file outside it.
+    case badEdit(index: Int)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
-            "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary and readUsage"
+            "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
+                + "edit and exit"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
         case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
+        case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
         }
     }
 }
@@ -210,10 +252,12 @@ public struct ScenarioRunner: Sendable {
         var canaryStore: Store?
         var ledger: Ledger?
         var usage: LedgerState?
+        var snapshots: [ScenarioExport.SnapshotStepRecord] = []
+        var snapshotDue: [String: Date] = [:]
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
-                step.readUsage != nil,
+                step.readUsage != nil, step.edit != nil, step.exit != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -264,9 +308,40 @@ public struct ScenarioRunner: Sendable {
                 canaries.append(try await canaryStep(
                     canary, label: label, scenario: scenario, folder: folder, home: home, store: canaryStore,
                     clock: clock, timeZone: timeZone, scratch: scratch))
+            } else if let edit = step.edit {
+                steps.append(.init(step: "edit \(edit.item) \(edit.file)", clock: clock.now))
+                guard let folder = try await repository?.worktreeFolder(edit.item),
+                      let file = Self.inside(folder, edit.file)
+                else { throw ScenarioError.badEdit(index: index) }
+                try FileManager.default.createDirectory(
+                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(edit.contents.utf8).write(to: file)
+                if snapshotDue[edit.item] == nil {
+                    snapshotDue[edit.item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
+                }
+            } else if let item = step.exit {
+                let label = "exit \(item)"
+                steps.append(.init(step: label, clock: clock.now))
+                guard let repository, let snapshot = try await repository.snapshot(item, reason: .exit, step: label)
+                else { throw ScenarioError.badEdit(index: index) }
+                snapshots.append(snapshot)
+                snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
             } else {
                 throw ScenarioError.badStep(index: index)
             }
+            // A watcher asleep for the interval wakes once however far the clock moved, then sleeps again.
+            if step.advance != nil, let repository {
+                for (item, due) in snapshotDue.sorted(by: { $0.key < $1.key }) where due <= clock.now {
+                    if let snapshot = try await repository.snapshot(item, reason: .interval, step: steps.last?.step ?? "") {
+                        snapshots.append(snapshot)
+                    }
+                    snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
+                }
+            }
+        }
+        var snapshotLogs: [String: [String]] = [:]
+        for item in snapshotDue.keys {
+            snapshotLogs[item] = try await repository?.snapshotLog(item)
         }
         var config: ConfigState?
         var eligibility: [String: String]?
@@ -281,7 +356,17 @@ public struct ScenarioRunner: Sendable {
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
-            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility, usage: usage)
+            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility, usage: usage,
+            snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs)
+    }
+
+    /// The snapshot interval scenarios run with: Settings → Worktrees' default.
+    static let snapshotInterval = WorktreeSettings().snapshotInterval
+
+    /// `path` inside `folder`, or nil when it would leave it.
+    private static func inside(_ folder: URL, _ path: String) -> URL? {
+        let file = folder.appendingPathComponent(path).standardizedFileURL
+        return file.path.hasPrefix(folder.standardizedFileURL.path + "/") ? file : nil
     }
 
     /// A scratch store with the scenario's canary value rendered for both tools.
@@ -413,6 +498,7 @@ private struct ScratchRepository {
     let git: Git
     let clone: URL
     let manager: WorktreeManager
+    let snapshotter: Snapshotter
 
     static func make(in scratch: URL, clock: ScenarioClock) async throws -> ScratchRepository {
         let home = scratch.appendingPathComponent("git-home", isDirectory: true)
@@ -434,7 +520,8 @@ private struct ScratchRepository {
         let store = try Store(folder: scratch.appendingPathComponent("store", isDirectory: true))
         let root = scratch.appendingPathComponent("worktrees", isDirectory: true)
         return ScratchRepository(
-            git: git, clone: clone, manager: WorktreeManager(git: git, store: store, root: root, clock: clock))
+            git: git, clone: clone, manager: WorktreeManager(git: git, store: store, root: root, clock: clock),
+            snapshotter: Snapshotter(git: git, clock: clock))
     }
 
     func step(_ label: String, item: String, landed: Bool, scratch: URL) async throws -> ScenarioExport.WorktreeStepRecord {
@@ -448,6 +535,7 @@ private struct ScratchRepository {
             switch try await manager.removeIfLanded(item, in: clone, landed: true) {
             case .removed: removal = "removed"
             case .notLanded: removal = "not landed"
+            case .notAbandoned: removal = "not abandoned"
             case .dirty(let files): removal = "dirty: " + files.joined(separator: ", ")
             case .unknown: removal = "unknown"
             }
@@ -462,6 +550,32 @@ private struct ScratchRepository {
             worktreeExists: path.map { FileManager.default.fileExists(atPath: $0) } ?? false,
             branchExists: try await git.commit("refs/heads/\(branch)", in: clone) != nil,
             removal: removal)
+    }
+}
+
+extension ScratchRepository {
+    /// The item's live worktree folder, or nil before its `worktree` step.
+    func worktreeFolder(_ item: String) async throws -> URL? {
+        guard let record = try await manager.store.liveWorktree(item: item, repository: clone.path) else { return nil }
+        return URL(fileURLWithPath: record.path, isDirectory: true)
+    }
+
+    /// Snapshots the item's worktree, or nil when it has none.
+    func snapshot(_ item: String, reason: SnapshotReason, step: String) async throws -> ScenarioExport.SnapshotStepRecord? {
+        guard let folder = try await worktreeFolder(item) else { return nil }
+        switch try await snapshotter.snapshot(item, worktree: folder, reason: reason) {
+        case .unchanged:
+            return .init(step: step, item: item, reason: reason, commit: nil, parent: nil, files: [])
+        case .taken(let commit, let parent):
+            let files = try await git.run(["ls-tree", "-r", "--name-only", commit], in: clone).sorted()
+            return .init(step: step, item: item, reason: reason, commit: commit, parent: parent, files: files)
+        }
+    }
+
+    /// `git log` of the item's snapshot ref, newest first; empty before its first snapshot.
+    func snapshotLog(_ item: String) async throws -> [String] {
+        guard try await snapshotter.latest(item, in: clone) != nil else { return [] }
+        return try await git.run(["log", "--format=%H %s", Snapshotter.ref(for: item)], in: clone)
     }
 }
 
