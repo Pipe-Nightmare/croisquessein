@@ -1,0 +1,65 @@
+Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift
+  s_b5171578e83101::t_51098f40df72e2 34-38
+  s_b5171578e83101::t_211a7b7a80a2b0 1-33,39-69
+Sources/CroisquesseinKit/Config/AtomicWrite.swift
+  s_b5171578e83101::t_51098f40df72e2 1-71
+docs/adapters/config-render.md
+  s_b5171578e83101::t_af0dd801e03e33 1-62
+Sources/CroisquesseinKit/Config/CanaryValue.swift
+  s_b5171578e83101::t_0545479417ea94 1-31
+Tests/Fixtures/source/AGENTS.md
+  s_b5171578e83101::t_51098f40df72e2 1-4
+LANES.md
+  s_b5171578e83101::t_51098f40df72e2 16,19-20
+Tests/CroisquesseinKitTests/RulesRendererTests.swift
+  s_b5171578e83101::t_6287feda13beb2 1-17,19-311
+  s_b5171578e83101::t_b4900130dc5b3c 18
+SPEC.md
+  s_b5171578e83101::t_51098f40df72e2 140
+Sources/croisquessein-dev/RenderCommand.swift
+  s_b5171578e83101::t_fb8988a319e931 1-83
+Tests/Fixtures/source/CODEX.md
+  s_b5171578e83101::t_51098f40df72e2 1-3
+Tests/Fixtures/source/skills/write-release-notes/SKILL.md
+  s_b5171578e83101::t_51098f40df72e2 1-6
+Sources/CroisquesseinKit/Config/ConfigSource.swift
+  s_b5171578e83101::t_66ea9b736e5c4c 1-4,6-21,23-176
+  s_b5171578e83101::t_51098f40df72e2 5,22
+docs/slices/v1.0.0.md
+  s_b5171578e83101::t_51098f40df72e2 43-81
+DECISIONS.md
+  s_b5171578e83101::t_51098f40df72e2 158-200
+docs/DEVELOPMENT.md
+  s_b5171578e83101::t_57d483cc1e5f36 74-80
+ROADMAP.md
+  s_b5171578e83101::t_51098f40df72e2 28
+SLICES.md
+  s_b5171578e83101::t_51098f40df72e2 127,410-412
+Sources/croisquessein-dev/main.swift
+  s_b5171578e83101::t_51098f40df72e2 20
+Tests/Fixtures/source/skills/check-links/SKILL.md
+  s_b5171578e83101::t_51098f40df72e2 1-6
+Sources/CroisquesseinKit/Config/CodexRenderTarget.swift
+  s_b5171578e83101::t_9f4fa6ea6493b2 128
+  s_b5171578e83101::t_05dfc1e45dcced 1-127,129-189
+Sources/CroisquesseinKit/Config/RulesRenderer.swift
+  s_b5171578e83101::t_8d5a801c272155 1-44
+Sources/CroisquesseinUI/Resources/ConfigSettings.xcstrings
+  s_b5171578e83101::t_51098f40df72e2 1-330
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "036e0560b24e5940efe67a42fa52d0ea0cac87b0",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
