@@ -143,7 +143,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
-| S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LEDGER |
+| ~~S-28~~ | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | 2026-12-10 | LEDGER |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
 | S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
@@ -377,33 +377,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 
 **Out of scope** Setting these per account from the card S-57.
 
-
-### S-28 — Reserve and weekly pacing decide whether an account takes new work
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/Eligibility.swift` (may this account take new work now, and every reason it may
-not); new `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/scenarios/reserve-pacing.json`; new `Tests/CroisquesseinKitTests/EligibilityTests.swift`.
-
-**Context** [Rules](SPEC.md#usage-ledger-and-session-rules): reserve (no new work above a set usage, default 85% of a
-window, so a running item can finish) and weekly pacing (weekly usage spread across the week rather than spent on
-Monday). This cut reads pacing as linear: an account is ahead of pace when its weekly share used exceeds the share of
-the weekly window elapsed. It is a setting that can be turned off, and SPEC defers tuning to after phase 3. One
-eligibility answer gathers every reason: paused (S-08), unconfigured or canary due (S-13), cooling (S-27), reserve,
-pacing. A running session is never stopped by crossing the reserve; only new work is refused.
-
-**Tests** in `EligibilityTests.swift`, Swift Testing, with `ManualClock`:
-- at 84% of the five-hour window an account may take work; at 86% it may not, naming the reserve and the window;
-- 40% weekly used two days into a seven-day window refuses with pacing named; 20% does not;
-- pacing turned off never refuses;
-- paused, unconfigured and cooling accounts each refuse with their own reason, and all reasons show together;
-- a running session continues when its account crosses the reserve.
-
-**Demonstrate** A scenario run of `reserve-pacing`: the export shows each account's eligibility and reasons at each
-step.
-
-**Out of scope** Choosing between eligible accounts S-37; setting rules from the card S-57.
 
 ### S-29 — Capacity profiles turn tokens into estimated usage
 

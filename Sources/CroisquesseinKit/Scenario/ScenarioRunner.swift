@@ -28,6 +28,8 @@ import Foundation
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it. With
 /// `usage` set, a `run` step that ends at a limit records the limit error in the ledger (S-27).
+/// With `rules` set too (S-28), each account's eligibility under them, with the scenario's
+/// `paused` accounts and any canary steps' results, is recorded after every step.
 ///
 /// Every session runs through its adapter's `EnvironmentPolicy` (S-25): `inherited` stands for
 /// Croisquessein's own environment, `environment` for Settings → Environment, and the fixture
@@ -124,6 +126,10 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var canaryValue: String?
     /// Where a `readUsage` step reads each account's usage, relative to the scenario file.
     public var usage: UsageSettings?
+    /// Settings → Account rules (S-28). Set, with `usage`: eligibility is exported at every step.
+    public var rules: AccountRules?
+    /// The accounts paused for the whole scenario (S-28).
+    public var paused: [Provider]?
     /// The clean stop's grace period in seconds, for `stop` steps. Default `StopSettings`'.
     public var gracePeriod: Double?
     /// The verification-stop command template for `stop` steps, run with `bin` first on `PATH`
@@ -239,6 +245,16 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// The remote CI queue after each step from the first `readRemoteCI` on (S-69). Absent when
     /// the scenario has none.
     public var remoteCI: [RemoteCIStepRecord]? = nil
+    /// Each account's eligibility after every step (S-28). Absent without `usage` and `rules`.
+    public var eligibilityLog: [EligibilityStepRecord]? = nil
+
+    /// Every account's eligibility after one step, judged at that step's clock.
+    public struct EligibilityStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var clock: Date
+        /// `eligible`, or every reason, by account.
+        public var accounts: [String: String]
+    }
 
     /// The remote CI queue after one step, read at that step's clock.
     public struct RemoteCIStepRecord: Codable, Equatable, Sendable {
@@ -328,6 +344,7 @@ public struct ScenarioRunner: Sendable {
         var snapshotDue: [String: Date] = [:]
         var remoteCI: RemoteCI?
         var remoteCIRecords: [ScenarioExport.RemoteCIStepRecord] = []
+        var eligibilityLog: [ScenarioExport.EligibilityStepRecord] = []
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
@@ -455,6 +472,21 @@ public struct ScenarioRunner: Sendable {
                     ageSeconds: state.age(at: clock.now), failure: state.read.failure?.description,
                     runnerKinds: state.runnerKinds(at: clock.now)))
             }
+            if scenario.usage != nil, scenario.rules != nil {
+                if ledger == nil {
+                    ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
+                }
+                guard let ledger else { continue }
+                var accounts: [String: String] = [:]
+                for provider in Provider.allCases {
+                    let canary = try await canaryStore?.canaryRecord(provider).eligibility ?? .eligible
+                    accounts[provider.rawValue] = Eligibility.decide(
+                        paused: scenario.paused?.contains(provider) ?? false, canary: canary,
+                        usage: await ledger.eligibility(for: provider)).description
+                }
+                eligibilityLog.append(.init(step: steps.last?.step ?? "", clock: clock.now, accounts: accounts))
+                usage = await ledger.state
+            }
         }
         var snapshotLogs: [String: [String]] = [:]
         for item in snapshotDue.keys {
@@ -476,7 +508,8 @@ public struct ScenarioRunner: Sendable {
             canaries: canaries.isEmpty ? nil : canaries, stops: stops.isEmpty ? nil : stops, config: config,
             eligibility: eligibility, usage: usage,
             snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
-            remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords)
+            remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
+            eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.
@@ -631,13 +664,15 @@ public struct ScenarioRunner: Sendable {
         }
     }
 
-    /// The ledger `readUsage` steps and limit errors go to, over a scratch store, reading the
-    /// scenario's `usage` paths from its folder.
+    /// The ledger `readUsage` steps and limit errors go to, over a scratch store holding the
+    /// scenario's `rules` (S-28), reading the scenario's `usage` paths from its folder.
     private static func usageLedger(
         _ scenario: Scenario, folder: URL, home: URL, scratch: URL, clock: ScenarioClock
     ) async throws -> Ledger {
-        try await Ledger(
-            store: Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true)),
+        let store = try Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true))
+        if let rules = scenario.rules { try await store.setAccountRules(rules) }
+        return try await Ledger(
+            store: store,
             sources: (scenario.usage ?? UsageSettings(claudeStatusFile: "", codexSessions: ""))
                 .sources(home: home, base: folder, clock: clock),
             clock: clock)

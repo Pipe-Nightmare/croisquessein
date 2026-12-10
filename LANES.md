@@ -32,14 +32,15 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-06 — A beautiful README | DESIGN | ready | Visual design; Markdown and HTML |
 | S-15 — The Config view | INTERFACE | ready | SwiftUI and an eye for detail |
 | S-21 — Everything a session leaves is captured on exit | AGENTS | ready | Swift concurrency, processes, `git` |
-| S-28 — Reserve and weekly pacing decide whether an account takes new work | LEDGER | ready | Swift; testing with a manual clock |
+| S-30 — Croisquessein knows each account's next reset | LEDGER | ready | Swift; testing with a manual clock |
 | S-33 — One card per account | ACCOUNTS | ready | SwiftUI; ends in its capture pairs |
 
-**Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21.
-S-28 opens S-30 (LEDGER). S-33 opens S-34 (DISPATCH) and S-71 (ACCOUNTS); S-38, S-39 and S-57 also wait on other
-slices. S-14 and S-20 landed on 2026-12-10, opening S-15 (INTERFACE) and S-21 (AGENTS). S-18 landed on 2026-12-10; it
-opens nothing alone: S-22 and S-23 also wait on S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing.
-S-69 landed on 2026-12-10; S-70 also waits on S-37 and S-67. S-06 opens S-58 once S-47 lands.
+**Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
+landed on 2026-12-10, opening S-30 (LEDGER); S-57 also waits on S-24 and S-33. S-33 opens S-34 (DISPATCH) and S-71
+(ACCOUNTS); S-38, S-39 and S-57 also wait on other slices. S-14 and S-20 landed on 2026-12-10, opening S-15
+(INTERFACE) and S-21 (AGENTS). S-18 landed on 2026-12-10; it opens nothing alone: S-22 and S-23 also wait on S-21, and
+S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed on 2026-12-10; S-70 also waits on S-37 and
+S-67. S-06 opens S-58 once S-47 lands.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -54,7 +55,7 @@ S-69 landed on 2026-12-10; S-70 also waits on S-37 and S-67. S-06 opens S-58 onc
 | CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
 | AGENTS | S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19, S-20 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
-| LEDGER | S-28, S-29, S-30 | S-27 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
+| LEDGER | S-29, S-30 | S-27, S-28 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
 | LOOP | S-41, S-42, S-43, S-44, S-46, S-48, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, its stop conditions, gate and digests, two workers, tiers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54, S-55 | — | Answering from the inbox, notifications, the morning summary, metrics | Swift; `UserNotifications` |

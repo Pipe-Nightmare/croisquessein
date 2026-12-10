@@ -366,7 +366,7 @@ ledger's figures and history survive a relaunch.
   error's time plus the window's length (five hours or seven days).
 - **Precedence.** While cooling, the window reads 100% `inferred` until that reset, whatever the source reports, and
   the inferred figure is stored in `usage_windows` like any snapshot. `Ledger.eligibility(for:)` answers
-  `cooling until <time>`.
+  `cooling until <time>` ([Eligibility](#eligibility)).
 - **The probe.** At or after the reset, the first `refresh()` or `eligibility(for:)` runs one `UsageProbe`: the
   adapter's `readUsage()`, a file read that costs no tokens. A figure for the window seen at or after the reset that
   is still 100% or more cools the account again, until that figure's reset (or the window's length from the probe
@@ -376,7 +376,8 @@ ledger's figures and history survive a relaunch.
   relaunch keeps it, and `AccountUsage.cooldownLog` lists each cooling and return to work with its reason.
 
 **Doubles.** [`Tests/Fixtures/usage/`](../Tests/Fixtures/usage/): `claude-status-both.json`,
-`claude-status-five-hour.json`, `claude-status-forty.json` and `claude-status-malformed.json`; `codex-sessions/` (two nested sessions, the older
+`claude-status-five-hour.json`, `claude-status-forty.json`, `claude-status-malformed.json` and
+`claude-status-reserve.json`; `codex-sessions/` (two nested sessions, the older
 holding the newest sample, with a `rate_limits: null` line and a cut-off line) and `codex-weekly-only/`. A scenario's
 `readUsage` step reads them through the ledger, with the scenario's `usage` paths taken from its own folder:
 
@@ -394,7 +395,36 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/limit-cooldo
 
 reads Claude Code's reported 40% (`claude-status-forty.json`), runs the fake Claude into its limit at 12:00:30, and
 probes at the 15:45 reset: the export's `cooldownLog` shows the five-hour window 100% inferred and cooling until
-15:45, then back at work, and its `eligibility` reads `eligible`.
+15:45, then back at work, and its `eligibility` reads `eligible`. With `rules` set too, and any `paused` accounts, the
+export's `eligibilityLog` gives each account's eligibility after every step:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/reserve-pacing.json --export <tmp>/out.json
+```
+
+reads Claude Code's 86% five-hour and 40% weekly (`claude-status-reserve.json`) two days into the week: refused for
+the reserve and for pacing. Once the five-hour window resets at 14:00 only pacing is left, and a day later Claude Code
+is `eligible`. Codex, paused, reads `paused` throughout.
+
+### Eligibility
+
+S-28, `Ledger/Eligibility.swift`, [D-32](../DECISIONS.md). One answer says whether an account may take new work
+now and gives every reason it may not, in this order:
+
+- `paused` (S-08); `unconfigured: <reason>` or `canary due` (S-13); `cooling until <time>` (S-27);
+- `reserve: <window> window at <n>% is above the <r>% reserve`, for each window whose figure is above the account's
+  reserve (default 85%);
+- `pacing: weekly window at <n>% is ahead of its <p>% pace`, when weekly pacing is on (the default) and the weekly
+  share used is above the share of the week gone. The week starts seven days before the weekly window's reset, and
+  the pace grows in a straight line from 0% to 100% across it.
+
+A cooled window is judged by its cooldown alone. A figure whose reset has passed is from the window before and judges
+nothing, and a window with no figure, or a weekly window with no reset, refuses nothing. `Ledger.eligibility(for:)`
+gives the usage reasons, judged under the stored rules each time it is asked, and `AccountUsage.eligibility` keeps the
+last answer (exported as `eligibility` and, when refused, `refusals`). `Ledger.accountEligibility(for:)` adds the pause
+and canary from the store; a store it cannot read refuses the account with `unreadable: <why>`. Nothing here stops a
+running session: crossing the reserve refuses only new work. Settings → Account rules sets each account's reserve and
+pacing, stored as JSON under `usage.rules` in the `settings` table; a rule changed there counts at the next answer.
 
 ## Clean stop
 

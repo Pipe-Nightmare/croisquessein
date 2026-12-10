@@ -768,3 +768,37 @@ right time.
 S-42 (calls `recordLimit` and `eligibility(for:)`).
 **Reconsider** when a CLI reports which window a limit error belongs to, or if real use shows accounts sent work
 straight back into their limit.
+
+## D-32 · Where is the reserve's line, which figures do reserve and pacing judge, and where are the rules set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A window refuses new work when its figure is strictly above the reserve, so 85%
+> exactly still takes work. Reserve and pacing judge only a figure whose reset is still ahead; a cooled window is
+> judged by its cooldown alone, and a window with no figure, or a weekly one with no reset, refuses nothing. The week
+> starts seven days before the weekly window's reset. Canary due refuses like unconfigured, and a store that cannot
+> say whether the account is paused or configured refuses it. Each account has its own rule (reserve 85%, pacing on),
+> stored under `usage.rules` and set in Settings → Account rules, which reaches the run service as every setting
+> does. A scenario with `usage` and `rules` exports each account's eligibility after every step.
+**Context.** S-28's brief says "no new work above a set usage" and tests 84% and 86% but not 85%. It does not say
+what a figure from before its window's reset counts for, though Claude Code's status file and Codex's logs change
+only when a session runs, nor what a cooled window's 100% adds to the reserve. It reads pacing as linear but does not
+say where the week starts. Its Owns names a Settings section and a scenario but not the FOUNDATION service, protocol
+and model files every setting passes through, nor AGENTS' `ScenarioRunner.swift`. S-57 sets the same rules per
+account from the card, Codex's reserve at 70% among them.
+**Options considered.** For the line: (1) refuse above the reserve (chosen); (2) refuse at it. For an old figure:
+(a) ignore it once its reset has passed (chosen); (b) count it until a new read replaces it, which holds an account
+at its reserve for as long as no session runs. For a cooled window: (i) its cooldown alone (chosen); (ii) cooling and
+reserve both. For the rules: (A) one rule per account (chosen), as S-57 needs; (B) one rule for both accounts. For the
+settings path: (1) the smallest additions to FOUNDATION's files, following D-21 and D-29 (chosen); (2) a store-only
+setting with no section, which drops the brief's section. For the scenario: (1) `rules` and `paused` fields and an
+`eligibilityLog` in the runner, with no AGENTS slice touching it in flight (chosen); (2) no scenario.
+**Reasons.** (1) follows SPEC's "above". (a) uses the provider's reset as the evidence it is, as D-31 does for a
+cooldown, and keeps the reserve from deadlocking an idle account. (i) keeps one cause one reason. A refused account
+waits, so refusing on a canary not yet passed or an unreadable store costs only time, while guessing could send work
+to an account that cannot do it.
+**Consequences.** Linear pacing refuses any weekly use above zero in the first moments of a week; SPEC defers tuning
+to after phase 3, and the setting turns it off. An account whose figure is past its reset takes work on no figure at
+all until its next read. S-37 and S-42 read `Ledger.accountEligibility(for:)`; S-57 edits `AccountRules`.
+**Affected items.** S-28; S-30 (holds items for the earliest reset); S-37 and S-42 (read the answer); S-57 (the same
+rules from the card).
+**Reconsider** when phase 3 tunes pacing, if Greg wants the reserve to refuse at the line, or if real use shows an
+account taking work on a figure older than its reset.

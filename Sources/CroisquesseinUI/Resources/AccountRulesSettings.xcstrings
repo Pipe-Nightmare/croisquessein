@@ -1,0 +1,150 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "accountRulesSettings.footer" : {
+      "comment" : "Explains the reserve and weekly pacing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Konto nimmt keine neue Arbeit an, solange die Nutzung eines Zeitfensters über seiner Reserve liegt oder, bei aktivierter Verteilung, seine wöchentliche Nutzung dem bereits vergangenen Teil der Woche voraus ist. Eine laufende Sitzung wird dadurch nie gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An account takes no new work while a window’s usage is above its reserve, or, with pacing on, while its weekly usage is ahead of the share of the week gone. A running session is never stopped by either."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una cuenta no acepta trabajo nuevo mientras el uso de una ventana supere su reserva o, con el reparto activado, mientras su uso semanal vaya por delante de la parte de la semana transcurrida. Ninguna de las dos detiene una sesión en curso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un compte ne prend aucun nouveau travail tant que l’usage d’une fenêtre dépasse sa réserve ou, avec la répartition activée, tant que son usage hebdomadaire est en avance sur la part de la semaine écoulée. Aucune des deux n’arrête une session en cours."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウィンドウの使用量が予備を超えている間、または配分がオンで週間使用量が経過した週の割合を上回っている間、そのアカウントは新しい作業を受けません。どちらも実行中のセッションを止めることはありません。"
+          }
+        }
+      }
+    },
+    "accountRulesSettings.pacing" : {
+      "comment" : "A toggle's label. %@ is the account's provider name, e.g. Codex, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wöchentliche Nutzung von %@ verteilen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pace %@’s weekly usage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repartir el uso semanal de %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répartir l’usage hebdomadaire de %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の週間使用量を配分する"
+          }
+        }
+      }
+    },
+    "accountRulesSettings.reserve" : {
+      "comment" : "A stepper's label. %1$@ is the account's provider name, e.g. Codex, not translated; %2$lld is the reserve percentage. %% is a literal percent sign.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reserve für %1$@: %2$lld %%"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ reserve: %2$lld%%"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reserva de %1$@: %2$lld %%"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réserve de %1$@ : %2$lld %%"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ の予備: %2$lld%%"
+          }
+        }
+      }
+    },
+    "accountRulesSettings.title" : {
+      "comment" : "The header of the Settings section holding each account's reserve and weekly pacing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontoregeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account rules"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reglas de las cuentas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Règles des comptes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントのルール"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
