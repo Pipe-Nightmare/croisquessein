@@ -1,0 +1,48 @@
+Sources/CroisquesseinKit/Ledger/UsageProbe.swift
+  s_453bc945f5f45a::t_5362c8158116d9 1-7,9-36
+  s_453bc945f5f45a::t_06f5087f2f59aa 8
+Tests/Fixtures/usage/claude-status-forty.json
+  s_453bc945f5f45a::t_89526056d7e995 1-10
+DECISIONS.md
+  s_453bc945f5f45a::t_89526056d7e995 496-528
+SLICES.md
+  s_453bc945f5f45a::t_89526056d7e995 143
+ROADMAP.md
+  s_453bc945f5f45a::t_89526056d7e995 33
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_89526056d7e995 29-30,235-242,254,362-371
+  s_453bc945f5f45a::t_683df5c4d45f70 372-373
+Sources/CroisquesseinKit/Ledger/Ledger.swift
+  s_453bc945f5f45a::t_89526056d7e995 62-70,75,77,79-83,87-92,96-97,104-110,115-165,167-168,170-187,189-236,262-283,314-318,321-325,328-334,336-337,341,343
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_453bc945f5f45a::t_89526056d7e995 29-31,42-45,49,56-62,68-71,82,85-86,96-97,104,109-110
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_89526056d7e995 325-343,345,354-363
+Tests/Fixtures/scenarios/limit-cooldown.json
+  s_453bc945f5f45a::t_89526056d7e995 1-21
+Sources/CroisquesseinKit/Ledger/Cooldown.swift
+  s_453bc945f5f45a::t_89526056d7e995 175-176
+  s_453bc945f5f45a::t_484d3dc2e90ebe 1-174,177-217
+LANES.md
+  s_453bc945f5f45a::t_89526056d7e995 17-18,33
+Tests/CroisquesseinKitTests/CooldownTests.swift
+  s_453bc945f5f45a::t_8934f65294f69e 1-246
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_89526056d7e995 553-587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9f62b11fbfe420ddb45605958660b8d4a36c1606",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
