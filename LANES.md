@@ -1,64 +1,85 @@
 # Croisquessein — Construction lanes
 
-The seventy-six v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-76, arranged into five lanes. Every one of the
-twenty v1.0.0 features has its complete slice set in [ROADMAP-LINKS.md](ROADMAP-LINKS.md), with acceptance pending
-and recorded separately. Lanes assign ownership; they add no scope and never let a slice skip its `Depends on`.
+The seventy-six v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-76, and the open issues in [ISSUES.md](ISSUES.md),
+arranged into thirteen lanes. Every one of the twenty v1.0.0 features has its complete slice set in
+[ROADMAP-LINKS.md](ROADMAP-LINKS.md), with acceptance pending and recorded separately. Lanes assign ownership; they add
+no scope and never let an item skip its `Depends on`.
+
+## Concurrency
+
+```yaml
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, IMPROVE, FORGE]
+runners_per_lane: 1
+max_workers: none          # no cap beyond one runner per lane
+side_by_side: all          # any set of lanes may run at once
+hub_contact: allowed       # lanes in flight may both add to a hub file; the lower ID lands first
+within_lane_order: P1 and P2 issues by ID, then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
+never_together: two items that drive the real pointer or a real CLI (none in v1.0.0)
+```
+
+Any two lanes may run side by side because their pending items meet only in [hub files](#hub-files) or in the
+[cross-lane files](#cross-lane-files) below, where the later slice depends on the earlier one and so can never be in
+flight beside it. A lane with nothing eligible waits; it never borrows an item from another lane without that lane's
+owner agreeing in the item's issue. A lane is split only where the briefs' **Owns** stay disjoint in that way and the
+dependency graph lets the parts run at once.
 
 ## Ready now
 
-Contributors start here. A slice is ready when everything in its `Depends on` has landed.
+A slice is ready when everything in its `Depends on` has landed. An open issue is ready unless its row says otherwise.
 
-| Slice | Lane | Needs |
-|---|---|---|
-| S-06 — A beautiful README | DESIGN | Visual design; Markdown and HTML |
-| S-14 — A source edit re-renders once it settles | AGENTS | Swift, file events and `git` |
-| S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
-| S-20 — Work is snapshotted to a hidden ref | AGENTS | Swift and `git` |
-| S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
-| S-27 — A limit error cools the account until its reset | LOOP | Swift; testing with a manual clock |
-| S-69 — The account's remote CI queue is read | LOOP | Swift; a JSON command contract; testing with a manual clock |
-**Next to open.** S-01, S-02 and S-03 landed on 2026-12-10, opening S-04,
-S-07, S-08 and S-11. S-11 landed on 2026-12-10, opening S-12. S-08 landed on 2026-12-10, opening S-09 and S-10. S-04
-landed on 2026-12-10, opening S-05 (INTERFACE). S-05 landed on 2026-12-10; it
-opens nothing yet, since S-35, S-38 and S-47 also wait on other slices. S-09 landed on 2026-12-10, opening
-S-16 and S-19 (AGENTS) and S-31 (LOOP). S-12 landed on 2026-12-10; it opens nothing yet, since S-13 also waits on
-S-17. S-31 landed on 2026-12-10, opening S-32 (INTERFACE) and S-40 (LOOP). S-10 landed on 2026-12-10, opening S-59
-(FOUNDATION). S-40 landed on 2026-12-10; it opens nothing yet, since S-41 and S-50 also wait on other slices.
-S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits on S-19.
-S-59 landed on 2026-12-10; it opens nothing, and FOUNDATION has no slice left in v1.0.0.
-S-32 landed on 2026-12-10; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
-slices. S-17 landed on 2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 and S-34 also wait on other slices.
-S-19 landed on 2026-12-10, opening S-20 (AGENTS); S-34 also waits on S-33.
-S-13 landed on 2026-12-10, opening S-14 (AGENTS); S-28, S-33 and S-51 also wait on other slices.
-S-26 landed on 2026-12-10, opening S-27 (LOOP); S-28, S-29 and S-33 also wait on S-27.
-S-67 to S-76 were cut on 2026-12-10; S-69 depends only on S-09 and is ready now.
-S-02 and S-07 struck on 2026-12-10 once [D-25](DECISIONS.md) dropped the maintainer's look, opening S-06 (DESIGN).
+| Item | Lane | State | Needs |
+|---|---|---|---|
+| S-06 — A beautiful README | DESIGN | ready | Visual design; Markdown and HTML |
+| S-14 — A source edit re-renders once it settles | CONFIG | ready | Swift, file events and `git` |
+| H-01 — Config calls `Process` directly | CONFIG | ready, after S-14 in lane order | Swift and processes |
+| S-18 — A clean stop ends only the session's own processes | SAFETY | in flight, [#15](https://github.com/Pipe-Nightmare/croisquessein/pull/15) | Swift, processes and signals |
+| S-20 — Work is snapshotted to a hidden ref | AGENTS | ready | Swift and `git` |
+| S-25 — A session sees only its allowlisted environment | SAFETY | ready, after S-18 | Swift and processes |
+| S-27 — A limit error cools the account until its reset | LEDGER | in flight, [#12](https://github.com/Pipe-Nightmare/croisquessein/pull/12) | Swift; testing with a manual clock |
+| S-69 — The account's remote CI queue is read | FORGE | ready | Swift; a JSON command contract; testing with a manual clock |
 
-**Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
-(size class plus learned tokens) and [D-08](DECISIONS.md) (a cost order the user sets) were ruled on 2026-12-09 and are
-written into S-10, S-59, S-49 and S-37.
+**Next to open.** S-27 opens S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-14 opens S-15
+(INTERFACE); with S-20 it opens S-21 (AGENTS). S-18 opens nothing alone: S-22 and S-23 also wait on S-21, and S-35 on
+S-34. S-25 opens nothing. S-69 opens S-71 (ACCOUNTS) once S-33 lands; S-70 also waits on S-37 and S-67. S-06 opens S-58
+once S-47 lands.
+
+**Rulings.** None owed: no pending slice depends on an open decision.
 
 ## Assignment
 
-| Lane | Slices | Responsibility | Skills a contributor needs |
-|---|---|---|---|
-| FOUNDATION | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
-| DESIGN | S-02, S-06, S-07, S-58 | The mark and app icon, the README, putting the icon and glyph into the app, the README's real board picture | Visual design; Markdown and HTML for the README; S-07 is asset-catalog work with one line of Swift; S-58 runs one command. **No deep Swift needed** |
-| INTERFACE | S-03, S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-38, S-39, S-45, S-47, S-51, S-56, S-57, S-66, S-71 | The capture tool, palette, type and motion, and every designed view: Config, Board, Accounts, Sessions, Decision log, menu bar, run control, Inbox, Metrics | SwiftUI and an eye for detail; each slice ends in its capture pairs |
-| AGENTS | S-11, S-12, S-13, S-14, S-16, S-17, S-18, S-19, S-20, S-21, S-22, S-23, S-24, S-25 | Config rendering and canaries, the two CLI adapters, clean stop, worktrees, snapshots, capture on exit, hand-off, runaway rules, the environment allowlist | Swift concurrency, processes and signals, `git` |
-| LOOP | S-26, S-27, S-28, S-29, S-30, S-31, S-34, S-37, S-40, S-41, S-42, S-43, S-44, S-46, S-48, S-49, S-50, S-52, S-53, S-54, S-55, S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-68, S-69, S-70, S-72, S-73, S-74, S-75, S-76 | The usage ledger, the work source, dispatch, the ranked order, outcomes, the unattended loop, tiers and sizing, resume policy, inbox actions, notifications, metrics, continuous improvement, pull request landings, remote CI, held results, replay | Swift; careful state handling; testing with a manual clock |
+| Lane | Pending | Landed | Responsibility | Skills a contributor needs |
+|---|---|---|---|---|
+| FOUNDATION | — | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
+| DESIGN | S-06, S-58 | S-02, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
+| INTERFACE | S-15, S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
+| ACCOUNTS | S-33, S-38, S-57, S-71 | — | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
+| CONFIG | S-14; H-01 | — | Config rendering, canaries and the source watcher | Swift, file events and `git` |
+| AGENTS | S-20, S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
+| SAFETY | S-18, S-23, S-24, S-25 | — | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
+| LEDGER | S-27, S-28, S-29, S-30 | — | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
+| DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
+| LOOP | S-41, S-42, S-43, S-44, S-46, S-48, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, its stop conditions, gate and digests, two workers, tiers, resume policy | Swift; careful state handling; testing with a manual clock |
+| REPORTING | S-52, S-53, S-54, S-55 | — | Answering from the inbox, notifications, the morning summary, metrics | Swift; `UserNotifications` |
+| IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
+| FORGE | S-68, S-69, S-70 | — | Remote CI, and bringing a stalled pull request up to date | Swift; a JSON command contract |
 
-One active worker per lane, each slice in its own branch. **Within a lane, take the lowest-numbered slice whose
-dependencies have landed.** A lane with nothing eligible waits; it never borrows a slice from another lane without
-that lane's owner agreeing in the slice's issue.
+Landed slices keep the lane their row recorded. Each item is built in its own branch.
+
+### Issues
+
+An issue takes the lane that holds the paths it fixes, under [Exclusive paths](#exclusive-paths), and its evidence
+cell in ISSUES.md starts `Lane <NAME>.`
+
+| Issue | Lane | Paths it fixes |
+|---|---|---|
+| H-01 | CONFIG | `Config/ConfigSource.swift`, `Config/ClaudeRenderTarget.swift`; its line in `docs/ADAPTERS.md` (a hub file) |
 
 ### For design contributors
 
-The DESIGN lane is open to people who do not write Swift. S-02 is pure design: SVG masters, PNG exports and a brand
-README, checked by a small Python script. S-06 is Markdown and HTML with a designed banner image. S-07 drops S-02's
-artwork into Xcode's asset catalog and sets one image name. S-58 runs the capture command once the board exists and
-swaps the README's picture. INTERFACE slices also welcome designers who pair with a Swift contributor: the captures,
-the palette roles and the capture pairs are the heart of each one.
+The DESIGN lane is open to people who do not write Swift. S-06 is Markdown and HTML with a designed banner image.
+S-58 runs the capture command once the board's landing exists and swaps the README's picture. INTERFACE and ACCOUNTS
+slices also welcome designers who pair with a Swift contributor: the captures, the palette roles and the capture pairs
+are the heart of each one.
 
 ## Exclusive paths
 
@@ -69,13 +90,42 @@ what it touches; this table says which lane holds each area between slices.
 |---|---|
 | FOUNDATION | `Package.swift`; `App/Croisquessein.xcodeproj/**`; `App/Croisquessein/CroisquesseinApp.swift`; `App/CroisquesseinAgent/**`; `test/run.sh`; `.github/workflows/**`; `Sources/CroisquesseinKit/AppIdentity.swift`, `Store/**`, `Accounts/**`, `Process/ProcessRunner.swift`, `Time/**`, `Service/**`, `Adapters/CLILocator.swift`; `Sources/CroisquesseinTestSupport/ManualClock.swift`, `FakeProcessRunner.swift`, `InProcessServiceConnection.swift`, `FakeLoginRegistrar.swift`; `Sources/croisquessein-dev/main.swift`; `Sources/CroisquesseinUI/EmptyWindow.swift`, `MenuBar/**`, `Settings/SettingsView.swift`, `Settings/CLISettingsSection.swift`, `Settings/ServiceSettingsSection.swift`, `Resources/App.xcstrings`; `Tests/Fixtures/bin/claude`, `codex`, `README.md`; `docs/DEVELOPMENT.md`, `docs/ADAPTERS.md` |
 | DESIGN | `docs/brand/**`; `docs/images/**`; `README.md`; `test/check_brand.py`; `App/Croisquessein/Assets.xcassets/**` |
-| INTERFACE | `Sources/CroisquesseinUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except S-34's and S-37's new files), `Accounts/**` (except S-34's new file), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/croisquessein-dev/CaptureCommand.swift`; `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`; `Sources/CroisquesseinKit/Inbox/**` (except `InboxActions.swift`); `Tests/Fixtures/state/**`; `docs/DESIGN.md`; `Tests/CroisquesseinUITests/**` |
-| AGENTS | `Sources/CroisquesseinKit/Config/**`, `Adapters/**` (except `CLILocator.swift`, the usage sources and `DecisionToolAdapter.swift`), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except `ResumePolicy.swift`), `Safety/**`, `Runs/**`, `Process/ProcessTree.swift`, `Snapshot/ConfigState.swift`; `Sources/croisquessein-dev/RenderCommand.swift`, `RunCommand.swift`; `Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift`, `WorktreeSettingsSection.swift`, `RunSettingsSection.swift`, `EnvironmentSettingsSection.swift`; `Tests/Fixtures/source*/**`, `streams/**`, `leases/**`, `scenarios/**`, `bin/verify-stop`, `bin/lease-status` |
-| LOOP | `Sources/CroisquesseinKit/Ledger/**`, `WorkSource/**`, `Dispatch/**`, `Loop/**`, `Notify/**`, `Metrics/**`, `Improve/**`, `Forge/**`, `Snapshot/ImprovementState.swift`, `RemoteCIState.swift`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`, `DecisionToolAdapter.swift`, `Snapshot/LedgerState.swift`, `QueueState.swift`, `MetricsState.swift`, `Handoff/ResumePolicy.swift`, `Inbox/InboxActions.swift`; `Sources/CroisquesseinUI/Gate/**`, `Notify/**`, `Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`, `Resources/Gate.xcstrings`, `Notify.xcstrings`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`, `AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`, `DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`, `ImprovementSettingsSection.swift`, `PullRequestSettingsSection.swift`, `RemoteCISettingsSection.swift`, `HeldSettingsSection.swift`, `Resources/ImprovementSettings.xcstrings`, `PullRequestSettings.xcstrings`, `RemoteCISettings.xcstrings`, `HeldSettings.xcstrings`; `Sources/croisquessein-dev/ReplayCommand.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/queues/**`, `usage/**`, `receipts/**`, `metrics/**`, `improve/**`, `forge/**`, `replay/**`, `bin/queue`, `bin/decisions`, `bin/decision-resolve`, `bin/file-improvement`, `bin/pr-status`, `bin/pr-update`, `bin/ci-queue` |
+| INTERFACE | `Sources/CroisquesseinUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except DISPATCH's `BoardDragDrop.swift` and `BoardActions.swift`), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/croisquessein-dev/CaptureCommand.swift`; `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`; `Sources/CroisquesseinKit/Inbox/**` (except REPORTING's `InboxActions.swift`); `Sources/CroisquesseinKit/Loop/RunScheduler.swift`; `Tests/Fixtures/state/**` and `Tests/CroisquesseinUITests/**` (except ACCOUNTS' files); `docs/DESIGN.md` |
+| ACCOUNTS | `Sources/CroisquesseinUI/Accounts/**` (except DISPATCH's `AccountDropTarget.swift`), `Resources/Accounts.xcstrings`; `Tests/Fixtures/state/accounts-*.json`, `handoff-*.json`; `Tests/CroisquesseinUITests/AccountsViewModelTests.swift`, `AccountActionsTests.swift`, `HandoffTravelTests.swift` |
+| CONFIG | `Sources/CroisquesseinKit/Config/**`, `Snapshot/ConfigState.swift`; `Sources/croisquessein-dev/RenderCommand.swift`; `Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift`; `Tests/Fixtures/source*/**` |
+| AGENTS | `Sources/CroisquesseinKit/Adapters/**` (except FOUNDATION's `CLILocator.swift`, LEDGER's usage sources, REPORTING's `DecisionToolAdapter.swift` and SAFETY's adapters), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except LOOP's `ResumePolicy.swift`), `Runs/**`; `Sources/croisquessein-dev/RunCommand.swift`; `Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift`, `RunSettingsSection.swift`; `Tests/Fixtures/streams/**`, `scenarios/**` |
+| SAFETY | `Sources/CroisquesseinKit/Safety/**`, `Adapters/CleanStop.swift`, `VerificationAdapter.swift`, `EnvironmentPolicy.swift`, `LeaseStatusAdapter.swift`, `Process/ProcessTree.swift`; `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and S-18's verification-stop section; `Tests/Fixtures/leases/**`, `bin/verify-stop`, `bin/lease-status` |
+| LEDGER | `Sources/CroisquesseinKit/Ledger/**`, `Snapshot/LedgerState.swift`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`; `Tests/Fixtures/usage/**` |
+| DISPATCH | `Sources/CroisquesseinKit/Dispatch/**` (except FORGE's `RemoteCIHold.swift`), `WorkSource/**`, `Snapshot/QueueState.swift`; `Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`; `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`; `Sources/croisquessein-dev/ReplayCommand.swift`; `Tests/Fixtures/queues/**`, `replay/**`, `bin/queue`, `bin/decisions` |
+| LOOP | `Sources/CroisquesseinKit/Loop/**` (except IMPROVE's `HeldResults.swift` and `HeldBatch.swift`, and INTERFACE's `RunScheduler.swift`), `Handoff/ResumePolicy.swift`; `Sources/CroisquesseinUI/Gate/**`, `Resources/Gate.xcstrings`; `Tests/Fixtures/receipts/**` |
+| REPORTING | `Sources/CroisquesseinKit/Notify/**`, `Metrics/**`, `Snapshot/MetricsState.swift`, `Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `Sources/CroisquesseinUI/Notify/**`, `Resources/Notify.xcstrings`, `Settings/DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/metrics/**`, `bin/decision-resolve` |
+| IMPROVE | `Sources/CroisquesseinKit/Improve/**`, `Snapshot/ImprovementState.swift`, `Forge/PullRequestAdapter.swift`, `Forge/PullRequestFollower.swift`, `Loop/HeldResults.swift`, `Loop/HeldBatch.swift`; `Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift`, `PullRequestSettingsSection.swift`, `HeldSettingsSection.swift`, `Resources/ImprovementSettings.xcstrings`, `PullRequestSettings.xcstrings`, `HeldSettings.xcstrings`; `Tests/Fixtures/improve/**`, `forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`, `bin/file-improvement`, `bin/pr-status` |
+| FORGE | `Sources/CroisquesseinKit/Forge/**` (except IMPROVE's two pull request files), `Snapshot/RemoteCIState.swift`, `Dispatch/RemoteCIHold.swift`; `Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`; `Tests/Fixtures/forge/**` (except IMPROVE's four), `bin/pr-update`, `bin/ci-queue` |
 
 Any path not listed defaults to FOUNDATION, including planning documents. A slice that must change a file another lane
 holds (its **Owns** says so) takes it only when no slice of the holding lane that touches the same file is in flight,
 and says so in its pull request.
+
+### Cross-lane files
+
+Pending slices in different lanes touch these files, and in every case the later slice depends, directly or through
+other slices, on each earlier one, so the two are never in flight together. Take them in the order shown.
+
+| File | In order |
+|---|---|
+| `Sessions/ExitCapture.swift` | S-21 (AGENTS), then S-23 (SAFETY) |
+| `Settings/RunSettingsSection.swift` | S-21 (AGENTS), then S-41, S-46, S-50 (LOOP) |
+| `Runs/RunFolder.swift` | S-21 (AGENTS), then S-42 (LOOP) |
+| `Snapshot/LedgerState.swift` | S-27, S-30 (LEDGER), then S-37 (DISPATCH) |
+| `Dispatch/BriefWriter.swift`, `BriefWriterTests.swift` | S-34 (DISPATCH), then S-61, S-73 (IMPROVE) |
+| `Dispatch/Dispatcher.swift` | S-34, S-37 (DISPATCH), then S-70 (FORGE) |
+| `Dispatch/AccountChooser.swift` | S-37 (DISPATCH), then S-48 (LOOP), then S-49 (DISPATCH) |
+| `Sources/CroisquesseinUI/Sessions/SessionRow.swift`, `Snapshot/SessionsState.swift` | S-35 (INTERFACE), then S-38 (ACCOUNTS) |
+| `Loop/Outcome.swift` | S-41 (LOOP), then S-67, S-73 (IMPROVE) |
+| `Loop/Milestones.swift` | S-44 (LOOP), then S-62, S-64, S-74 (IMPROVE) |
+| `Inbox/InboxItem.swift`, `InboxView.swift`, `InboxViewModel.swift`, `Inbox.xcstrings`, `InboxViewModelTests.swift` | S-51 (INTERFACE), then S-52 (REPORTING: `InboxView.swift`), then S-63, S-67 (IMPROVE) |
+| `Inbox/InboxActions.swift` | S-52 (REPORTING), then S-63 (IMPROVE) |
+| `Forge/PullRequestFollower.swift`, `PullRequestSettingsSection.swift`, `PullRequestSettings.xcstrings`, `PullRequestTests.swift` | S-67 (IMPROVE), then S-68 and S-70 (FORGE; S-70 the follower only) |
 
 ## Hub files
 
@@ -92,7 +142,7 @@ property, a subcommand or an adapter's section. Rules:
 
 | Hub file | Created by | Then added to by, in this order |
 |---|---|---|
-| `test/run.sh` | S-01 (the build) | S-02 (brand check), S-07 (bundle check after the build). If S-02 lands before S-01, S-01 keeps S-02's line |
+| `test/run.sh` | S-01 (the build) | S-02 (brand check), S-07 (bundle check after the build) |
 | `test/check_brand.py` | S-02 | S-06, S-07, S-58 |
 | `App/Croisquessein/CroisquesseinApp.swift` | S-01 | S-03, S-07, S-08, then S-10, then S-39 |
 | `App/Croisquessein.xcodeproj/**` | S-01 | S-07 only (asset membership). Every other slice adds files to the package, never the project |
@@ -103,39 +153,28 @@ property, a subcommand or an adapter's section. Rules:
 | `Sources/CroisquesseinUI/Capture/ViewCatalog.swift` | S-03 | S-04, S-05, S-15, S-32, S-33, S-35, S-36, S-39, S-44, S-45, S-51, S-56 |
 | `Sources/CroisquesseinUI/Settings/SettingsView.swift` | S-09 | S-11, S-18, S-19, S-21, S-25, S-28, S-31, S-34, S-37, S-52, S-53, S-59, S-60, S-67, S-69, S-73 |
 | `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift` | S-08 | S-09, S-10, S-13, S-37, S-39, S-45, S-51 |
-| `Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`, `CodexAdapter.swift` | S-16, S-17 | S-13, S-18, S-22, S-25 (AGENTS), then S-26 (LOOP: the `readUsage()` hook only) |
+| `Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`, `CodexAdapter.swift` | S-16, S-17 | S-13, then S-18, S-22, S-25 (SAFETY and AGENTS), then S-26 (LOOP: the `readUsage()` hook only) |
 | `docs/ADAPTERS.md` | S-09 | One section each from S-11, S-16, S-17, S-18, S-23, S-25, S-26, S-31, S-41, S-49, S-52, S-61, S-63, S-67, S-68, S-69 |
 | `Tests/Fixtures/bin/README.md` | S-09 | S-24 (`#spawn`), and any slice adding a fake-CLI directive |
 
-Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-44, S-46, S-48 and S-50, or
-`AccountsView.swift` across S-33, S-38 and S-57) are serial by the lane's one-worker rule.
+Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-44, S-46, S-48 and S-50 in LOOP, or
+`AccountsView.swift` across S-33, S-38 and S-71 in ACCOUNTS) are serial by the lane's one-runner rule.
 
 ## Side by side
 
-Lanes run in parallel; within a lane, one slice at a time. A pair joined by "with" below can run side by side because
-their **Owns** meet only in hub files; everything else waits for its dependencies. This is the expected shape of the
-build if each slice takes one session, not a promise.
+The expected shape of the rest of the build if each item takes one session, not a promise. Lanes in one step run
+side by side; each lane takes its items in its own order as their dependencies land.
 
-1. S-01 with S-02 — the two ready now.
-2. S-03 with S-08 with S-11 with S-06 — capture, store, Codex rendering, README.
-3. S-04 with S-09 with S-12 with S-07 — palette, CLIs and clock, Claude's canary file, icon in the app.
-4. S-05 with S-16 with S-31 with S-10 — motion, the Claude adapter, the work source, the background agent; then
-   S-59 in FOUNDATION.
-5. S-17 with S-32 with S-40 — the Codex adapter, the board, the ranked order.
-6. S-13 with S-26 — canaries and reported usage; both add to the adapters, so S-13 lands first.
-7. S-14 with S-27 — the watcher, cooldown.
-8. S-15 with S-28, then S-33 with S-30 — the Config view and the Accounts cards beside the ledger rules.
-9. AGENTS works S-18 to S-25 in ID order; beside it INTERFACE takes S-39, then S-57 once S-24 lands, and LOOP takes
-   S-29 once S-21 lands.
-10. S-34 once S-19 has landed; then S-35 and S-36 in turn (INTERFACE) with S-41 (LOOP).
-11. S-37; then S-38 with S-42.
-12. S-43 with S-47; then S-44, then S-45 with S-46; LOOP goes on with S-48, S-50 and S-49, while
-    DESIGN takes S-58.
-13. S-51; then LOOP takes S-52, S-53, S-54 and S-55 in turn, and S-56 follows in INTERFACE once S-55 lands.
-14. LOOP takes S-60 to S-65 in ID order once S-55 lands (S-63 waits for S-52 too); S-66 closes INTERFACE once
-    S-56 and S-65 land.
-15. LOOP takes S-69 whenever it is free, and S-67, S-68, S-70 and S-72 to S-76 in ID order as their dependencies
-    land. S-71 follows S-33 in INTERFACE.
+1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-20 (AGENTS), S-27 (LEDGER), S-69 (FORGE).
+2. S-15 (INTERFACE), S-21 (AGENTS), S-28 (LEDGER), S-33 (ACCOUNTS).
+3. S-22 (AGENTS), S-23 then S-24 (SAFETY), S-29 then S-30 (LEDGER), S-34 (DISPATCH), S-41 (LOOP), S-71 (ACCOUNTS).
+4. S-35 then S-36 (INTERFACE), S-37 (DISPATCH), S-38 (ACCOUNTS), S-50 (LOOP), S-73 (IMPROVE).
+5. S-39 (INTERFACE), S-42 (LOOP), S-57 (ACCOUNTS), S-75 (DISPATCH).
+6. LOOP takes S-43, S-44, S-46 and S-48 in turn; beside it INTERFACE takes S-47 then S-45, DESIGN takes S-58, and
+   IMPROVE takes S-74.
+7. S-49 then S-76 (DISPATCH), S-51 (INTERFACE), then S-52 to S-55 in turn (REPORTING) and S-67 (IMPROVE).
+8. S-68 then S-70 (FORGE); S-56 (INTERFACE) once S-55 lands.
+9. IMPROVE takes S-60 to S-65 and S-72 in ID order as each lands; S-66 closes INTERFACE once S-56 and S-65 land.
 
-Never run two slices that drive the real pointer or a real CLI at once; no slice in this cut needs to, because every
+Never run two items that drive the real pointer or a real CLI at once; no slice in this cut needs to, because every
 test and capture is headless and fixture-driven.
