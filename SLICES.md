@@ -121,7 +121,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-05 | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | | INTERFACE |
 | S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
 | S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10, look owed | DESIGN |
-| S-08 | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | | FOUNDATION |
+| ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
 | S-09 | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | | FOUNDATION |
 | S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
@@ -363,39 +363,6 @@ then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the
 acceptance.
 
 **Out of scope** Menu bar state variants S-39; the README S-06.
-
-### S-08 — Runtime state survives a relaunch
-
-**Feature** F-01 — Native foundation.
-
-**Owns** new `Sources/CroisquesseinKit/Store/Store.swift` (an actor over `SQLite3`), `Store/Schema.swift` (the ordered
-migration list; a hub file), `Store/Migrations/M001Accounts.swift`, `Sources/CroisquesseinKit/Accounts/Account.swift`;
-new `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift` (a hub file) and `Resources/MenuBar.xcstrings`;
-`App/Croisquessein/CroisquesseinApp.swift` (open the store at launch); `CroisquesseinSnapshot.swift` (`accounts`); new
-`Tests/CroisquesseinKitTests/StoreTests.swift`.
-
-**Context** [Native and self-contained](SPEC.md#scope-and-principles): SQLite for runtime state, through Apple's
-`SQLite3` module, no wrapper library. The file is `~/Library/Application Support/Croisquessein/croisquessein.sqlite`, its folder
-injected so tests use a temporary one. WAL mode; `PRAGMA user_version` is the schema version; every migration runs in
-one transaction. Accounts are keyed by provider, because v1 forbids several accounts on one provider
-([Scope](SPEC.md#scope-and-principles)): Claude Code and Codex are seeded, and a second row for either cannot exist.
-A `settings` key/value table is added here for later slices' user settings. A database newer than this build is
-refused, left byte-for-byte untouched, and said so in the menu ("Fail visible").
-
-**Tests** in `StoreTests.swift`, Swift Testing, in a temporary folder:
-- an empty folder migrates to the latest version and holds exactly the two seeded accounts;
-- pausing Codex, closing and reopening the store reads Codex paused and Claude Code not;
-- a file with a higher `user_version` is refused with both versions in the error, and its bytes are unchanged;
-- a migration that throws leaves the version and tables as they were;
-- inserting a second Claude Code account fails;
-- a setting written, closed and reopened reads back; an unknown key reads as absent.
-New menu strings carry all five locales (S-01's test).
-
-**Demonstrate** Open the built app, menu bar item → Pause Codex, quit, reopen: Codex still paused. Headless, the same
-shows in `sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'select * from accounts'`. Copy in a file
-with `user_version` 99: the menu says the database is from a newer Croisquessein.
-
-**Out of scope** CLI paths and versions S-09; the full menu S-39.
 
 ### S-09 — Each CLI is found or visibly missing
 

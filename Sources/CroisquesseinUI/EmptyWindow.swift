@@ -2,7 +2,7 @@ import CroisquesseinKit
 import Foundation
 import SwiftUI
 
-/// The names and symbols the app's scenes use. The app target reads them from here so the
+/// The names the app's scenes use. The app target reads them from here so the
 /// window and the menu bar item are both titled from `AppIdentity.name`, and tests can check it.
 public enum AppScenes {
     /// The main window's title.
@@ -11,8 +11,6 @@ public enum AppScenes {
     public static var menuBarTitle: String { AppIdentity.name }
     /// The main window group's identifier.
     public static let mainWindowID = "main"
-    /// The menu bar item's image until S-07 brings Croisquessein's own glyph.
-    public static let menuBarSymbol = "flag.checkered"
 }
 
 /// The window before any work source is set: one line saying so.

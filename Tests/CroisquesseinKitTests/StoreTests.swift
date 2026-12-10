@@ -151,3 +151,30 @@ private func tables(at url: URL) throws -> [String] {
         #expect(Store.folder(defaults: defaults).path == "/tmp/elsewhere")
     }
 }
+
+/// The snapshot carries the accounts part (S-08), and state files without it still decode.
+@Suite struct SnapshotAccountsTests {
+    @Test func aStateFileWithoutAccountsDecodesToNone() throws {
+        let snapshot = try CroisquesseinSnapshot.decode(from: Data(#"{"version": 1}"#.utf8))
+        #expect(snapshot.accounts == AccountsState())
+        #expect(snapshot == .empty)
+    }
+
+    @Test func accountsAndTheStoreStatusRoundTripThroughAStateFile() throws {
+        let accounts = AccountsState(
+            accounts: [Account(provider: .claudeCode), Account(provider: .codex, paused: true)],
+            store: .newerDatabase(found: 99, supported: Schema.latestVersion))
+        let data = try JSONEncoder().encode(CroisquesseinSnapshot(accounts: accounts))
+        #expect(try CroisquesseinSnapshot.decode(from: data).accounts == accounts)
+    }
+
+    @Test func aBadAccountIsNamedByItsField() throws {
+        let json = #"{"version": 1, "accounts": {"accounts": [{"provider": "gemini", "paused": false}], "store": {"open": {}}}}"#
+        do {
+            _ = try CroisquesseinSnapshot.decode(from: Data(json.utf8))
+            Issue.record("an unknown provider decoded")
+        } catch {
+            #expect(error.field == "accounts.accounts[0].provider")
+        }
+    }
+}

@@ -12,8 +12,24 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     /// The snapshot format, `1` today. A state file from a newer format is refused.
     public var version: Int
 
-    public init(version: Int = CroisquesseinSnapshot.currentVersion) {
+    /// Every account and whether the runtime store opened (S-08). Absent from a state file: none.
+    public var accounts: AccountsState
+
+    public init(version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState()) {
         self.version = version
+        self.accounts = accounts
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case version
+        case accounts
+    }
+
+    /// `version` is required; every other part is optional, so older state files still decode.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decode(Int.self, forKey: .version)
+        accounts = try container.decodeIfPresent(AccountsState.self, forKey: .accounts) ?? AccountsState()
     }
 
     /// The state before any work source is set: nothing to show yet.
