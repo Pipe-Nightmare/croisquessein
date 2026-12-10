@@ -22,16 +22,20 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var now: Date?
     /// Each tool's canary (S-13). Absent: no canary rendered or run.
     public var config: ConfigState
+    /// Each account's usage windows (S-26). Absent: every window reads "no data".
+    public var ledger: LedgerState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
-        queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState()
+        queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState(),
+        ledger: LedgerState = LedgerState()
     ) {
         self.version = version
         self.accounts = accounts
         self.queue = queue
         self.now = now
         self.config = config
+        self.ledger = ledger
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -40,6 +44,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case queue
         case now
         case config
+        case ledger
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -52,6 +57,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
             try ISO8601Text.date($0, key: CodingKeys.now, in: container)
         }
         config = try container.decodeIfPresent(ConfigState.self, forKey: .config) ?? ConfigState()
+        ledger = try container.decodeIfPresent(LedgerState.self, forKey: .ledger) ?? LedgerState()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -61,6 +67,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(queue, forKey: .queue)
         try container.encodeIfPresent(now.map(ISO8601Text.text), forKey: .now)
         try container.encode(config, forKey: .config)
+        try container.encode(ledger, forKey: .ledger)
     }
 
     /// The state before any work source is set: nothing to show yet.

@@ -123,7 +123,7 @@ private let cooperative = [
         #expect(!report.killed)
         #expect(report.steps.map(\.step) == ["interrupt", "exited", "verification stop"])
         #expect(report.steps.allSatisfy { $0.at == bench.clock.now }, "no time passed")
-        #expect(report.exit.signal == SIGINT)
+        #expect(report.exit?.signal == SIGINT)
         #expect(bench.runner.signals.map(\.signal) == [SIGINT])
         #expect(adapter.classifyExit(await running.rest(), stopRequested: true) == .killed)
     }
@@ -145,7 +145,7 @@ private let cooperative = [
         #expect(report.gracePeriod == 10)
         #expect(report.steps.map(\.step) == ["interrupt", "grace period passed", "verification stop", "kill"])
         #expect(report.steps.map(\.at) == [start, start + 10, start + 10, start + 10])
-        #expect(report.exit.signal == SIGKILL)
+        #expect(report.exit?.signal == SIGKILL)
         #expect(bench.runner.signals.map(\.signal) == [SIGINT, SIGKILL])
         #expect(adapter.classifyExit(await running.rest(), stopRequested: true) == .killed)
     }
@@ -205,7 +205,7 @@ private let cooperative = [
         #expect(report.verification == .failed(reason))
         #expect(log.lines == ["the verification stop for S-18 failed, and the stop carries on: \(reason)"])
         #expect(report.steps.last?.step == "kill")
-        #expect(report.exit.signal == SIGKILL)
+        #expect(report.exit?.signal == SIGKILL)
         #expect(bench.verificationRuns.count == 1)
     }
 
@@ -231,6 +231,32 @@ private let cooperative = [
                 #expect(!source.contains(pattern), "\(file) contains \(pattern)")
             }
         }
+    }
+
+    @Test func aSessionWhoseOutputOutlivesTheKillStillEndsTheStopAndSaysSo() async {
+        let clock = ManualClock()
+        let never = ManualClock()
+        let signals = LogLines()
+        let (events, _) = AsyncStream.makeStream(of: SessionEvent.self)
+        let session = AgentSession(
+            item: "S-18", processGroup: 4242, events: events, signal: { signals.append("\($0)") },
+            exit: {
+                try? await never.sleep(until: .distantFuture)
+                return SessionExit()
+            })
+        let stop = CleanStop(clock: clock, grace: .seconds(5))
+        let stopping = Task { await stop.stop(session) }
+        await clock.waitForSleepers(1)
+        clock.advance(by: .seconds(5))
+        await clock.waitForSleepers(1)
+        clock.advance(by: .seconds(5))
+        let report = await stopping.value
+
+        #expect(report.steps.map(\.step)
+            == ["interrupt", "grace period passed", "verification stop", "kill", "output still open"])
+        #expect(report.exit == nil)
+        #expect(report.killed)
+        #expect(signals.lines == ["\(SIGINT)", "\(SIGKILL)"])
     }
 
     @Test func noVerificationCommandSkipsTheStepAndSettingsKeepTheirDefaults() async throws {

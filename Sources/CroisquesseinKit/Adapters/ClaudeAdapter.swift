@@ -45,6 +45,9 @@ public struct ClaudeAdapter: AgentAdapter {
     public let environment: [String: String]
     /// The time zone a stated reset such as `resets 3:45pm` is read in: the user's own.
     public let timeZone: TimeZone
+    /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
+    public let usage: ClaudeUsageSource?
+
     /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
     public let grace: Duration
     /// The session's verification stop, or nil when none is set.
@@ -52,14 +55,15 @@ public struct ClaudeAdapter: AgentAdapter {
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current, grace: Duration = StopSettings().grace,
-        verification: (any VerificationAdapter)? = nil
+        environment: [String: String], timeZone: TimeZone = .current, usage: ClaudeUsageSource? = nil,
+        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.usage = usage
         self.grace = grace
         self.verification = verification
     }
@@ -112,6 +116,6 @@ public struct ClaudeAdapter: AgentAdapter {
         await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
-    /// Claude Code's usage, from its status line's `rate_limits`, is S-26's. Until then: nil.
-    public func readUsage() async -> UsageSnapshot? { nil }
+    /// The newest snapshot `usage` gives (`ClaudeUsageSource`), or nil without one.
+    public func readUsage() async -> UsageSnapshot? { await usage?.read().snapshot }
 }

@@ -48,7 +48,7 @@ private final class BundleMarker {}
         #expect(events == [.started(session: "s", model: "m"), .exit(SessionExit(status: 1, stderr: "boom"))])
     }
 
-    @Test func stoppingAFinishedSessionKillsNothingAndUsageIsNotBuiltYet() async throws {
+    @Test func stoppingAFinishedSessionKillsNothingAndUsageWithoutASourceIsNil() async throws {
         let adapter = ClaudeAdapter(
             executable: fixtureBin.appendingPathComponent("claude"), runner: FakeProcessRunner { _ in .exits(0) },
             clock: ManualClock(), environment: [:])

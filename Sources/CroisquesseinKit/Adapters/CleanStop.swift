@@ -40,7 +40,8 @@ public struct StopSettings: Codable, Equatable, Sendable {
 /// What one clean stop did, step by step, with the clock's time at each.
 public struct StopReport: Codable, Equatable, Sendable {
     public struct Step: Codable, Equatable, Sendable {
-        /// `interrupt`, `exited`, `grace period passed`, `verification stop` or `kill`.
+        /// `interrupt`, `exited`, `grace period passed`, `verification stop`, `kill` or
+        /// `output still open`.
         public var step: String
         public var at: Date
         public var detail: String?
@@ -58,8 +59,9 @@ public struct StopReport: Codable, Equatable, Sendable {
     /// True when the session was still running after the grace period and its group was killed.
     public var killed: Bool
     public var verification: VerificationStopResult
-    /// How the session's process ended.
-    public var exit: SessionExit
+    /// How the session's process ended, or nil when its output was still open a grace period after
+    /// the kill.
+    public var exit: SessionExit?
 }
 
 /// The clean stop (SPEC.md, Safety → Clean stop): interrupt the session's process group, which is
@@ -86,7 +88,7 @@ public struct CleanStop: Sendable {
 
     private static let logger = Logger(subsystem: "com.pipe-nightmare.croisquessein", category: "clean-stop")
 
-    /// Stops `session`. Returns once its process has ended.
+    /// Stops `session`. Returns once its process has ended, or a grace period after the kill.
     public func stop(_ session: AgentSession) async -> StopReport {
         var steps: [StopReport.Step] = []
         let group = session.processGroup
@@ -117,11 +119,18 @@ public struct CleanStop: Sendable {
         if exit == nil {
             session.signal(SIGKILL)
             steps.append(.init(step: "kill", at: clock.now, detail: "SIGKILL to process group \(group)"))
-            exit = await session.exited()
+            // Bounded too: once its leader has been reaped, a process left in the group can hold the
+            // output open, and the runner never signals a reaped group again.
+            exit = await waitForExit(of: session, within: grace)
+            if exit == nil {
+                steps.append(.init(
+                    step: "output still open", at: clock.now,
+                    detail: "a process the kill could not reach still holds the session's output"))
+            }
         }
         return StopReport(
             steps: steps, gracePeriod: Self.seconds(grace), killed: ended == nil, verification: verification,
-            exit: exit ?? SessionExit())
+            exit: exit)
     }
 
     private static func seconds(_ duration: Duration) -> Double {

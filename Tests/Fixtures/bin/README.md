@@ -27,7 +27,7 @@ starts with `#` is a directive:
 | `#exit N` | Exits at once with status `N`; later lines are not replayed |
 | `#stderr TEXT` | Prints `TEXT` to standard error |
 | `#ignore-sigint` | Ignores `SIGINT` from here on |
-| `#hang` | Keeps running, printing nothing more, until it is killed (S-18) |
+| `#hang` | Becomes `sleep`, one process, so it keeps running and prints nothing more until it is signalled; an earlier `#ignore-sigint` still holds (S-18) |
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
 
 Reaching the end of the file exits 0. Slices that need more add a directive here and to both

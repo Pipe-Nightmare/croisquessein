@@ -463,7 +463,38 @@ loop call `CanaryChecker`; the menu shows stored failures only.
 and S-51 (show the status).
 **Reconsider** if a real CLI answers the canary in another form, or when S-18's clean stop can bound a canary's time.
 
-## D-23 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION
+## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Claude Code's `rate_limits` reach Croisquessein through a status line command the
+> user adds to `~/.claude/settings.json`, which saves its standard input to `~/.claude/croisquessein-status.json`;
+> the ledger reads that file. Croisquessein never edits `settings.json`. Both usage paths (that file and Codex's
+> sessions folder) are stored settings under `usage.settings`, with no Settings section yet, and S-26 adds a
+> `readUsage` scenario step so its demonstration runs through the scenario runner.
+**Context.** S-26's brief leaves open how the status JSON reaches Croisquessein from a headless session: check the
+status line documentation and the installed CLI, and read whatever file that route produces through a path setting.
+Claude Code's documentation gives `rate_limits` only to a status line command, on standard input, and does not say
+whether print mode runs one. The run is unattended, and the brief forbids calling a real CLI, so the installed CLI
+could not be tried. The brief's Owns names no Settings section and no scenario runner change, but asks for path
+settings and a scenario run.
+**Options considered.** (1) A status line command that saves the JSON, read from a path setting (chosen). (2) Have the
+Claude Code render target write the `statusLine` entry into `settings.json`: takes AGENTS' `Config/**` and rewrites a
+file the user owns, which S-12 deliberately never does. (3) Parse `rate_limits` from Claude Code's `stream-json`
+output: it is not documented there. (4) Run `claude` interactively to trigger the status line: a real CLI, and a
+session that costs tokens. For the paths, (a) stored settings with no section (chosen), or (b) a new Settings section,
+which takes FOUNDATION's service messages and `SettingsView.swift` beyond the brief.
+**Reasons.** Option 1 uses the one documented route and writes nothing of the user's. A missing file reads "no status
+file yet" rather than failing, so an account without the status line shows "no data", not an error. Stored settings
+follow `workSource.settings` and `worktrees.settings`; a section can be added later without changing the store.
+**Consequences.** Until the user adds the status line command, Claude Code's windows read "no data". If print mode
+never runs the status line, the file is refreshed only by interactive sessions on the account; F-09's acceptance on a
+real machine shows which, and S-27's limit errors still cool the account either way. The scenario runner, held by
+AGENTS, gains a `usage` path pair, a `readUsage` step and a `usage` export field. The placeholder `UsageSnapshot` in
+`Adapters/AgentAdapter.swift` moves to `Ledger/UsageSnapshot.swift`.
+**Affected items.** S-26; S-27 (probes through `readUsage()`); S-33 (shows `no data`); F-09's acceptance.
+**Reconsider** when the installed CLI shows print mode runs the status line or not, when Claude Code documents
+`rate_limits` anywhere else, or when a Settings section for the usage paths is wanted.
+
+## D-24 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The clean stop sends `SIGINT` to the session's process group as the request to end
 > its turn, waits a 10-second grace period, runs the verification-stop command once, then sends `SIGKILL` to the group
@@ -486,8 +517,9 @@ would not exercise the adapters' real command lines.
 write its last event and short enough that a stuck session gives its lease back quickly. (i) releases the lease and
 simulator once, whatever the CLI did. FOUNDATION has no slice in flight or left in v1.0.0, so its additions collide
 with nothing and follow S-19's pattern ([D-21](DECISIONS.md)).
-**Consequences.** A CLI that leaves processes in its group after exiting within the grace period is not killed,
-since its group is never signalled after the leader is reaped. `stop()` no longer throws and returns a `StopReport`;
+**Consequences.** A CLI that leaves processes in its group after its own process has ended is not killed, since
+the runner never signals a group after its leader is reaped; the wait after the kill is bounded by one more grace
+period, and the stop then reports `output still open` instead of waiting forever. `stop()` no longer throws and returns a `StopReport`;
 S-20 snapshots the worktree on the same exit, and S-23 and S-24 call `stop()` when a rule fires.
 **Affected items.** S-18; S-20, S-22, S-23, S-24 (call or follow the stop); SPEC.md's open question on defaults.
 **Reconsider** if Codex documents a way to end a headless turn, or if a real session needs longer than 10 seconds to

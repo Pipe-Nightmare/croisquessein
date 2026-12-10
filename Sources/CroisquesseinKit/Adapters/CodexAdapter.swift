@@ -43,6 +43,9 @@ public struct CodexAdapter: AgentAdapter {
     /// The time zone a stated reset such as `try again at 3:45 PM` is read in: the user's own,
     /// as Codex writes it in local time.
     public let timeZone: TimeZone
+    /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
+    public let usage: CodexUsageSource?
+
     /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
     public let grace: Duration
     /// The session's verification stop, or nil when none is set.
@@ -50,14 +53,15 @@ public struct CodexAdapter: AgentAdapter {
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current, grace: Duration = StopSettings().grace,
-        verification: (any VerificationAdapter)? = nil
+        environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil,
+        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.usage = usage
         self.grace = grace
         self.verification = verification
     }
@@ -113,7 +117,6 @@ public struct CodexAdapter: AgentAdapter {
         await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
-    /// Codex's usage, from the `rate_limits` samples in its session logs, is S-26's. Until then:
-    /// nil.
-    public func readUsage() async -> UsageSnapshot? { nil }
+    /// The newest snapshot `usage` gives (`CodexUsageSource`), or nil without one.
+    public func readUsage() async -> UsageSnapshot? { await usage?.read().snapshot }
 }

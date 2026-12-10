@@ -168,7 +168,8 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
   result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
   clean exit is *crashed* and a non-zero exit is *failed*.
 - **Stopping.** `stop()` is the [clean stop](#clean-stop); Claude Code's headless documentation says `SIGINT` ends
-  the turn in progress. **Not yet:** `readUsage()` is nil until S-26.
+  the turn in progress. `readUsage()` reads the adapter's `ClaudeUsageSource` ([Usage sources](#usage-sources));
+  without one it is nil.
 
 **Scenario runs.** `ScenarioRunner` (`Sources/CroisquesseinKit/Scenario/`) runs the real adapter through
 `SystemProcessRunner` against the fake CLI in a scenario's `bin` folder (never a search path), in a fresh temporary
@@ -206,8 +207,8 @@ the same event kinds and totals.
   (reported once). Codex states the reset in local time as `try again at 3:45 PM` (today) or `try again at Dec 11th,
   2026 3:45 PM`; `try again later` gives a limit with no reset.
 - **Stopping.** `stop()` is the [clean stop](#clean-stop); Codex documents no other way to end a `codex exec` turn,
-  so `SIGINT` (Ctrl-C) asks it to. **Not yet:** `readUsage()`, from the `rate_limits` samples in Codex's session
-  logs, waits for S-26.
+  so `SIGINT` (Ctrl-C) asks it to. `readUsage()` reads the adapter's `CodexUsageSource`
+  ([Usage sources](#usage-sources)); without one it is nil.
 
 **Scenario runs** work as for Claude Code, with `"account": "codex"`:
 
@@ -260,6 +261,81 @@ prints `Claude Code: configured` and `Codex: unconfigured (answered cq-89abcdef0
 canary cq-0123456789abcdef01234567)`; the export lists each canary step (launched or reused, arguments, answer, reason), each tool's status and its
 eligibility. The streams are `claude-canary-current` and `codex-canary-old` in `Tests/Fixtures/streams/`.
 
+## Usage sources
+
+The usage ledger (`Sources/CroisquesseinKit/Ledger/`) reads each account's five-hour and weekly windows from a file
+the CLI writes, never by running the CLI and never touching its login ([SPEC.md → Usage
+ledger](../SPEC.md#usage-ledger-and-session-rules)). Each adapter's `readUsage()` gives the same snapshot. The state
+views read is `LedgerState` in the snapshot's `ledger`.
+
+| | |
+| --- | --- |
+| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. No Settings section edits them yet |
+| **Runs** | Nothing. The ledger only reads files |
+| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. Until the loop exists (S-42) nothing in the app does |
+| **Store** | The `usage_windows` table: one row per window of each snapshot, with provider, source, the time it was seen (Unix milliseconds), the percentage in hundredths and the reset |
+| **Output** | Per account, each window's percentage, reset, source (`reported` from these sources) and time, or `no data` |
+
+**Claude Code** hands its status JSON only to a status line command, on standard input
+([status line docs](https://code.claude.com/docs/en/statusline), "Available data"). To let Croisquessein read it,
+point Claude Code's `statusLine` in `~/.claude/settings.json` at a command that saves that input to the status
+file, replacing it whole so a half-written file is never read:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "f=~/.claude/croisquessein-status.json; cat > \"$f.tmp\" && mv \"$f.tmp\" \"$f\""
+  }
+}
+```
+
+A status line you already have can keep printing: `tee "$f.tmp" | <your command>; mv "$f.tmp" "$f"`. Croisquessein
+never edits `settings.json` itself ([D-23](../DECISIONS.md)). The status line docs do not say whether print mode
+(`-p`, which Croisquessein's sessions use) runs the status line; any interactive session on the account refreshes
+the file either way, and F-09's acceptance checks it on a real machine.
+
+- **Fields.** `rate_limits.five_hour` is the five-hour window and `rate_limits.seven_day` the weekly one, each
+  `used_percentage` and `resets_at` (Unix seconds). Every other field is ignored.
+- **Absent is not an error.** No file, or a file with no `rate_limits` (before a session's first API response, for an
+  account without a subscription, or on v2.1.96, which was [reported to drop
+  it](https://github.com/anthropics/claude-code/issues/45133)), gives no snapshot and a note saying why. A window
+  Claude Code leaves out (it drops one once it resets) reads `no data`.
+- **Malformed is.** A file that is not JSON, or a field of the wrong type, gives no snapshot and an error naming the
+  file and field; the last good snapshot stays the account's figure, marked with the failure and its time.
+- **Time.** The file holds no time of its own, so a snapshot's time is when Croisquessein first read those bytes;
+  the same bytes read again give the same snapshot.
+
+**Codex** writes each session as JSON Lines under its sessions folder, `<year>/<month>/<day>/rollout-….jsonl`. Every
+`token_count` event's `payload.rate_limits` is a sample: `primary` and `secondary` windows, each `used_percent`,
+`window_minutes` and `resets_at` (Unix seconds; earlier releases wrote `resets_in_seconds`), at the line's
+`timestamp`.
+
+- **Which window.** 300 minutes is the five-hour window and 10080 the weekly one; with no length the primary is the
+  five-hour and the secondary the weekly. A window of any other length is passed over. Some plans report only the
+  weekly window, as the primary, and their five-hour window reads `no data`.
+- **The newest sample wins,** by `timestamp`, across every `.jsonl` file at any depth, so a long session begun
+  yesterday can hold today's newest figure. A line that is not JSON (a live session's last line can be cut short),
+  has no `rate_limits` or has `rate_limits: null` is passed over. Every file is read each time.
+- **Absent and failing.** No sessions folder, or no sample in it, gives no snapshot and a note; a path that is not a
+  folder, or files that cannot be read when no sample was found, give an error.
+
+**The newest snapshot wins whole.** A window it does not name reads `no data`, even when an older snapshot named it.
+An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
+ledger's figures and history survive a relaunch.
+
+**Doubles.** [`Tests/Fixtures/usage/`](../Tests/Fixtures/usage/): `claude-status-both.json`,
+`claude-status-five-hour.json` and `claude-status-malformed.json`; `codex-sessions/` (two nested sessions, the older
+holding the newest sample, with a `rate_limits: null` line and a cut-off line) and `codex-weekly-only/`. A scenario's
+`readUsage` step reads them through the ledger, with the scenario's `usage` paths taken from its own folder:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/usage-reported.json --export <tmp>/out.json
+```
+
+The export's `usage` lists each account's windows: Claude Code's five-hour at 64% `reported` with its reset and its
+weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`.
+
 ## Clean stop
 
 `CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`
@@ -273,7 +349,9 @@ never after that process has been reaped.
    10 seconds.
 3. **Verification stop.** Run the session's verification-stop command once, whether or not the CLI has exited, so its
    build lease and simulator are released. A failure is logged with its reason and the stop carries on.
-4. **Kill.** If the session is still running, `SIGKILL` to its group, then wait for it to end.
+4. **Kill.** If the session is still running, `SIGKILL` to its group, then wait up to one more grace period for it
+   to end. The runner never signals a group again once its leader has been reaped, so a process left in the group
+   can keep the session's output open; the stop then ends with the step `output still open` and no exit.
 
 The report lists each step with the clock's time, the grace period, whether the group was killed, the verification
 stop's result and the exit. Classified with `stopRequested: true`, a stopped session is *killed* unless it had already

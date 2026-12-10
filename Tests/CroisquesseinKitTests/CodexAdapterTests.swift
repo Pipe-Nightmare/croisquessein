@@ -33,7 +33,7 @@ private let fixtureBin = Repository.fixture("bin").standardizedFileURL
         #expect(adapter.arguments(for: request) == ["exec", "--json", "Carry on.\n\nResume from the hand-off bundle at /tmp/handoff.md."])
     }
 
-    @Test func stoppingAFinishedSessionKillsNothingAndUsageIsNotBuiltYet() async throws {
+    @Test func stoppingAFinishedSessionKillsNothingAndUsageWithoutASourceIsNil() async throws {
         let adapter = CodexAdapter(
             executable: fixtureBin.appendingPathComponent("codex"), runner: FakeProcessRunner { _ in .exits(0) },
             clock: ManualClock(), environment: [:])

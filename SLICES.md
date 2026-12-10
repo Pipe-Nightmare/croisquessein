@@ -139,7 +139,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | AGENTS |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | AGENTS |
 | S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | AGENTS |
-| S-26 | Each account's usage windows, with their source | Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data" | S-17 | | LOOP |
+| ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | S-27 | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | | LOOP |
 | S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LOOP |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
@@ -614,39 +614,6 @@ CLIs sign in through their own config folders. The user may add variable names a
 arguments.
 
 **Out of scope** Runaway rules S-23 and S-24.
-
-### S-26 — Each account's usage windows, with their source
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/UsageSnapshot.swift`, `Ledger/Ledger.swift`,
-`Adapters/ClaudeUsageSource.swift`, `Adapters/CodexUsageSource.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift`
-(`readUsage()`); new `Store/Migrations/M00xUsage.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinKit/Snapshot/LedgerState.swift` and its property in `CroisquesseinSnapshot.swift`; new
-`Tests/Fixtures/usage/` (Claude status JSON with both windows and with one, Codex session logs in nested folders, a
-weekly-only Codex sample), `Tests/Fixtures/scenarios/usage-reported.json`; new
-`Tests/CroisquesseinKitTests/UsageSourceTests.swift`, `LedgerTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules), the usage sources in [Version
-1](SPEC.md#version-1) and [Known quirks](SPEC.md#known-quirks): Claude Code's `rate_limits` (five-hour, seven-day)
-appear only after a session's first API response, any window can be absent, and one release dropped them; Codex
-writes `payload.rate_limits` samples under `~/.codex/sessions/**/*.jsonl`, and some plans report only the weekly window.
-SPEC does not settle how Claude Code's status JSON reaches Croisquessein from a headless session: check the status line
-documentation linked in [Sources](SPEC.md#sources) and the installed CLI, and read whatever file that route produces
-through a path setting. Both roots are settings; tests read only fixtures. Each snapshot keeps window, percentage,
-reset, source (`reported` here) and time; the newest sample wins.
-
-**Tests** Swift Testing:
-- `UsageSourceTests.swift`: the Claude fixture gives five-hour and seven-day percentages and resets, tagged reported;
-- a fixture missing the seven-day window gives five-hour only, and the weekly window reads "no data";
-- a malformed file gives no snapshot and an error, and the last good snapshot is kept;
-- the newest Codex sample across nested folders wins; a weekly-only sample leaves five-hour "no data";
-- `LedgerTests.swift`: snapshots are stored with source and time, and history survives reopening the store.
-
-**Demonstrate** A scenario run of `usage-reported`: the export lists each account's windows with percentage, reset and
-source. Acceptance note: on Greg's Mac, real sessions produce reported figures for both accounts.
-
-**Out of scope** Limit errors and cooldown S-27; estimates S-29; the card S-33.
 
 ### S-27 — A limit error cools the account until its reset
 
