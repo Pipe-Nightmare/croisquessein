@@ -50,6 +50,25 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         self.claudeCanaryFile = claudeCanaryFile
     }
 
+    /// Settings stored before a field existed (S-09 stores them under `config.settings`) decode
+    /// with that field's default, so adding a setting never loses the ones already saved.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            sourceFolder: try container.decodeIfPresent(String.self, forKey: .sourceFolder),
+            sharedRulesFile: try container.decodeIfPresent(String.self, forKey: .sharedRulesFile)
+                ?? Self.defaultSharedRulesFile,
+            codexOverrideFile: try container.decodeIfPresent(String.self, forKey: .codexOverrideFile),
+            skillsFolder: try container.decodeIfPresent(String.self, forKey: .skillsFolder) ?? Self.defaultSkillsFolder,
+            codexRulesFile: try container.decodeIfPresent(String.self, forKey: .codexRulesFile)
+                ?? Self.defaultCodexRulesFile,
+            codexSkillsFolder: try container.decodeIfPresent(String.self, forKey: .codexSkillsFolder)
+                ?? Self.defaultCodexSkillsFolder,
+            claudeCanaryFile: try container.decodeIfPresent(String.self, forKey: .claudeCanaryFile)
+                ?? Self.defaultClaudeCanaryFile
+        )
+    }
+
     /// The source these settings name, or nil when no folder is set.
     public func source() -> ConfigSource? {
         guard let folder = sourceFolder, !folder.isEmpty else { return nil }

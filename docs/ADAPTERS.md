@@ -64,6 +64,31 @@ Croisquessein renders a config source the user already keeps into each CLI's own
 subfolder per skill). Croisquessein only reads the source. Nothing it writes, the canary included,
 ever lands there.
 
+**Claude Code.** Claude Code reads the source's `CLAUDE.md` in place, so Croisquessein writes one
+file for it, the canary file, and checks that `CLAUDE.md` imports it ([D-14](../DECISIONS.md)):
+
+| Target | Default | What Croisquessein puts there |
+| --- | --- | --- |
+| Canary file | `~/.claude/croisquessein-canary.md` | A generated file: header and canary line, nothing else |
+
+- **The import.** The source's `CLAUDE.md` must hold the line `@~/.claude/croisquessein-canary.md`
+  (the setting as written; `@/…` for an absolute path, a space escaped as `\ `). It counts only at
+  the start of a line or after whitespace, outside code spans, fenced blocks and HTML comments.
+  Imports nested in other imported files are not followed. Without it Claude Code is
+  **unconfigured** and the report gives the line to add.
+- **The same refusal rule as Codex's rules file.** A file or link at the canary path without
+  Croisquessein's header is left untouched, reported `not written by Croisquessein`, and Claude
+  Code is unconfigured.
+- **A canary file inside the source's git repository** that git does not ignore is still written,
+  with a warning naming it, because every rotation would change the source. Croisquessein asks
+  `git check-ignore` (exit 0 ignored, 1 not ignored, 128 outside a repository). Add the file to the
+  source's `.gitignore` or move it in Settings.
+- **No `AGENTS.md` is rendered for Claude Code.** It reads `AGENTS.md` only where a folder has no
+  `CLAUDE.md`.
+
+When both are in order the report reads `Claude Code: written, canary due`: the canary is in place
+and S-13 asks it.
+
 **Codex.** Two targets, both settings, resolved against the home folder:
 
 | Target | Default | What Croisquessein puts there |
@@ -105,8 +130,15 @@ swift run croisquessein-dev render --source Tests/Fixtures/source --codex-overri
 cat <tmp>/.codex/AGENTS.md
 ```
 
-prints `Codex: configured` or `Codex: unconfigured`, then one line per path: `written`, `linked`
-(with its destination), `unlinked`, `refused` (with the reason) or `failed` (with the error). It
+```sh
+swift run croisquessein-dev render --source Tests/Fixtures/source-claude/importing --home <tmp>
+swift run croisquessein-dev render --source Tests/Fixtures/source-claude/not-importing --home <tmp>
+```
+
+prints, for each tool, `Claude Code: written, canary due`, `Codex: configured` or
+`<tool>: unconfigured`, then one line per path: `written`, `linked` (with its destination),
+`unlinked`, `refused` (with the reason) or `failed` (with the error). Claude Code adds `missing` with
+an `add line` giving the import to add, and `warning` for a canary file git does not ignore. It
 exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `--home` is required,
-so the dev tool never writes into your real home unless you name it. `--canary <value>` fixes the
-value; otherwise each run draws a new one.
+so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
+the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.

@@ -125,7 +125,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
 | S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
-| S-12 | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | | AGENTS |
+| ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
 | S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
@@ -398,35 +398,6 @@ Real process launch through launchd cannot run in CI; the demonstration covers i
 the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh clone's build is F-01's acceptance.
 
 **Out of scope** Registration as a login item and relaunch after a crash (S-59); any run logic beyond holding state.
-
-### S-12 — Claude Code's canary file and its import
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinKit/Config/ClaudeRenderTarget.swift`; `RenderCommand.swift` (Claude's lines in the report);
-`ConfigSettingsSection.swift` (the canary file path); new `Tests/Fixtures/source-claude/` (a `CLAUDE.md` that imports
-the canary file and one that does not); new `Tests/CroisquesseinKitTests/ClaudeRenderTargetTests.swift`.
-
-**Context** [Render targets](SPEC.md#render-targets): Claude Code reads `~/.claude/CLAUDE.md` in place, with the canary
-in a generated file it imports. Croisquessein never edits the source: it writes only the canary file (header and canary
-line, same refusal rule as S-11) and checks that the source's `CLAUDE.md` imports it. Check the import syntax against
-Claude Code's current memory documentation rather than recalling it. A missing import is reported as "source does not
-import the canary file" with the exact line to add, and the tool is unconfigured. Trap: in the reference setup the
-source folder is a git repository and may be Claude Code's own folder, so a canary file inside it that git does not
-ignore would dirty the source on every rotation; detect that with `git check-ignore` and warn, naming the file. Claude
-Code reads `AGENTS.md` only where a folder has no `CLAUDE.md`, so do not render one for it.
-
-**Tests** in `ClaudeRenderTargetTests.swift`, Swift Testing, in a temporary home:
-- the canary file holds the header and the canary line and nothing else;
-- a source importing it reports "written, canary due"; one not importing it reports the line to add, tool unconfigured;
-- a canary file inside a git source that does not ignore it raises the warning; an ignored one does not;
-- a canary file without Croisquessein's header is left untouched and reported;
-- no file in the source folder changes during a render.
-
-**Demonstrate** `swift run croisquessein-dev render --source Tests/Fixtures/source-claude --home <tmp>` against each fixture:
-written for the importing one, the line to add for the other.
-
-**Out of scope** Asking the canary S-13; the Config view S-15.
 
 ### S-13 — A canary marks each tool configured or unconfigured
 

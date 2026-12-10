@@ -217,6 +217,20 @@ private final class ClaudeHome {
         #expect(paths.importLine == "@~/.claude/croisquessein-canary.md")
         #expect(ConfigSource(folder: URL(fileURLWithPath: "/src")).claudeRulesURL.path == "/src/CLAUDE.md")
     }
+
+    @Test func settingsStoredBeforeTheCanaryFileSettingKeepTheirValuesAndGainItsDefault() throws {
+        let stored = Data(#"""
+            {"sourceFolder":"/src","sharedRulesFile":"RULES.md","skillsFolder":"skills",
+             "codexRulesFile":"~/.codex/AGENTS.md","codexSkillsFolder":"~/.codex/skills"}
+            """#.utf8)
+        let settings = try JSONDecoder().decode(ConfigSettings.self, from: stored)
+        #expect(settings == ConfigSettings(
+            sourceFolder: "/src", sharedRulesFile: "RULES.md", codexSkillsFolder: "~/.codex/skills"
+        ))
+        #expect(settings.claudeCanaryFile == ConfigSettings.defaultClaudeCanaryFile)
+        let roundTrip = try JSONDecoder().decode(ConfigSettings.self, from: JSONEncoder().encode(settings))
+        #expect(roundTrip == settings)
+    }
 }
 
 @Suite struct ClaudeImportsTests {
