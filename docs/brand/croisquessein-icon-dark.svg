@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Croisquessein app icon, dark master</title>
+  <!-- Background layer: full-bleed and unmasked; macOS applies the rounded-rectangle mask. -->
+  <rect x="0" y="0" width="1024" height="1024" fill="#221A5A"/>
+  <!-- Foreground layers: the mark, centred, unchanged from croisquessein-mark-dark.svg. -->
+  <path d="M 696.7 748.4 A 300 300 0 1 1 696.7 275.6" fill="none" stroke="#F0206E" stroke-width="170" stroke-linecap="round"/>
+  <circle cx="812" cy="512" r="85" fill="#00C2FF"/>
+</svg>

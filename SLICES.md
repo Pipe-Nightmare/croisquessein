@@ -115,7 +115,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 |---|---|---|---|---|---|
 | S-01 | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | | FOUNDATION |
-| S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | | DESIGN |
+| S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | 2026-12-10, look owed | DESIGN |
 | S-03 | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | | INTERFACE |
 | S-04 | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | | INTERFACE |
 | S-05 | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | | INTERFACE |

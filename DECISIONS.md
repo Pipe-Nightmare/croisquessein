@@ -130,3 +130,28 @@ acceptance in ROADMAP.md is untouched. A *Greg's look* row counts as open in the
 **Affected items.** Every *Greg's look* slice above, and every slice that depends on one.
 **Reconsider** when Greg rules on this, or when his look rejects a landed slice in a way that forces dependants to be
 rebuilt.
+
+## D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The mark is the **pit-lane C**: a thick pink track curled into a C, open on the
+> right where the pit lane leaves it, with one blue car in the gap. S-02 finishes that direction in `docs/brand/`.
+> Greg can overrule it at his look: the other two directions are drawn and kept outside the repository.
+**Context.** S-02's brief asks to show Greg two or three directions before finishing one. The run is unattended, so
+nobody can choose between them before the slice is built, and S-04, S-06 and S-07 take their palette and artwork from
+whatever S-02 finishes.
+**Options considered.** Each drawn as a rough icon, light and dark, SVG and PNG, in
+`~/Documents/croisquessein-looks/S-02/directions/` on the maintainer's Mac (not committed):
+(A) *pit-lane C*, `direction-a-pit-lane-c-{light,dark}.{svg,png}` (chosen);
+(B) *two on the loop*, a stadium-shaped track with two cars, one turning into a pit lane,
+`direction-b-two-on-the-loop-{light,dark}.{svg,png}`;
+(C) *never-empty gauge*, a four-colour fuel gauge with its needle near full,
+`direction-c-never-empty-gauge-{light,dark}.{svg,png}`.
+**Reasons.** A is two filled shapes, so it still reads at 16 points (the track and the car stay apart by two pixels
+there) and survives as a one-colour template glyph, both of which the brief requires; Apple's icon guidance asks for
+few, large shapes. It carries the brief's idea, bringing each agent in before it runs dry, and gives a C for the name.
+B's thin pit lane and small second car vanish below 32 points. C reads as a fuel or speed app rather than a dispatcher,
+and its four segments need colour, so its glyph would lose the idea.
+**Consequences.** The palette in `docs/brand/README.md` is built around A's pink and blue. Choosing B or C later means
+redrawing S-02's masters and, if S-04, S-06 or S-07 have landed, their artwork; the palette roles may survive.
+**Affected items.** S-02, and through its artwork S-04, S-06, S-07 and S-39.
+**Reconsider** when Greg looks at S-02 and prefers another direction or asks for a new one.

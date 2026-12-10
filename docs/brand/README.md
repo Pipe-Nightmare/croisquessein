@@ -1,0 +1,99 @@
+# Croisquessein identity
+
+**Approval:** Greg's look is owed. Nothing on this page is approved yet; S-02 stays open in
+[SLICES.md](../../SLICES.md) until he has looked ([D-09](../../DECISIONS.md)).
+
+The mark is the **pit-lane C**: a thick track curled into a C, open on the right where the pit lane
+leaves it, with one car sitting in the gap. The track is the run; the car is one agent, brought in
+off the track before it runs dry and sent back out. *Every agent on track. None of them running
+dry.* The direction was chosen from three by an unattended agent, not by Greg: see
+[D-10](../../DECISIONS.md) for the other two and where they are.
+
+## Variants
+
+SVG is the source of truth; every PNG is an export of the SVG beside it. All are 1024 × 1024.
+
+| Variant | Source | Export | Use |
+| --- | --- | --- | --- |
+| Mark, light | [croisquessein-mark-light.svg](croisquessein-mark-light.svg) | [croisquessein-light.png](croisquessein-light.png) | The mark on a light page; clear background |
+| Mark, dark | [croisquessein-mark-dark.svg](croisquessein-mark-dark.svg) | [croisquessein-dark.png](croisquessein-dark.png) | The mark on a dark page; clear background |
+| App icon, light (default) | [croisquessein-icon-light.svg](croisquessein-icon-light.svg) | [croisquessein-icon-light.png](croisquessein-icon-light.png) | macOS default icon appearance |
+| App icon, dark | [croisquessein-icon-dark.svg](croisquessein-icon-dark.svg) | [croisquessein-icon-dark.png](croisquessein-icon-dark.png) | macOS dark icon appearance |
+| Menu bar glyph | [croisquessein-glyph.svg](croisquessein-glyph.svg) | (none: S-07 adds it to the asset catalog as a template image) | The menu bar item, light and dark bars |
+
+The two marks differ only in the car: a deeper blue on light pages, a brighter cyan on dark ones.
+The track keeps one pink in both. A README picks the matching mark with a `prefers-color-scheme`
+picture source and the light mark as its fallback (S-06).
+
+The glyph is the mark drawn larger and heavier (track 190 units wide on a 1024 grid, against the
+mark's 170), so it holds at 16 to 18 points in a 24-point menu bar. It is black on clear and nothing
+else, as a template image must be.
+
+## Palette
+
+Each hex has one role. S-04 builds the app's palette from these: the account and tier hues come from
+the pink, blue, green and orange.
+
+| Role | Hex | Used for |
+| --- | --- | --- |
+| Track pink (mark main) | `#F0206E` | The track in the mark and both icons; Croisquessein's lead hue. 3.73:1 on the light ground, 3.77:1 on the dark |
+| Car blue (light) | `#0096D6` | The car on light grounds |
+| Car cyan (dark) | `#00C2FF` | The car on dark grounds |
+| Fuel green | `#3DDC84` | Full tank, landed, healthy |
+| Reserve orange | `#FF6B35` | Running low, reserve reached |
+| Ground light | `#F6F3FF` | The calm ground of the light icon and light surfaces: a lavender white |
+| Ground dark | `#221A5A` | The calm ground of the dark icon and dark surfaces: deep indigo, never near-black |
+| Glyph ink | `#000000` | The template glyph only; macOS replaces it with the menu bar's own colour |
+
+Against the README's first badge colours: `#FF2D78` became `#F0206E`, because the brighter pink
+fell to 3.25:1 on the light ground; `#00C2FF` and `#3DDC84` stay; amber `#FFB000` is dropped for
+orange `#FF6B35`, because amber sits too close to Signalbox's hazard yellow. Croisquessein never uses
+Signalbox's `#FFD400` on `#111315`, or anything that reads as it; `test/check_brand.py` refuses both
+and any colour near them.
+
+## Apple's guidance, as checked
+
+Checked on 2026-12-10 against Apple's Human Interface Guidelines,
+[App icons](https://developer.apple.com/design/human-interface-guidelines/app-icons) (its change log's
+latest entry is October 28, 2026) and
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar):
+
+- **Shape and grid.** A macOS icon is a square 1024 × 1024 layout that the system masks to a rounded
+  rectangle. Layers are supplied square and unmasked, with the main content centred so masking never
+  cuts it. The icon masters here are full-bleed squares with no corners drawn; the mark spans the
+  middle 770 units and stays clear of the mask's corners. Apple's production grids are in Apple
+  Design Resources.
+- **Layers.** Icons are a background layer and foreground layers that the system renders with Liquid
+  Glass. The background here is one flat ground; the foreground is the track and the car, the same
+  geometry as the mark SVGs. Apple prefers a layered Icon Composer file to a flat PNG, which the
+  system would otherwise try to segment itself; S-07 builds that from these masters.
+- **Appearances.** macOS offers default, dark, clear light, clear dark, tinted light and tinted dark,
+  and generates any variant not supplied. This slice supplies default and dark; clear and tinted
+  are generated from the layers. Apple asks that the dark icon keep the default's features, avoid
+  excessive brightness and prefer a colour background, which is why the dark ground is indigo.
+- **Simplicity.** Few, large, filled shapes; no thin lines, sharp corners, text, or drawn shadows and
+  glows. The track has round ends for that reason.
+- **Menu bar extras.** The menu bar is 24 points tall. An icon there uses black and clear only, and
+  the system colours the black for light, dark and selected bars.
+
+## Exports
+
+[export.swift](export.swift) draws each SVG with AppKit into an sRGB bitmap, so a hex in the SVG is
+the same value in the PNG. It needs only Apple's tools. From the repository root:
+
+```sh
+swift docs/brand/export.swift                    # the four 1024 × 1024 masters, beside their SVGs
+swift docs/brand/export.swift preview <dir>      # the icon at 16, 32, 128 and 512 points, the glyph on bars
+swift docs/brand/export.swift svg <in> <out> <px>
+```
+
+If `swift` stops with "redefinition of module", an inherited `CPATH` points at a second SDK: run it
+as `env -u CPATH swift docs/brand/export.swift`.
+
+`python3 test/check_brand.py`, run by `./test/run.sh`, checks that every file linked here exists,
+that each PNG is 1024 pixels a side, that each SVG is square, that the glyph uses one colour, that
+the palette parses as hex with roles and holds every colour the SVGs use, that nothing is or sits
+near Signalbox's yellow or is a colourless near-black (the glyph's template black aside), and that
+the track pink has 3:1 contrast on each ground. The look itself cannot be tested; Greg's approval is the acceptance.
+
+Preserve this geometry when preparing platform icon assets.

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Croisquessein mark, dark: the car comes in off the track before it runs dry</title>
+  <!-- Track: a thick C, open at the pit entry on the right. Centre 512,512; radius 300; width 170. -->
+  <path d="M 696.7 748.4 A 300 300 0 1 1 696.7 275.6" fill="none" stroke="#F0206E" stroke-width="170" stroke-linecap="round"/>
+  <!-- Car: one agent, sitting in the gap on the track's line. -->
+  <circle cx="812" cy="512" r="85" fill="#00C2FF"/>
+</svg>

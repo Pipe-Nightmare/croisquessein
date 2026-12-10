@@ -11,7 +11,6 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 | Slice | Lane | Needs |
 |---|---|---|
 | S-01 — The app builds, opens and is tested from a fresh clone | FOUNDATION | Xcode and Swift |
-| S-02 — Croisquessein's mark and app icon | DESIGN | A designer's eye and any vector tool; no Swift |
 
 **Next to open.** When S-01 lands: S-03 (INTERFACE), S-08 (FOUNDATION) and S-11 (AGENTS). When S-02 lands, with
 Greg's approval recorded: S-06 (DESIGN). When both have landed: S-07 (DESIGN), and S-04 once S-03 is in too.
