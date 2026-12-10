@@ -130,6 +130,15 @@ sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'selec
   open -n build/dd/Build/Products/Debug/Croisquessein.app --args -CroisquesseinStoreFolder /tmp/croisquessein-scratch
   ```
 
+## Design system
+
+Views draw colour roles from `Palette`, surfaces from `SurfaceLevel` and type from `TypeStyle`
+(`Sources/CroisquesseinUI/Design/`), never raw colours or fonts. [DESIGN.md](DESIGN.md) lists
+every role with its light and dark value; `--view specimen` captures all of them.
+`PaletteTests` checks the WCAG contrast of every role against every ground in both appearances,
+the hue spacing and saturation of the account and tier hues, and that DESIGN.md matches
+`Palette.swift`.
+
 ## Strings
 
 Every user-facing string lives in a string catalog, one per area, under

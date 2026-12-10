@@ -37,6 +37,7 @@ public enum ViewCatalog {
     public static var entries: [CatalogEntry] {
         [
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
+            CatalogEntry("specimen") { _ in Specimen() },
         ]
     }
 
