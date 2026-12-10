@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "worktreeSettings.abandonAfter" : {
+      "comment" : "Stepper label: days without a session before a worktree is snapshotted and removed. %lld is the number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlassen nach (Tagen): %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandoned after (days): %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonado tras (días): %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonné après (jours) : %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放置とみなすまで（日）: %lld"
+          }
+        }
+      }
+    },
     "worktreeSettings.defaultRoot" : {
       "comment" : "Placeholder when no worktree folder is set: the default inside Application Support.",
       "extractionState" : "manual",
@@ -44,31 +80,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jeder Eintrag erhält hier einen eigenen git-Worktree und Branch, nach einem Fetch von origin/master erstellt. Ein Worktree wird entfernt, sobald sein Eintrag gelandet und er sauber ist; sein Branch bleibt immer erhalten."
+            "value" : "Jeder Eintrag erhält hier einen eigenen git-Worktree und Branch, nach einem Fetch von origin/master erstellt. Während ein Eintrag läuft, wird seine Arbeit in jedem Intervall und beim Beenden seines Werkzeugs als Snapshot in einer versteckten Ref gesichert; Snapshots werden nie gepusht. Ein Worktree wird entfernt, sobald sein Eintrag gelandet und er sauber ist, oder nach einem letzten Snapshot, wenn er für die eingestellte Zeit unbenutzt war; sein Branch bleibt immer erhalten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each item gets its own git worktree and branch here, made from origin/master after a fetch. A worktree is removed once its item has landed and it is clean; its branch is always kept."
+            "value" : "Each item gets its own git worktree and branch here, made from origin/master after a fetch. While an item runs, its work is snapshotted to a hidden ref every interval and when its tool exits; snapshots are never pushed. A worktree is removed once its item has landed and it is clean, or, after a final snapshot, once it has gone unused for the abandon time; its branch is always kept."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada elemento recibe aquí su propio worktree y rama de git, creados desde origin/master tras un fetch. Un worktree se elimina cuando su elemento ha aterrizado y está limpio; su rama se conserva siempre."
+            "value" : "Cada elemento recibe aquí su propio worktree y rama de git, creados desde origin/master tras un fetch. Mientras un elemento se ejecuta, su trabajo se guarda como instantánea en una ref oculta en cada intervalo y cuando su herramienta termina; las instantáneas nunca se envían. Un worktree se elimina cuando su elemento ha aterrizado y está limpio o, tras una última instantánea, cuando lleva sin usarse el tiempo de abandono; su rama se conserva siempre."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque élément reçoit ici son propre worktree et sa branche git, créés depuis origin/master après un fetch. Un worktree est supprimé une fois son élément intégré et propre ; sa branche est toujours conservée."
+            "value" : "Chaque élément reçoit ici son propre worktree et sa branche git, créés depuis origin/master après un fetch. Pendant qu'un élément tourne, son travail est enregistré dans une ref cachée à chaque intervalle et quand son outil se termine ; les instantanés ne sont jamais poussés. Un worktree est supprimé une fois son élément intégré et propre, ou, après un dernier instantané, quand il est resté inutilisé pendant le délai d'abandon ; sa branche est toujours conservée."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "各項目には、fetch の後に origin/master から作られる専用の git worktree とブランチがここに置かれます。worktree は項目がマージされ、変更がなくなると削除されます。ブランチは常に残ります。"
+            "value" : "各項目には、fetch の後に origin/master から作られる専用の git worktree とブランチがここに置かれます。項目の実行中は、間隔ごとと、ツールの終了時に、作業が隠し ref にスナップショットされます。スナップショットは push されません。worktree は項目がマージされ変更がなくなったとき、または放置期間を過ぎて最後のスナップショットを取った後に削除されます。ブランチは常に残ります。"
           }
         }
       }
@@ -105,6 +141,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "worktree フォルダ"
+          }
+        }
+      }
+    },
+    "worktreeSettings.snapshotInterval" : {
+      "comment" : "Stepper label: minutes between snapshots of a running item's worktree. %lld is the number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot-Intervall (Minuten): %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snapshot interval (minutes): %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalo de instantáneas (minutos): %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalle des instantanés (minutes) : %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スナップショット間隔（分）: %lld"
           }
         }
       }
