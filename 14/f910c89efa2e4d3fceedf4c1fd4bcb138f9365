@@ -1,0 +1,49 @@
+docs/brand/README.md
+  s_b5171578e83101::t_3a90b7d215c40e 22
+  s_b5171578e83101::t_c4f779b177812b 79-114
+App/Croisquessein/AppIcon.icon/Assets/2-car-dark.svg
+  s_b5171578e83101::t_59fdbb35f52a11 1-5
+docs/DEVELOPMENT.md
+  s_b5171578e83101::t_f14002b4052c15 66
+App/Croisquessein/AppIcon.icon/Assets/2-car-light.svg
+  s_b5171578e83101::t_c15c89845aa808 1-5
+App/Croisquessein/Assets.xcassets/Contents.json
+  s_b5171578e83101::t_c6062c34974311 1-6
+test/run.sh
+  s_b5171578e83101::t_e2faf375fe97bf 47-48
+App/Croisquessein.xcodeproj/project.pbxproj
+  s_b5171578e83101::t_bd3a6ef5e43319 12-13,18-19,55-56,129-130,184,203
+App/Croisquessein/CroisquesseinApp.swift
+  s_b5171578e83101::t_bd3a6ef5e43319 14-16
+SLICES.md
+  s_b5171578e83101::t_bd3a6ef5e43319 123
+App/Croisquessein/Assets.xcassets/MenuBarGlyph.imageset/MenuBarGlyph.svg
+  s_b5171578e83101::t_bd3a6ef5e43319 1-7
+App/Croisquessein/Assets.xcassets/MenuBarGlyph.imageset/Contents.json
+  s_b5171578e83101::t_bd3a6ef5e43319 1-16
+App/Croisquessein/AppIcon.icon/icon.json
+  s_b5171578e83101::t_4f112973603d76 1-51
+App/Croisquessein/AppIcon.icon/Assets/1-track.svg
+  s_b5171578e83101::t_0b52d76f7993de 1-5
+DECISIONS.md
+  s_b5171578e83101::t_bd3a6ef5e43319 158-181
+test/check_brand.py
+  s_b5171578e83101::t_bd3a6ef5e43319 3-7
+  s_b5171578e83101::t_ab6a7411c1c8d4 188-325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "14f910c89efa2e4d3fceedf4c1fd4bcb138f9365",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
