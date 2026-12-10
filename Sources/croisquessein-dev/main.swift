@@ -17,6 +17,7 @@ let commands: [DevCommand] = [
         print(AppIdentity.version)
         return 0
     },
+    captureCommand,
 ]
 
 @MainActor func usage() -> String {

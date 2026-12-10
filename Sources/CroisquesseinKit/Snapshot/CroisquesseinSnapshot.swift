@@ -1,0 +1,86 @@
+import Foundation
+
+/// Everything a view reads, as plain Codable state. Every view is built from a snapshot, so a
+/// capture can draw it from a JSON file without a running engine.
+///
+/// A hub file (LANES.md): each slice adds its part of the state in its own file under
+/// `Snapshot/` and one optional property here, so state files written before it still decode.
+public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
+    /// The newest snapshot format this build reads.
+    public static let currentVersion = 1
+
+    /// The snapshot format, `1` today. A state file from a newer format is refused.
+    public var version: Int
+
+    public init(version: Int = CroisquesseinSnapshot.currentVersion) {
+        self.version = version
+    }
+
+    /// The state before any work source is set: nothing to show yet.
+    public static let empty = CroisquesseinSnapshot()
+
+    /// Decodes a state file, refusing a newer format. A failure names the field it failed on.
+    public static func decode(from data: Data) throws(SnapshotDecodingError) -> CroisquesseinSnapshot {
+        let snapshot: CroisquesseinSnapshot
+        do {
+            snapshot = try JSONDecoder().decode(CroisquesseinSnapshot.self, from: data)
+        } catch let error as DecodingError {
+            throw SnapshotDecodingError(error)
+        } catch {
+            throw SnapshotDecodingError(field: nil, reason: String(describing: error))
+        }
+        guard snapshot.version <= currentVersion else {
+            throw SnapshotDecodingError(
+                field: "version",
+                reason: "is \(snapshot.version), newer than the \(currentVersion) this build reads")
+        }
+        return snapshot
+    }
+}
+
+/// Why a state file did not decode, naming the field as a dotted path (`accounts[1].name`).
+public struct SnapshotDecodingError: Error, Equatable, CustomStringConvertible {
+    /// The failing field's path, or nil when the file is not JSON at all.
+    public let field: String?
+    public let reason: String
+
+    public init(field: String?, reason: String) {
+        self.field = field
+        self.reason = reason
+    }
+
+    init(_ error: DecodingError) {
+        switch error {
+        case let .keyNotFound(key, context):
+            self.init(field: Self.path(context.codingPath + [key]), reason: "is missing")
+        case let .typeMismatch(type, context):
+            self.init(field: Self.path(context.codingPath), reason: "is not a \(type)")
+        case let .valueNotFound(type, context):
+            self.init(field: Self.path(context.codingPath), reason: "is null, expected a \(type)")
+        case let .dataCorrupted(context):
+            let field = context.codingPath.isEmpty ? nil : Self.path(context.codingPath)
+            let underlying = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
+            self.init(field: field, reason: underlying ?? context.debugDescription)
+        @unknown default:
+            self.init(field: nil, reason: String(describing: error))
+        }
+    }
+
+    public var description: String {
+        if let field { return "field '\(field)' \(reason)" }
+        return "not a snapshot: \(reason)"
+    }
+
+    private static func path(_ keys: [any CodingKey]) -> String {
+        guard !keys.isEmpty else { return "(root)" }
+        var path = ""
+        for key in keys {
+            if let index = key.intValue {
+                path += "[\(index)]"
+            } else {
+                path += path.isEmpty ? key.stringValue : ".\(key.stringValue)"
+            }
+        }
+        return path
+    }
+}

@@ -24,7 +24,7 @@ let package = Package(
         ),
         // Test doubles and fixture helpers. Not a product: tests only.
         .target(name: "CroisquesseinTestSupport", dependencies: ["CroisquesseinKit"]),
-        .executableTarget(name: "croisquessein-dev", dependencies: ["CroisquesseinKit"]),
+        .executableTarget(name: "croisquessein-dev", dependencies: ["CroisquesseinKit", "CroisquesseinUI"]),
         .testTarget(
             name: "CroisquesseinKitTests",
             dependencies: ["CroisquesseinKit", "CroisquesseinTestSupport", "croisquessein-dev"]

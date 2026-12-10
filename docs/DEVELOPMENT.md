@@ -70,6 +70,23 @@ swift run croisquessein-dev version
 
 prints the package version (`AppIdentity.version`). Each subcommand is one entry in the
 `commands` list in `Sources/croisquessein-dev/main.swift`.
+### Captures
+```sh
+swift run croisquessein-dev capture --view empty --state Tests/Fixtures/state/empty.json \
+  --appearance dark --out /tmp/captures [--size 1280x800]
+```
+draws one view headless, without opening a window, and writes `<out>/<view>-<appearance>.png`
+at twice the point size (2560 × 1600 by default). A **capture pair** is the same command with
+`--appearance light` and `--appearance dark`. The views are the entries in
+`Sources/CroisquesseinUI/Capture/ViewCatalog.swift`; each is built from a
+`CroisquesseinSnapshot` (`Sources/CroisquesseinKit/Snapshot/`) decoded from the state file, and
+state fixtures live in `Tests/Fixtures/state/`. Exit statuses: 2 for a view not in the catalog
+(it lists the known ones), 64 for bad arguments, 65 for a state file that does not decode (it
+names the failing field), 66 for one it cannot read. Nothing is written unless it succeeds.
+`ImageRenderer` draws AppKit-backed views (lists, scroll views, split views, text fields) blank,
+so a view meant for capture uses plain stacks or provides a capture body, as
+`MainWindow.CaptureBody` does. Captures are pixel-identical for the same state: a view must not
+read the clock or anything random.
 
 ## Strings
 

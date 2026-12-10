@@ -1,0 +1,57 @@
+import CroisquesseinKit
+import SwiftUI
+
+/// One view the capture tool can draw, by name, from a snapshot.
+public struct CatalogEntry: Identifiable {
+    /// Where the view appears besides the capture tool.
+    public enum Placement {
+        /// Only in captures: a specimen, or a whole window drawn in plain stacks.
+        case captureOnly
+        /// Also in the main window's sidebar, with its title and SF Symbol.
+        case sidebar(title: () -> String, symbol: String)
+    }
+
+    /// The `--view` name, which is also the capture's file name: lower case, hyphenated.
+    public let name: String
+    public let placement: Placement
+    /// Builds the view from a snapshot. Captures call it with the state file's snapshot.
+    public let makeView: @MainActor (CroisquesseinSnapshot) -> AnyView
+
+    public var id: String { name }
+
+    public init<V: View>(
+        _ name: String, placement: Placement = .captureOnly,
+        view: @escaping @MainActor (CroisquesseinSnapshot) -> V
+    ) {
+        self.name = name
+        self.placement = placement
+        self.makeView = { AnyView(view($0)) }
+    }
+}
+
+/// Every view the capture tool knows, and the main views the window's sidebar lists.
+///
+/// A hub file (LANES.md): a slice registers its view with one `CatalogEntry` line in `entries`.
+@MainActor
+public enum ViewCatalog {
+    public static var entries: [CatalogEntry] {
+        [
+            CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
+        ]
+    }
+
+    /// Every `--view` name, in catalog order.
+    public static var names: [String] { entries.map(\.name) }
+
+    /// The entry called `name`, if any.
+    public static func entry(named name: String) -> CatalogEntry? {
+        entries.first { $0.name == name }
+    }
+
+    /// The views the main window's sidebar lists, in catalog order.
+    public static var mainViews: [CatalogEntry] {
+        entries.filter {
+            if case .sidebar = $0.placement { true } else { false }
+        }
+    }
+}

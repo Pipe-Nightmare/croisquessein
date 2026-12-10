@@ -6,7 +6,7 @@ import SwiftUI
 struct CroisquesseinApp: App {
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
-            EmptyWindow()
+            MainWindow()
         }
         MenuBarExtra {
             EmptyMenu()
