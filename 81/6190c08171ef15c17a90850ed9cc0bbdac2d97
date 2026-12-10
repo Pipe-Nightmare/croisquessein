@@ -1,0 +1,64 @@
+Tests/CroisquesseinKitTests/WorkSourceTests.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-329
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 16,60,109-113
+  s_b5171578e83101::t_38858170d69707 114-115
+Sources/CroisquesseinKit/WorkSource/QueueItem.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-221
+LANES.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 16-17,23
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 20
+ROADMAP.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 36
+docs/ADAPTERS.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 145-234
+Tests/Fixtures/queues/decisions.json
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-17
+SLICES.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 147,1201-1204
+Tests/Fixtures/queues/broken.json
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-3
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 17-18,20-23,26,32,40
+Sources/CroisquesseinKit/WorkSource/DecisionsAdapter.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-33
+Sources/CroisquesseinUI/Settings/WorkSourceSettingsSection.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-45
+DECISIONS.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 264-296
+Tests/Fixtures/bin/README.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 51-71
+Tests/Fixtures/bin/decisions
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-26
+Tests/Fixtures/bin/queue
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-26
+Tests/Fixtures/queues/mixed.json
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-99
+Sources/CroisquesseinKit/Snapshot/QueueState.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-170
+docs/slices/v1.0.0.md
+  s_b5171578e83101::t_19aa0ef6ef37cd 200-238
+Sources/CroisquesseinKit/WorkSource/WorkSourceAdapter.swift
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-299
+Tests/Fixtures/queues/empty.json
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-4
+Sources/CroisquesseinUI/Resources/WorkSourceSettings.xcstrings
+  s_b5171578e83101::t_19aa0ef6ef37cd 1-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "816190c08171ef15c17a90850ed9cc0bbdac2d97",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
