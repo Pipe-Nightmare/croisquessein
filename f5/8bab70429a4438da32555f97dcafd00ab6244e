@@ -1,0 +1,48 @@
+DECISIONS.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 541-568
+Tests/CroisquesseinKitTests/SnapshotterTests.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 1-288
+Tests/Fixtures/scenarios/snapshot-edits.json
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 1-17
+SLICES.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 138
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 391,401-404,417-446
+  s_453bc945f5f45a::t_84ab25467f470b 447
+Sources/CroisquesseinKit/Worktrees/WorktreeManager.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 12-25,27-36,39-44,94-95,119,182-199
+  s_453bc945f5f45a::t_ac3ea137dde2ac 200-202
+Sources/CroisquesseinKit/Worktrees/Snapshotter.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 1-150
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 13-15,69-76
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 35-40,55-56,59-60,70-83,174-185,216-219,232-233,240-241,245,290-291,295,365-382,386-398,414-415,472-480,604,626-627,641,659-682
+  s_453bc945f5f45a::t_0ae683de8530f3 683-684
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 553-589
+Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 5-6,23-25,31-40,48-53
+ROADMAP.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 30
+Sources/CroisquesseinUI/Resources/WorktreeSettings.xcstrings
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 4-39,83,89,95,101,107,148-183
+LANES.md
+  s_453bc945f5f45a::t_fb90f0f8d63b7b 39-42,55,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f58bab70429a4438da32555f97dcafd00ab6244e",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
