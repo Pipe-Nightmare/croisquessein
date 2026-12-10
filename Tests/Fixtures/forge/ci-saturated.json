@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "runnerKinds": [
+    { "name": "macos-latest", "running": 5, "queued": 12, "oldestQueuedAt": "2026-12-10T10:55:00Z" },
+    { "name": "ubuntu-latest", "running": 2, "queued": 0 }
+  ]
+}

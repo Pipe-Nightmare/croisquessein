@@ -566,3 +566,31 @@ identity or signing setup.
 **Affected items.** S-20; S-21 (the snapshot tree it diffs); S-22 (checks the snapshot ref out); S-23 (no-progress reads
 the snapshot tree).
 **Reconsider** when Greg names the ref, the abandon time or the snapshot interval, or when phase 3 tunes the defaults.
+
+## D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The command prints `{"format": 1, "runnerKinds": [{"name", "running", "queued",
+> "oldestQueuedAt"}]}`, with `oldestQueuedAt` required only while jobs are queued. Croisquessein works out each kind's
+> oldest wait at the moment of the read and tags the reading `reported`. A kind reads "no data" with no command, before
+> the first good read and when the command does not list it. Settings → Remote CI travels through the run service
+> and the menu bar model as Settings → Worktrees does, and scenarios gain a `readRemoteCI` step. Nothing in the app
+> starts the read loop yet.
+**Context.** S-69's brief gives the contract's fields but not their names, says a missing command reads "no data",
+and leaves open what an unlisted kind reads. Its Owns names a Settings section and a scenario but not the FOUNDATION
+service, protocol and model files every setting passes through since S-10, nor AGENTS' `ScenarioRunner.swift`.
+**Options considered.** For an unlisted kind: (1) "no data" (chosen); (2) zero jobs, taking the list as complete.
+For the wait: (1) worked out at the read, so a stale reading keeps the wait it had (chosen); (2) worked out at every
+view from the snapshot's "now", which grows a wait nobody has seen. For the settings: (1) the smallest additions to
+FOUNDATION's files, following D-21 (chosen); (2) a store-only setting with no Settings section, which drops the
+brief's section. For the loop: (1) `RemoteCI.run()` exists and is tested, started by its first consumer (chosen);
+(2) start it in the run service now, which adds a part of the service's state no view reads yet.
+**Reasons.** S-26's rule is that a missing figure is never zero, and S-70 dispatches on "no data", so reading an
+unlisted kind as idle is the one way the hold could be wrong. A wait measured at the read is a figure the command
+gave; its age says how old. FOUNDATION has no slice left in v1.0.0, and S-18 (now landed) added its setting the same
+way. AGENTS has no slice in flight touching `ScenarioRunner.swift`, and the step is new, beside S-18's.
+**Consequences.** A command must list every kind it watches, with zeros when idle. S-70 starts the loop and reads
+`RemoteCIState.runnerKind(_:at:)` for a repository's kind; S-71 reads `runnerKinds(at:)` with the snapshot's "now".
+A stale reading is marked on each kind, so neither needs `CommandRead` itself.
+**Affected items.** S-69; S-70 (starts the loop, adds the threshold to the same Settings section); S-71 (the card).
+**Reconsider** if Greg wants an unlisted kind read as idle, or the reference setup's command cannot list kinds it
+has not seen used.
