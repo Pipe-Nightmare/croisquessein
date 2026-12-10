@@ -45,9 +45,9 @@ visual approval.
 
 ## How a change lands
 
-You never need to push to `master` or run the maintainer's tooling. Once a pull request is
-green and reviewed, the maintainer runs the full gate on their own machines and lands it. The
-pull request then shows as merged, or is closed with a note naming the commit it landed as.
+Every change reaches `master` through a pull request; the branch is protected and refuses
+direct pushes. You never need to run the maintainer's tooling. Once a pull request is green and
+reviewed, the maintainer runs the full gate on their own machines and merges it on GitHub.
 Green CI means the tests passed on GitHub's macOS runner, and nothing more.
 
 ## Reporting problems
@@ -58,7 +58,7 @@ proposals. Report vulnerabilities privately, as [docs/SECURITY.md](docs/SECURITY
 ## If you work with an AI agent
 
 `AGENTS.md` and `CLAUDE.md` are written for the maintainer's own agents, and parts of them
-describe machines you do not have. Ignore the build lease, `~/BuildDrive`, `~/.claude/scripts/*`
-and the push-to-`master` landing steps: `./test/run.sh` does the right thing without them. The
+describe machines you do not have. Ignore the build lease, `~/BuildDrive` and `~/.claude/scripts/*`:
+`./test/run.sh` does the right thing without them. The
 product rules in those files still apply, as do `SPEC.md`, `SLICES.md`, `DECISIONS.md` and
 `docs/`. Point your agent at this file first.

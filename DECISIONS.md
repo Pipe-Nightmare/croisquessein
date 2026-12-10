@@ -347,3 +347,16 @@ documents both.
 and S-44 (the plan and the version-emptied digest read `QueueState.order`).
 **Reconsider** when the reference command cannot print open waits only, or Greg wants the current version set in the
 app.
+
+## D-18 · How does a change reach `master`? — RESOLVED
+
+**RESOLVED 2026-12-10 by Greg:** by pull request, merged by the agent that raised it when GitHub
+allows. `master` is protected by a repository ruleset: changes arrive only through a pull request,
+the CI `test` check must pass, and force pushes and deletion are refused. No approving review is
+required, so an agent merges its own pull request with `gh pr merge <n> --squash --auto` and never
+bypasses the ruleset. One pull request carries one slice or issue, titled with its ID.
+
+**Rejected:** pushing a rebased branch straight to `master`, the route every slice took until
+2026-12-10. It left no pull request to record what landed, its checks or its captures, and it let
+an unchecked commit reach `master`.
+
