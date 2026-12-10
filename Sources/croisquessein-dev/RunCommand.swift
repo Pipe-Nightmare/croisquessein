@@ -1,0 +1,75 @@
+// `croisquessein-dev run`: run a scenario against the fake CLIs and export what happened. See
+// docs/ADAPTERS.md, Claude Code sessions.
+import CroisquesseinKit
+import Foundation
+
+enum RunCommand {
+    static let summary = "Run a scenario against the fake CLIs and export its events and exit"
+    static let usage = """
+        usage: croisquessein-dev run --scenario <file> --export <file>
+          --scenario  a scenario file, such as Tests/Fixtures/scenarios/claude-complete.json
+          --export    where to write the export as JSON (its folder is created)
+        Prints one line per session: account, item and exit class. Exits 0 when the scenario ran,
+        1 when it could not, 64 on a usage error.
+        """
+
+    static func run(_ arguments: [String]) -> Int32 {
+        var options: [String: String] = [:]
+        var remaining = arguments[...]
+        while let flag = remaining.popFirst() {
+            guard ["--scenario", "--export"].contains(flag), let value = remaining.popFirst() else {
+                return fail("unexpected argument '\(flag)'", status: 64)
+            }
+            options[flag] = value
+        }
+        guard let scenario = options["--scenario"] else { return fail("--scenario is required", status: 64) }
+        guard let export = options["--export"] else { return fail("--export is required", status: 64) }
+        let scenarioFile = absolute(scenario)
+        let exportFile = absolute(export)
+
+        let outcome = Outcome()
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            do {
+                outcome.export = try await ScenarioRunner().run(scenarioAt: scenarioFile)
+            } catch {
+                outcome.error = "\(error)"
+            }
+            done.signal()
+        }
+        done.wait()
+
+        guard let result = outcome.export else { return fail(outcome.error ?? "the scenario did not run", status: 1) }
+        do {
+            try FileManager.default.createDirectory(
+                at: exportFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try ScenarioRunner.encode(result).write(to: exportFile, options: .atomic)
+        } catch {
+            return fail("cannot write \(exportFile.path): \(error)", status: 1)
+        }
+        for session in result.sessions {
+            print("\(result.account.displayName) \(session.item): \(session.exit.name)")
+        }
+        print("exported \(exportFile.path)")
+        return 0
+    }
+
+    /// The scenario's result, handed from the task back to the waiting command.
+    private final class Outcome: @unchecked Sendable {
+        var export: ScenarioExport?
+        var error: String?
+    }
+
+    private static func absolute(_ path: String) -> URL {
+        let expanded = (path as NSString).expandingTildeInPath
+        if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded) }
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent(expanded).standardizedFileURL
+    }
+
+    private static func fail(_ message: String, status: Int32) -> Int32 {
+        let tail = status == 64 ? "\n\n\(usage)" : ""
+        FileHandle.standardError.write(Data("croisquessein-dev run: \(message)\(tail)\n".utf8))
+        return status
+    }
+}

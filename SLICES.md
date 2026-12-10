@@ -129,7 +129,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
 | S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
-| S-16 | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | | AGENTS |
+| ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | S-17 | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | | AGENTS |
 | S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
 | S-19 | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | | AGENTS |
@@ -460,42 +460,6 @@ The view's layout cannot be unit-tested; the capture pair covers it.
 the running app's sidebar. *Greg's look.*
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
-
-### S-16 — A Claude Code session runs headless and is understood
-
-**Feature** F-06 — CLI adapters.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/AgentAdapter.swift` (the protocol in [Adapter
-interface](SPEC.md#adapter-interface)), `Adapters/ClaudeAdapter.swift`, `Adapters/ClaudeStreamParser.swift`,
-`Sessions/SessionEvent.swift`, `Sessions/ExitClass.swift`, `Scenario/ScenarioRunner.swift`; new
-`Sources/croisquessein-dev/RunCommand.swift` and its line in `main.swift`; new `Tests/Fixtures/streams/claude-complete.jsonl`,
-`claude-limit.jsonl`, `claude-crash.jsonl`, `Tests/Fixtures/scenarios/claude-complete.json`, `claude-limit.json`; new
-`ClaudeStreamParserTests.swift`, `ClaudeAdapterTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Accounts and CLI adapters](SPEC.md#accounts-and-cli-adapters), [Known quirks](SPEC.md#known-quirks).
-Entry point `claude -p --output-format stream-json`; SPEC's flags were right in December 2026, so check them against
-the installed CLI's help and docs (some versions also need `--verbose` with stream JSON in print mode). Events:
-messages, tool calls with name and arguments, token counts by kind, and exit. `classifyExit()` returns completed,
-failed, limit reached (with the reset time when the output states one), crashed or killed. `limitPatterns` holds the
-real out-of-quota strings and exit codes: find them in current docs and issues, cite each source in a comment, and never
-invent one; the fixture limit stream uses a documented string. Keep any line the parser does not know as a raw event,
-never drop it. `readUsage()` is empty until S-26 and `stop()` is S-18's; say so in doc comments. The scenario runner
-reads a scenario (account, fixture stream, item, steps advancing `ManualClock`), runs the real adapter through
-`SystemProcessRunner` on `Tests/Fixtures/bin` in a temporary worktree, and exports events and exit as JSON.
-
-**Tests** Swift Testing, against fixture streams:
-- `claude-complete` gives three messages, two tool calls with their names, summed token totals, and completed;
-- `claude-limit` gives limit reached with the stated reset parsed to an absolute time;
-- `claude-crash` (cut mid-line, killed) gives crashed and keeps the partial line as a raw event;
-- an unknown event type is kept as a raw event, in order;
-- a non-zero exit with no limit text gives failed;
-- the launch arguments include print mode and stream JSON, and the working directory is the worktree.
-
-**Demonstrate** Scenario runs of `claude-complete` and `claude-limit`: the exports show events and "completed", then
-"limit reached" with its reset. Acceptance note: a real `claude -p` run on a scratch repository is parsed and
-classified correctly (F-06's acceptance, with S-17).
-
-**Out of scope** Codex S-17, clean stop S-18, usage S-26, environment S-25.
 
 ### S-17 — A Codex session runs headless and is understood
 
