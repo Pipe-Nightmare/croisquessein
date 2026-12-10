@@ -322,8 +322,27 @@ the file either way, and F-09's acceptance checks it on a real machine.
 An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
 ledger's figures and history survive a relaunch.
 
+**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-24](../DECISIONS.md)). A session that ends at its limit gives a
+`LimitError` (`LimitError(provider:at:exit:events:)`), and `Ledger.recordLimit(_:)` cools the account:
+
+- **The window.** The one the message names (Claude Code's "session limit" is the five-hour window, its "weekly
+  limit" the weekly one); otherwise the reported window whose reset is within 30 minutes of the stated one; otherwise
+  the fullest reported window; otherwise the five-hour window.
+- **Until.** The stated reset; otherwise the window's last reported reset, when it is after the error; otherwise the
+  error's time plus the window's length (five hours or seven days).
+- **Precedence.** While cooling, the window reads 100% `inferred` until that reset, whatever the source reports, and
+  the inferred figure is stored in `usage_windows` like any snapshot. `Ledger.eligibility(for:)` answers
+  `cooling until <time>`.
+- **The probe.** At or after the reset, the first `refresh()` or `eligibility(for:)` runs one `UsageProbe`: the
+  adapter's `readUsage()`, a file read that costs no tokens. A figure for the window seen at or after the reset that
+  is still 100% or more cools the account again, until that figure's reset (or the window's length from the probe
+  when it states none). Anything else, an older figure included, returns the account to work; a new limit error
+  would cool it again.
+- **Kept.** Each cooling account's cooldown is stored as JSON under `usage.cooldowns` in the `settings` table, so a
+  relaunch keeps it, and `AccountUsage.cooldownLog` lists each cooling and return to work with its reason.
+
 **Doubles.** [`Tests/Fixtures/usage/`](../Tests/Fixtures/usage/): `claude-status-both.json`,
-`claude-status-five-hour.json` and `claude-status-malformed.json`; `codex-sessions/` (two nested sessions, the older
+`claude-status-five-hour.json`, `claude-status-forty.json` and `claude-status-malformed.json`; `codex-sessions/` (two nested sessions, the older
 holding the newest sample, with a `rate_limits: null` line and a cut-off line) and `codex-weekly-only/`. A scenario's
 `readUsage` step reads them through the ledger, with the scenario's `usage` paths taken from its own folder:
 
@@ -332,7 +351,16 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/usage-report
 ```
 
 The export's `usage` lists each account's windows: Claude Code's five-hour at 64% `reported` with its reset and its
-weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`.
+weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`. With `usage` set, a `run` step
+that ends at a limit records the limit error in the same ledger:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/limit-cooldown.json --export <tmp>/out.json
+```
+
+reads Claude Code's reported 40% (`claude-status-forty.json`), runs the fake Claude into its limit at 12:00:30, and
+probes at the 15:45 reset: the export's `cooldownLog` shows the five-hour window 100% inferred and cooling until
+15:45, then back at work, and its `eligibility` reads `eligible`.
 
 ## Worktrees
 

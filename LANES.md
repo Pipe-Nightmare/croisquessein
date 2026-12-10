@@ -14,7 +14,8 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
 | S-20 — Work is snapshotted to a hidden ref | AGENTS | Swift and `git` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
-| S-27 — A limit error cools the account until its reset | LOOP | Swift; testing with a manual clock |
+| S-28 — Reserve and weekly pacing decide whether an account takes new work | LOOP | Swift; testing with a manual clock |
+| S-33 — One card per account | INTERFACE | SwiftUI and an eye for detail; ends in Greg's look |
 **Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
 S-07, S-08 and S-11. S-11 landed on 2026-12-10, opening S-12. S-08 landed on 2026-12-10, opening S-09 and S-10. S-04
 landed on 2026-12-10 with Greg's look owed, opening S-05 (INTERFACE). S-05 landed on 2026-12-10 with Greg's look
@@ -29,6 +30,7 @@ slices. S-17 landed on 2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 a
 S-19 landed on 2026-12-10, opening S-20 (AGENTS); S-34 also waits on S-33.
 S-13 landed on 2026-12-10, opening S-14 (AGENTS); S-28, S-33 and S-51 also wait on other slices.
 S-26 landed on 2026-12-10, opening S-27 (LOOP); S-28, S-29 and S-33 also wait on S-27.
+S-27 landed on 2026-12-10, opening S-28 (LOOP) and S-33 (INTERFACE); S-29 also waits on S-21.
 When Greg's approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)

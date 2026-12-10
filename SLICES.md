@@ -140,7 +140,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | AGENTS |
 | S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | AGENTS |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
-| S-27 | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | | LOOP |
+| ~~S-27~~ | ~~A limit error cools the account until its reset~~ | ~~A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work~~ | ~~S-26~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LOOP |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
 | S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
@@ -646,35 +646,6 @@ CLIs sign in through their own config folders. The user may add variable names a
 arguments.
 
 **Out of scope** Runaway rules S-23 and S-24.
-
-### S-27 — A limit error cools the account until its reset
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/Cooldown.swift`, `Ledger/UsageProbe.swift`; `Ledger.swift` (source
-precedence); `LedgerState.swift`; new `Tests/Fixtures/scenarios/limit-cooldown.json`; new
-`Tests/CroisquesseinKitTests/CooldownTests.swift`.
-
-**Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules): the out-of-quota error is the one signal every CLI
-shares, so it always overrides an estimate or a report. *Inferred* means a limit error was seen and the window is full
-until the stated or estimated reset. The estimate, when the error states no reset: the window's last reported reset if
-there is one, otherwise the error's time plus the window's length. Cooldown lasts until that reset; then a cheap usage
-check (the adapter's `readUsage()`, or the cheapest headless call the CLI allows: check which) runs once before the
-account takes work again. S-16 and S-17 already classify the limit and parse a stated reset.
-
-**Tests** in `CooldownTests.swift`, Swift Testing, with `ManualClock`:
-- a limit error with a stated reset marks the window 100% inferred and the account cooling until that time;
-- an inferred full window wins over a reported 40% for the same window;
-- with no stated reset, the last reported reset is used; with neither, error time plus window length;
-- at the reset the probe runs exactly once; a clear probe returns the account to work;
-- a probe still showing the limit cools the account again until the next reset;
-- a cooling account refuses new work with "cooling until <time>".
-
-**Demonstrate** A scenario run of `limit-cooldown`: the export shows the inferred window, the cooldown, the probe and
-the account back at work. Acceptance note: a real limit error cools the account and the board shows the right reset
-(F-09's acceptance, read on S-33's card).
-
-**Out of scope** Reserve and pacing S-28; capacity S-29.
 
 ### S-28 — Reserve and weekly pacing decide whether an account takes new work
 
