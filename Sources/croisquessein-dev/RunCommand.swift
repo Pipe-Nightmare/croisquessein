@@ -9,8 +9,8 @@ enum RunCommand {
         usage: croisquessein-dev run --scenario <file> --export <file>
           --scenario  a scenario file, such as Tests/Fixtures/scenarios/claude-complete.json
           --export    where to write the export as JSON (its folder is created)
-        Prints one line per session: account, item and exit class. Exits 0 when the scenario ran,
-        1 when it could not, 64 on a usage error.
+        Prints one line per session (account, item and exit class) and per worktree step. Exits 0
+        when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
     static func run(_ arguments: [String]) -> Int32 {
@@ -48,7 +48,13 @@ enum RunCommand {
             return fail("cannot write \(exportFile.path): \(error)", status: 1)
         }
         for session in result.sessions {
-            print("\(result.account.displayName) \(session.item): \(session.exit.name)")
+            print("\(result.account?.displayName ?? "") \(session.item): \(session.exit.name)")
+        }
+        for step in result.worktrees ?? [] {
+            let state = step.worktreeExists ? "worktree at \(step.path ?? "")" : "worktree gone"
+            let branch = step.branchExists ? "branch \(step.branch) kept" : "no branch \(step.branch)"
+            let base = step.baseCommit.map { " from \($0.prefix(12))" } ?? ""
+            print("\(step.step): \(step.removal.map { "\($0), " } ?? "")\(state), \(branch)\(base)")
         }
         print("exported \(exportFile.path)")
         return 0

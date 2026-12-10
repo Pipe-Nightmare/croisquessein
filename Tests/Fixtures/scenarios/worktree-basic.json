@@ -1,0 +1,10 @@
+{
+  "item": "S-900",
+  "start": "2026-12-10T12:00:00Z",
+  "steps": [
+    { "worktree": "S-900" },
+    { "advance": 600 },
+    { "worktree": "S-900" },
+    { "landed": "S-900" }
+  ]
+}

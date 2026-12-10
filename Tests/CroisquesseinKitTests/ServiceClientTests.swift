@@ -14,6 +14,7 @@ import Testing
         .setConfigSettings(ConfigSettings(sourceFolder: "~/config", codexOverrideFile: "CODEX.md")),
         .setWorkSourceSettings(WorkSourceSettings(queueCommand: "backlog queue", decisionsCommand: "backlog owed")),
         .setLoginSettings(LoginSettings(startsAtLogin: false)),
+        .setWorktreeSettings(WorktreeSettings(root: "~/Worktrees")),
     ]
 
     static func sampleState() -> ServiceState {
@@ -56,6 +57,7 @@ import Testing
             case .setConfigSettings(let settings): #expect(answer.configSettings == settings)
             case .setWorkSourceSettings(let settings): #expect(answer.workSourceSettings == settings)
             case .setLoginSettings(let settings): #expect(answer.loginSettings == settings)
+            case .setWorktreeSettings(let settings): #expect(answer.worktreeSettings == settings)
             }
         }
         #expect(await client.connections == 1)

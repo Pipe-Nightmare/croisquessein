@@ -413,3 +413,23 @@ optional `now`, so the stale age (and S-33's countdowns) come from the state, ne
 **Affected items.** S-32; S-35, S-41, S-23 and S-37 (pass their state to `BoardViewModel(progress:)`); S-47 (the
 landed state).
 **Reconsider** when S-35 or S-41 lands, or if Greg wants all six statuses in the board's capture pair before then.
+
+## D-21 · How does S-19 get a test repository and a store table before the slices it names? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-19 creates `TempRepo` itself, and adds its `worktrees` table and its Settings
+> value through the smallest additions to FOUNDATION's store, service and menu bar model: `Store.open()` becomes
+> internal so a slice's own `Store` extension can query its tables, and the service carries one more setting.
+**Context.** S-19's brief says to use `TempRepo` "from S-14", but S-14 waits on S-13 and has not landed. Its Owns
+names a migration and a Settings section but not the store and service files a new table and setting must pass
+through: the store's connection was private, and since S-10 every setting travels from Settings to the run service.
+**Options considered.** (1) Create `TempRepo` in S-19, in the AGENTS-held `Sources/CroisquesseinTestSupport/TempRepo.swift`,
+and make the minimal FOUNDATION additions (chosen); (2) wait for S-14, holding S-19, S-20 and everything behind them;
+(3) keep worktree records in the `settings` table as JSON, avoiding the store change but not the migration the brief
+names, and losing per-row queries.
+**Reasons.** (1) keeps the lane moving with no scope added: S-14 reuses `TempRepo` rather than writing it. FOUNDATION
+has no slice in flight or left in v1.0.0, so the additions collide with nothing, and each follows an existing pattern
+(`setWorkSourceSettings`, `setLoginSettings`).
+**Consequences.** S-14's `TempRepo` work is done; it adds what its watcher tests need. Later slices that store rows
+query through `Store.open()` from their own extension instead of adding methods to `Store.swift`.
+**Affected items.** S-19; S-14 (reuses `TempRepo`); S-20, S-21, S-23 (store their rows the same way).
+**Reconsider** if FOUNDATION wants store queries kept inside `Store.swift`.

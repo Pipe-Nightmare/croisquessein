@@ -163,7 +163,8 @@ public actor Store {
         try open().execute(sql)
     }
 
-    private func open() throws -> SQLiteConnection {
+    /// The open connection. Internal so a slice's own `Store` extension can query its tables.
+    func open() throws -> SQLiteConnection {
         guard let connection else { throw StoreError.closed }
         return connection
     }
