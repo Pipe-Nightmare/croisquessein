@@ -27,6 +27,7 @@ starts with `#` is a directive:
 | `#exit N` | Exits at once with status `N`; later lines are not replayed |
 | `#stderr TEXT` | Prints `TEXT` to standard error |
 | `#ignore-sigint` | Ignores `SIGINT` from here on |
+| `#hang` | Keeps running, printing nothing more, until it is killed (S-18) |
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
 
 Reaching the end of the file exits 0. Slices that need more add a directive here and to both
@@ -69,3 +70,11 @@ Tests/Fixtures/bin/queue Tests/Fixtures/queues/broken.json
 ```
 
 prints `{"format": 1, "items": [`, writes `queue: cannot read origin/master: …` to standard error and exits 2.
+
+## Verification stop
+
+`verify-stop` stands in for the user's verification-stop command, such as the reference setup's
+`verify-app.sh --stop --repo <worktree>` ([docs/ADAPTERS.md → Clean stop](../../../docs/ADAPTERS.md#clean-stop)).
+It appends its arguments, joined by spaces, as one line to `$HOME/verify-stop.log` and exits 0.
+Given `--fail`, it records the line, prints `verify-stop: could not release the build lease` to
+standard error and exits 1.

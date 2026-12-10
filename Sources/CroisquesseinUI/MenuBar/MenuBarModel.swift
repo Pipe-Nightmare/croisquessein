@@ -29,6 +29,8 @@ public final class MenuBarModel {
     public private(set) var worktreeSettings = WorktreeSettings()
     /// Each tool's canary, as the service last reported it (S-13).
     public private(set) var config = ConfigState()
+    /// Settings → Runs (S-18).
+    public private(set) var stopSettings = StopSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -106,6 +108,7 @@ public final class MenuBarModel {
             configSettings = answer.configSettings
             workSourceSettings = answer.workSourceSettings
             worktreeSettings = answer.worktreeSettings
+            stopSettings = answer.stopSettings
         }
     }
 
@@ -153,6 +156,13 @@ public final class MenuBarModel {
     public func setWorktreeSettings(_ settings: WorktreeSettings) -> Task<Void, Never> {
         worktreeSettings = settings
         return write(.setWorktreeSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runs at once, then stores it.
+    @discardableResult
+    public func setStopSettings(_ settings: StopSettings) -> Task<Void, Never> {
+        stopSettings = settings
+        return write(.setStopSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

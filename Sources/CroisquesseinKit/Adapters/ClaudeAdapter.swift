@@ -45,16 +45,23 @@ public struct ClaudeAdapter: AgentAdapter {
     public let environment: [String: String]
     /// The time zone a stated reset such as `resets 3:45pm` is read in: the user's own.
     public let timeZone: TimeZone
+    /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
+    public let grace: Duration
+    /// The session's verification stop, or nil when none is set.
+    public let verification: (any VerificationAdapter)?
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current
+        environment: [String: String], timeZone: TimeZone = .current, grace: Duration = StopSettings().grace,
+        verification: (any VerificationAdapter)? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.grace = grace
+        self.verification = verification
     }
 
     public var provider: Provider { .claudeCode }
@@ -72,7 +79,7 @@ public struct ClaudeAdapter: AgentAdapter {
             environment: environment, workingDirectory: request.worktree))
         let clock = self.clock
         let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-        return AgentSession(item: request.item, process: process, parser: parser)
+        return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
     }
 
     /// The canary's command line: the session's flags with `Canary.question` as the prompt.
@@ -97,9 +104,12 @@ public struct ClaudeAdapter: AgentAdapter {
         }
     }
 
-    /// The clean stop is S-18's. Until then this throws `AgentAdapterError.stopNotBuilt`.
-    public func stop(_ session: AgentSession) async throws {
-        throw AgentAdapterError.stopNotBuilt
+    /// The clean stop. Claude Code's headless documentation says to send `SIGINT` to end the turn
+    /// in progress before stopping the process (Run Claude Code programmatically, "Stop a run with
+    /// SIGTERM", read 2026-12-10), so the interrupt is the request to end the turn.
+    @discardableResult
+    public func stop(_ session: AgentSession) async -> StopReport {
+        await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
     /// Claude Code's usage, from its status line's `rate_limits`, is S-26's. Until then: nil.

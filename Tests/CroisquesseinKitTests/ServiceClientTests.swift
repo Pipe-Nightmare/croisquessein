@@ -15,6 +15,7 @@ import Testing
         .setWorkSourceSettings(WorkSourceSettings(queueCommand: "backlog queue", decisionsCommand: "backlog owed")),
         .setLoginSettings(LoginSettings(startsAtLogin: false)),
         .setWorktreeSettings(WorktreeSettings(root: "~/Worktrees")),
+        .setStopSettings(StopSettings(gracePeriod: 4.5, verificationStopCommand: "verify-app.sh --stop --repo {worktree}")),
     ]
 
     static func sampleState() -> ServiceState {
@@ -61,6 +62,7 @@ import Testing
             case .setWorkSourceSettings(let settings): #expect(answer.workSourceSettings == settings)
             case .setLoginSettings(let settings): #expect(answer.loginSettings == settings)
             case .setWorktreeSettings(let settings): #expect(answer.worktreeSettings == settings)
+            case .setStopSettings(let settings): #expect(answer.stopSettings == settings)
             }
         }
         #expect(await client.connections == 1)

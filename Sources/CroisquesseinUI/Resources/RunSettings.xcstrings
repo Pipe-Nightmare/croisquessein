@@ -1,0 +1,186 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "runSettings.footer" : {
+      "comment" : "Explains the clean stop under the Runs section. Keep {worktree} untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Stoppen einer Sitzung wird ihre eigene Prozessgruppe unterbrochen, die Kulanzzeit abgewartet, der Befehl zum Stoppen der Prüfung einmal mit {worktree} als Arbeitskopie der Sitzung ausgeführt und die Gruppe beendet, falls sie noch läuft. Ohne Befehl entfällt dieser Schritt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopping a session interrupts its own process group, waits the grace period, runs the verification stop command once with {worktree} as the session's worktree, then kills the group if it is still running. Leave the command empty to skip that step."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al detener una sesión se interrumpe su propio grupo de procesos, se espera el periodo de gracia, se ejecuta una vez el comando para detener la verificación con {worktree} como copia de trabajo de la sesión y, si sigue en marcha, se termina el grupo. Deja el comando vacío para omitir ese paso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter une session interrompt son propre groupe de processus, attend le délai de grâce, exécute une fois la commande d’arrêt de la vérification avec {worktree} comme copie de travail de la session, puis tue le groupe s’il tourne encore. Laissez la commande vide pour sauter cette étape."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションを停止すると、そのセッション自身のプロセスグループに割り込み、猶予時間だけ待ち、{worktree} をセッションのワークツリーとして検証停止コマンドを一度実行し、まだ動いていればグループを終了します。コマンドを空にするとこの手順を省きます。"
+          }
+        }
+      }
+    },
+    "runSettings.grace" : {
+      "comment" : "Label of the seconds a session gets to end after the interrupt, before it is killed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kulanzzeit (Sekunden)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grace period (seconds)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periodo de gracia (segundos)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délai de grâce (secondes)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "猶予時間（秒）"
+          }
+        }
+      }
+    },
+    "runSettings.title" : {
+      "comment" : "The Settings section's title: how a session is stopped.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läufe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exécutions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行"
+          }
+        }
+      }
+    },
+    "runSettings.verificationStop" : {
+      "comment" : "Label of the command that stops a session's verification.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl zum Stoppen der Prüfung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verification stop command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando para detener la verificación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande d’arrêt de la vérification"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検証停止コマンド"
+          }
+        }
+      }
+    },
+    "runSettings.verificationStop.prompt" : {
+      "comment" : "Placeholder of the verification stop command. Keep {worktree} untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verify-app.sh --stop --repo {worktree}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verify-app.sh --stop --repo {worktree}"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verify-app.sh --stop --repo {worktree}"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verify-app.sh --stop --repo {worktree}"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verify-app.sh --stop --repo {worktree}"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

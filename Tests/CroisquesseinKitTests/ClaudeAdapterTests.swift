@@ -48,12 +48,14 @@ private final class BundleMarker {}
         #expect(events == [.started(session: "s", model: "m"), .exit(SessionExit(status: 1, stderr: "boom"))])
     }
 
-    @Test func stopAndUsageAreNotBuiltYet() async throws {
+    @Test func stoppingAFinishedSessionKillsNothingAndUsageIsNotBuiltYet() async throws {
         let adapter = ClaudeAdapter(
             executable: fixtureBin.appendingPathComponent("claude"), runner: FakeProcessRunner { _ in .exits(0) },
             clock: ManualClock(), environment: [:])
         let session = try adapter.launch(SessionRequest(item: "S-16", prompt: "p", worktree: worktree))
-        await #expect(throws: AgentAdapterError.stopNotBuilt) { try await adapter.stop(session) }
+        let report = await adapter.stop(session)
+        #expect(!report.killed)
+        #expect(report.steps.map(\.step) == ["interrupt", "exited", "verification stop"])
         #expect(await adapter.readUsage() == nil)
     }
 

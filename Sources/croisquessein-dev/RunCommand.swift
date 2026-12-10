@@ -10,7 +10,8 @@ enum RunCommand {
           --scenario  a scenario file, such as Tests/Fixtures/scenarios/claude-complete.json
           --export    where to write the export as JSON (its folder is created)
         Prints one line per session (account, item and exit class), per worktree step and, after
-        canary steps, per tool (configured, unconfigured with its reason, or due). Exits 0
+        canary steps, per tool (configured, unconfigured with its reason, or due), and per clean
+        stop (its steps, exit class and whether the sibling survived). Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -56,6 +57,13 @@ enum RunCommand {
             let branch = step.branchExists ? "branch \(step.branch) kept" : "no branch \(step.branch)"
             let base = step.baseCommit.map { " from \($0.prefix(12))" } ?? ""
             print("\(step.step): \(step.removal.map { "\($0), " } ?? "")\(state), \(branch)\(base)")
+        }
+        for stop in result.stops ?? [] {
+            let steps = stop.report.steps.map { step in
+                step.step == "verification stop" ? "verification stop (\(step.detail ?? ""))" : step.step
+            }
+            let sibling = stop.siblingAlive.map { $0 ? "; sibling still running" : "; sibling ended" } ?? ""
+            print("stop \(stop.item): \(steps.joined(separator: ", ")); \(stop.exit.name)\(sibling)")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

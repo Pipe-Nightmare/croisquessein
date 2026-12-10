@@ -1,0 +1,12 @@
+{
+  "account": "claude-code",
+  "item": "S-920",
+  "prompt": "Keep going until you are stopped.",
+  "stream": "../streams/stubborn.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "gracePeriod": 10,
+  "verificationStop": "verify-stop --stop --repo {worktree}",
+  "sibling": true,
+  "steps": [{ "start": true }, { "advance": 30 }, { "stop": true }]
+}

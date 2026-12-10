@@ -43,16 +43,23 @@ public struct CodexAdapter: AgentAdapter {
     /// The time zone a stated reset such as `try again at 3:45 PM` is read in: the user's own,
     /// as Codex writes it in local time.
     public let timeZone: TimeZone
+    /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
+    public let grace: Duration
+    /// The session's verification stop, or nil when none is set.
+    public let verification: (any VerificationAdapter)?
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current
+        environment: [String: String], timeZone: TimeZone = .current, grace: Duration = StopSettings().grace,
+        verification: (any VerificationAdapter)? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.grace = grace
+        self.verification = verification
     }
 
     public var provider: Provider { .codex }
@@ -70,7 +77,7 @@ public struct CodexAdapter: AgentAdapter {
             environment: environment, workingDirectory: request.worktree))
         let clock = self.clock
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-        return AgentSession(item: request.item, process: process, parser: parser)
+        return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
     }
 
     /// The canary's command line: `exec --json --skip-git-repo-check` and `Canary.question`. The
@@ -98,9 +105,12 @@ public struct CodexAdapter: AgentAdapter {
         }
     }
 
-    /// The clean stop is S-18's. Until then this throws `AgentAdapterError.stopNotBuilt`.
-    public func stop(_ session: AgentSession) async throws {
-        throw AgentAdapterError.stopNotBuilt
+    /// The clean stop. Codex's non-interactive documentation names no other way to end a
+    /// `codex exec` turn (read 2026-12-10), and its standard input is `/dev/null`, so the interrupt
+    /// (Ctrl-C's `SIGINT`) is the request to end the turn.
+    @discardableResult
+    public func stop(_ session: AgentSession) async -> StopReport {
+        await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
     /// Codex's usage, from the `rate_limits` samples in its session logs, is S-26's. Until then:

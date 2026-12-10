@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"fixture-stubborn-1","model":"claude-fixture-1","cwd":"/fixture/worktree","tools":["Bash"],"uuid":"s-01"}
+#ignore-sigint
+{"type":"assistant","session_id":"fixture-stubborn-1","parent_tool_use_id":null,"uuid":"s-02","message":{"id":"msg_s1","type":"message","role":"assistant","content":[{"type":"text","text":"Still working; ignoring the interrupt."}],"usage":{"input_tokens":30,"output_tokens":9,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+#hang

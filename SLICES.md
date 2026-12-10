@@ -131,7 +131,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
-| S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
+| ~~S-18~~ | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | 2026-12-10 | AGENTS |
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
@@ -430,38 +430,6 @@ The view's layout cannot be unit-tested; the capture pair covers it.
 the running app's sidebar. *Greg's look.*
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
-
-### S-18 — A clean stop ends only the session's own processes
-
-**Feature** F-06 — CLI adapters; F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/CleanStop.swift`, `Adapters/VerificationAdapter.swift` (protocol and command
-adapter); `ClaudeAdapter.swift`, `CodexAdapter.swift` (`stop()`); new `Tests/Fixtures/bin/verify-stop` (records its
-arguments to a file); new `Tests/Fixtures/streams/stubborn.jsonl`, `Tests/Fixtures/scenarios/stop-stubborn.json`;
-`Sources/CroisquesseinUI/Settings/` (a section for the verification-stop command); new
-`Tests/CroisquesseinKitTests/CleanStopTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Safety → Clean stop](SPEC.md#safety): ask the CLI to end its turn, interrupt after a grace period, stop the
-session's own verification (releasing its build lease and simulator), kill only its own process group, never by
-pattern. How each CLI is asked to end a headless turn is to be checked per CLI; an interrupt signal is the usual first
-step. The grace period is a setting; SPEC gives no default, so choose a short one, record it in the settings defaults
-with a comment pointing at SPEC's open questions on defaults. The verification stop is a command template set by the
-user; the reference setup's is `verify-app.sh --stop --repo <worktree>`, and the fixture double records its arguments.
-A failing verification stop is logged and the stop carries on. The worktree snapshot on exit is S-20's, which hooks the
-same exit. Kill with the negative process group id from S-09's runner, so a name-based kill cannot appear.
-
-**Tests** in `CleanStopTests.swift`, Swift Testing, with fake CLIs and `ManualClock`:
-- a fake CLI that exits on the interrupt stops within the grace period and is never killed;
-- one with `#ignore-sigint` is killed when the grace period passes and is classified killed;
-- a sibling process the test started outside the session's group is still running afterwards;
-- the verification stop runs exactly once, with the session's worktree path;
-- a failing verification stop is logged and the session still ends;
-- every signal goes to the session's negative group id (recorded by `FakeProcessRunner`).
-
-**Demonstrate** A scenario run of `stop-stubborn`: the export lists the interrupt, the grace period, the verification
-stop and the kill, and the sibling still alive.
-
-**Out of scope** When to stop (runaway rules S-23, S-24); snapshotting on exit S-20.
 
 ### S-20 — Work is snapshotted to a hidden ref
 

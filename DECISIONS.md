@@ -462,3 +462,33 @@ loop call `CanaryChecker`; the menu shows stored failures only.
 **Affected items.** S-13; S-14 (calls `rotate`), S-15 (reads `ConfigState`), S-28 (reads `eligibility(for:)`), S-33
 and S-51 (show the status).
 **Reconsider** if a real CLI answers the canary in another form, or when S-18's clean stop can bound a canary's time.
+
+## D-23 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The clean stop sends `SIGINT` to the session's process group as the request to end
+> its turn, waits a 10-second grace period, runs the verification-stop command once, then sends `SIGKILL` to the group
+> if it is still running. The grace period and the command template (`{worktree}` standing for the quoted worktree
+> path) are one Settings → Runs value, carried through FOUNDATION's service and menu model.
+**Context.** S-18's brief asks for the way each CLI ends a headless turn to be checked, and for a short grace period
+since SPEC.md gives no default. Claude Code's headless documentation says to send `SIGINT` to end the turn in
+progress before stopping the process (Run Claude Code programmatically, "Stop a run with SIGTERM", read 2026-12-10).
+Codex's non-interactive documentation names no way to end a `codex exec` turn, and both CLIs run with standard input
+from `/dev/null`, so no in-band request is possible. The brief's Owns names a Settings section but not the service
+and model files every setting has passed through since S-10, nor the fake CLIs that need a way to keep running.
+**Options considered.** For the request: (1) `SIGINT` for both (chosen); (2) `SIGTERM`, which Claude Code documents
+as leaving the turn unfinished with no result. For the default: (a) 10 seconds (chosen); (b) 30 seconds, holding a
+build lease three times as long behind a stuck session. For the order: (i) interrupt, grace, verification stop, kill,
+as the brief and its Demonstrate list them, running the verification stop even when the CLI exited in time (chosen);
+(ii) verification stop only after a kill, which would leave a lease held by a CLI that exited but whose verification
+outlived it. For the fakes: (x) a `#hang` directive in both fake CLIs (chosen); (y) a separate hanging script, which
+would not exercise the adapters' real command lines.
+**Reasons.** (1) is what Claude Code documents and what Ctrl-C sends to Codex. Ten seconds is long enough for a CLI to
+write its last event and short enough that a stuck session gives its lease back quickly. (i) releases the lease and
+simulator once, whatever the CLI did. FOUNDATION has no slice in flight or left in v1.0.0, so its additions collide
+with nothing and follow S-19's pattern ([D-21](DECISIONS.md)).
+**Consequences.** A CLI that leaves processes in its group after exiting within the grace period is not killed,
+since its group is never signalled after the leader is reaped. `stop()` no longer throws and returns a `StopReport`;
+S-20 snapshots the worktree on the same exit, and S-23 and S-24 call `stop()` when a rule fires.
+**Affected items.** S-18; S-20, S-22, S-23, S-24 (call or follow the stop); SPEC.md's open question on defaults.
+**Reconsider** if Codex documents a way to end a headless turn, or if a real session needs longer than 10 seconds to
+end its turn.
