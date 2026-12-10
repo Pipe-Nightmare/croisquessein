@@ -163,7 +163,7 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
   whose status is `rejected`. The stated reset (`resets 3:45pm`, `resets Mon 12:00am`) is read as the next such time
   after the clock's `now`, in the user's time zone, and becomes an absolute time. No exit status is documented for a
   limit, so none is listed.
-- **`classifyExit`**, in order: a stop Croisquessein asked for is *killed* (unless the run had already succeeded);
+- **`classifyExit`** (`SessionClassifier`, shared with Codex), in order: a stop Croisquessein asked for is *killed* (unless the run had already succeeded);
   any limit is *limit reached* with the last stated reset; a signal nobody sent is *crashed*; the CLI's own error
   result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
   clean exit is *crashed* and a non-zero exit is *failed*.
@@ -184,6 +184,38 @@ and exit class (`{"class": "limit reached", "resetsAt": "2026-12-10T15:45:00Z"}`
 item, prompt, fixture stream, `bin` folder, start time, time zone (default UTC) and steps (`{"advance": seconds}` or
 `{"run": true}`), with paths relative to the scenario file. The fixture streams in `Tests/Fixtures/streams/` are
 `claude-complete`, `claude-limit` and `claude-crash` (cut mid-line).
+
+## Codex sessions
+
+`CodexAdapter` (`Sources/CroisquesseinKit/Adapters/CodexAdapter.swift`) implements the same `AgentAdapter` protocol,
+and `CodexEventParser` reads its JSON Lines into the same `SessionEvent`s, so equivalent sessions on either CLI give
+the same event kinds and totals.
+
+| | |
+| --- | --- |
+| **Command** | `<codex> exec --json <prompt>`, `<codex>` as `CLILocator` found it. Sandbox and approval settings are the user's Codex config; the adapter adds none |
+| **Working directory** | The item's worktree (Codex refuses to run outside a git repository) |
+| **Environment** | As for Claude Code: exactly what the caller passes, a `PATH` and a `HOME`; never a token |
+| **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
+
+- **No line is dropped.** `turn.started` carries nothing and gives no event; a reasoning item, a to-do list, an
+  `item.updated`, an unknown type or a cut-off line is kept `raw`, in order.
+- **Limits**, cited from Codex's source in `CodexAdapter.limitPatterns`: messages starting "You've hit your usage
+  limit" and "Quota exceeded. Check your plan and billing details.", arriving in `error` and `turn.failed` events
+  (reported once). Codex states the reset in local time as `try again at 3:45 PM` (today) or `try again at Dec 11th,
+  2026 3:45 PM`; `try again later` gives a limit with no reset.
+- **Not yet.** `stop()` waits for S-18; `readUsage()`, from the `rate_limits` samples in Codex's session logs, for
+  S-26.
+
+**Scenario runs** work as for Claude Code, with `"account": "codex"`:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-complete.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-limit.json --export <tmp>/out.json
+```
+
+print `Codex S-910: completed` and `Codex S-911: limit reached`. The streams are `codex-complete`, `codex-limit`
+and `codex-crash` in `Tests/Fixtures/streams/`.
 
 ## Work source
 

@@ -130,7 +130,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
-| S-17 | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | | AGENTS |
+| ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
 | S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
 | S-19 | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | | AGENTS |
 | S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
@@ -460,36 +460,6 @@ The view's layout cannot be unit-tested; the capture pair covers it.
 the running app's sidebar. *Greg's look.*
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
-
-### S-17 — A Codex session runs headless and is understood
-
-**Feature** F-06 — CLI adapters.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/CodexAdapter.swift`, `Adapters/CodexEventParser.swift`; new
-`Tests/Fixtures/streams/codex-complete.jsonl`, `codex-limit.jsonl`, `codex-crash.jsonl`,
-`Tests/Fixtures/scenarios/codex-complete.json`, `codex-limit.json`; new
-`Tests/CroisquesseinKitTests/CodexEventParserTests.swift`, `CodexAdapterTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Accounts and CLI adapters](SPEC.md#accounts-and-cli-adapters). Entry point `codex exec --json`; check
-the flags and the JSON event shapes against the installed CLI and current docs rather than recalling them. Implement
-S-16's `AgentAdapter` protocol unchanged; if Codex needs something the protocol lacks, extend the protocol for both
-adapters in this slice, never with a Codex-only side channel. Same rules as S-16: unknown lines kept raw, limit
-patterns from cited sources only, `readUsage()` empty until S-26. Codex's interactive `/status` needs a message first;
-that is a usage concern, not this slice's ([Known quirks](SPEC.md#known-quirks)). Reuse S-16's scenario runner and
-`SessionEvent` and `ExitClass` types; nothing in the scenario format is Claude-specific.
-
-**Tests** Swift Testing, against fixture streams:
-- `codex-complete` gives its messages, tool calls with names, summed token totals, and completed;
-- `codex-limit` gives limit reached, with the reset when the fixture states one and none when it does not;
-- `codex-crash` gives crashed and keeps the partial line raw;
-- an unknown event type is kept raw, in order;
-- the launch arguments include `exec` and `--json`, and the working directory is the worktree;
-- both adapters' events for equivalent fixtures produce the same `SessionEvent` kinds and totals.
-
-**Demonstrate** A scenario run of `codex-complete` and `codex-limit`: the exports show events and "completed", then
-"limit reached". Acceptance note: a real `codex exec` run on a scratch repository is parsed and classified correctly.
-
-**Out of scope** Codex usage from session logs S-26; clean stop S-18.
 
 ### S-18 — A clean stop ends only the session's own processes
 

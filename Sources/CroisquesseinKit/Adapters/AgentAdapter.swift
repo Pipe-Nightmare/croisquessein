@@ -19,6 +19,13 @@ public struct SessionRequest: Equatable, Sendable {
         self.worktree = worktree
         self.handoff = handoff
     }
+
+    /// The prompt as a CLI is given it: the brief, then, when the session resumes another's work,
+    /// a line naming the hand-off bundle for it to read (S-22 writes the bundle).
+    public var fullPrompt: String {
+        guard let handoff else { return prompt }
+        return prompt + "\n\nResume from the hand-off bundle at \(handoff.path)."
+    }
 }
 
 /// A started session. `events` streams what it does, ending with `.exit` once its process has
@@ -35,12 +42,36 @@ public struct AgentSession: Sendable {
         self.events = events
     }
 
+    /// A session reading `process`'s output line by line through `parser`, then the parser's
+    /// closing events once the output has ended, then `.exit`.
+    public init(item: String, process: RunningProcess, parser: some StreamParser) {
+        let (events, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
+        Task {
+            var parser = parser
+            for await line in process.lines {
+                parser.parse(line).forEach { continuation.yield($0) }
+            }
+            parser.finish().forEach { continuation.yield($0) }
+            continuation.yield(.exit(SessionExit(await process.exit())))
+            continuation.finish()
+        }
+        self.init(item: item, processGroup: process.processGroup, events: events)
+    }
+
     /// Reads every event until the session has ended.
     public func allEvents() async -> [SessionEvent] {
         var events: [SessionEvent] = []
         for await event in self.events { events.append(event) }
         return events
     }
+}
+
+/// Reads one CLI's output into `SessionEvent`s, a line at a time.
+public protocol StreamParser: Sendable {
+    /// The events one line of output holds. A line it does not understand comes back as `.raw`.
+    mutating func parse(_ line: String) -> [SessionEvent]
+    /// The events due once the output has ended, such as the session's token totals.
+    mutating func finish() -> [SessionEvent]
 }
 
 /// The strings, structured error values and exit statuses by which a CLI says the account is out
@@ -121,5 +152,76 @@ public enum AgentAdapterError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .stopNotBuilt: "the clean stop is not built yet (S-18)"
         }
+    }
+}
+
+/// How every adapter's `classifyExit` reads a session's events, so both CLIs classify alike.
+public enum SessionClassifier {
+    /// In order: a stop Croisquessein asked for is `killed` unless the run had already succeeded;
+    /// any limit notice, a limit phrase on standard error (read by `stderrNotice`) or a limit exit
+    /// status is `limit reached`, with the last stated reset; a signal nobody asked for is
+    /// `crashed`; the CLI's own error result is `failed`; a successful result with exit status 0
+    /// is `completed`. With no result at all, output cut off mid-line or a clean exit is
+    /// `crashed`, and a non-zero exit is `failed`.
+    public static func classify(
+        _ events: [SessionEvent], stopRequested: Bool, patterns: LimitPatterns,
+        stderrNotice: (String) -> LimitNotice?
+    ) -> ExitClass {
+        let exit = events.reversed().lazy.compactMap { event -> SessionExit? in
+            if case .exit(let exit) = event { return exit }
+            return nil
+        }.first ?? SessionExit(stderr: "")
+        let lastResult = events.reversed().lazy.compactMap { event -> (isError: Bool, text: String?)? in
+            if case .result(let isError, let text) = event { return (isError, text) }
+            return nil
+        }.first
+        let succeeded = lastResult?.isError == false && exit.status == 0
+        if stopRequested, !succeeded {
+            return .killed
+        }
+        let notices = events.compactMap { event -> LimitNotice? in
+            if case .limit(let notice) = event { return notice }
+            return nil
+        }
+        let onStderr = stderrNotice(exit.stderr)
+        let statusLimit = exit.status.map { patterns.exitCodes.contains($0) } ?? false
+        if !notices.isEmpty || onStderr != nil || statusLimit {
+            return .limitReached(resetsAt: notices.reversed().compactMap(\.resetsAt).first ?? onStderr?.resetsAt)
+        }
+        if let signal = exit.signal {
+            return .crashed(reason: "ended by signal \(signal)")
+        }
+        if let lastResult {
+            if lastResult.isError {
+                return .failed(reason: lastResult.text ?? "the CLI reported an error")
+            }
+            if exit.status == 0 { return .completed }
+            return .failed(reason: statusReason(exit))
+        }
+        if endsMidLine(events) {
+            return .crashed(reason: "output stopped mid-line")
+        }
+        if exit.status == 0 {
+            return .crashed(reason: "exited without a result")
+        }
+        return .failed(reason: statusReason(exit))
+    }
+
+    private static func statusReason(_ exit: SessionExit) -> String {
+        let status = exit.status.map { "exit status \($0)" } ?? "no exit status"
+        let detail = exit.stderr.split(separator: "\n").first.map { ": \($0)" } ?? ""
+        return status + detail
+    }
+
+    /// Whether the last line of output before the exit was a JSON object cut short.
+    private static func endsMidLine(_ events: [SessionEvent]) -> Bool {
+        for event in events.reversed() {
+            switch event {
+            case .exit, .tokens: continue
+            case .raw(let line): return line.hasPrefix("{")
+            default: return false
+            }
+        }
+        return false
     }
 }

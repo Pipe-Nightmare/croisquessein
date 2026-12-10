@@ -10,10 +10,11 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 
 | Slice | Lane | Needs |
 |---|---|---|
-| S-17 — A Codex session runs headless and is understood | AGENTS | Swift concurrency, processes and JSON streams |
+| S-13 — A canary marks each tool configured or unconfigured | AGENTS | Swift and processes |
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
 | S-19 — Every item gets its own worktree | AGENTS | Swift and `git worktree` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
+| S-26 — Each account's usage windows, with their source | LOOP | Swift; careful state handling |
 | S-32 — The board | INTERFACE | SwiftUI and an eye for detail; ends in Greg's look |
 | S-59 — Croisquessein's service starts at login and comes back after a crash | FOUNDATION | Swift, `SMAppService` and launchd agents |
 **Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
@@ -23,7 +24,8 @@ owed; it opens nothing yet, since S-35, S-38 and S-47 also wait on other slices.
 S-16 and S-19 (AGENTS) and S-31 (LOOP). S-12 landed on 2026-12-10; it opens nothing yet, since S-13 also waits on
 S-17. S-31 landed on 2026-12-10, opening S-32 (INTERFACE) and S-40 (LOOP). S-10 landed on 2026-12-10, opening S-59
 (FOUNDATION). S-40 landed on 2026-12-10; it opens nothing yet, since S-41 and S-50 also wait on other slices.
-S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits on S-19.
+S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits on S-19. S-17 landed on
+2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 and S-34 also wait on other slices.
 When Greg's approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)

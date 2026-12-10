@@ -76,14 +76,12 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case unreadable(path: String, reason: String)
     case badStep(index: Int)
-    case noAdapter(Provider)
     case missingCLI(path: String)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index): "step \(index + 1) is neither an advance nor a run"
-        case .noAdapter(let provider): "no adapter for \(provider.displayName) yet"
         case .missingCLI(let path): "no fake CLI at \(path)"
         }
     }
@@ -136,7 +134,8 @@ public struct ScenarioRunner: Sendable {
             adapter = ClaudeAdapter(
                 executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
         case .codex:
-            throw ScenarioError.noAdapter(.codex)
+            adapter = CodexAdapter(
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
         }
 
         var steps: [ScenarioExport.StepRecord] = []

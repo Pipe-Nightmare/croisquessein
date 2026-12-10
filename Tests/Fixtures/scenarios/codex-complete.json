@@ -1,0 +1,14 @@
+{
+  "account": "codex",
+  "item": "S-910",
+  "prompt": "Add a greeting to README.md.",
+  "stream": "../streams/codex-complete.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    { "advance": 30 },
+    { "run": true },
+    { "advance": 60 }
+  ]
+}

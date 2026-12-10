@@ -60,14 +60,10 @@ public struct ClaudeAdapter: AgentAdapter {
     public var provider: Provider { .claudeCode }
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
-    /// The command line after the executable. The prompt comes last; a hand-off bundle is named
-    /// at the end of the prompt, for the session to read (S-22 writes the bundle).
+    /// The command line after the executable: print mode, the stream format, then the prompt with
+    /// any hand-off bundle named at its end.
     public func arguments(for request: SessionRequest) -> [String] {
-        var prompt = request.prompt
-        if let handoff = request.handoff {
-            prompt += "\n\nResume from the hand-off bundle at \(handoff.path)."
-        }
-        return ["-p", "--output-format", "stream-json", "--verbose", prompt]
+        ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {
@@ -75,67 +71,17 @@ public struct ClaudeAdapter: AgentAdapter {
             executable: executable, arguments: arguments(for: request),
             environment: environment, workingDirectory: request.worktree))
         let clock = self.clock
-        var parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-        let (events, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
-        Task {
-            for await line in process.lines {
-                parser.parse(line).forEach { continuation.yield($0) }
-            }
-            parser.finish().forEach { continuation.yield($0) }
-            continuation.yield(.exit(SessionExit(await process.exit())))
-            continuation.finish()
-        }
-        return AgentSession(item: request.item, processGroup: process.processGroup, events: events)
+        let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return AgentSession(item: request.item, process: process, parser: parser)
     }
 
-    /// In order: a stop Croisquessein asked for is `killed` unless the run had already succeeded;
-    /// any limit notice, a limit phrase on
-    /// standard error or a limit exit status is `limit reached`, with the last stated reset; a
-    /// signal nobody asked for is `crashed`; the CLI's own error result is `failed`; a successful
-    /// result with exit status 0 is `completed`. With no result at all, output cut off mid-line
-    /// is `crashed` and a non-zero exit is `failed`.
+    /// `SessionClassifier`'s rules, with a limit on standard error read as Claude Code states it.
     public func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
-        let exit = events.reversed().lazy.compactMap { event -> SessionExit? in
-            if case .exit(let exit) = event { return exit }
-            return nil
-        }.first ?? SessionExit(stderr: "")
-        let lastResult = events.reversed().lazy.compactMap { event -> (isError: Bool, text: String?)? in
-            if case .result(let isError, let text) = event { return (isError, text) }
-            return nil
-        }.first
-        let succeeded = lastResult?.isError == false && exit.status == 0
-        if stopRequested, !succeeded {
-            return .killed
-        }
-        let notices = events.compactMap { event -> LimitNotice? in
-            if case .limit(let notice) = event { return notice }
-            return nil
-        }
         let clock = self.clock
-        let stderrNotice = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-            .notice(in: exit.stderr)
-        let statusLimit = exit.status.map { limitPatterns.exitCodes.contains($0) } ?? false
-        if !notices.isEmpty || stderrNotice != nil || statusLimit {
-            let reset = notices.reversed().compactMap(\.resetsAt).first ?? stderrNotice?.resetsAt
-            return .limitReached(resetsAt: reset)
+        let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return SessionClassifier.classify(events, stopRequested: stopRequested, patterns: limitPatterns) {
+            parser.notice(in: $0)
         }
-        if let signal = exit.signal {
-            return .crashed(reason: "ended by signal \(signal)")
-        }
-        if let lastResult {
-            if lastResult.isError {
-                return .failed(reason: lastResult.text ?? "the CLI reported an error")
-            }
-            if exit.status == 0 { return .completed }
-            return .failed(reason: Self.statusReason(exit))
-        }
-        if Self.endsMidLine(events) {
-            return .crashed(reason: "output stopped mid-line")
-        }
-        if exit.status == 0 {
-            return .crashed(reason: "exited without a result")
-        }
-        return .failed(reason: Self.statusReason(exit))
     }
 
     /// The clean stop is S-18's. Until then this throws `AgentAdapterError.stopNotBuilt`.
@@ -145,24 +91,4 @@ public struct ClaudeAdapter: AgentAdapter {
 
     /// Claude Code's usage, from its status line's `rate_limits`, is S-26's. Until then: nil.
     public func readUsage() async -> UsageSnapshot? { nil }
-
-    // MARK: - Reasons
-
-    private static func statusReason(_ exit: SessionExit) -> String {
-        let status = exit.status.map { "exit status \($0)" } ?? "no exit status"
-        let detail = exit.stderr.split(separator: "\n").first.map { ": \($0)" } ?? ""
-        return status + detail
-    }
-
-    /// Whether the last line of output before the exit was a JSON object cut short.
-    private static func endsMidLine(_ events: [SessionEvent]) -> Bool {
-        for event in events.reversed() {
-            switch event {
-            case .exit, .tokens: continue
-            case .raw(let line): return line.hasPrefix("{")
-            default: return false
-            }
-        }
-        return false
-    }
 }
