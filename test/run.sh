@@ -29,7 +29,14 @@ python3 test/check_planning.py
 python3 test/check_brand.py
 
 echo "== package tests"
-heavy_step swift test
+# SwiftPM's older native build system copies .xcstrings files without compiling them, so the
+# package bundle holds no .lproj tables and every string shows its key. Ask for the Swift Build
+# engine (Xcode's, the default from Swift 6.4) wherever the toolchain offers it.
+swift_test=(swift test)
+if swift test --help 2>/dev/null | grep -q swiftbuild; then
+  swift_test+=(--build-system swiftbuild)
+fi
+heavy_step "${swift_test[@]}"
 
 echo "== app build"
 heavy_step xcodebuild -quiet \

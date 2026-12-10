@@ -17,7 +17,11 @@ It is the same command CI runs on every pull request and every push to `master`.
    resolves, every slice named in `LANES.md` exists in `SLICES.md`, and every feature in
    `ROADMAP-LINKS.md` appears in `ROADMAP.md`. Then the **brand checks**
    (`test/check_brand.py`) on `docs/brand/`.
-2. **Package tests**: `swift test`, Swift Testing suites under `Tests/`.
+2. **Package tests**: `swift test`, Swift Testing suites under `Tests/`, with
+   `--build-system swiftbuild` wherever the toolchain offers it. SwiftPM's older native build
+   system copies string catalogs without compiling them, so under it the localisation tests
+   fail with every string showing its key. Before Swift 6.4, pass the flag yourself when
+   running a suite by hand.
 3. **App build**: `xcodebuild` of the `Croisquessein` scheme with ad-hoc signing
    (`CODE_SIGN_IDENTITY=-`), into `build/dd` (git ignores `build/`).
 
@@ -27,7 +31,8 @@ When `~/.claude/scripts/build-lease.sh` is executable (the maintainer's machine)
 heavy steps run through it; otherwise they run plainly.
 
 While developing, run the suite you touched, for example
-`swift test --filter LocalisationTests`, and the whole script once before landing.
+`swift test --build-system swiftbuild --filter LocalisationTests`, and the whole script once
+before landing.
 
 ## Running the app
 
