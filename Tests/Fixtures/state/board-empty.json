@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "queue": {
+    "items": [],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-10T14:59:00Z"
+    },
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-10T14:59:00Z"
+    }
+  }
+}
