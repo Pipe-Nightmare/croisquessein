@@ -2,8 +2,6 @@
 
 # Croisquessein
 
-**Every agent on track. None of them running dry.**
-
 A native macOS dispatcher for AI coding agents.
 
 <p>
@@ -19,14 +17,16 @@ A native macOS dispatcher for AI coding agents.
 
 ---
 
-Croisquessein runs your backlog across AI coding accounts: it sends each agent out with one job,
-watches its usage, and stops it cleanly before it runs dry, handing the work to the other
-account without losing a line.
+Croisquessein runs your backlog across AI coding accounts. It gives each agent one job, tracks
+its usage, and stops it before the account reaches its limit, then hands the work to another
+account.
 
-- **One config, every agent** — your rules and skills reach each CLI in the form it reads, proved by a canary.
-- **Your own usage rules** — reserves, pacing and cooldowns on top of each provider's limits.
-- **No lost work** — mechanical checkpoints and hand-offs when an account hits its limit.
-- **A board worth watching** — the queue, the accounts and every live session, in colour.
+- **Shared config:** your rules and skills are written in the format each CLI reads, and a canary
+  check confirms each CLI loaded them.
+- **Usage rules:** reserves, pacing and cooldowns on top of each provider's limits.
+- **Checkpoints and hand-offs:** when an account reaches its limit, the session is checkpointed
+  and the work moves to another account.
+- **Board:** one window shows the queue, the accounts and every live session.
 
 ### Planning preview
 
