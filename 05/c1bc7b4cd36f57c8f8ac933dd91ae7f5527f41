@@ -1,0 +1,29 @@
+ROADMAP-LINKS.md
+  s_5687c45481fe3f::t_66b8f5870fbed9 8,10,270-271,278-334
+SPEC.md
+  s_5687c45481fe3f::t_66b8f5870fbed9 194-203,273-274,282-314,397-401,429-431,451,500,526-527,535-536,555
+LANES.md
+  s_5687c45481fe3f::t_66b8f5870fbed9 3-4,19,34,47,49,74,100-102,104,107,137-138
+ROADMAP.md
+  s_5687c45481fe3f::t_66b8f5870fbed9 39-43
+SLICES.md
+  s_5687c45481fe3f::t_66b8f5870fbed9 3,7-9,185-194,1575-1898,1900
+  s_5687c45481fe3f::t_ffea533b43b2ef 1899
+  s_5687c45481fe3f::t_e4059efdee51b2 1901
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "05c1bc7b4cd36f57c8f8ac933dd91ae7f5527f41",
+  "prompts": {},
+  "sessions": {
+    "s_5687c45481fe3f": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_f4b0dc2c-48ae-4910-a50d-7e177554da7b",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
