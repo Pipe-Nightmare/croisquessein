@@ -1,0 +1,45 @@
+test/run.sh
+  s_b5171578e83101::t_c880ef9d0c9f70 12
+docs/brand/croisquessein-mark-dark.svg
+  s_b5171578e83101::t_d449a03bef5de7 1-7
+docs/brand/export.swift
+  s_b5171578e83101::t_1a3cc0eec67205 1-52,54-149
+  s_b5171578e83101::t_66307417bedb32 53
+test/check_brand.py
+  s_b5171578e83101::t_c1ef307e96422d 1-15,22-58,71-145,149-163,165-187
+  s_b5171578e83101::t_d2a53e878e0742 16-21
+  s_b5171578e83101::t_d449a03bef5de7 164
+  s_b5171578e83101::t_9703cf62a26e77 59-70,146-148
+docs/brand/croisquessein-icon-light.svg
+  s_b5171578e83101::t_d449a03bef5de7 1-8
+DECISIONS.md
+  s_b5171578e83101::t_d449a03bef5de7 133-157
+docs/brand/croisquessein-mark-light.svg
+  s_b5171578e83101::t_d449a03bef5de7 1-7
+docs/brand/README.md
+  s_b5171578e83101::t_a4657d536ca605 95-97
+  s_b5171578e83101::t_690015382f5606 92-94
+  s_b5171578e83101::t_cb424fc3036bc8 98-99
+SLICES.md
+  s_b5171578e83101::t_d449a03bef5de7 118
+docs/brand/croisquessein-glyph.svg
+  s_b5171578e83101::t_d449a03bef5de7 1-7
+docs/brand/croisquessein-icon-dark.svg
+  s_b5171578e83101::t_d449a03bef5de7 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9836a0108513d69ee80c1066d3c1a78566ff578",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
