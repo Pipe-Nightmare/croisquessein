@@ -1,0 +1,36 @@
+Sources/CroisquesseinKit/Config/ClaudeRenderTarget.swift
+  s_453bc945f5f45a::t_714f3e9416f45a 34-35,37,40,44-45,48,70,259-262,266-270
+Sources/croisquessein-dev/RenderCommand.swift
+  s_453bc945f5f45a::t_714f3e9416f45a 58-67,125-140
+  s_453bc945f5f45a::t_1877652f9fe289 141
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_714f3e9416f45a 12-13
+Tests/CroisquesseinKitTests/ConfigProcessRunnerTests.swift
+  s_453bc945f5f45a::t_5814c5a51a88bd 1-25,27-29,31-45,47-49,51-86
+  s_453bc945f5f45a::t_714f3e9416f45a 26,30,46,50
+LANES.md
+  s_453bc945f5f45a::t_714f3e9416f45a 52
+Tests/CroisquesseinKitTests/ClaudeRenderTargetTests.swift
+  s_453bc945f5f45a::t_714f3e9416f45a 34-35,86,88,102,104,111,113,120,122,128,133,136,141,144,154,159,164,170,174,177,180,183,190,198,204,206-207,214,219-220,225,230
+Sources/CroisquesseinKit/Config/ConfigPipeline.swift
+  s_453bc945f5f45a::t_714f3e9416f45a 178
+Sources/CroisquesseinKit/Config/ConfigSource.swift
+  s_453bc945f5f45a::t_714f3e9416f45a 204-208,225-230
+  s_453bc945f5f45a::t_3fdcbcd5c3a7ef 231-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed2da0591f19a0d08857f09022310121bf997e67",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
