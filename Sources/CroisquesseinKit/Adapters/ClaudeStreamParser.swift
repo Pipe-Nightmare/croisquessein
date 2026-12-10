@@ -24,7 +24,7 @@ import Foundation
 ///
 /// Anything else, a line that is not a JSON object (such as a line cut short when the process
 /// was killed), or a known line that yields nothing, is kept as `.raw` in order.
-public struct ClaudeStreamParser: Sendable {
+public struct ClaudeStreamParser: StreamParser {
     public let patterns: LimitPatterns
     /// The time zone a stated reset such as "resets 3:45pm" is read in.
     public let timeZone: TimeZone
@@ -94,7 +94,7 @@ public struct ClaudeStreamParser: Sendable {
                 }
             case "tool_use":
                 guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
-                events.append(.toolCall(id: id, name: name, arguments: Self.compactJSON(block["input"])))
+                events.append(.toolCall(id: id, name: name, arguments: SessionEvent.compactJSON(block["input"])))
             default:
                 continue
             }
@@ -195,13 +195,5 @@ public struct ClaudeStreamParser: Sendable {
             cacheWrite: usage["cacheCreationInputTokens"] as? Int ?? 0,
             cacheRead: usage["cacheReadInputTokens"] as? Int ?? 0
         )
-    }
-
-    /// `value` as compact JSON with sorted keys; `{}` when there is none.
-    static func compactJSON(_ value: Any?) -> String {
-        guard let value, JSONSerialization.isValidJSONObject(value),
-              let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
-        else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
     }
 }

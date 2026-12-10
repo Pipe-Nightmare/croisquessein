@@ -71,8 +71,8 @@ public struct LimitNotice: Codable, Equatable, Sendable {
 ///
 /// A line the parser does not understand is never dropped: it becomes `raw`, in order.
 public enum SessionEvent: Equatable, Sendable {
-    /// The CLI reported its session: its own id and the model, as given.
-    case started(session: String, model: String)
+    /// The CLI reported its session: its own id and, when it names one, the model.
+    case started(session: String, model: String?)
     /// Text the agent wrote.
     case message(String)
     /// The agent called a tool. `arguments` is the call's input as compact JSON with sorted keys.
@@ -91,6 +91,17 @@ public enum SessionEvent: Equatable, Sendable {
     case raw(String)
     /// The process ended. Always the last event.
     case exit(SessionExit)
+}
+
+extension SessionEvent {
+    /// `value` as compact JSON with sorted keys, as a tool call's arguments are kept; `{}` when
+    /// there is none.
+    static func compactJSON(_ value: Any?) -> String {
+        guard let value, JSONSerialization.isValidJSONObject(value),
+              let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
 }
 
 // MARK: - Export encoding
@@ -112,7 +123,7 @@ extension SessionEvent: Codable {
         case .started(let session, let model):
             try container.encode(Kind.started, forKey: .kind)
             try container.encode(session, forKey: .session)
-            try container.encode(model, forKey: .model)
+            try container.encodeIfPresent(model, forKey: .model)
         case .message(let text):
             try container.encode(Kind.message, forKey: .kind)
             try container.encode(text, forKey: .text)
@@ -151,7 +162,7 @@ extension SessionEvent: Codable {
         case .started:
             self = .started(
                 session: try container.decode(String.self, forKey: .session),
-                model: try container.decode(String.self, forKey: .model))
+                model: try container.decodeIfPresent(String.self, forKey: .model))
         case .message:
             self = .message(try container.decode(String.self, forKey: .text))
         case .toolCall:
