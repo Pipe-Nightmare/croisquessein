@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Brand checks for docs/brand/: the files the brand README links, the PNG and SVG masters, the glyph
-and the palette; and that the app's AppIcon.icon and MenuBarGlyph asset draw those masters unchanged.
-With `--app <path>`, also the built bundle: its Info.plist names the icon, its compiled asset catalog
+and the palette; that the app's AppIcon.icon and MenuBarGlyph asset draw those masters unchanged;
+and that the repository README's images exist, each of its pictures has a dark source, a light
+source and a described fallback, and its badges and the banners in docs/images/ use only the
+palette. With `--app <path>`, also the built bundle: its Info.plist names the icon, its compiled asset catalog
 holds the icon (complete for macOS 14, and in dark) and the menu bar glyph as a template image. A
 missing app is reported as "skipped: no app" and does not fail. Plain Python, no third-party
 packages; the bundle check uses Apple's `assetutil`. Exit 0 when every check passes, 1 when any
@@ -316,7 +318,111 @@ def check_app_bundle(app):
         fail(f"the compiled catalog does not hold the menu bar glyph {glyph}")
     elif any(e.get("Template Mode") != "template" for e in renditions):
         fail(f"the menu bar glyph {glyph} is not compiled as a template image")
+# 8. The repository README (S-06): its images exist, each picture offers both appearances with a
+# described fallback, and its badges and banners use only the palette.
+ROOT_README = ROOT / "README.md"
+IMAGES = ROOT / "docs" / "images"
+BANNER_SCALE = 2  # docs/images/render.py exports each banner at twice its SVG size
+IMG_SRC = re.compile(r"""\b(src|srcset)\s*=\s*["']([^"']+)["']""")
+PICTURE = re.compile(r"<picture\b[^>]*>(.*?)</picture>", re.S)
+SOURCE = re.compile(r"<source\b[^>]*>", re.S)
+IMG = re.compile(r"<img\b[^>]*>", re.S)
+SHIELD = re.compile(r"https://img\.shields\.io/badge/([^\"'?\s]+)(?:\?([^\"'\s]*))?")
+SVG_SIZE = re.compile(r"""<svg\b[^>]*\bwidth\s*=\s*["'](\d+)["'][^>]*\bheight\s*=\s*["'](\d+)["']""")
+
+
+def attribute(tag, name):
+    match = re.search(rf"""\b{name}\s*=\s*["']([^"']*)["']""", tag)
+    return match.group(1) if match else None
+
+
+def srcset_paths(value):
+    """The URLs of a srcset, without their width or density descriptors."""
+    return [part.split()[0] for part in value.split(",") if part.strip()]
+
+
+def badge_colours(path, query):
+    """Every colour a shields.io static badge names: the message colour that ends its path, and any
+    labelColor or color parameter. Upper-case #RRGGBB, or the raw value when it is not hex."""
+    found = [path.rsplit("-", 1)[-1]] if "-" in path else []
+    for pair in (query or "").replace("&amp;", "&").split("&"):
+        key, _, value = pair.partition("=")
+        if key in {"labelColor", "color"} and value:
+            found.append(value)
+    return ["#" + c.upper() if re.fullmatch(r"[0-9A-Fa-f]{6}", c) else c for c in found]
+
+
+def check_readme(palette):
+    if not ROOT_README.exists():
+        fail("README.md is missing")
+        return
+    text = ROOT_README.read_text(encoding="utf-8")
+    for kind, value in IMG_SRC.findall(text):
+        for target in srcset_paths(value) if kind == "srcset" else [value]:
+            if re.match(r"^[a-z]+:", target):
+                continue
+            if not (ROOT / target.split("#", 1)[0]).exists():
+                fail(f"README.md's {kind} {target} does not exist")
+    pictures = PICTURE.findall(text)
+    if not pictures:
+        fail("README.md has no <picture> choosing the light or dark image")
+    for index, body in enumerate(pictures, 1):
+        media = {attribute(tag, "media") or "": attribute(tag, "srcset") for tag in SOURCE.findall(body)}
+        dark = [s for m, s in media.items() if "prefers-color-scheme: dark" in m and s]
+        light = [s for m, s in media.items() if "prefers-color-scheme: light" in m and s]
+        if not dark:
+            fail(f"README.md's picture {index} has no prefers-color-scheme: dark source")
+        if not light:
+            fail(f"README.md's picture {index} has no prefers-color-scheme: light source")
+        imgs = IMG.findall(body)
+        if len(imgs) != 1:
+            fail(f"README.md's picture {index} has {len(imgs)} <img> fallbacks, not one")
+            continue
+        if not (attribute(imgs[0], "alt") or "").strip():
+            fail(f"README.md's picture {index} fallback <img> has no alt text")
+        if light and attribute(imgs[0], "src") != light[0]:
+            fail(f"README.md's picture {index} falls back to {attribute(imgs[0], 'src')}, not its light source")
+    badges = SHIELD.findall(text)
+    if not badges:
+        fail("README.md has no shields.io badges")
+    for path, query in badges:
+        for colour in badge_colours(path, query):
+            if colour not in palette:
+                fail(f"README.md's badge {path} uses {colour}, which is not in the brand palette")
+
+
+def check_banners(palette):
+    """Each banner SVG in docs/images/ paints only palette colours and has its PNG export beside it,
+    at twice the SVG's size."""
+    svgs = sorted(IMAGES.glob("*.svg"))
+    if not svgs:
+        fail("docs/images/ holds no banner SVG sources")
+    for svg in svgs:
+        name = svg.relative_to(ROOT)
+        text = svg.read_text(encoding="utf-8")
+        for colour in sorted(svg_colours(text)):
+            if not HEX.match(colour):
+                fail(f"{name} uses {colour}; write colours as #RRGGBB from the palette")
+            elif colour not in palette:
+                fail(f"{name} uses {colour}, which is not in the brand palette")
+            elif forbidden_match(colour):
+                fail(f"{name} uses {colour}, which reads as {forbidden_match(colour)}")
+        size = SVG_SIZE.search(text)
+        png = svg.with_suffix(".png")
+        if not size:
+            fail(f"{name} has no width and height on its <svg> element")
+        elif not png.exists():
+            fail(f"{name} has no PNG export {png.relative_to(ROOT)}; run python3 docs/images/render.py")
+        else:
+            want = (int(size.group(1)) * BANNER_SCALE, int(size.group(2)) * BANNER_SCALE)
+            got = png_size(png)
+            if got != want:
+                fail(f"{png.relative_to(ROOT)} is {got}, not {want[0]} × {want[1]}; re-export it")
+
+
 check_app_sources()
+check_readme(palette)
+check_banners(palette)
 if "--app" in sys.argv[1:]:
     index = sys.argv.index("--app")
     if index + 1 >= len(sys.argv):

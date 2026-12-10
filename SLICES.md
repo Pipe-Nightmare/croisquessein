@@ -121,7 +121,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-03~~ | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | 2026-12-10 | INTERFACE |
 | ~~S-04~~ | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | 2026-12-10 | INTERFACE |
 | ~~S-05~~ | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | 2026-12-10 | INTERFACE |
-| S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
+| ~~S-06~~ | ~~A beautiful README~~ | ~~The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances~~ | ~~S-02~~ | ~~2026-12-10~~ | ~~DESIGN~~ |
 | ~~S-07~~ | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10 | DESIGN |
 | ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
 | ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
@@ -192,34 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-06 — A beautiful README
-
-**Feature** F-04 — A beautiful README.
-
-**Owns** `README.md`; new `docs/images/banner-light.png`, `docs/images/banner-dark.png` and their editable sources;
-`test/check_brand.py` (README checks).
-
-**Context** No Swift needed. Read Signalbox Control's README (github.com/Pipe-Nightmare/signalbox-control) for the
-spirit: a centred `<picture>` whose `prefers-color-scheme` sources pick the light or dark mark from `docs/brand/`
-(S-02), with the light one as the `<img>` fallback; the name; one strong line in bold; one line saying what it is;
-flat badges; a row of links; then a short, confident account of what it does. Keep Croisquessein's line and its four promises
-from the current README unless SPEC.md gives better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
-colours come from the S-02 palette, never Signalbox's. Add a short contributing path: pick a ready slice in
-[LANES.md](LANES.md), say you are taking it, build it as briefed ([CONTRIBUTING.md](CONTRIBUTING.md)). The status badge
-and preview line say honestly what exists. There is no board yet, so the hero picture is a designed banner (the mark,
-the line and a hint of the board's colours) in light and dark, chosen the same way. The banner is scaffolding: S-58
-replaces it with real board captures.
-
-**Tests** `./test/run.sh`'s planning check already resolves every Markdown link. Add to `test/check_brand.py`:
-- every `src` and `srcset` path in `README.md` exists;
-- each `<picture>` has a dark source, a light source and an `<img>` fallback with alt text;
-- every badge colour in the README is in the brand palette table.
-
-**Demonstrate** The pull request branch's README on GitHub with the system in light, then dark: the matching mark and
-banner, the line, badges and links, with screenshots of both in the pull request.
-
-**Out of scope** The real board picture S-58; other documentation pages are not in this cut.
 
 ### S-14 — A source edit re-renders once it settles
 

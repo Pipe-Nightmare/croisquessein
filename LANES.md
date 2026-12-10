@@ -29,7 +29,6 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 
 | Item | Lane | State | Needs |
 |---|---|---|---|
-| S-06 — A beautiful README | DESIGN | ready | Visual design; Markdown and HTML |
 | S-14 — A source edit re-renders once it settles | CONFIG | ready | Swift, file events and `git` |
 | H-01 — Config calls `Process` directly | CONFIG | ready, after S-14 in lane order | Swift and processes |
 | S-18 — A clean stop ends only the session's own processes | SAFETY | in flight, [#15](https://github.com/Pipe-Nightmare/croisquessein/pull/15) | Swift, processes and signals |
@@ -40,8 +39,8 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 
 **Next to open.** S-27 opens S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-14 opens S-15
 (INTERFACE); with S-20 it opens S-21 (AGENTS). S-18 opens nothing alone: S-22 and S-23 also wait on S-21, and S-35 on
-S-34. S-25 opens nothing. S-69 opens S-71 (ACCOUNTS) once S-33 lands; S-70 also waits on S-37 and S-67. S-06 opens S-58
-once S-47 lands.
+S-34. S-25 opens nothing. S-69 opens S-71 (ACCOUNTS) once S-33 lands; S-70 also waits on S-37 and S-67. S-06 landed on
+2026-12-10; S-58 (DESIGN) waits on S-47.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -50,7 +49,7 @@ once S-47 lands.
 | Lane | Pending | Landed | Responsibility | Skills a contributor needs |
 |---|---|---|---|---|
 | FOUNDATION | — | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
-| DESIGN | S-06, S-58 | S-02, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
+| DESIGN | S-58 | S-02, S-06, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
 | INTERFACE | S-15, S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
 | ACCOUNTS | S-33, S-38, S-57, S-71 | — | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | S-14; H-01 | — | Config rendering, canaries and the source watcher | Swift, file events and `git` |
