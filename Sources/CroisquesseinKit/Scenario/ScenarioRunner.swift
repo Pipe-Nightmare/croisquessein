@@ -24,26 +24,31 @@ import Foundation
 /// A scenario with `canary` steps (S-13) records `canaryValue` as rendered for both tools, then
 /// asks each step's account for its canary through the fake CLI in `bin`, replaying the step's
 /// stream, against a scratch store on the scenario's clock.
+///
+/// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
+/// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
-    /// (confirmed on the remote) so its worktree is removed if clean, or ask an account for its
-    /// `canary`.
+    /// (confirmed on the remote) so its worktree is removed if clean, ask an account for its
+    /// `canary`, or `readUsage` (S-26).
     public struct Step: Codable, Equatable, Sendable {
         public var advance: Double?
         public var run: Bool?
         public var worktree: String?
         public var landed: String?
         public var canary: CanaryStep?
+        public var readUsage: Bool?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
-            canary: CanaryStep? = nil
+            canary: CanaryStep? = nil, readUsage: Bool? = nil
         ) {
             self.advance = advance
             self.run = run
             self.worktree = worktree
             self.landed = landed
             self.canary = canary
+            self.readUsage = readUsage
         }
     }
 
@@ -72,6 +77,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var timeZone: String?
     /// The canary value both tools' generated files are taken to carry, for `canary` steps.
     public var canaryValue: String?
+    /// Where a `readUsage` step reads each account's usage, relative to the scenario file.
+    public var usage: UsageSettings?
     public var steps: [Step]
 }
 
@@ -139,6 +146,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// scenario has no canary steps.
     public var config: ConfigState?
     public var eligibility: [String: String]?
+    /// The ledger after the last `readUsage` step. Absent when the scenario has none.
+    public var usage: LedgerState?
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
@@ -153,7 +162,8 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
-        case .badStep(let index): "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed and canary"
+        case .badStep(let index):
+            "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary and readUsage"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
         case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
@@ -197,8 +207,13 @@ public struct ScenarioRunner: Sendable {
         var worktrees: [ScenarioExport.WorktreeStepRecord] = []
         var canaries: [ScenarioExport.CanaryStepRecord] = []
         var canaryStore: Store?
+        var ledger: Ledger?
+        var usage: LedgerState?
         for (index, step) in scenario.steps.enumerated() {
-            let set = [step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil]
+            let set = [
+                step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
+                step.readUsage != nil,
+            ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
                 clock.advance(by: seconds)
@@ -224,6 +239,16 @@ public struct ScenarioRunner: Sendable {
                 }
                 guard let repository else { continue }
                 worktrees.append(try await repository.step(label, item: item, landed: step.landed != nil, scratch: scratch))
+            } else if step.readUsage == true {
+                steps.append(.init(step: "read usage", clock: clock.now))
+                if ledger == nil {
+                    ledger = try await Ledger(
+                        store: Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true)),
+                        sources: (scenario.usage ?? UsageSettings(claudeStatusFile: "", codexSessions: ""))
+                            .sources(home: home, base: folder, clock: clock),
+                        clock: clock)
+                }
+                usage = await ledger?.refresh()
             } else if let canary = step.canary {
                 let label = "canary \(canary.account.rawValue)"
                 steps.append(.init(step: label, clock: clock.now))
@@ -251,7 +276,7 @@ public struct ScenarioRunner: Sendable {
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
-            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility)
+            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility, usage: usage)
     }
 
     /// A scratch store with the scenario's canary value rendered for both tools.

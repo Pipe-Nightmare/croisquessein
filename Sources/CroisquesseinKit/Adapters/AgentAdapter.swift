@@ -106,20 +106,6 @@ public struct LimitPatterns: Equatable, Sendable {
     }
 }
 
-/// An account's usage as an adapter reads it. S-26 fills it in; until then no adapter reports one.
-public struct UsageSnapshot: Equatable, Sendable {
-    /// Where the figure came from (SPEC.md, Usage ledger and session rules).
-    public enum Source: String, Equatable, Sendable {
-        case reported, estimated, inferred
-    }
-
-    public var source: Source
-
-    public init(source: Source) {
-        self.source = source
-    }
-}
-
 /// One provider's CLI, driven headless (SPEC.md, Adapter interface). Every external command runs
 /// through a `ProcessRunner` and every timestamp reads a `CroisquesseinClock`, so tests point an
 /// adapter at the fake CLIs in `Tests/Fixtures/bin` on a `ManualClock`.
@@ -146,7 +132,8 @@ public protocol AgentAdapter: Sendable {
     /// Ends `session` at a clean point, never with a bare kill (SPEC.md, Safety). S-18 builds it;
     /// until then every adapter throws `AgentAdapterError.stopNotBuilt`.
     func stop(_ session: AgentSession) async throws
-    /// The account's best usage snapshot. Empty (nil) until S-26.
+    /// The account's best usage snapshot, from its usage source (S-26, `Ledger/`), or nil when the
+    /// adapter was given none or it holds no figure yet.
     func readUsage() async -> UsageSnapshot?
 }
 

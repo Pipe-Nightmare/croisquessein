@@ -45,16 +45,19 @@ public struct ClaudeAdapter: AgentAdapter {
     public let environment: [String: String]
     /// The time zone a stated reset such as `resets 3:45pm` is read in: the user's own.
     public let timeZone: TimeZone
+    /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
+    public let usage: ClaudeUsageSource?
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current
+        environment: [String: String], timeZone: TimeZone = .current, usage: ClaudeUsageSource? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.usage = usage
     }
 
     public var provider: Provider { .claudeCode }
@@ -102,6 +105,6 @@ public struct ClaudeAdapter: AgentAdapter {
         throw AgentAdapterError.stopNotBuilt
     }
 
-    /// Claude Code's usage, from its status line's `rate_limits`, is S-26's. Until then: nil.
-    public func readUsage() async -> UsageSnapshot? { nil }
+    /// The newest snapshot `usage` gives (`ClaudeUsageSource`), or nil without one.
+    public func readUsage() async -> UsageSnapshot? { await usage?.read().snapshot }
 }

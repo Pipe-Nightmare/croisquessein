@@ -43,16 +43,19 @@ public struct CodexAdapter: AgentAdapter {
     /// The time zone a stated reset such as `try again at 3:45 PM` is read in: the user's own,
     /// as Codex writes it in local time.
     public let timeZone: TimeZone
+    /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
+    public let usage: CodexUsageSource?
 
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current
+        environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil
     ) {
         self.executable = executable
         self.runner = runner
         self.clock = clock
         self.environment = environment
         self.timeZone = timeZone
+        self.usage = usage
     }
 
     public var provider: Provider { .codex }
@@ -103,7 +106,6 @@ public struct CodexAdapter: AgentAdapter {
         throw AgentAdapterError.stopNotBuilt
     }
 
-    /// Codex's usage, from the `rate_limits` samples in its session logs, is S-26's. Until then:
-    /// nil.
-    public func readUsage() async -> UsageSnapshot? { nil }
+    /// The newest snapshot `usage` gives (`CodexUsageSource`), or nil without one.
+    public func readUsage() async -> UsageSnapshot? { await usage?.read().snapshot }
 }
