@@ -5,8 +5,19 @@
 # (`xcodebuild` of the Croisquessein scheme into build/dd). The two heavy commands run through
 # the maintainer's build lease when ~/.claude/scripts/build-lease.sh is executable, and plainly
 # when it is not.
+#
+# `--docs-only` runs the planning and brand checks and stops: CI uses it, on Linux, for a change
+# test/docs_only.py classes as documentation. It needs only Python 3, no Xcode.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+docs_only=false
+if [[ "${1:-}" == "--docs-only" ]]; then
+  docs_only=true
+elif [[ $# -gt 0 ]]; then
+  echo "usage: test/run.sh [--docs-only]" >&2
+  exit 2
+fi
 
 # swift and xcodebuild need a full Xcode. When the selected developer directory is only the
 # Command Line Tools and Xcode sits at its standard path, use that Xcode for this run.
@@ -27,6 +38,12 @@ heavy_step() {
 echo "== planning checks"
 python3 test/check_planning.py
 python3 test/check_brand.py
+python3 test/docs_only.py --self-test
+
+if [[ "$docs_only" == true ]]; then
+  echo "docs only: package tests and app build skipped"
+  exit 0
+fi
 
 echo "== package tests"
 # SwiftPM's older native build system copies .xcstrings files without compiling them, so the

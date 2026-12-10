@@ -27,7 +27,8 @@ work.
 planning checks; the first code slice extends it to build and test the app through the build
 lease when `~/.claude/scripts/build-lease.sh` exists, and plainly when it does not. Use the
 touched suite while developing; one full `./test/run.sh` precedes landing code. Docs-only ranges
-run no build gate. Tests keep to the shared time limits; a soak or scale test goes behind an
+run no build gate; CI agrees, running only `./test/run.sh --docs-only` on Linux when
+`test/docs_only.py` classes a change as documentation (Markdown under `Tests/` is not). Tests keep to the shared time limits; a soak or scale test goes behind an
 opt-in flag.
 
 Interface work is not done until Greg has looked at it: capture each designed state in light
