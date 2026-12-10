@@ -1,0 +1,19 @@
+.codegraph/.gitignore
+  s_2bac4ecf5e7a57::t_1fd7e0415e8f16 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "daf13af2c40f3cc7761405fc974a3d418cf5c7b2",
+  "prompts": {},
+  "sessions": {
+    "s_2bac4ecf5e7a57": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_2989dab0-c68b-4467-b266-1ae75116ff41",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
