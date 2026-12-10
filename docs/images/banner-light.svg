@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <title>Croisquessein banner, light: the mark, the line and a hint of the board</title>
+  <!-- Scaffolding for the README's hero picture until S-58 puts real board captures here.
+       Every colour is a row of docs/brand/README.md's palette. Render: python3 docs/images/render.py -->
+  <!-- Ground: the light ground, with rounded corners so the banner sits on the page as a card. -->
+  <rect x="0" y="0" width="1280" height="640" rx="40" fill="#F6F3FF"/>
+  <!-- The mark (docs/brand/croisquessein-mark-light.svg), 192 units a side. -->
+  <g transform="translate(88 104) scale(0.1875)">
+    <path d="M 696.7 748.4 A 300 300 0 1 1 696.7 275.6" fill="none" stroke="#F0206E" stroke-width="170" stroke-linecap="round"/>
+    <circle cx="812" cy="512" r="85" fill="#0096D6"/>
+  </g>
+  <!-- The line, and what it is. -->
+  <g font-family="system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" fill="#221A5A">
+    <text x="96" y="392" font-size="50" font-weight="800">Every agent on track.</text>
+    <text x="96" y="454" font-size="50" font-weight="800">None of them running dry.</text>
+    <text x="96" y="520" font-size="25" font-weight="500">A native macOS dispatcher for AI coding agents.</text>
+  </g>
+  <!-- A hint of the board: four columns of cards, one hue each, the ground showing through as their text. -->
+  <g>
+    <rect x="712" y="104" width="104" height="12" rx="6" fill="#F0206E"/>
+    <rect x="712" y="136" width="104" height="72" rx="16" fill="#F0206E"/>
+    <rect x="728" y="156" width="64" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="728" y="176" width="40" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="712" y="224" width="104" height="72" rx="16" fill="#F0206E"/>
+    <rect x="728" y="244" width="56" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="728" y="264" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="712" y="312" width="104" height="72" rx="16" fill="#F0206E"/>
+    <rect x="728" y="332" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="728" y="352" width="32" height="10" rx="5" fill="#F6F3FF"/>
+
+    <rect x="836" y="104" width="104" height="12" rx="6" fill="#0096D6"/>
+    <rect x="836" y="136" width="104" height="72" rx="16" fill="#0096D6"/>
+    <rect x="852" y="156" width="48" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="852" y="176" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="836" y="224" width="104" height="72" rx="16" fill="#0096D6"/>
+    <rect x="852" y="244" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="852" y="264" width="40" height="10" rx="5" fill="#F6F3FF"/>
+
+    <rect x="960" y="104" width="104" height="12" rx="6" fill="#3DDC84"/>
+    <rect x="960" y="136" width="104" height="72" rx="16" fill="#3DDC84"/>
+    <rect x="976" y="156" width="64" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="976" y="176" width="48" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="960" y="224" width="104" height="72" rx="16" fill="#3DDC84"/>
+    <rect x="976" y="244" width="40" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="976" y="264" width="64" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="960" y="312" width="104" height="72" rx="16" fill="#3DDC84"/>
+    <rect x="976" y="332" width="56" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="976" y="352" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="960" y="400" width="104" height="72" rx="16" fill="#3DDC84"/>
+    <rect x="976" y="420" width="72" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="976" y="440" width="32" height="10" rx="5" fill="#F6F3FF"/>
+
+    <rect x="1084" y="104" width="104" height="12" rx="6" fill="#FF6B35"/>
+    <rect x="1084" y="136" width="104" height="72" rx="16" fill="#FF6B35"/>
+    <rect x="1100" y="156" width="56" height="10" rx="5" fill="#F6F3FF"/>
+    <rect x="1100" y="176" width="72" height="10" rx="5" fill="#F6F3FF"/>
+  </g>
+</svg>
