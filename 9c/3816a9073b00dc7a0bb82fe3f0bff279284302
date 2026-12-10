@@ -1,0 +1,22 @@
+LANES.md
+  h_f7828c8e2cb846 3-4,17,32,46,48,73,99-101,103,106,136-137
+ROADMAP-LINKS.md
+  h_f7828c8e2cb846 8,10,270-271,278-334
+ROADMAP.md
+  h_f7828c8e2cb846 40-44
+SLICES.md
+  h_f7828c8e2cb846 3,7-9,185-194,1735-2061
+SPEC.md
+  h_f7828c8e2cb846 194-203,273-274,282-314,397-401,429-431,451,499,525-526,534-535,554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c3816a9073b00dc7a0bb82fe3f0bff279284302",
+  "prompts": {},
+  "humans": {
+    "h_f7828c8e2cb846": {
+      "author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
