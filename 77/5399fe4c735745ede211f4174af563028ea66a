@@ -1,0 +1,41 @@
+docs/brand/README.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 131
+LANES.md
+  s_5687c45481fe3f::t_5395c458d69d0f 13
+SPEC.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 427-430
+DECISIONS.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 110-111,180-181,497-508
+SLICES.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 28-29,118-121,123,148,195,208,268,623,688,715,776,806,920,948,1001,1118,1259,1286,1305,1308-1309,1459
+ROADMAP-LINKS.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 9,46,61,75,178
+CONTRIBUTING.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 42-43
+docs/DESIGN.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 159,180
+CLAUDE.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 34-35
+docs/slices/v1.0.0.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 553-740
+ROADMAP.md
+  s_5687c45481fe3f::t_e87f2ad0622d6a 13,25-27,33
+test/check_brand.py
+  s_5687c45481fe3f::t_e87f2ad0622d6a 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "775399fe4c735745ede211f4174af563028ea66a",
+  "prompts": {},
+  "sessions": {
+    "s_5687c45481fe3f": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_f4b0dc2c-48ae-4910-a50d-7e177554da7b",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
