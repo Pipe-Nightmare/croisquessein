@@ -1,0 +1,66 @@
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_8715d80a97c51d 855-893
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 19,67
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 39-40,76-77,83-84,97
+Tests/Fixtures/forge/ci-idle.json
+  s_453bc945f5f45a::t_8715d80a97c51d 1-7
+LANES.md
+  s_453bc945f5f45a::t_8715d80a97c51d 40-43,63,167
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 30,113,170-174
+  s_453bc945f5f45a::t_b9c295fcbf10e4 175-176
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 76,107,118,128
+Tests/Fixtures/scenarios/remote-ci.json
+  s_453bc945f5f45a::t_8715d80a97c51d 1-10
+ROADMAP.md
+  s_453bc945f5f45a::t_8715d80a97c51d 41
+Sources/CroisquesseinUI/Resources/RemoteCISettings.xcstrings
+  s_453bc945f5f45a::t_8715d80a97c51d 1-186
+SLICES.md
+  s_453bc945f5f45a::t_8715d80a97c51d 187
+Sources/CroisquesseinKit/Forge/RemoteCI.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 1-142
+Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 1-177
+Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 1-50
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 24
+Tests/CroisquesseinKitTests/RemoteCITests.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 1-300
+Tests/Fixtures/bin/README.md
+  s_453bc945f5f45a::t_8715d80a97c51d 81-95
+Tests/Fixtures/bin/ci-queue
+  s_453bc945f5f45a::t_8715d80a97c51d 1-26
+Tests/Fixtures/forge/ci-saturated.json
+  s_453bc945f5f45a::t_8715d80a97c51d 1-7
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 42-45,62-63,67,79,228-242,257-258,265,271,318-319,324,416-427,440-446,467-468
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 27-28,33,41,51,65,76
+Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift
+  s_453bc945f5f45a::t_8715d80a97c51d 1-122
+DECISIONS.md
+  s_453bc945f5f45a::t_8715d80a97c51d 135-140,165-170,221-226,244-248,285-289,324-329,356-361,400-405,431-436,461-466,486-491,520-525,556-561,604-609,670-697
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_8715d80a97c51d 576-635
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2e9a2e9eabb23c4798d07cabc4dce487d986ebca",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
