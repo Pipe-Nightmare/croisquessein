@@ -172,7 +172,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
-| S-59 | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
+| ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
 | S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | LOOP |
 | S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | LOOP |
 | S-62 | Recurring friction becomes an improvement candidate | Notes with the same category and target on three fixture items make one candidate holding all three sightings' evidence, two items make none, and the next milestone digest lists the candidate | S-44; S-61 | | LOOP |
@@ -1594,39 +1594,6 @@ justice is Greg's look, not a test.
 rendered README is F-04's acceptance.
 
 **Out of scope** Any other README rewrite.
-
----
-
-### S-59 — Croisquessein's service starts at login and comes back after a crash
-
-**Feature** F-01 — Native foundation.
-
-**Owns** new `Sources/CroisquesseinKit/Service/LoginRegistration.swift` (a protocol over the system's login-item service,
-with the real implementation using `SMAppService.agent(plistName:)`); new
-`Sources/CroisquesseinTestSupport/FakeLoginRegistrar.swift`; the agent's launchd property list (`KeepAlive` on abnormal
-exit); new `Sources/CroisquesseinUI/Settings/ServiceSettingsSection.swift`; `SettingsView.swift` (one row);
-`Resources/App.xcstrings`; new `Tests/CroisquesseinKitTests/LoginRegistrationTests.swift`.
-
-**Context** [D-06](DECISIONS.md) chose a separate process so unattended runs survive the app; that only holds overnight
-if the agent also starts at login and is relaunched when it crashes. Register the agent with the system's login-item
-service, on by default once the user first opens the app, with a Settings switch to turn it off. The system can report
-the agent enabled, not registered, or waiting for the user's approval in System Settings; show each plainly, and for
-the approval state give a button that opens the right System Settings pane. Read the current Apple documentation for
-`SMAppService` rather than recalling it, and cite it in a comment. S-10 loads the agent with `launchctl bootstrap` of a
-resolved copy of the bundled list ([D-16](DECISIONS.md)); registering the same label must boot that job out first.
-
-**Tests** in `LoginRegistrationTests.swift`, Swift Testing, against `FakeLoginRegistrar`:
-- first launch registers the agent once, and a second launch does not register it again;
-- the Settings switch off unregisters it and stays off across a relaunch (S-08's store);
-- each of the three reported states maps to its own visible status text;
-- a registration error is shown with its reason and does not crash or retry in a loop.
-Real login and crash relaunch cannot be tested headless; the demonstration covers them.
-
-**Demonstrate** Turn the switch on, log out and back in: `pgrep -x CroisquesseinAgent` finds the agent before the app is
-opened. `kill -9` the agent: launchd brings it back within seconds and the app reconnects (S-10). Captures of the
-Settings section in each state, light and dark.
-
-**Out of scope** Anything the agent does beyond staying alive.
 
 ---
 

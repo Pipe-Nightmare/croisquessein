@@ -30,6 +30,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setCLISearchPath(CLISearchPath)
     case setConfigSettings(ConfigSettings)
     case setWorkSourceSettings(WorkSourceSettings)
+    /// Settings → Background service → Start at login (S-59).
+    case setLoginSettings(LoginSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -57,10 +59,13 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var cliSearchPath: CLISearchPath
     public var configSettings: ConfigSettings
     public var workSourceSettings: WorkSourceSettings
+    /// Settings → Background service (S-59).
+    public var loginSettings: LoginSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
-        cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings
+        cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
+        loginSettings: LoginSettings = LoginSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -69,6 +74,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.cliSearchPath = cliSearchPath
         self.configSettings = configSettings
         self.workSourceSettings = workSourceSettings
+        self.loginSettings = loginSettings
     }
 }
 
