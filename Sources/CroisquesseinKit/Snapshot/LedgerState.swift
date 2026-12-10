@@ -46,12 +46,15 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     /// Whether the account's usage lets it take new work (cooling, reserve, weekly pacing), as the
     /// ledger last judged it under the account rules (S-28). Its pause and canary are not here.
     public var eligibility: Eligibility
+    /// The earliest reset still ahead among the windows, the cooled one's included, when the ledger
+    /// last judged the account (S-30); nil when none is known.
+    public var nextReset: Date?
 
     /// `eligibility` defaults to what the cooldown alone gives: cooling while there is one.
     public init(
         provider: Provider, snapshot: UsageSnapshot? = nil, readAt: Date? = nil, note: String? = nil,
         failure: UsageFailure? = nil, cooldown: Cooldown? = nil, cooldownLog: [CooldownEvent] = [],
-        eligibility: Eligibility? = nil
+        eligibility: Eligibility? = nil, nextReset: Date? = nil
     ) {
         self.provider = provider
         self.snapshot = snapshot
@@ -61,6 +64,7 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         self.cooldown = cooldown
         self.cooldownLog = cooldownLog
         self.eligibility = eligibility ?? cooldown.map { .cooling(until: $0.until) } ?? .eligible
+        self.nextReset = nextReset
     }
 
     /// Every window, in `UsageWindowKind` order, each with its figure or "no data".
@@ -80,7 +84,7 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case provider, snapshot, readAt, note, failure, windows, cooldown, cooldownLog, eligibility, refusals
+        case provider, snapshot, readAt, note, failure, windows, cooldown, cooldownLog, eligibility, refusals, nextReset
     }
 
     /// `windows` and `eligibility` are written for a reader of the file and never read: the
@@ -99,6 +103,9 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         cooldownLog = try container.decodeIfPresent([CooldownEvent].self, forKey: .cooldownLog) ?? []
         eligibility = try container.decodeIfPresent([WorkRefusal].self, forKey: .refusals).map(Eligibility.init)
             ?? cooldown.map { .cooling(until: $0.until) } ?? .eligible
+        nextReset = try container.decodeIfPresent(String.self, forKey: .nextReset).map {
+            try ISO8601Text.date($0, key: CodingKeys.nextReset, in: container)
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -107,6 +114,7 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         try container.encode(windows, forKey: .windows)
         try container.encode(eligibility.description, forKey: .eligibility)
         if !eligibility.refusals.isEmpty { try container.encode(eligibility.refusals, forKey: .refusals) }
+        try container.encodeIfPresent(nextReset.map(ISO8601Text.text), forKey: .nextReset)
         try container.encodeIfPresent(snapshot, forKey: .snapshot)
         try container.encodeIfPresent(readAt.map(ISO8601Text.text), forKey: .readAt)
         try container.encodeIfPresent(note, forKey: .note)

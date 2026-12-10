@@ -802,3 +802,34 @@ all until its next read. S-37 and S-42 read `Ledger.accountEligibility(for:)`; S
 rules from the card).
 **Reconsider** when phase 3 tunes pacing, if Greg wants the reserve to refuse at the line, or if real use shows an
 account taking work on a figure older than its reset.
+
+## D-33 · When is a held item released, and what is an account's next reset? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A ready item no account can take is held until the earliest moment one of the
+> accounts that could take it has every refusal cleared: a cooldown at its end, a window over its reserve at that
+> window's reset, and pacing when the share of the week gone reaches the share used. A pause, an unconfigured or due
+> canary, an unreadable store, or a blocking window with no reset ahead is cleared by no reset; with every account
+> like that the item reads "no known reset". An account's next reset is the earliest reset still ahead among its
+> windows, the cooled window's included, whether or not that window blocks anything. The scenario's eligibility log
+> gains each account's next reset and the item's wait.
+**Context.** S-30's brief says a suitable reset is one after which S-28's eligibility would let the account take the
+item, and that a reset of a window that is not blocking does not count. It does not say when pacing clears, though
+the weekly reset can be days after the pace has caught up, nor whether an account blocked twice waits for the first
+or the last of its resets. Items and their accounts do not exist in the ledger yet: S-37 chooses accounts and S-48
+limits them by tier.
+**Options considered.** For an account blocked by several refusals: (1) the last to clear (chosen); (2) the first,
+which releases the item to an account still refused. For pacing: (a) the moment the pace reaches the share used
+(chosen); (b) the weekly reset, which holds an account days after its eligibility would let it work. For the next
+reset: (i) the earliest among all its windows (chosen), as the brief's test says; (ii) only blocking windows'. For the
+item: (A) the caller names the accounts that could take it (chosen), so S-37 and S-48 narrow them; (B) every account,
+always.
+**Reasons.** (1) and (a) are exactly when S-28's answer changes, so the hold ends when eligibility would let the
+account work and no sooner. (i) is what the card and menu bar show as "next reset"; the hold, not the next reset,
+decides release. (A) keeps tier and choice out of this slice.
+**Consequences.** A paused or unconfigured account never releases an item by waiting, and an item only such accounts
+could take reads "no known reset" until someone acts. A probe at a cooldown's end can still cool the account again;
+the item is then held to the new end.
+**Affected items.** S-30; S-37 (asks `itemWait(accounts:)` with the accounts it allows); S-39 (shows the next
+reset); S-45 (starts a run at a chosen reset); S-50 (waits for a reset on resume).
+**Reconsider** when phase 3 tunes pacing, or if real use shows items released to accounts that are refused again at
+once.

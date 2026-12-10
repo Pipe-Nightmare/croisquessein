@@ -145,7 +145,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
 | ~~S-28~~ | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | 2026-12-10 | LEDGER |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
-| S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LEDGER |
+| ~~S-30~~ | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | 2026-12-10 | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | ACCOUNTS |
@@ -405,32 +405,6 @@ its evidence and time, so the UI can say where an estimate came from.
 error, with the capacity's evidence.
 
 **Out of scope** Sizing items against capacity S-49.
-
-### S-30 — Croisquessein knows each account's next reset
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/ResetSchedule.swift`; `LedgerState.swift` (next reset per account); new
-`Tests/Fixtures/scenarios/reset-wait.json`; new `Tests/CroisquesseinKitTests/ResetScheduleTests.swift`.
-
-**Context** [Reset-aware scheduling](SPEC.md#usage-ledger-and-session-rules): the ledger knows each next reset; ready
-items no account can take wait for the earliest suitable reset rather than going to an ineligible account. A suitable
-reset is one after which S-28's eligibility would let that account take the item; a reset of a window that is not the
-blocking one does not count. Starting an unattended run at a chosen reset is S-45's control; this slice provides the
-times. Which account is best right now depends on how accounts are ranked, which [D-08](DECISIONS.md) settles, so it
-is S-37's, not this slice's.
-
-**Tests** in `ResetScheduleTests.swift`, Swift Testing, with `ManualClock`:
-- each account's next reset is the earliest reset among its windows;
-- an item blocked by Claude Code's five-hour window and Codex's cooldown waits for whichever ends first;
-- a reset of a window that is not blocking does not release the item;
-- when that reset passes, the item becomes eligible on that account;
-- with no known reset, the item's wait says "no known reset".
-
-**Demonstrate** A scenario run of `reset-wait`: the export shows each next reset and the item held, then released at
-the right one.
-
-**Out of scope** The best account now S-37; scheduled runs S-45.
 
 ### S-33 — One card per account
 

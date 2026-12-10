@@ -376,8 +376,8 @@ ledger's figures and history survive a relaunch.
   relaunch keeps it, and `AccountUsage.cooldownLog` lists each cooling and return to work with its reason.
 
 **Doubles.** [`Tests/Fixtures/usage/`](../Tests/Fixtures/usage/): `claude-status-both.json`,
-`claude-status-five-hour.json`, `claude-status-forty.json`, `claude-status-malformed.json` and
-`claude-status-reserve.json`; `codex-sessions/` (two nested sessions, the older
+`claude-status-five-hour.json`, `claude-status-forty.json`, `claude-status-malformed.json`,
+`claude-status-reserve.json` and `claude-status-reset-wait.json`; `codex-sessions/` (two nested sessions, the older
 holding the newest sample, with a `rate_limits: null` line and a cut-off line) and `codex-weekly-only/`. A scenario's
 `readUsage` step reads them through the ledger, with the scenario's `usage` paths taken from its own folder:
 
@@ -425,6 +425,26 @@ last answer (exported as `eligibility` and, when refused, `refusals`). `Ledger.a
 and canary from the store; a store it cannot read refuses the account with `unreadable: <why>`. Nothing here stops a
 running session: crossing the reserve refuses only new work. Settings → Account rules sets each account's reserve and
 pacing, stored as JSON under `usage.rules` in the `settings` table; a rule changed there counts at the next answer.
+
+**Next reset and holding** (S-30, `Ledger/ResetSchedule.swift`, [D-33](../DECISIONS.md)). Each account's
+`nextReset` is the earliest reset still ahead among its windows, the cooled window's included, kept with its
+eligibility and exported as `nextReset`. `Ledger.itemWait(accounts:)` says what a ready item waits for, among the
+accounts that could take it: `eligible on <accounts>` when any may take it now; otherwise
+`held until <time> for <account>`, the earliest moment one of them would be let take it; otherwise
+`held: no known reset`. An account is let take it once every refusal has cleared: a cooldown at its end, a window over
+its reserve at that window's reset, and pacing when the week's share gone reaches the share used. A reset of a window
+that refuses nothing releases nothing, and a pause, an unconfigured or due canary, an unreadable store or a blocking
+window with no reset ahead is no reset's to clear. Choosing among eligible accounts is S-37's. With `rules` set, a
+scenario's `eligibilityLog` gives each account's `nextResets` and the `itemWait` after every step too:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/reset-wait.json --export <tmp>/out.json
+```
+
+reads Claude Code's 90% five-hour window resetting at 15:00 and its 20% weekly window resetting at 14:00
+(`claude-status-reset-wait.json`), then runs the fake Codex into its limit, cooling it until 15:45. The item is held
+until 15:00 for Claude Code; the weekly reset at 14:00 releases nothing, and at 15:00 the item is `eligible on
+claude-code`.
 
 ## Clean stop
 
