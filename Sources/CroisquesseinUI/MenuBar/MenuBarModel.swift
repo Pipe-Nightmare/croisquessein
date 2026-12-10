@@ -27,6 +27,8 @@ public final class MenuBarModel {
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
     public private(set) var worktreeSettings = WorktreeSettings()
+    /// Each tool's canary, as the service last reported it (S-13).
+    public private(set) var config = ConfigState()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -97,6 +99,7 @@ public final class MenuBarModel {
     /// what the user is still typing.
     private func apply(_ answer: ServiceState, settings: Bool) {
         state = answer.accounts
+        config = answer.config
         service = .running(answer.engine)
         if settings {
             cliSearchPathText = answer.cliSearchPath.text

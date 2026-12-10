@@ -25,7 +25,10 @@ import Testing
             cliSearchPath: CLISearchPath(folders: ["/a", "/b"]),
             configSettings: ConfigSettings(sourceFolder: "/s"),
             workSourceSettings: WorkSourceSettings(queueCommand: "q"),
-            loginSettings: LoginSettings(startsAtLogin: false))
+            loginSettings: LoginSettings(startsAtLogin: false),
+            config: ConfigState(tools: [ToolConfig(
+                provider: .codex, status: .unconfigured, reason: "gave no answer",
+                lastRun: Date(timeIntervalSince1970: 1_800_000_000), nextAllowed: Date(timeIntervalSince1970: 1_800_001_800))]))
     }
 
     @Test(arguments: requests)

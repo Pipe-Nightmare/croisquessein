@@ -1,6 +1,78 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "menu.canary.reason" : {
+      "comment" : "The line under an unconfigured tool. %@ is why its canary failed, in English from the engine.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canary fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canary failed: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El canario falló: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le canari a échoué : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カナリアが失敗しました: %@"
+          }
+        }
+      }
+    },
+    "menu.canary.unconfigured" : {
+      "comment" : "Shown in the menu while a tool's last canary failed. %@ is the provider's name, e.g. Codex.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist nicht konfiguriert und bekommt keine Arbeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is unconfigured and gets no work"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está configurado y no recibe trabajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas configuré et ne reçoit aucun travail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は未設定のため、作業を割り当てません"
+          }
+        }
+      }
+    },
     "menu.cli.checking" : {
       "comment" : "A CLI not looked for yet. %@ is the provider's name, e.g. Codex.",
       "extractionState" : "manual",

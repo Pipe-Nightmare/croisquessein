@@ -124,8 +124,9 @@ public struct UsageSnapshot: Equatable, Sendable {
 /// through a `ProcessRunner` and every timestamp reads a `CroisquesseinClock`, so tests point an
 /// adapter at the fake CLIs in `Tests/Fixtures/bin` on a `ManualClock`.
 ///
-/// The interface's `renderConfig(source)` is the render target in `Config/` (S-11, S-12), and
-/// `canary()` arrives with S-13.
+/// The interface's `renderConfig(source)` is the render target in `Config/` (S-11, S-12);
+/// `canary(in:)` starts the canary question, and `Canary` (`Config/Canary.swift`, S-13) reads and
+/// judges its answer.
 public protocol AgentAdapter: Sendable {
     var provider: Provider { get }
     /// What means "out of quota" for this CLI.
@@ -134,6 +135,11 @@ public protocol AgentAdapter: Sendable {
     func arguments(for request: SessionRequest) -> [String]
     /// Starts a headless session in `request.worktree`.
     func launch(_ request: SessionRequest) throws -> AgentSession
+    /// The command line `canary(in:)` passes after the executable, so an export can show it.
+    func canaryArguments() -> [String]
+    /// Starts a headless session in `folder` that asks for the Croisquessein canary
+    /// (`Canary.question`). Its answer is the session's last result.
+    func canary(in folder: URL) throws -> AgentSession
     /// How a session ended, from all of its events (the last is `.exit`). `stopRequested` is true
     /// when Croisquessein asked the session to stop.
     func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass

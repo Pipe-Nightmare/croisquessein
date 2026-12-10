@@ -100,6 +100,7 @@ public actor RunService {
         var workSource = WorkSourceSettings()
         var login = LoginSettings()
         var worktrees = WorktreeSettings()
+        var canaries = ConfigState()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -108,6 +109,7 @@ public actor RunService {
                 workSource = try await store.workSourceSettings()
                 login = try await store.loginSettings()
                 worktrees = try await store.worktreeSettings()
+                canaries = try await store.configState()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -116,6 +118,6 @@ public actor RunService {
         return ServiceState(
             engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
-            loginSettings: login, worktreeSettings: worktrees)
+            loginSettings: login, worktreeSettings: worktrees, config: canaries)
     }
 }

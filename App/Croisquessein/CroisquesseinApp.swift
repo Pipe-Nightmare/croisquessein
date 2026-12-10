@@ -13,7 +13,9 @@ struct CroisquesseinApp: App {
             MainWindow()
         }
         MenuBarExtra {
-            MenuBarContent(accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service) { provider, paused in
+            MenuBarContent(
+                accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config
+            ) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }
         } label: {
