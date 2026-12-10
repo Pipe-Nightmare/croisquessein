@@ -1,0 +1,85 @@
+Tests/CroisquesseinUITests/CLIMenuTests.swift
+  s_b5171578e83101::t_713b4f5a5a86c1 1-75,77,84-94,99-115
+  s_b5171578e83101::t_9f385543fad657 76,78-83,95-98
+Sources/CroisquesseinKit/Process/ProcessRunner.swift
+  s_b5171578e83101::t_059338747b1b32 1-166,169-185,187-191,193-302
+  s_b5171578e83101::t_9f385543fad657 167-168,186,192
+Tests/CroisquesseinKitTests/ProcessRunnerTests.swift
+  s_b5171578e83101::t_199989d6aac897 1-88,94-95,97-111
+  s_b5171578e83101::t_9f385543fad657 89-93,96
+ROADMAP.md
+  s_b5171578e83101::t_9f385543fad657 25
+Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
+  s_b5171578e83101::t_9f385543fad657 9,12,14,34-39,66-103
+  s_b5171578e83101::t_d91a403aa02836 104
+Sources/croisquessein-dev/RenderCommand.swift
+  s_b5171578e83101::t_9f385543fad657 2
+docs/DEVELOPMENT.md
+  s_b5171578e83101::t_9f385543fad657 102,165-177
+  s_b5171578e83101::t_e41faa965588f8 178
+DECISIONS.md
+  s_b5171578e83101::t_9f385543fad657 207-208
+docs/ADAPTERS.md
+  s_b5171578e83101::t_9f385543fad657 1-112
+Sources/CroisquesseinKit/Store/StoredSettings.swift
+  s_b5171578e83101::t_9f385543fad657 16
+  s_b5171578e83101::t_1478767e5b36ce 1-15,17-38
+LANES.md
+  s_b5171578e83101::t_9f385543fad657 16-18,21
+Tests/CroisquesseinKitTests/ManualClockTests.swift
+  s_b5171578e83101::t_fb5823bfccd5fe 1-88
+Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
+  s_b5171578e83101::t_9f385543fad657 4-399,436-471
+Sources/CroisquesseinTestSupport/FakeProcessRunner.swift
+  s_b5171578e83101::t_f6558eb1f4b0c7 1-6,8,18,20,22,24-25,30-57,60-61,66-69,72-75,80-81
+  s_b5171578e83101::t_459fe035e2f165 7,9-17,19,21,23,26-29,58-59,62-65,70-71,76-79
+Sources/CroisquesseinUI/Settings/CLISettingsSection.swift
+  s_b5171578e83101::t_02f62b39a28fc5 1-44
+Sources/CroisquesseinKit/Adapters/CLILocator.swift
+  s_b5171578e83101::t_c715e694841f52 1-40,51-230
+  s_b5171578e83101::t_9f385543fad657 41-50
+docs/README.md
+  s_b5171578e83101::t_9f385543fad657 11
+Tests/Fixtures/bin/claude
+  s_b5171578e83101::t_9f385543fad657 1-44
+App/Croisquessein/CroisquesseinApp.swift
+  s_b5171578e83101::t_9f385543fad657 7,13,22-23
+  s_b5171578e83101::t_bcbb77d15b8255 24
+Sources/CroisquesseinTestSupport/ManualClock.swift
+  s_b5171578e83101::t_b0cafa8ce81ac2 1-94
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_b5171578e83101::t_c8caebe5991c27 1-17,20-31
+  s_b5171578e83101::t_9f385543fad657 18-19
+SLICES.md
+  s_b5171578e83101::t_9f385543fad657 125
+Tests/Fixtures/bin/codex
+  s_b5171578e83101::t_9f385543fad657 1-44
+Tests/CroisquesseinKitTests/CLILocatorTests.swift
+  s_b5171578e83101::t_1a5e2388945271 1-172
+Sources/CroisquesseinKit/Time/CroisquesseinClock.swift
+  s_b5171578e83101::t_9f385543fad657 1-43
+Tests/Fixtures/bin/README.md
+  s_b5171578e83101::t_0d4e51821c0bb0 1-50
+Sources/CroisquesseinUI/Resources/CLISettings.xcstrings
+  s_b5171578e83101::t_9f385543fad657 1-150
+docs/slices/v1.0.0.md
+  s_b5171578e83101::t_9f385543fad657 117-163
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_b5171578e83101::t_b2be407277eee2 6-7,11-16,18-21,23-30,43,46-49,57-58,74-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d74e71bd62da411ac0783562a8e2ca4638620f10",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
