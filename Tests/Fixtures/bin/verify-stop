@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Fake verification-stop command for Croisquessein's tests: records its arguments to
+# $HOME/verify-stop.log, one line per run. `--fail` makes it fail. See Tests/Fixtures/bin/README.md.
+set -u
+printf '%s\n' "$*" >> "${HOME:?}/verify-stop.log"
+for argument in "$@"; do
+  if [[ "$argument" == "--fail" ]]; then
+    printf '%s\n' 'verify-stop: could not release the build lease' >&2
+    exit 1
+  fi
+done
+exit 0

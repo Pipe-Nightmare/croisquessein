@@ -46,9 +46,15 @@ public struct CodexAdapter: AgentAdapter {
     /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
     public let usage: CodexUsageSource?
 
+    /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
+    public let grace: Duration
+    /// The session's verification stop, or nil when none is set.
+    public let verification: (any VerificationAdapter)?
+
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil
+        environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil,
+        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil
     ) {
         self.executable = executable
         self.runner = runner
@@ -56,6 +62,8 @@ public struct CodexAdapter: AgentAdapter {
         self.environment = environment
         self.timeZone = timeZone
         self.usage = usage
+        self.grace = grace
+        self.verification = verification
     }
 
     public var provider: Provider { .codex }
@@ -73,7 +81,7 @@ public struct CodexAdapter: AgentAdapter {
             environment: environment, workingDirectory: request.worktree))
         let clock = self.clock
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-        return AgentSession(item: request.item, process: process, parser: parser)
+        return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
     }
 
     /// The canary's command line: `exec --json --skip-git-repo-check` and `Canary.question`. The
@@ -101,9 +109,12 @@ public struct CodexAdapter: AgentAdapter {
         }
     }
 
-    /// The clean stop is S-18's. Until then this throws `AgentAdapterError.stopNotBuilt`.
-    public func stop(_ session: AgentSession) async throws {
-        throw AgentAdapterError.stopNotBuilt
+    /// The clean stop. Codex's non-interactive documentation names no other way to end a
+    /// `codex exec` turn (read 2026-12-10), and its standard input is `/dev/null`, so the interrupt
+    /// (Ctrl-C's `SIGINT`) is the request to end the turn.
+    @discardableResult
+    public func stop(_ session: AgentSession) async -> StopReport {
+        await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
     /// The newest snapshot `usage` gives (`CodexUsageSource`), or nil without one.
