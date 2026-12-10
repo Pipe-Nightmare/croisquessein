@@ -143,6 +143,48 @@ exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `
 so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
 the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.
 
+## Claude Code sessions
+
+`ClaudeAdapter` (`Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`) runs one item's session headless and reads
+its stream into provider-neutral `SessionEvent`s (`Sources/CroisquesseinKit/Sessions/`) through `ClaudeStreamParser`.
+It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every CLI adapter shares.
+
+| | |
+| --- | --- |
+| **Command** | `<claude> -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. A hand-off bundle is named at the end of the prompt |
+| **Working directory** | The item's worktree |
+| **Environment** | Exactly what the caller passes (a `PATH` and a `HOME`), nothing of the app's own; S-25 narrows it to an allowlist. The adapter never reads, copies or stores a provider token |
+| **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result`, `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
+
+- **No line is dropped.** A line that is not JSON, a type the parser does not know (`tool_progress`, `system/api_retry`
+  and so on) or a line cut short when the process died is kept as a `raw` event, in order.
+- **Limits** come only from documented sources, each cited in `ClaudeAdapter.limitPatterns`: the four "You've hit
+  your … limit · resets <time>" messages, the assistant message's `error: "rate_limit"`, and a `rate_limit_event`
+  whose status is `rejected`. The stated reset (`resets 3:45pm`, `resets Mon 12:00am`) is read as the next such time
+  after the clock's `now`, in the user's time zone, and becomes an absolute time. No exit status is documented for a
+  limit, so none is listed.
+- **`classifyExit`**, in order: a stop Croisquessein asked for is *killed* (unless the run had already succeeded);
+  any limit is *limit reached* with the last stated reset; a signal nobody sent is *crashed*; the CLI's own error
+  result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
+  clean exit is *crashed* and a non-zero exit is *failed*.
+- **Not yet.** `stop()` throws `stopNotBuilt` until S-18's clean stop; `readUsage()` is nil until S-26.
+
+**Scenario runs.** `ScenarioRunner` (`Sources/CroisquesseinKit/Scenario/`) runs the real adapter through
+`SystemProcessRunner` against the fake CLI in a scenario's `bin` folder (never a search path), in a fresh temporary
+worktree, on a clock only the scenario's steps move:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/claude-complete.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/claude-limit.json --export <tmp>/out.json
+```
+
+print `Claude Code S-900: completed` and `Claude Code S-901: limit reached`, and the export lists each step with the
+clock's time, then each session's command line, working directory, events, messages, tool-call names, token totals
+and exit class (`{"class": "limit reached", "resetsAt": "2026-12-10T15:45:00Z"}`). A scenario names its account,
+item, prompt, fixture stream, `bin` folder, start time, time zone (default UTC) and steps (`{"advance": seconds}` or
+`{"run": true}`), with paths relative to the scenario file. The fixture streams in `Tests/Fixtures/streams/` are
+`claude-complete`, `claude-limit` and `claude-crash` (cut mid-line).
+
 ## Work source
 
 The work-source adapter runs a command the user sets that prints one repository's ranked backlog
