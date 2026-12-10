@@ -2,12 +2,24 @@ import CroisquesseinKit
 import Foundation
 import Observation
 
-/// The menu bar item's live state: opens the store at launch and keeps `state` in step with it.
-/// A store that cannot be opened is kept as a visible status, never hidden. It also holds the
-/// user settings Settings edits, and each CLI's status under the current search path.
+/// Whether the app reaches the background agent's run service (D-06), as the menu shows it.
+public enum ServiceStatus: Equatable, Sendable {
+    /// No answer yet.
+    case connecting
+    /// The service answered; this is the engine that did.
+    case running(EngineIdentity)
+    /// The service could not be reached or started, with the reason.
+    case unavailable(String)
+}
+
+/// The menu bar item's live state, read from the run service in the background agent: the app
+/// holds no engine state, only a client (D-06). A store the agent cannot open is kept as a
+/// visible status, never hidden. It also holds the user settings Settings edits, and each CLI's
+/// status under the current search path.
 @MainActor @Observable
 public final class MenuBarModel {
-    public private(set) var state: AccountsState
+    public private(set) var state = AccountsState()
+    public private(set) var service: ServiceStatus = .connecting
     /// Each provider's CLI, `.checking` until `locateCLIs()` has looked.
     public private(set) var clis: [CLIEntry] = CLIEntry.checking
     /// The CLI search path as typed in Settings, colons and all.
@@ -15,35 +27,35 @@ public final class MenuBarModel {
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
 
-    @ObservationIgnored private let store: Store?
+    @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
     @ObservationIgnored private var locating: Task<Void, Never>?
     @ObservationIgnored private var locateGeneration = 0
 
-    /// Opens the store in `folder`. Accounts and settings arrive once `reload()` has read them.
-    /// `defaultCLISearchPath` applies until a path is stored; tests pass an empty one, so a test
-    /// that never sets a path cannot reach a real CLI.
+    /// Talks to the run service through `client`. Accounts and settings arrive once `reload()`
+    /// has read them. `defaultCLISearchPath` applies until then; tests pass an empty one, so a
+    /// test that never sets a path cannot reach a real CLI.
     public init(
-        folder: URL, locator: CLILocator = CLILocator(), defaultCLISearchPath: CLISearchPath = .standard
+        client: ServiceClient, locator: CLILocator = CLILocator(), defaultCLISearchPath: CLISearchPath = .standard
     ) {
+        self.client = client
         self.locator = locator
         cliSearchPathText = defaultCLISearchPath.text
-        do {
-            store = try Store(folder: folder)
-            state = AccountsState(store: .open)
-        } catch let StoreError.newerDatabase(found, supported) {
-            store = nil
-            state = AccountsState(store: .newerDatabase(found: found, supported: supported))
-        } catch {
-            store = nil
-            state = AccountsState(store: .failed(String(describing: error)))
-        }
     }
 
-    /// Opens the store, reads its accounts and settings, then looks for each CLI, for the app's launch.
-    public static func launch(folder: URL = Store.folder()) -> MenuBarModel {
-        let model = MenuBarModel(folder: folder)
+    /// For the app's launch: connects to the background agent, loading it from the app bundle's
+    /// launchd property list if it is not running, then reads its state and looks for each CLI.
+    /// `-CroisquesseinStoreFolder` and `-CroisquesseinServiceLabel` pass through to the agent.
+    public static func launch(
+        appBundle: URL = Bundle.main.bundleURL, defaults: UserDefaults = .standard
+    ) -> MenuBarModel {
+        let label = ServiceIdentity.label(defaults: defaults)
+        let moved = defaults.string(forKey: Store.folderOverrideKey) != nil
+        let storeFolder = moved ? Store.folder(defaults: defaults) : nil
+        let launcher = AgentLauncher(label: label, appBundle: appBundle, storeFolder: storeFolder)
+        let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
+        let model = MenuBarModel(client: client)
         Task {
             await model.reload()
             await model.locateCLIs()
@@ -51,27 +63,33 @@ public final class MenuBarModel {
         return model
     }
 
+    /// Reads the service's accounts and settings.
     public func reload() async {
-        guard let store else { return }
         do {
-            state.accounts = try await store.accounts()
-            cliSearchPathText = try await store.cliSearchPath().text
-            configSettings = try await store.configSettings()
-            workSourceSettings = try await store.workSourceSettings()
+            apply(try await client.state(), settings: true)
         } catch {
-            state.store = .failed(String(describing: error))
+            service = .unavailable(String(describing: error))
         }
     }
 
     public func setPaused(_ paused: Bool, for provider: Provider) async {
-        guard let store else { return }
         do {
-            try await store.setPaused(paused, for: provider)
+            apply(try await client.send(.setPaused(provider, paused: paused)), settings: false)
         } catch {
-            state.store = .failed(String(describing: error))
-            return
+            service = .unavailable(String(describing: error))
         }
-        await reload()
+    }
+
+    /// Takes the service's answer. Settings are taken only on a read, so a write never replaces
+    /// what the user is still typing.
+    private func apply(_ answer: ServiceState, settings: Bool) {
+        state = answer.accounts
+        service = .running(answer.engine)
+        if settings {
+            cliSearchPathText = answer.cliSearchPath.text
+            configSettings = answer.configSettings
+            workSourceSettings = answer.workSourceSettings
+        }
     }
 
     /// Looks for each CLI in the current search path. A newer call supersedes one in flight.
@@ -96,33 +114,35 @@ public final class MenuBarModel {
     public func setCLISearchPath(_ text: String) -> Task<Void, Never> {
         cliSearchPathText = text
         let path = CLISearchPath(text: text)
-        return write { store in try await store.setCLISearchPath(path) } then: { await self.locateCLIs() }
+        return write(.setCLISearchPath(path)) { await self.locateCLIs() }
     }
 
     /// Takes Settings → Config source at once, then stores it.
     @discardableResult
     public func setConfigSettings(_ settings: ConfigSettings) -> Task<Void, Never> {
         configSettings = settings
-        return write { store in try await store.setConfigSettings(settings) } then: {}
+        return write(.setConfigSettings(settings)) {}
     }
 
     /// Takes Settings → Work source at once, then stores it.
     @discardableResult
     public func setWorkSourceSettings(_ settings: WorkSourceSettings) -> Task<Void, Never> {
         workSourceSettings = settings
-        return write { store in try await store.setWorkSourceSettings(settings) } then: {}
+        return write(.setWorkSourceSettings(settings)) {}
     }
 
-    /// Runs `body` against the store after every earlier write, so writes land in the order made.
+    /// Sends `request` after every earlier write, so writes land in the order made.
     private func write(
-        _ body: @escaping @Sendable (Store) async throws -> Void, then: @escaping @MainActor () async -> Void
+        _ request: ServiceRequest, then: @escaping @MainActor () async -> Void
     ) -> Task<Void, Never> {
         let previous = lastWrite
-        let store = store
+        let client = client
         let task = Task { @MainActor in
             await previous?.value
-            if let store {
-                do { try await body(store) } catch { self.state.store = .failed(String(describing: error)) }
+            do {
+                self.apply(try await client.send(request), settings: false)
+            } catch {
+                self.service = .unavailable(String(describing: error))
             }
             await then()
         }

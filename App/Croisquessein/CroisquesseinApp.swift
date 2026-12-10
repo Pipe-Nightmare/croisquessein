@@ -4,13 +4,16 @@ import SwiftUI
 
 @main
 struct CroisquesseinApp: App {
-    @State private var menuBar = MenuBarModel.launch() // opens the runtime store (S-08), finds the CLIs (S-09)
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate // S-10: closing the window keeps the app
+    // Connects to the background agent (S-10), which owns the runtime store (S-08); finds the CLIs (S-09).
+    @State private var menuBar = MenuBarModel.launch()
+
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
             MainWindow()
         }
         MenuBarExtra {
-            MenuBarContent(accounts: menuBar.state, clis: menuBar.clis) { provider, paused in
+            MenuBarContent(accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }
         } label: {

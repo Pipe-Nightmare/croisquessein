@@ -28,7 +28,8 @@ private func localisation(_ locale: String) throws -> Bundle {
     @Test func theFixtureFolderListsBothCLIsWithVersionsAndAnEmptyPathReadsNotFound() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let model = MenuBarModel(folder: folder, defaultCLISearchPath: CLISearchPath(folders: []))
+        let model = MenuBarModel(
+            client: InProcessServiceConnection.client(folder: folder), defaultCLISearchPath: CLISearchPath(folders: []))
         await model.reload()
         #expect(try menuLines(model) == ["Claude Code: looking…", "Codex: looking…"])
 
@@ -46,14 +47,16 @@ private func localisation(_ locale: String) throws -> Bundle {
     @Test func theSearchPathAndConfigSourceAreStoredAndReadBackAfterARelaunch() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let first = MenuBarModel(folder: folder, defaultCLISearchPath: CLISearchPath(folders: []))
+        let first = MenuBarModel(
+            client: InProcessServiceConnection.client(folder: folder), defaultCLISearchPath: CLISearchPath(folders: []))
         await first.reload()
         await first.setCLISearchPath(fixtureBin + ":").value
         #expect(first.cliSearchPathText == fixtureBin + ":")
         let config = ConfigSettings(sourceFolder: "~/config", codexOverrideFile: "CODEX.md")
         await first.setConfigSettings(config).value
 
-        let relaunched = MenuBarModel(folder: folder, defaultCLISearchPath: .standard)
+        let relaunched = MenuBarModel(
+            client: InProcessServiceConnection.client(folder: folder), defaultCLISearchPath: .standard)
         await relaunched.reload()
         #expect(relaunched.cliSearchPathText == fixtureBin)
         #expect(relaunched.configSettings == config)

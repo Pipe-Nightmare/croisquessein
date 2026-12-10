@@ -1,0 +1,142 @@
+import CroisquesseinKit
+import CroisquesseinTestSupport
+import Foundation
+import Testing
+
+/// S-10: the app's client reaches one engine, and comes back to it after losing its connection.
+@Suite struct ServiceClientTests {
+    static let requests: [ServiceRequest] = [
+        .state,
+        .setPaused(.codex, paused: true),
+        .setPaused(.claudeCode, paused: false),
+        .setCLISearchPath(CLISearchPath(folders: ["/opt/homebrew/bin", "~/.local/bin"])),
+        .setCLISearchPath(CLISearchPath(folders: [])),
+        .setConfigSettings(ConfigSettings(sourceFolder: "~/config", codexOverrideFile: "CODEX.md")),
+        .setWorkSourceSettings(WorkSourceSettings(queueCommand: "backlog queue", decisionsCommand: "backlog owed")),
+    ]
+
+    static func sampleState() -> ServiceState {
+        ServiceState(
+            engine: EngineIdentity(processID: 4242, startedAt: Date(timeIntervalSince1970: 1_800_000_000.125)),
+            heartbeats: 7, lastHeartbeat: Date(timeIntervalSince1970: 1_800_000_210.125),
+            accounts: AccountsState(accounts: [Account(provider: .codex, paused: true)], store: .failed("disk full")),
+            cliSearchPath: CLISearchPath(folders: ["/a", "/b"]),
+            configSettings: ConfigSettings(sourceFolder: "/s"),
+            workSourceSettings: WorkSourceSettings(queueCommand: "q"))
+    }
+
+    @Test(arguments: requests)
+    func eachRequestRoundTripsOnTheWireUnchanged(request: ServiceRequest) throws {
+        #expect(try ServiceWire.decode(ServiceRequest.self, from: ServiceWire.encode(request)) == request)
+    }
+
+    @Test func eachResponseRoundTripsOnTheWireUnchanged() throws {
+        let newer = Self.sampleState()
+        var refusedStore = newer
+        refusedStore.accounts.store = .newerDatabase(found: 9, supported: 1)
+        for response in [ServiceResponse.state(newer), .state(refusedStore), .refused("unknown request")] {
+            #expect(try ServiceWire.decode(ServiceResponse.self, from: ServiceWire.encode(response)) == response)
+        }
+    }
+
+    @Test func eachRequestReachesTheServiceThroughTheConnectionAndItsAnswerIsTheServicesState() async throws {
+        let folder = try TemporaryFolder()
+        let service = RunService(folder: folder.url, clock: ManualClock())
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        for request in Self.requests {
+            let answer = try await client.send(request)
+            #expect(answer == (await service.state()), "\(request)")
+            switch request {
+            case .state: break
+            case .setPaused(let provider, let paused):
+                #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
+            case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)
+            case .setConfigSettings(let settings): #expect(answer.configSettings == settings)
+            case .setWorkSourceSettings(let settings): #expect(answer.workSourceSettings == settings)
+            }
+        }
+        #expect(await client.connections == 1)
+    }
+
+    @Test func afterTheConnectionIsInvalidatedTheClientReconnectsAndReadsTheIdenticalState() async throws {
+        let folder = try TemporaryFolder()
+        let connector = InProcessServiceConnector(service: RunService(folder: folder.url, clock: ManualClock()))
+        let client = ServiceClient(connector: connector)
+        let before = try await client.send(.setPaused(.codex, paused: true))
+        connector.invalidateAll()
+        let after = try await client.state()
+        #expect(after == before)
+        #expect(await client.connections == 2)
+        #expect(connector.connections.count == 2)
+        #expect(connector.connections.first?.isInvalidated == true)
+        #expect(connector.connections.last?.isInvalidated == false)
+    }
+
+    @Test func twoClientsSeeOneEngineNeverTwo() async throws {
+        let folder = try TemporaryFolder()
+        let connector = InProcessServiceConnector(service: RunService(folder: folder.url, clock: ManualClock()))
+        let app = ServiceClient(connector: connector)
+        let relaunchedApp = ServiceClient(connector: connector)
+        let first = try await app.send(.setPaused(.codex, paused: true))
+        let second = try await relaunchedApp.state()
+        #expect(first.engine.id == second.engine.id)
+        #expect(second == first)
+        connector.invalidateAll()
+        #expect(try await app.state().engine == first.engine)
+    }
+
+    @Test func aRefusalIsReportedAndNotRetried() async throws {
+        let client = ServiceClient(connector: AnsweringConnector(answer: try ServiceWire.encode(
+            ServiceResponse.refused("unknown request"))))
+        await #expect(throws: ServiceConnectionError.refused("unknown request")) { try await client.state() }
+        #expect(await client.connections == 1)
+    }
+
+    @Test func aConnectionThatKeepsFailingIsReportedAfterOneReconnect() async throws {
+        let client = ServiceClient(connector: AnsweringConnector(answer: Data()))
+        await #expect(throws: ServiceConnectionError.interrupted) { try await client.state() }
+        #expect(await client.connections == 2)
+    }
+
+    // The same messages over real XPC, to an anonymous listener in this process: no agent needed.
+    @Test func theXPCTransportCarriesRequestsToTheServiceAndReconnects() async throws {
+        let folder = try TemporaryFolder()
+        let service = RunService(folder: folder.url, clock: ManualClock())
+        let listener = ServiceXPCListener.anonymous(service: service)
+        listener.resume()
+        defer { listener.invalidate() }
+        let client = ServiceClient(connector: XPCEndpointConnector(endpoint: listener.endpoint))
+        let paused = try await client.send(.setPaused(.codex, paused: true))
+        #expect(paused == (await service.state()))
+        await client.disconnect()
+        #expect(try await client.state() == paused)
+        #expect(await client.connections == 2)
+    }
+
+    @Test func anInvalidatedXPCConnectionThrowsInvalidated() async throws {
+        let folder = try TemporaryFolder()
+        let listener = ServiceXPCListener.anonymous(service: RunService(folder: folder.url, clock: ManualClock()))
+        listener.resume()
+        defer { listener.invalidate() }
+        let connection = XPCServiceConnection(NSXPCConnection(listenerEndpoint: listener.endpoint))
+        connection.invalidate()
+        await #expect(throws: ServiceConnectionError.invalidated) {
+            try await connection.send(ServiceWire.encode(ServiceRequest.state))
+        }
+    }
+}
+
+/// Answers every request with the same bytes.
+private struct AnsweringConnector: ServiceConnector {
+    let answer: Data
+
+    func connect() async throws -> any ServiceConnection {
+        Answering(answer: answer)
+    }
+
+    private struct Answering: ServiceConnection {
+        let answer: Data
+        func send(_ request: Data) async throws -> Data { answer }
+        func invalidate() {}
+    }
+}

@@ -50,6 +50,21 @@ open build/dd/Build/Products/Debug/Croisquessein.app
 It opens a window titled Croisquessein and a menu bar item of the same name. Or open
 `App/Croisquessein.xcodeproj` in Xcode and run the `Croisquessein` scheme.
 
+**The background agent.** The run service lives in its own process, `CroisquesseinAgent`, bundled in the app
+([D-06](../DECISIONS.md)). On launch the app connects to it over XPC; when it is not loaded, the app loads it into
+your launchd session from the bundled property list ([D-16](../DECISIONS.md)). The agent owns the runtime store, so
+closing the window (the app keeps running in the menu bar), quitting the app or the app crashing leaves it running,
+and reopening the app reads the same state. The menu says whether the background service answers, and has
+"Open Croisquessein" to bring the window back.
+
+```sh
+pgrep -x CroisquesseinAgent                                           # still there after quitting the app
+launchctl print gui/$(id -u)/com.pipe-nightmare.croisquessein.agent   # the job launchd holds
+launchctl bootout gui/$(id -u)/com.pipe-nightmare.croisquessein.agent # stop it; the app loads it again
+```
+
+The job lasts until you log out or boot it out; starting at login and coming back after a crash arrive with S-59.
+
 ## Layout
 
 | Path | Holds |
@@ -63,6 +78,8 @@ It opens a window titled Croisquessein and a menu bar item of the same name. Or 
 | `Tests/Fixtures` | Fixture files the tests read |
 | `App/Croisquessein.xcodeproj` | The app target and scheme. It refers to the package at `..` |
 | `App/Croisquessein/CroisquesseinApp.swift` | The app: composes the package's scenes, nothing more |
+| `App/CroisquesseinAgent/` | The background agent's `main.swift` and its launchd property list, bundled in the app's `Contents/MacOS/` and `Contents/Library/LaunchAgents/` |
+| `Sources/CroisquesseinKit/Service/` | The run service the agent hosts, its XPC protocol, the app's client and the launcher |
 | `App/Croisquessein/AppIcon.icon`, `Assets.xcassets` | The app icon (Icon Composer) and the menu bar glyph, from `docs/brand/` ([brand README](brand/README.md#in-the-app)) |
 
 The project refers to the root package as a local package, so a new source file goes into the
@@ -129,11 +146,17 @@ sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'selec
 - **Accounts** are keyed by provider: Claude Code and Codex are seeded, and a second row for
   either cannot exist. **Settings** go in the `settings` key/value table
   (`Store.setting(_:)`, `Store.setSetting(_:for:)`).
+- **Who opens it.** The background agent is the store's only owner; the app reads and changes it
+  through the agent's run service (`RunService`). Tests run the service in-process through
+  `InProcessServiceConnection` (`Sources/CroisquesseinTestSupport/`), over the same encoded messages.
 - **Another folder.** Tests pass a temporary folder to `Store(folder:)`. To run the app against
-  a scratch store instead of your own, launch it with a launch argument, which is never saved:
+  a scratch store instead of your own, launch it with launch arguments, which are never saved. Give
+  the agent its own label too, so the scratch run never meets your own agent, and boot it out after:
 
   ```sh
-  open -n build/dd/Build/Products/Debug/Croisquessein.app --args -CroisquesseinStoreFolder /tmp/croisquessein-scratch
+  open -n build/dd/Build/Products/Debug/Croisquessein.app --args -CroisquesseinStoreFolder /tmp/croisquessein-scratch \
+    -CroisquesseinServiceLabel com.pipe-nightmare.croisquessein.agent.scratch
+  launchctl bootout gui/$(id -u)/com.pipe-nightmare.croisquessein.agent.scratch
   ```
 
 ## Design system

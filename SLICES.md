@@ -123,7 +123,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10, look owed | DESIGN |
 | ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
 | ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
-| S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
+| ~~S-10~~ | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | 2026-12-10 | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
@@ -363,41 +363,6 @@ then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the
 acceptance.
 
 **Out of scope** Menu bar state variants S-39; the README S-06.
-
-### S-10 — Runs live in Croisquessein's own background process
-
-**Feature** F-01 — Native foundation.
-
-**Owns** new `App/CroisquesseinAgent/` (the background agent's executable target, bundled inside the app with its launchd
-property list in `Contents/Library/LaunchAgents/`); new `Sources/CroisquesseinKit/Service/RunService.swift` (the long-lived
-owner of engine state), `ServiceProtocol.swift` (the XPC interface and its `Codable` messages) and
-`ServiceClient.swift` (the app's connection, with reconnect); new
-`Sources/CroisquesseinTestSupport/InProcessServiceConnection.swift`; `App/Croisquessein/CroisquesseinApp.swift` (app delegate, window
-lifecycle); `MenuBarContent.swift` ("Open Croisquessein", service state); new
-`Tests/CroisquesseinKitTests/RunServiceTests.swift` and `ServiceClientTests.swift`.
-
-**Context** [D-06](DECISIONS.md) rules that the run service is a separate process: a background agent owns the engine
-and the app connects to it, so runs survive the window closing, the app quitting and the app crashing. The agent is
-the only owner of the store (S-08) and every later engine slice; the app holds no engine state, only a client. The
-interface is a small XPC protocol over a Mach service named for the app's bundle identifier; keep its messages
-`Codable` value types so the same protocol runs in-process in tests through `InProcessServiceConnection`. For this
-slice the app launches the agent through the bundled launchd property list; starting at login and coming back after a
-crash is S-59. The app must not quit when its last window closes, and a client that loses its connection reconnects
-and reads the same state rather than starting a second engine. Nothing in `CroisquesseinKit` imports SwiftUI or AppKit.
-
-**Tests** Swift Testing, all headless over `InProcessServiceConnection`:
-- in `RunServiceTests.swift`: the service advances on `ManualClock` with no client connected; a paused account (S-08)
-  reads paused before and after every client disconnects;
-- in `ServiceClientTests.swift`: each protocol message round-trips through the connection unchanged; after the
-  connection is invalidated the client reconnects and reads the identical state; two clients see one engine, never
-  two;
-- the app delegate answers "do not terminate" when the last window closes.
-Real process launch through launchd cannot run in CI; the demonstration covers it.
-
-**Demonstrate** Open the app and pause Codex; close the window, then quit the app: `pgrep -x CroisquesseinAgent` still finds
-the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh clone's build is F-01's acceptance.
-
-**Out of scope** Registration as a login item and relaunch after a crash (S-59); any run logic beyond holding state.
 
 ### S-13 — A canary marks each tool configured or unconfigured
 
@@ -1736,7 +1701,8 @@ if the agent also starts at login and is relaunched when it crashes. Register th
 service, on by default once the user first opens the app, with a Settings switch to turn it off. The system can report
 the agent enabled, not registered, or waiting for the user's approval in System Settings; show each plainly, and for
 the approval state give a button that opens the right System Settings pane. Read the current Apple documentation for
-`SMAppService` rather than recalling it, and cite it in a comment.
+`SMAppService` rather than recalling it, and cite it in a comment. S-10 loads the agent with `launchctl bootstrap` of a
+resolved copy of the bundled list ([D-16](DECISIONS.md)); registering the same label must boot that job out first.
 
 **Tests** in `LoginRegistrationTests.swift`, Swift Testing, against `FakeLoginRegistrar`:
 - first launch registers the agent once, and a second launch does not register it again;

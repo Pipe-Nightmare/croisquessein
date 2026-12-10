@@ -1,0 +1,101 @@
+import Foundation
+
+/// The background agent's names (D-06): its launchd label, which is also the Mach service the
+/// app connects to, its executable and its property list inside the app bundle.
+public enum ServiceIdentity {
+    /// The launchd label and Mach service name, named for the app's bundle identifier.
+    public static let label = "com.pipe-nightmare.croisquessein.agent"
+    /// The launch argument (`-CroisquesseinServiceLabel <label>`) that gives the agent another
+    /// label, so a demonstration or a check never meets the user's own agent. Read from the
+    /// argument domain only, so it never persists.
+    public static let labelOverrideKey = "CroisquesseinServiceLabel"
+    /// The agent's executable, in the app's `Contents/MacOS/`.
+    public static let executableName = "CroisquesseinAgent"
+    /// The agent's launchd property list, in the app's `Contents/Library/LaunchAgents/`.
+    public static let propertyListName = "\(label).plist"
+
+    /// `label`, unless `defaults` names another.
+    public static func label(defaults: UserDefaults = .standard) -> String {
+        if let value = defaults.string(forKey: labelOverrideKey), !value.isEmpty { return value }
+        return label
+    }
+}
+
+/// One request from a client to the run service. Every request is idempotent (a read, or a
+/// set to a value), so a client that lost its connection may send it again.
+public enum ServiceRequest: Codable, Equatable, Sendable {
+    /// Read the service's state.
+    case state
+    case setPaused(Provider, paused: Bool)
+    case setCLISearchPath(CLISearchPath)
+    case setConfigSettings(ConfigSettings)
+    case setWorkSourceSettings(WorkSourceSettings)
+}
+
+/// Which engine answered: one per agent process, so two clients that read the same `id` share
+/// one engine, and a client that reconnects can tell it reached the same one.
+public struct EngineIdentity: Codable, Equatable, Sendable {
+    public var id: UUID
+    public var processID: Int32
+    public var startedAt: Date
+
+    public init(id: UUID = UUID(), processID: Int32, startedAt: Date) {
+        self.id = id
+        self.processID = processID
+        self.startedAt = startedAt
+    }
+}
+
+/// Everything the run service holds that a client shows.
+public struct ServiceState: Codable, Equatable, Sendable {
+    public var engine: EngineIdentity
+    /// How many heartbeats the service has counted, and when it last did: it keeps counting
+    /// with no client connected.
+    public var heartbeats: Int
+    public var lastHeartbeat: Date
+    public var accounts: AccountsState
+    public var cliSearchPath: CLISearchPath
+    public var configSettings: ConfigSettings
+    public var workSourceSettings: WorkSourceSettings
+
+    public init(
+        engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
+        cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings
+    ) {
+        self.engine = engine
+        self.heartbeats = heartbeats
+        self.lastHeartbeat = lastHeartbeat
+        self.accounts = accounts
+        self.cliSearchPath = cliSearchPath
+        self.configSettings = configSettings
+        self.workSourceSettings = workSourceSettings
+    }
+}
+
+/// The service's answer to one request.
+public enum ServiceResponse: Codable, Equatable, Sendable {
+    /// The state after the request was applied.
+    case state(ServiceState)
+    /// The request could not be read, e.g. from a client of another version.
+    case refused(String)
+}
+
+/// How requests and responses travel: JSON, the same in-process and over XPC. Dates keep
+/// Foundation's default encoding, which round-trips exactly.
+public enum ServiceWire {
+    public static func encode(_ value: some Encodable) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(value)
+    }
+
+    public static func decode<Value: Decodable>(_ type: Value.Type, from data: Data) throws -> Value {
+        try JSONDecoder().decode(type, from: data)
+    }
+}
+
+/// The XPC interface: one method carrying an encoded `ServiceRequest` and answering with an
+/// encoded `ServiceResponse`, so the messages stay `Codable` value types.
+@objc public protocol ServiceXPCProtocol {
+    func handle(_ request: Data, reply: @escaping @Sendable (Data) -> Void)
+}

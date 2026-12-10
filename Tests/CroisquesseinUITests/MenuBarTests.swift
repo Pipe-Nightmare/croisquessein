@@ -1,4 +1,5 @@
 import CroisquesseinKit
+import CroisquesseinTestSupport
 import Foundation
 import SQLite3
 import Testing
@@ -20,7 +21,7 @@ private func localisation(_ locale: String) throws -> Bundle {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let first = MenuBarModel(folder: folder)
+        let first = MenuBarModel(client: InProcessServiceConnection.client(folder: folder))
         await first.reload()
         #expect(first.state == AccountsState(accounts: [
             Account(provider: .claudeCode), Account(provider: .codex),
@@ -28,7 +29,7 @@ private func localisation(_ locale: String) throws -> Bundle {
         await first.setPaused(true, for: .codex)
         #expect(first.state.accounts.last == Account(provider: .codex, paused: true))
 
-        let relaunched = MenuBarModel(folder: folder)
+        let relaunched = MenuBarModel(client: InProcessServiceConnection.client(folder: folder))
         await relaunched.reload()
         #expect(relaunched.state.accounts == [
             Account(provider: .claudeCode, paused: false), Account(provider: .codex, paused: true),
@@ -45,7 +46,7 @@ private func localisation(_ locale: String) throws -> Bundle {
         sqlite3_close(handle)
         let before = try Data(contentsOf: file)
 
-        let model = MenuBarModel(folder: folder)
+        let model = MenuBarModel(client: InProcessServiceConnection.client(folder: folder))
         await model.reload()
         await model.setPaused(true, for: .codex)
         #expect(model.state == AccountsState(store: .newerDatabase(found: 99, supported: Schema.latestVersion)))
@@ -60,6 +61,12 @@ private func localisation(_ locale: String) throws -> Bundle {
         #expect(MenuBarContent.Strings.newerDatabaseDetail(found: 99, supported: 1, bundle: english)
             == "Version 99; this build reads up to 1. It was left untouched.")
         #expect(MenuBarContent.Strings.storeFailed("disk full", bundle: english).hasSuffix(": disk full"))
+        #expect(MenuBarContent.Strings.open(bundle: english) == "Open Croisquessein")
+        #expect(MenuBarContent.Strings.serviceLine(.connecting, bundle: english) == "Background service: connecting…")
+        let engine = EngineIdentity(processID: 1, startedAt: Date(timeIntervalSince1970: 0))
+        #expect(MenuBarContent.Strings.serviceLine(.running(engine), bundle: english) == "Background service running")
+        #expect(MenuBarContent.Strings.serviceLine(.unavailable("no agent"), bundle: english)
+            == "Background service unavailable: no agent")
     }
 
     @Test(arguments: ["es", "de", "fr", "ja"])
@@ -73,5 +80,13 @@ private func localisation(_ locale: String) throws -> Bundle {
         #expect(detail.contains("99") && detail.contains("7"))
         #expect(MenuBarContent.Strings.newerDatabase(bundle: bundle) != "menu.store.newer")
         #expect(MenuBarContent.Strings.storeFailed("disk full", bundle: bundle).contains("disk full"))
+        let open = MenuBarContent.Strings.open(bundle: bundle)
+        #expect(open.contains("Croisquessein") && open != MenuBarContent.Strings.open(bundle: english))
+        let engine = EngineIdentity(processID: 1, startedAt: Date(timeIntervalSince1970: 0))
+        for status in [ServiceStatus.connecting, .running(engine), .unavailable("no agent")] {
+            #expect(MenuBarContent.Strings.serviceLine(status, bundle: bundle)
+                != MenuBarContent.Strings.serviceLine(status, bundle: english), "\(status)")
+        }
+        #expect(MenuBarContent.Strings.serviceLine(.unavailable("no agent"), bundle: bundle).contains("no agent"))
     }
 }

@@ -46,3 +46,14 @@ heavy_step xcodebuild -quiet \
 echo "built build/dd/Build/Products/Debug/Croisquessein.app"
 echo "== bundle check"
 python3 test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app
+
+echo "== agent bundle check"
+# S-10: the background agent and its launchd property list ride inside the app, and the
+# list's BundleProgram names the bundled executable. Ad-hoc signed, so this holds on CI too.
+app=build/dd/Build/Products/Debug/Croisquessein.app
+agent_list="$app/Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist"
+plutil -lint "$agent_list"
+program=$(plutil -extract BundleProgram raw -o - "$agent_list")
+[[ -x "$app/$program" ]] || { echo "FAIL $app/$program is not an executable in the bundle"; exit 1; }
+codesign --verify --deep --strict "$app"
+echo "agent bundled at $program"

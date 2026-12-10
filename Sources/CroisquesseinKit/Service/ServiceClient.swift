@@ -1,0 +1,111 @@
+import Foundation
+
+/// One open connection to the run service. It carries encoded requests and answers; once it
+/// fails it stays failed, and the client makes a new one.
+public protocol ServiceConnection: Sendable {
+    /// Sends one encoded `ServiceRequest` and returns the encoded `ServiceResponse`. Throws
+    /// `ServiceConnectionError` when the connection is gone.
+    func send(_ request: Data) async throws -> Data
+    /// Closes the connection. Every later `send` throws `.invalidated`.
+    func invalidate()
+}
+
+/// Makes connections to the run service, starting it first if need be.
+public protocol ServiceConnector: Sendable {
+    func connect() async throws -> any ServiceConnection
+}
+
+public enum ServiceConnectionError: Error, Equatable, CustomStringConvertible {
+    /// The connection was closed, by either side, or never reached the service.
+    case invalidated
+    /// The service went away while a request was in flight.
+    case interrupted
+    /// The answer could not be read.
+    case unreadableResponse(String)
+    /// The service could not be started.
+    case launchFailed(String)
+    /// The service read the request and refused it.
+    case refused(String)
+
+    public var description: String {
+        switch self {
+        case .invalidated: "the connection to the background service was closed"
+        case .interrupted: "the background service went away"
+        case .unreadableResponse(let reason): "the background service's answer could not be read: \(reason)"
+        case .launchFailed(let reason): "the background service could not be started: \(reason)"
+        case .refused(let reason): "the background service refused the request: \(reason)"
+        }
+    }
+
+    /// Whether a new connection may succeed where this one failed.
+    var reconnects: Bool {
+        switch self {
+        case .invalidated, .interrupted: true
+        case .unreadableResponse, .launchFailed, .refused: false
+        }
+    }
+}
+
+/// The app's side of the run service: it sends requests over one connection and, when that
+/// connection is lost, makes a new one and sends again, so it reads the same engine's state
+/// rather than starting a second engine. Requests are idempotent, so sending again is safe.
+public actor ServiceClient {
+    private let connector: any ServiceConnector
+    private var connection: (any ServiceConnection)?
+    /// How many connections this client has made.
+    public private(set) var connections = 0
+
+    public init(connector: any ServiceConnector) {
+        self.connector = connector
+    }
+
+    /// Sends `request`, reconnecting once if the connection was lost, and returns the state.
+    @discardableResult
+    public func send(_ request: ServiceRequest) async throws -> ServiceState {
+        let data = try ServiceWire.encode(request)
+        do {
+            return try await send(data, over: try await currentConnection())
+        } catch let error as ServiceConnectionError where error.reconnects {
+            drop()
+            return try await send(data, over: try await currentConnection())
+        }
+    }
+
+    public func state() async throws -> ServiceState {
+        try await send(.state)
+    }
+
+    /// Closes the current connection; the next request makes a new one.
+    public func disconnect() {
+        drop()
+    }
+
+    private func currentConnection() async throws -> any ServiceConnection {
+        if let connection { return connection }
+        let made = try await connector.connect()
+        connection = made
+        connections += 1
+        return made
+    }
+
+    private func drop() {
+        connection?.invalidate()
+        connection = nil
+    }
+
+    private func send(_ data: Data, over connection: any ServiceConnection) async throws -> ServiceState {
+        let answer = try await connection.send(data)
+        let response: ServiceResponse
+        do {
+            response = try ServiceWire.decode(ServiceResponse.self, from: answer)
+        } catch {
+            // An empty answer is what a connection that died mid-reply leaves.
+            if answer.isEmpty { throw ServiceConnectionError.interrupted }
+            throw ServiceConnectionError.unreadableResponse(String(describing: error))
+        }
+        switch response {
+        case .state(let state): return state
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        }
+    }
+}

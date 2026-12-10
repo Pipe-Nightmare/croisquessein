@@ -1,3 +1,4 @@
+import AppKit
 import CroisquesseinKit
 import Foundation
 import SwiftUI
@@ -7,15 +8,28 @@ import SwiftUI
 public struct MenuBarContent: View {
     let accounts: AccountsState
     let clis: [CLIEntry]
+    let service: ServiceStatus
     let setPaused: (Provider, Bool) -> Void
+    @Environment(\.openWindow) private var openWindow
 
-    public init(accounts: AccountsState, clis: [CLIEntry], setPaused: @escaping (Provider, Bool) -> Void) {
+    public init(
+        accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus,
+        setPaused: @escaping (Provider, Bool) -> Void
+    ) {
         self.accounts = accounts
         self.clis = clis
+        self.service = service
         self.setPaused = setPaused
     }
 
     public var body: some View {
+        // S-10: the window comes back from the menu, and the menu says whether the agent answers.
+        Button(Strings.open()) {
+            openWindow(id: AppScenes.mainWindowID)
+            NSApplication.shared.activate()
+        }
+        Text(Strings.serviceLine(service))
+        Divider()
         Text(EmptyWindow.Strings.noWorkSource())
         Divider()
         switch accounts.store {
@@ -61,6 +75,21 @@ public struct MenuBarContent: View {
         /// "Croisquessein couldn't open its database: <reason>"
         public static func storeFailed(_ reason: String, bundle: Bundle? = nil) -> String {
             format("menu.store.failed", bundle ?? .module, reason)
+        }
+
+        /// "Open Croisquessein"
+        public static func open(bundle: Bundle? = nil) -> String {
+            format("menu.open", bundle ?? .module, AppIdentity.name)
+        }
+
+        /// "Background service running", "…: connecting…" or "… unavailable: <reason>".
+        public static func serviceLine(_ status: ServiceStatus, bundle: Bundle? = nil) -> String {
+            let bundle = bundle ?? .module
+            switch status {
+            case .connecting: return bundle.localizedString(forKey: "menu.service.connecting", value: nil, table: table)
+            case .running: return bundle.localizedString(forKey: "menu.service.running", value: nil, table: table)
+            case .unavailable(let reason): return format("menu.service.unavailable", bundle, reason)
+            }
         }
 
         /// "Settings…"

@@ -232,3 +232,27 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 (every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
+
+## Background agent
+
+`AgentLauncher` (`Sources/CroisquesseinKit/Service/AgentLauncher.swift`) loads the run service's agent into the
+user's launchd session when the app cannot find it ([D-16](../DECISIONS.md)); `ServiceClient` then talks to it over
+XPC.
+
+| | |
+| --- | --- |
+| **Command** | `/bin/launchctl print gui/<uid>/<label>` (exit 0: loaded), then, if not loaded, `/bin/launchctl bootstrap gui/<uid> <tmp>/<label>.plist` |
+| **Label and Mach service** | `com.pipe-nightmare.croisquessein.agent`, or `-CroisquesseinServiceLabel <label>` |
+| **Property list** | The app's `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist`, with `BundleProgram` replaced by an absolute `ProgramArguments` for `Contents/MacOS/CroisquesseinAgent`, plus `RunAtLoad` and the Mach service; `-CroisquesseinStoreFolder` passes through when the app was given one |
+| **Environment** | None |
+| **Output** | Loaded, or "the background service could not be started" with launchctl's standard error, shown in the menu |
+
+- **The protocol** (`Service/ServiceProtocol.swift`) is one XPC method carrying a JSON-encoded `ServiceRequest` and
+  answering with a JSON-encoded `ServiceResponse`: the state after the request. Every request is a read or a set to a
+  value, so a client that lost its connection reconnects and sends it again. The agent accepts connections only from
+  the same user.
+- **Doubles.** `InProcessServiceConnection` (`Sources/CroisquesseinTestSupport/`) carries the same encoded messages to
+  a `RunService` in the test's process, and `InProcessServiceConnector` can cut every connection while the service keeps
+  running. `FakeProcessRunner` stands in for `launchctl`. One test runs the real XPC transport against an anonymous
+  listener in the test process; launchd itself is only exercised by the app (see
+  [DEVELOPMENT.md](DEVELOPMENT.md#running-the-app)).

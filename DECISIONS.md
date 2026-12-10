@@ -294,3 +294,27 @@ lands before S-16. Whoever writes `queue-read.json` adds the scenario runner's w
 
 **Reconsider** when S-16 lands: the next LOOP slice with a scenario demonstration writes `queue-read.json` and closes
 this.
+## D-16 · How does the app start the background agent before S-59 registers it? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** When the app cannot find the agent's job, it resolves the property list bundled at
+> `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist` against where the app is now (an
+> absolute `ProgramArguments` for `Contents/MacOS/CroisquesseinAgent`, `RunAtLoad`, the Mach service), writes it to
+> the user's temporary folder and runs `launchctl bootstrap gui/<uid>` on it. The job lasts until logout or
+> `launchctl bootout`. The bundled list keeps a `BundleProgram` key so S-59 can hand the same file to `SMAppService`.
+**Context.** S-10's brief has the app launch the agent "through the bundled launchd property list" and leaves starting
+at login and relaunch after a crash to S-59. An XPC Mach service has to be declared to launchd, so the agent cannot
+simply be spawned by the app. The build is ad-hoc signed, locally and on GitHub's `macos-latest`.
+**Options considered.** (1) `SMAppService.agent(plistName:).register()`: Apple's API, but registering is S-59's
+login-item work, it may wait for the user's approval in System Settings, and it would make S-10's demonstration add a
+permanent background item. (2) Spawn the agent as a child of the app: no launchd job, so no Mach service, and its life
+tied to the app's process group. (3) `launchctl bootstrap` of a resolved copy (chosen). (4) Copy the list into
+`~/Library/LaunchAgents`: that starts it at login too, which is S-59's, and leaves a file behind.
+**Reasons.** Option 3 is the smallest reversible step: launchd owns the process, so it outlives the app; nothing is
+written to the user's LaunchAgents folder or Login Items; one `launchctl bootout` undoes it; and it needs no signing
+identity, so it works with ad-hoc builds.
+**Consequences.** After a logout the agent is gone until the app opens again. A crashed agent is not relaunched until
+the app next connects (S-59). `-CroisquesseinServiceLabel` and `-CroisquesseinStoreFolder` pass through to the agent,
+so a demonstration runs under its own label and store. If S-59 registers the same label through `SMAppService`, it
+must boot out a job this route loaded first.
+**Affected items.** S-10; S-59 (replaces or wraps this route with registration).
+**Reconsider** when S-59 lands, or if macOS starts asking the user to approve `launchctl`-loaded agents.

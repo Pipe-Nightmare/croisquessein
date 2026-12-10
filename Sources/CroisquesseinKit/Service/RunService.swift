@@ -1,0 +1,114 @@
+import Darwin
+import Foundation
+
+/// The long-lived owner of engine state (D-06). It runs in the background agent, owns the store
+/// (S-08) and every later engine part, and answers clients; it keeps going with no client
+/// connected. The app holds only a `ServiceClient`. Tests run it in-process through
+/// `InProcessServiceConnection`.
+public actor RunService {
+    /// How often the service counts a heartbeat.
+    public static let heartbeatInterval: Duration = .seconds(30)
+
+    public nonisolated let engine: EngineIdentity
+    private let clock: any CroisquesseinClock
+    private let store: Store?
+    private var storeStatus: StoreStatus
+    private var heartbeats = 0
+    private var lastHeartbeat: Date
+    private var beating: Task<Void, Never>?
+
+    /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
+    /// never hidden: every client reads it in `state.accounts.store`.
+    public init(folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid()) {
+        self.clock = clock
+        let now = clock.now
+        engine = EngineIdentity(processID: processID, startedAt: now)
+        lastHeartbeat = now
+        do {
+            store = try Store(folder: folder)
+            storeStatus = .open
+        } catch let StoreError.newerDatabase(found, supported) {
+            store = nil
+            storeStatus = .newerDatabase(found: found, supported: supported)
+        } catch {
+            store = nil
+            storeStatus = .failed(String(describing: error))
+        }
+    }
+
+    /// Starts counting heartbeats on the clock, once.
+    public func start() {
+        guard beating == nil else { return }
+        let clock = clock
+        beating = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await clock.sleep(for: Self.heartbeatInterval) } catch { return }
+                await self?.beat(at: clock.now)
+            }
+        }
+    }
+
+    /// Stops the heartbeat and closes the store.
+    public func stop() async {
+        beating?.cancel()
+        beating = nil
+        await store?.close()
+    }
+
+    private func beat(at date: Date) {
+        heartbeats += 1
+        lastHeartbeat = date
+    }
+
+    /// Applies `request` and answers with the state after it.
+    public func handle(_ request: ServiceRequest) async -> ServiceResponse {
+        if let store, storeStatus == .open {
+            do {
+                switch request {
+                case .state: break
+                case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
+                case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
+                case .setConfigSettings(let settings): try await store.setConfigSettings(settings)
+                case .setWorkSourceSettings(let settings): try await store.setWorkSourceSettings(settings)
+                }
+            } catch {
+                storeStatus = .failed(String(describing: error))
+            }
+        }
+        return .state(await state())
+    }
+
+    /// Decodes a request, applies it and encodes the answer: what a connection carries.
+    public func handle(wire request: Data) async -> Data {
+        let response: ServiceResponse
+        do {
+            response = await handle(try ServiceWire.decode(ServiceRequest.self, from: request))
+        } catch {
+            response = .refused("unreadable request: \(error)")
+        }
+        // Encoding these value types cannot fail; an empty answer reads as a broken connection.
+        return (try? ServiceWire.encode(response)) ?? Data()
+    }
+
+    /// The service's state now.
+    public func state() async -> ServiceState {
+        var accounts = AccountsState(store: storeStatus)
+        var searchPath = CLISearchPath.standard
+        var config = ConfigSettings()
+        var workSource = WorkSourceSettings()
+        if let store, storeStatus == .open {
+            do {
+                accounts.accounts = try await store.accounts()
+                searchPath = try await store.cliSearchPath()
+                config = try await store.configSettings()
+                workSource = try await store.workSourceSettings()
+            } catch {
+                storeStatus = .failed(String(describing: error))
+                accounts = AccountsState(store: storeStatus)
+            }
+        }
+        return ServiceState(
+            engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
+            cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource)
+    }
+}
