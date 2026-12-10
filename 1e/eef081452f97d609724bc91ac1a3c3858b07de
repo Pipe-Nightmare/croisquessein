@@ -1,0 +1,60 @@
+Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift
+  s_453bc945f5f45a::t_0324cd452f4443 1-59
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_0324cd452f4443 369,379-380,398-427
+DECISIONS.md
+  s_453bc945f5f45a::t_0324cd452f4443 771-804
+Tests/Fixtures/scenarios/reserve-pacing.json
+  s_453bc945f5f45a::t_0324cd452f4443 1-19
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_0324cd452f4443 975-1012
+LANES.md
+  s_453bc945f5f45a::t_0324cd452f4443 35,38-43,58
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_0324cd452f4443 31-32,129-132,248-257,347,475-489,511-512,667-668,672-675
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_0324cd452f4443 26
+ROADMAP.md
+  s_453bc945f5f45a::t_0324cd452f4443 32
+SLICES.md
+  s_453bc945f5f45a::t_0324cd452f4443 146
+Tests/CroisquesseinKitTests/EligibilityTests.swift
+  s_453bc945f5f45a::t_0324cd452f4443 1-261
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_0324cd452f4443 93,145,158,168-169
+Tests/Fixtures/usage/claude-status-reserve.json
+  s_453bc945f5f45a::t_0324cd452f4443 1-10
+Sources/CroisquesseinKit/Ledger/Ledger.swift
+  s_453bc945f5f45a::t_0324cd452f4443 71-73,123,135,139-142,144-169
+Sources/CroisquesseinKit/Ledger/Eligibility.swift
+  s_453bc945f5f45a::t_0324cd452f4443 1-259
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_0324cd452f4443 31-32,119,190-194
+  s_453bc945f5f45a::t_dcf52c0ef6c0e9 195-196
+Sources/CroisquesseinUI/Resources/AccountRulesSettings.xcstrings
+  s_453bc945f5f45a::t_0324cd452f4443 1-150
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_0324cd452f4443 21,71
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_0324cd452f4443 43-44,84-85,93,108
+Tests/CroisquesseinUITests/AccountRulesSettingsTests.swift
+  s_453bc945f5f45a::t_0324cd452f4443 1-33
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_453bc945f5f45a::t_0324cd452f4443 30-31,46-48,50,53-54,63,83,86-88,100-101,109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1eeef081452f97d609724bc91ac1a3c3858b07de",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
