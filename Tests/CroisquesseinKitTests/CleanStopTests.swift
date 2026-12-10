@@ -74,7 +74,7 @@ private struct Bench {
         ClaudeAdapter(
             executable: fixtureBin.appendingPathComponent("claude"), runner: runner, clock: clock,
             environment: ["PATH": "\(fixtureBin.path):/usr/bin:/bin", "HOME": home.path, "CROISQUESSEIN_FIXTURE": stream.path],
-            grace: .seconds(10), verification: verification)
+            grace: .seconds(10), verification: verification, policy: .fixture(.claudeCode))
     }
 
     /// Every line `verify-stop` recorded.

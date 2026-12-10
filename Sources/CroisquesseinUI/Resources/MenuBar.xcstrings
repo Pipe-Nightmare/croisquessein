@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "menu.canary.due" : {
+      "comment" : "Shown in the menu after a render, until the tool's canary passes. %@ is the provider's name, e.g. Codex.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Canary von %@ ist vor der nächsten Aufgabe fällig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s canary is due before its next item"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El canario de %@ está pendiente antes de su próxima tarea"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le canari de %@ est attendu avant sa prochaine tâche"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は次の作業の前にカナリアの確認が必要です"
+          }
+        }
+      }
+    },
     "menu.canary.reason" : {
       "comment" : "The line under an unconfigured tool. %@ is why its canary failed, in English from the engine.",
       "extractionState" : "manual",

@@ -36,6 +36,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setWorktreeSettings(WorktreeSettings)
     /// Settings → Runs: the grace period and verification-stop command (S-18).
     case setStopSettings(StopSettings)
+    /// Settings → Environment: the variable names and paths added to each adapter's allowlist (S-25).
+    case setEnvironmentSettings(EnvironmentSettings)
     /// Settings → Remote CI (S-69).
     case setRemoteCISettings(RemoteCISettings)
 }
@@ -73,6 +75,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var config: ConfigState
     /// Settings → Runs (S-18).
     public var stopSettings: StopSettings
+    /// Settings → Environment (S-25).
+    public var environmentSettings: EnvironmentSettings
     /// Settings → Remote CI (S-69).
     public var remoteCISettings: RemoteCISettings
 
@@ -81,6 +85,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
         loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
         config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
+        environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings()
     ) {
         self.engine = engine
@@ -94,6 +99,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.worktreeSettings = worktreeSettings
         self.config = config
         self.stopSettings = stopSettings
+        self.environmentSettings = environmentSettings
         self.remoteCISettings = remoteCISettings
     }
 }

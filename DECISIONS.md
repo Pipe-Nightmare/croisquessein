@@ -635,7 +635,108 @@ identity or signing setup.
 the snapshot tree).
 **Reconsider** when Greg names the ref, the abandon time or the snapshot interval, or when phase 3 tunes the defaults.
 
-## D-27 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
+
+## D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each tool's latest render is a row in a new `config_renders` table
+> (`M005ConfigRenders`), and a target the render could not write makes its tool unconfigured until a render writes it
+> and a canary passes. The `config-edit` scenario runs through `croisquessein-dev render --scenario`, with its own
+> runner in `Config/`, not through `run --scenario`. The background agent watches the configured source with FSEvents,
+> and the menu lists each tool whose canary is due.
+
+**Context.** S-14's Owns names no migration, yet "one target failing ... marks only the failing tool unconfigured"
+must reach the eligibility S-28 reads and survive a relaunch, and S-13's `canaries` table has no place for a render
+failure. Its Demonstrate asks for "a scenario run of `config-edit`", but `ScenarioRunner.swift` is AGENTS' file:
+S-20 changed it while S-14 was built, and S-18 and S-27, in flight, rewrite much of it. "About a minute later the menu shows canaries due" needs the pipeline running in
+the agent and a menu line for due tools, and neither existed.
+
+**Options considered.** For render state: (1) a migration and one row per tool (chosen); (2) a failed canary result
+standing in for the render failure, which would show a canary that never ran and block the next one for 30 minutes;
+(3) state held only in memory, lost on relaunch. For the scenario: (a) a config scenario format and runner in
+`Config/`, run by CONFIG's own `render` command (chosen); (b) an `edit` step in `ScenarioRunner.swift`, taking a file
+whose lane has a slice in flight that changes it. For the app: (x) `RunService` takes optional file events and the
+agent passes FSEvents; the menu gains a due line (chosen); (y) leave the pipeline unwired until a later slice.
+
+**Reasons.** (1) follows every other slice that stores something and keeps the canary record truthful. (b) was what
+the lane rules forbade while S-20 was in flight, and would collide with S-18 and S-27; (a) needs no other lane's file and keeps the same export shape as other
+scenarios. FOUNDATION has no slice in flight or left in v1.0.0, so (x) collides with nothing, and tests opt in to file
+events, so none watches the real file system.
+
+**Consequences.** A config scenario has only `edit` and `advance` steps, and `run --scenario` does not read one. The
+first render happens on the first edit after the agent starts or the source setting changes, not at launch, so a
+launch costs no canary. A folder that cannot be watched renders nothing and shows no error until S-15's view.
+
+**Affected items.** S-14; S-15 (reads `ConfigState.render` and each tool's `target`, calls `ConfigPipeline.render()`
+for Re-render); S-21 (reads the render's commit); S-28 (eligibility now includes render failures).
+
+**Reconsider** when AGENTS has no slice touching `ScenarioRunner.swift` in flight and one scenario format is wanted,
+or if a launch should render once.
+
+## D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The command prints `{"format": 1, "runnerKinds": [{"name", "running", "queued",
+> "oldestQueuedAt"}]}`, with `oldestQueuedAt` required only while jobs are queued. Croisquessein works out each kind's
+> oldest wait at the moment of the read and tags the reading `reported`. A kind reads "no data" with no command, before
+> the first good read and when the command does not list it. Settings → Remote CI travels through the run service
+> and the menu bar model as Settings → Worktrees does, and scenarios gain a `readRemoteCI` step. Nothing in the app
+> starts the read loop yet.
+**Context.** S-69's brief gives the contract's fields but not their names, says a missing command reads "no data",
+and leaves open what an unlisted kind reads. Its Owns names a Settings section and a scenario but not the FOUNDATION
+service, protocol and model files every setting passes through since S-10, nor AGENTS' `ScenarioRunner.swift`.
+**Options considered.** For an unlisted kind: (1) "no data" (chosen); (2) zero jobs, taking the list as complete.
+For the wait: (1) worked out at the read, so a stale reading keeps the wait it had (chosen); (2) worked out at every
+view from the snapshot's "now", which grows a wait nobody has seen. For the settings: (1) the smallest additions to
+FOUNDATION's files, following D-21 (chosen); (2) a store-only setting with no Settings section, which drops the
+brief's section. For the loop: (1) `RemoteCI.run()` exists and is tested, started by its first consumer (chosen);
+(2) start it in the run service now, which adds a part of the service's state no view reads yet.
+**Reasons.** S-26's rule is that a missing figure is never zero, and S-70 dispatches on "no data", so reading an
+unlisted kind as idle is the one way the hold could be wrong. A wait measured at the read is a figure the command
+gave; its age says how old. FOUNDATION has no slice left in v1.0.0, and S-18 (now landed) added its setting the same
+way. AGENTS has no slice in flight touching `ScenarioRunner.swift`, and the step is new, beside S-18's.
+**Consequences.** A command must list every kind it watches, with zeros when idle. S-70 starts the loop and reads
+`RemoteCIState.runnerKind(_:at:)` for a repository's kind; S-71 reads `runnerKinds(at:)` with the snapshot's "now".
+A stale reading is marked on each kind, so neither needs `CommandRead` itself.
+**Affected items.** S-69; S-70 (starts the loop, adds the threshold to the same Settings section); S-71 (the card).
+**Reconsider** if Greg wants an unlisted kind read as idle, or the reference setup's command cannot list kinds it
+has not seen used.
+## D-30 · Which variables and paths does S-25 allow each CLI, and where are they set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each adapter launches through an `EnvironmentPolicy`: by default `HOME`, `LANG`,
+> `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR` and `USER`, plus `CLAUDE_CONFIG_DIR` for Claude Code and
+> `CODEX_HOME` for Codex, and no path. Settings → Environment adds names and paths per CLI, carried through
+> FOUNDATION's service and menu model as Settings → Runs is ([D-24](DECISIONS.md)). Seven provider token names are
+> never passed, even when added. Each path is opened as `--add-dir <path>` for both CLIs.
+**Context.** SPEC.md lists what a session needs besides its worktree (shared scripts, run and evidence folders, lease
+state, simulator tools, git credentials) but names no variable and no path, and those paths are the user's own. It
+says Croisquessein never reads, copies or stores provider tokens. Claude Code's `--add-dir` grants file access to
+more directories and takes every value up to the next option (CLI reference, read 2026-12-10); Codex's `--add-dir`
+adds a workspace root beside the working directory (Non-interactive mode, read 2026-12-10). Claude Code reads
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and
+`CLAUDE_CODE_OAUTH_REFRESH_TOKEN` from the environment (Environment variables, read 2026-12-10); Codex reads
+`OPENAI_API_KEY` and `CODEX_API_KEY`. S-25's Owns names a Settings section but not the service and model files every
+setting passes through, the scenario runner, or a stream for its `env-print` scenario.
+**Options considered.** For the defaults: (1) only what a shell, `git` and the CLI need to run as the user, plus the
+CLI's config-folder variable (chosen); (2) also `SSH_AUTH_SOCK`, so a session can push over SSH unasked, which hands
+every session the user's SSH agent. For tokens: (a) refuse the documented provider token names even when the user
+adds them (chosen); (b) pass whatever the user adds. For the settings: (x) one names field and one paths field per
+CLI, stored as typed (chosen); (y) one shared list for both CLIs, which SPEC's "listed per adapter" rules out. For the
+fakes: (i) a `#env-names` directive that prints every name without values (chosen); (ii) naming candidate variables
+with `#env`, which cannot show that nothing else is present.
+**Reasons.** (1) keeps the defaults free of every credential, so a session that needs SSH or a `gh` token gets it
+only by the user's choice in Settings. (a) is what "never reads, copies or stores provider tokens" asks: passing a
+token through is copying it; each CLI signs in through its own config folder instead. (x) lets each field edit
+freely, and a name or path that cannot be valid is ignored rather than rejected while typing. FOUNDATION has no slice
+in flight, so its additions collide with nothing, as for S-18 and S-19.
+**Consequences.** A session that pushes over SSH needs `SSH_AUTH_SOCK` added in Settings; one using a token-based
+`gh` needs `GH_TOKEN`. Claude Code checks that each `--add-dir` path is a directory, so a listed path that does not
+exist fails the launch rather than being skipped. The scenario runner allows the fixture variable
+`CROISQUESSEIN_FIXTURE` on top of a scenario's policy, and its `inherited` field stands for the app's own environment.
+**Affected items.** S-25; S-34 and S-37 (launch sessions with the stored policy); S-22 (relaunches through it).
+**Reconsider** if either CLI documents another credential variable or a different directory option, or when Greg
+names the paths a session needs by default.
+
+## D-31 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The probe after a cooldown's reset is the adapter's `readUsage()`, never a
 > headless call. Only a figure seen at or after the reset that is still full keeps the account cooling; anything else
@@ -667,31 +768,3 @@ right time.
 S-42 (calls `recordLimit` and `eligibility(for:)`).
 **Reconsider** when a CLI reports which window a limit error belongs to, or if real use shows accounts sent work
 straight back into their limit.
-
-## D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION
-> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
-> ruling and records no approval.** The command prints `{"format": 1, "runnerKinds": [{"name", "running", "queued",
-> "oldestQueuedAt"}]}`, with `oldestQueuedAt` required only while jobs are queued. Croisquessein works out each kind's
-> oldest wait at the moment of the read and tags the reading `reported`. A kind reads "no data" with no command, before
-> the first good read and when the command does not list it. Settings → Remote CI travels through the run service
-> and the menu bar model as Settings → Worktrees does, and scenarios gain a `readRemoteCI` step. Nothing in the app
-> starts the read loop yet.
-**Context.** S-69's brief gives the contract's fields but not their names, says a missing command reads "no data",
-and leaves open what an unlisted kind reads. Its Owns names a Settings section and a scenario but not the FOUNDATION
-service, protocol and model files every setting passes through since S-10, nor AGENTS' `ScenarioRunner.swift`.
-**Options considered.** For an unlisted kind: (1) "no data" (chosen); (2) zero jobs, taking the list as complete.
-For the wait: (1) worked out at the read, so a stale reading keeps the wait it had (chosen); (2) worked out at every
-view from the snapshot's "now", which grows a wait nobody has seen. For the settings: (1) the smallest additions to
-FOUNDATION's files, following D-21 (chosen); (2) a store-only setting with no Settings section, which drops the
-brief's section. For the loop: (1) `RemoteCI.run()` exists and is tested, started by its first consumer (chosen);
-(2) start it in the run service now, which adds a part of the service's state no view reads yet.
-**Reasons.** S-26's rule is that a missing figure is never zero, and S-70 dispatches on "no data", so reading an
-unlisted kind as idle is the one way the hold could be wrong. A wait measured at the read is a figure the command
-gave; its age says how old. FOUNDATION has no slice left in v1.0.0, and S-18 (now landed) added its setting the same
-way. AGENTS has no slice in flight touching `ScenarioRunner.swift`, and the step is new, beside S-18's.
-**Consequences.** A command must list every kind it watches, with zeros when idle. S-70 starts the loop and reads
-`RemoteCIState.runnerKind(_:at:)` for a repository's kind; S-71 reads `runnerKinds(at:)` with the snapshot's "now".
-A stale reading is marked on each kind, so neither needs `CommandRead` itself.
-**Affected items.** S-69; S-70 (starts the loop, adds the threshold to the same Settings section); S-71 (the card).
-**Reconsider** if Greg wants an unlisted kind read as idle, or the reference setup's command cannot list kinds it
-has not seen used.

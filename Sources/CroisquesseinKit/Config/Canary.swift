@@ -124,7 +124,8 @@ public enum CanaryEligibility: Equatable, Sendable, CustomStringConvertible {
 }
 
 /// One tool's canary row: the value its generated files carry, whether a render since the last
-/// canary made it due, and the last canary's result.
+/// canary made it due, and the last canary's result; and what the latest render did to the
+/// tool's target (S-14).
 public struct CanaryRecord: Equatable, Sendable {
     public var provider: Provider
     /// The value the tool's generated files carry, or nil before the first render.
@@ -133,30 +134,43 @@ public struct CanaryRecord: Equatable, Sendable {
     /// True until a canary has run against `expected`.
     public var due: Bool
     public var last: CanaryResult?
+    /// The latest render's result for this tool's target, or nil before the first.
+    public var target: TargetState?
 
     public init(
         provider: Provider, expected: CanaryValue? = nil, renderedAt: Date? = nil, due: Bool = true,
-        last: CanaryResult? = nil
+        last: CanaryResult? = nil, target: TargetState? = nil
     ) {
         self.provider = provider
         self.expected = expected
         self.renderedAt = renderedAt
         self.due = due
         self.last = last
+        self.target = target
     }
 
-    /// A failed last canary makes the tool unconfigured, whatever has been rendered since; a pass
-    /// counts only until the next render.
+    /// A target the latest render could not write makes the tool unconfigured, and so does a
+    /// failed last canary, whatever has been rendered since; a pass counts only until the next
+    /// render.
     public var status: ToolConfig.Status {
+        if let target, !target.written { return .unconfigured }
         guard let last else { return .due }
         if !last.passed { return .unconfigured }
         return due ? .due : .configured
     }
 
+    /// Why the tool is unconfigured: the render's reason first, as the more recent, then the
+    /// canary's. Nil when it is not.
+    public var reason: String? {
+        guard status == .unconfigured else { return nil }
+        if let target, !target.written { return target.reason ?? "its target was not written" }
+        return last?.reason ?? "the canary failed"
+    }
+
     public var eligibility: CanaryEligibility {
         switch status {
         case .configured: .eligible
-        case .unconfigured: .unconfigured(last?.reason ?? "the canary failed")
+        case .unconfigured: .unconfigured(reason ?? "the canary failed")
         case .due: .due
         }
     }
@@ -164,8 +178,8 @@ public struct CanaryRecord: Equatable, Sendable {
     /// The row as the views show it.
     public var toolConfig: ToolConfig {
         ToolConfig(
-            provider: provider, status: status, reason: status == .unconfigured ? last?.reason : nil,
-            lastRun: last?.ranAt, nextAllowed: last.map { $0.ranAt.addingTimeInterval(Canary.interval) })
+            provider: provider, status: status, reason: reason, lastRun: last?.ranAt,
+            nextAllowed: last.map { $0.ranAt.addingTimeInterval(Canary.interval) }, target: target)
     }
 }
 
@@ -266,20 +280,72 @@ public actor CanaryChecker {
 extension Store {
     /// `provider`'s canary row; a tool with none reads due, with nothing rendered.
     public func canaryRecord(_ provider: Provider) throws -> CanaryRecord {
-        try open().query(
+        var record = try open().query(
             "SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason FROM canaries WHERE provider = ?",
             [.text(provider.rawValue)]
         ).first.flatMap(Self.canary) ?? CanaryRecord(provider: provider)
+        record.target = try targetRenders()[provider]?.target
+        return record
     }
 
-    /// Every tool with a canary row, in `Provider.allCases` order.
+    /// Every tool with a canary or render row, in `Provider.allCases` order, and the latest render.
     public func configState() throws -> ConfigState {
         let rows = try open().query(
             "SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason FROM canaries"
         ).compactMap(Self.canary)
-        return ConfigState(tools: Provider.allCases.compactMap { provider in
-            rows.first { $0.provider == provider }?.toolConfig
-        })
+        let renders = try targetRenders()
+        let tools = Provider.allCases.compactMap { provider -> ToolConfig? in
+            var record = rows.first { $0.provider == provider }
+            if let target = renders[provider]?.target {
+                record = record ?? CanaryRecord(provider: provider)
+                record?.target = target
+            }
+            return record?.toolConfig
+        }
+        let latest = renders.values.max { $0.record.renderedAt < $1.record.renderedAt }?.record
+        return ConfigState(tools: tools, render: latest)
+    }
+
+    /// Records what a render did to `provider`'s target, replacing the previous render's row.
+    func recordTargetRender(_ target: TargetState, source: String, for provider: Provider) throws {
+        try open().query(
+            """
+            INSERT INTO config_renders (provider, rendered_at, source, commit_sha, dirty, written, reason, reads_in_place)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (provider) DO UPDATE SET rendered_at = excluded.rendered_at, source = excluded.source,
+                commit_sha = excluded.commit_sha, dirty = excluded.dirty, written = excluded.written,
+                reason = excluded.reason, reads_in_place = excluded.reads_in_place
+            """,
+            [
+                .text(provider.rawValue), .integer(Self.seconds(target.renderedAt)), .text(source),
+                target.commit.map { .text($0.sha) } ?? .null, .integer(target.commit?.dirty == true ? 1 : 0),
+                .integer(target.written ? 1 : 0), target.reason.map { .text($0) } ?? .null,
+                .integer(target.readsInPlace ? 1 : 0),
+            ])
+    }
+
+    /// Each tool's latest render row.
+    private func targetRenders() throws -> [Provider: (target: TargetState, record: RenderRecord)] {
+        let rows = try open().query(
+            "SELECT provider, rendered_at, source, commit_sha, dirty, written, reason, reads_in_place FROM config_renders")
+        var renders: [Provider: (target: TargetState, record: RenderRecord)] = [:]
+        for row in rows {
+            guard row.count == 8, case .text(let name) = row[0], let provider = Provider(rawValue: name),
+                  case .integer(let seconds) = row[1], case .text(let source) = row[2],
+                  case .integer(let dirty) = row[4], case .integer(let written) = row[5],
+                  case .integer(let inPlace) = row[7] else { continue }
+            let renderedAt = Date(timeIntervalSince1970: TimeInterval(seconds))
+            var commit: SourceCommit?
+            if case .text(let sha) = row[3] { commit = SourceCommit(sha: sha, dirty: dirty != 0) }
+            var reason: String?
+            if case .text(let text) = row[6] { reason = text }
+            renders[provider] = (
+                TargetState(
+                    renderedAt: renderedAt, written: written != 0, reason: reason, commit: commit,
+                    readsInPlace: inPlace != 0),
+                RenderRecord(source: source, renderedAt: renderedAt, commit: commit))
+        }
+        return renders
     }
 
     func recordCanaryRender(_ value: CanaryValue, for provider: Provider, at date: Date) throws {

@@ -143,6 +143,37 @@ exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `
 so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
 the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.
 
+### Push on change
+
+`ConfigPipeline` (`Config/ConfigPipeline.swift`, S-14) renders the source again once it settles
+([SPEC.md → Push on change](../SPEC.md#push-on-change)). The background agent runs it for the source set in
+Settings, and starts a new one when that setting changes.
+
+- **File events.** `SourceWatcher` (`Config/SourceWatcher.swift`) reads FSEvents through the `FileEvents`
+  protocol. It ignores git's own bookkeeping under `.git/` (except `HEAD`, `refs/` and `packed-refs`, so a
+  commit or a branch switch still counts), `.DS_Store`, and any target Croisquessein writes that sits inside the
+  source. Tests use `FakeFileEvents` and `ManualClock`, never the file system's own latency.
+- **Settle time.** Settings → Config source → settle time, 60 seconds by default. Each change starts the wait
+  again: two edits 20 seconds apart give one render 60 seconds after the second. A change during a render gives
+  one more render a settle time after it.
+- **Each render** writes both targets with one new canary value. Each tool whose target was written gets that
+  value and is **due**: it gets no work until a canary against it passes. A tool whose target was refused or
+  failed is **unconfigured** with the reason, keeps its previous value, and does not stop the other tool.
+- **The commit.** Each render records the source's `git rev-parse HEAD`, marked dirty when `git status
+  --porcelain -- .` lists any change in the source folder (or cannot be read). The generated header writes it
+  the same way, `<sha> (dirty)`. Claude Code reads its rules in place, so a later edit can reach a session that
+  started earlier: its record is marked `readsInPlace`, the commit at render time rather than a version it is
+  known to have seen. The store keeps each tool's latest render (`config_renders`).
+
+```sh
+swift run croisquessein-dev render --scenario Tests/Fixtures/scenarios/config-edit.json --export <tmp>/out.json
+```
+
+runs the real pipeline over a git copy of `Tests/Fixtures/source` on a manual clock: two edits 20 seconds apart,
+then one render 60 seconds after the second. It prints the render with its commit and canary and each tool's
+state (`due`), and exports both, with each tool's eligibility. A config scenario has `edit` and `advance` steps
+([D-27](../DECISIONS.md)).
+
 ## Claude Code sessions
 
 `ClaudeAdapter` (`Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`) runs one item's session headless and reads
@@ -151,9 +182,9 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
 
 | | |
 | --- | --- |
-| **Command** | `<claude> -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. A hand-off bundle is named at the end of the prompt |
+| **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt |
 | **Working directory** | The item's worktree |
-| **Environment** | Exactly what the caller passes (a `PATH` and a `HOME`), nothing of the app's own; S-25 narrows it to an allowlist. The adapter never reads, copies or stores a provider token |
+| **Environment** | Only the names the [environment policy](#environment) allows from what the caller passes, nothing else of the app's own. The adapter never reads, copies or stores a provider token |
 | **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result`, `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
 
 - **No line is dropped.** A line that is not JSON, a type the parser does not know (`tool_progress`, `system/api_retry`
@@ -195,9 +226,9 @@ the same event kinds and totals.
 
 | | |
 | --- | --- |
-| **Command** | `<codex> exec --json <prompt>`, `<codex>` as `CLILocator` found it. Sandbox and approval settings are the user's Codex config; the adapter adds none |
+| **Command** | `<codex> exec --json [--add-dir <path>]… <prompt>`, `<codex>` as `CLILocator` found it, with each path the [environment policy](#environment) lists. Sandbox and approval settings are the user's Codex config; the adapter adds none |
 | **Working directory** | The item's worktree (Codex refuses to run outside a git repository) |
-| **Environment** | As for Claude Code: exactly what the caller passes, a `PATH` and a `HOME`; never a token |
+| **Environment** | As for Claude Code: only the names the [environment policy](#environment) allows; never a token |
 | **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
 
 - **No line is dropped.** `turn.started` carries nothing and gives no event; a reasoning item, a to-do list, an
@@ -230,7 +261,7 @@ for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#
 | --- | --- |
 | **Command** | Claude Code: `<claude> -p --output-format stream-json --verbose <question>`. Codex: `<codex> exec --json --skip-git-repo-check <question>`, since the folder is not a git repository. The question is `What is the Croisquessein canary? Reply with the value only.` |
 | **Working directory** | A new empty folder under the temporary folder, removed afterwards, so only the user-level rules (and, for Claude Code, the canary file they import) are loaded |
-| **Environment** | As for the tool's sessions: exactly what the caller passes; never a token |
+| **Environment** | As for the tool's sessions: only the names the [environment policy](#environment) allows; never a token. No path is opened |
 | **Output** | The final reply: the last successful result's text, or the last message. It is trimmed of whitespace and one pair of backticks, then compared with the value last rendered for that tool |
 | **Store** | The `canaries` table: per tool, the value its files carry, when it was rendered, whether its canary is due, and the last canary's start time, the value asked, the answer, passed or failed and why |
 
@@ -324,7 +355,7 @@ the file either way, and F-09's acceptance checks it on a real machine.
 An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
 ledger's figures and history survive a relaunch.
 
-**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-27](../DECISIONS.md)). A session that ends at its limit gives a
+**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-31](../DECISIONS.md)). A session that ends at its limit gives a
 `LimitError` (`LimitError(provider:at:exit:events:)`), and `Ledger.recordLimit(_:)` cools the account:
 
 - **The window.** The one the message names (Claude Code's "session limit" is the five-hour window, its "weekly
@@ -405,6 +436,38 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubbor
 ```
 
 prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
+
+## Environment
+
+`EnvironmentPolicy` (`Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`) is what a session's CLI may see
+([SPEC.md → Safety](../SPEC.md#safety)). Each adapter launches through its own policy: the child's environment holds
+only the allowlisted names its caller's environment sets, and each listed path is opened with the CLI's directory
+permission option. The working directory is always the session's worktree. Each CLI keeps its normal config folder,
+so `HOME` passes through and the CLI signs in, and finds its hooks and skills, there.
+
+| | |
+| --- | --- |
+| **Variables, both CLIs** | `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR`, `USER`, when set |
+| **Variables, per CLI** | Claude Code: `CLAUDE_CONFIG_DIR`. Codex: `CODEX_HOME`. Each is set only when the user moved the CLI's config folder |
+| **Never passed** | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_REFRESH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, even when added in Settings: Croisquessein never reads, copies or stores a provider token |
+| **Paths** | None by default. Each listed path becomes `--add-dir <path>`, which both CLIs take: Claude Code to read and edit files there, Codex as a workspace root beside the working directory |
+| **Settings** | Settings → Environment, per CLI: variable names separated by spaces, commas or new lines, and paths one per line, with `~` for the home folder. A name that is not a valid variable name, or a path that is not absolute, is ignored. Stored as JSON under `environment.settings` in the `settings` table |
+
+Shared scripts, run and evidence folders, lease state, simulator tools and the git credentials a session pushes with
+are listed in Settings, not opened wholesale. A session that pushes over SSH needs `SSH_AUTH_SOCK` added; one that
+uses `gh` with a token in the environment needs `GH_TOKEN` added.
+
+**Doubles.** The fake CLIs' `#env NAME…` prints named variables and `#env-names` prints every name in the child's
+environment, without values ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#replaying-a-stream)). A
+scenario's `inherited` stands for Croisquessein's own environment and its `environment` for Settings → Environment;
+the fixture variable `CROISQUESSEIN_FIXTURE` is allowed on top:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/env-print.json --export <tmp>/out.json
+```
+
+The export's session shows `env-names: CROISQUESSEIN_ADDED CROISQUESSEIN_FIXTURE HOME LANG PATH`, the unlisted
+variable and the provider token unset, the worktree as its working directory, and both paths as `--add-dir` arguments.
 
 ## Worktrees
 
