@@ -137,7 +137,7 @@ private final class Results: @unchecked Sendable {
             environment: [
                 "PATH": "\(fixtureBin.path):/usr/bin:/bin", "HOME": home.path,
                 "CROISQUESSEIN_FIXTURE": Repository.fixture("streams/claude-complete.jsonl").path,
-            ])
+            ], policy: .fixture(.claudeCode))
         let launched = try adapter.launch(SessionRequest(item: "S-20", prompt: "Do the slice.", worktree: setup.folder))
         let reasons = Results()
         let session = setup.snapshotter.snapshotting(launched, worktree: setup.folder, every: .seconds(180)) { reason, result in

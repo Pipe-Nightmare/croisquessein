@@ -9,9 +9,9 @@ import Foundation
 /// line. The sandbox and approval settings are the user's, from the config Croisquessein
 /// renders; the adapter adds none.
 ///
-/// The child gets exactly `environment` and nothing of Croisquessein's own, so no token in the
-/// app's environment reaches it; the adapter never reads, copies or stores a provider token.
-/// S-25 narrows `environment` to the adapter's allowlist.
+/// The child gets only the names `policy` allows from `environment`, and nothing else of
+/// Croisquessein's own, so no token in the app's environment reaches it; the adapter never reads,
+/// copies or stores a provider token. Each path `policy` lists is opened with `--add-dir` (S-25).
 public struct CodexAdapter: AgentAdapter {
     /// What means "out of quota" for Codex. Each entry is quoted from Codex's own source,
     /// `codex-rs/protocol/src/error.rs` at
@@ -40,6 +40,9 @@ public struct CodexAdapter: AgentAdapter {
     /// The child's whole environment. It needs a `PATH` and a `HOME` (where Codex keeps its login
     /// and session logs).
     public let environment: [String: String]
+    /// What the child may see: the variable names passed from `environment`, and the paths
+    /// opened besides the worktree (Settings → Environment, S-25).
+    public let policy: EnvironmentPolicy
     /// The time zone a stated reset such as `try again at 3:45 PM` is read in: the user's own,
     /// as Codex writes it in local time.
     public let timeZone: TimeZone
@@ -54,7 +57,8 @@ public struct CodexAdapter: AgentAdapter {
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
         environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil,
-        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil
+        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil,
+        policy: EnvironmentPolicy = EnvironmentPolicy(provider: .codex)
     ) {
         self.executable = executable
         self.runner = runner
@@ -64,21 +68,22 @@ public struct CodexAdapter: AgentAdapter {
         self.usage = usage
         self.grace = grace
         self.verification = verification
+        self.policy = policy
     }
 
     public var provider: Provider { .codex }
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
-    /// The command line after the executable: `exec --json`, then the prompt with any hand-off
-    /// bundle named at its end.
+    /// The command line after the executable: `exec --json`, each path `policy` opens as
+    /// `--add-dir <path>`, then the prompt with any hand-off bundle named at its end.
     public func arguments(for request: SessionRequest) -> [String] {
-        ["exec", "--json", request.fullPrompt]
+        ["exec", "--json"] + policy.directoryArguments() + [request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {
         let process = try runner.start(ProcessRequest(
             executable: executable, arguments: arguments(for: request),
-            environment: environment, workingDirectory: request.worktree))
+            environment: policy.environment(from: environment), workingDirectory: request.worktree))
         let clock = self.clock
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
@@ -95,7 +100,8 @@ public struct CodexAdapter: AgentAdapter {
     /// `~/.codex/AGENTS.md` are loaded (S-13).
     public func canary(in folder: URL) throws -> AgentSession {
         let process = try runner.start(ProcessRequest(
-            executable: executable, arguments: canaryArguments(), environment: environment, workingDirectory: folder))
+            executable: executable, arguments: canaryArguments(), environment: policy.environment(from: environment),
+            workingDirectory: folder))
         let clock = self.clock
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: Canary.item, process: process, parser: parser)

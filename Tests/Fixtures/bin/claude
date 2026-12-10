@@ -34,6 +34,13 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         fi
       done
       ;;
+    '#env-names')
+      names=()
+      for variable in $(compgen -e | LC_ALL=C sort); do
+        case "$variable" in PWD | OLDPWD | SHLVL | _) ;; *) names+=("$variable") ;; esac
+      done
+      printf 'env-names: %s\n' "${names[*]}"
+      ;;
     '#'*)
       printf '%s (fixture): unknown directive: %s\n' "$name" "$line" >&2
       exit 65
