@@ -78,13 +78,13 @@ private struct Bench {
     func claude(_ stream: URL) -> ClaudeAdapter {
         ClaudeAdapter(
             executable: fixtureBin.appendingPathComponent("claude"), runner: runner, clock: clock,
-            environment: environment(stream))
+            environment: environment(stream), policy: .fixture(.claudeCode))
     }
 
     func codex(_ stream: URL) -> CodexAdapter {
         CodexAdapter(
             executable: fixtureBin.appendingPathComponent("codex"), runner: runner, clock: clock,
-            environment: environment(stream))
+            environment: environment(stream), policy: .fixture(.codex))
     }
 
     func checker(_ adapters: [any AgentAdapter]) -> CanaryChecker {

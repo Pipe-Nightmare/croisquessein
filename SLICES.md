@@ -140,7 +140,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
-| S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | SAFETY |
+| ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | S-27 | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | | LEDGER |
 | S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LEDGER |
@@ -407,35 +407,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Demonstrate** Scenario runs of `runaway-burn`, `runaway-spawn` and `ceiling`: each export shows the stop and its rule.
 
 **Out of scope** Setting these per account from the card S-57.
-
-### S-25 — A session sees only its allowlisted environment
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift` (launch
-through the policy); new `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and its line in
-`SettingsView.swift`; new `Tests/Fixtures/scenarios/env-print.json`; new
-`Tests/CroisquesseinKitTests/EnvironmentPolicyTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Safety → Environment](SPEC.md#safety): each adapter has an explicit environment allowlist; a session's
-working directory is its worktree; the other paths it needs (shared scripts, run and evidence folders, lease state,
-simulator tools, the git credentials it pushes with) are listed per adapter, not opened wholesale. Opened means each
-CLI's own directory permission options (for example extra allowed directories or writable roots): check the current
-flags for both CLIs. Each CLI keeps its normal config folder, so the home folder stays; moving it would move its hooks
-and skills. Croisquessein never reads, copies or stores provider tokens: its defaults pass no credential variables, and the
-CLIs sign in through their own config folders. The user may add variable names and paths in Settings.
-
-**Tests** in `EnvironmentPolicyTests.swift`, Swift Testing, with the fake CLI's `#env` directive:
-- the printed environment holds only the allowlisted names;
-- a variable set in Croisquessein's own environment but not allowlisted is absent;
-- a variable the user added in Settings is present;
-- the working directory is the session's worktree;
-- each listed path appears as the CLI's directory permission argument, and no unlisted path does.
-
-**Demonstrate** A scenario run of `env-print`: the export shows the child's environment names, working directory and
-arguments.
-
-**Out of scope** Runaway rules S-23 and S-24.
 
 ### S-27 — A limit error cools the account until its reset
 

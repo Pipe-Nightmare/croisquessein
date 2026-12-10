@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"fixture-env-1","model":"claude-fixture-1","cwd":"/fixture/worktree","tools":[],"uuid":"u-01"}
+#env-names
+#env CROISQUESSEIN_ADDED CROISQUESSEIN_UNLISTED ANTHROPIC_API_KEY
+{"type":"result","subtype":"success","is_error":false,"duration_ms":10,"num_turns":1,"result":"Printed the environment.","session_id":"fixture-env-1","total_cost_usd":0,"usage":{"input_tokens":1,"output_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}
