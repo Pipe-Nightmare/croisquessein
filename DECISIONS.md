@@ -321,6 +321,8 @@ so a demonstration runs under its own label and store. If S-59 registers the sam
 must boot out a job this route loaded first.
 **Affected items.** S-10; S-59 (replaces or wraps this route with registration).
 **Reconsider** when S-59 lands, or if macOS starts asking the user to approve `launchctl`-loaded agents.
+**Revisited** 2026-12-10 by S-59: the route stays for runs the login-item service does not hold (starting at
+login off, a scratch label or store, a failed registration); registering boots its job out first ([D-19](DECISIONS.md)).
 
 ## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
@@ -360,3 +362,29 @@ bypasses the ruleset. One pull request carries one slice or issue, titled with i
 2026-12-10. It left no pull request to record what landed, its checks or its captures, and it let
 an unchecked commit reach `master`.
 
+
+## D-19 · How does S-59 show starting at login and its Settings states without Greg at the Mac? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-59 lands with its relaunch-after-`kill -9` demonstration run under a scratch
+> service label, and with its two other demonstrations left to Greg's run of F-01: logging out and in to find the agent
+> before the app opens, and captures of Settings → Background service in each state. The row is struck; F-01's
+> acceptance already asks for the same login check. A run under another label or store folder never touches Login
+> Items, and S-10's `launchctl` route ([D-16](DECISIONS.md)) stays for every run that is not registered.
+**Context.** S-59's demonstration logs the user out and back in, and captures the Settings section enabled, not
+registered and waiting for approval, light and dark. The run is unattended on the maintainer's Mac. `SMAppService`
+registration adds a lasting item to his Login Items, and only macOS can put the agent into the approval or enabled
+state. The capture tool draws with `ImageRenderer`, which leaves AppKit-backed views such as a `Form`'s toggle blank.
+**Options considered.** (1) Register the real login item and log the session out: changes the maintainer's system and
+ends every other session on the machine. (2) Hold S-59 open until Greg runs it: the code and its tests are finished,
+and F-01's acceptance already waits on that same run. (3) Add a capture body for the Settings section and a status
+fixture to the capture tool: takes INTERFACE's `Capture/**` and the snapshot format for one slice's pictures, and
+still could not show what macOS draws. (4) Land with the parts that can run here and leave the rest to Greg's run
+(chosen).
+**Reasons.** Option 4 is the smallest reversible step. Relaunch after a crash comes from the list's `KeepAlive`,
+which both routes use, so a scratch label shows it without touching Login Items. Each Settings state's words, symbol
+and button are checked by `LoginRegistrationTests` against `FakeLoginRegistrar`.
+**Consequences.** Starting at login has not been seen on a real login until Greg's F-01 run; if `SMAppService` refuses
+the ad-hoc signed build, that run shows the reason in Settings, and the agent still runs through the `launchctl` route
+while the app is open. No Settings captures are committed.
+**Affected items.** S-59; F-01's acceptance; D-16 (its route stays as the fallback).
+**Reconsider** when Greg's F-01 run shows the agent missing after a login, or when a Settings capture body exists.
