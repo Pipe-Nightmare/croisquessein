@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "fixture.complete" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Vollständig" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Complete" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Completo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Complet" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "完了" } }
+      }
+    },
+    "fixture.missingJapanese" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "Ohne Japanisch" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Without Japanese" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin japonés" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sans japonais" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

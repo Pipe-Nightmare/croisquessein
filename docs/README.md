@@ -18,4 +18,5 @@ A native macOS dispatcher for AI coding agents.
 [Standards backlog](../FIX-BACKLOG.md) · [Agent instructions](../CLAUDE.md)
 
 Implementation, automated checks and the maintainer's acceptance are recorded separately.
-This is a planning preview: nothing is built or released yet.
+This is an early preview: the app builds and opens an empty window, and nothing is released
+yet. [DEVELOPMENT.md](DEVELOPMENT.md) covers building and testing it.

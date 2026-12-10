@@ -1,12 +1,39 @@
 #!/usr/bin/env bash
 # test/run.sh — Croisquessein's one check command, run the same way locally and in CI.
 #
-# Today: the planning checks (test/check_planning.py). The first code slice adds the app
-# build and its tests here, through the maintainer's build lease when
-# ~/.claude/scripts/build-lease.sh exists and plainly when it does not.
+# The planning and brand checks first, then the package tests (`swift test`) and the app build
+# (`xcodebuild` of the Croisquessein scheme into build/dd). The two heavy commands run through
+# the maintainer's build lease when ~/.claude/scripts/build-lease.sh is executable, and plainly
+# when it is not.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# swift and xcodebuild need a full Xcode. When the selected developer directory is only the
+# Command Line Tools and Xcode sits at its standard path, use that Xcode for this run.
+if [[ -z "${DEVELOPER_DIR:-}" && "$(xcode-select -p 2>/dev/null || true)" == */CommandLineTools* \
+      && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+
+lease="$HOME/.claude/scripts/build-lease.sh"
+heavy_step() {
+  if [[ -x "$lease" ]]; then
+    "$lease" --reason tool --label "croisquessein test/run.sh" -- "$@"
+  else
+    "$@"
+  fi
+}
 
 echo "== planning checks"
 python3 test/check_planning.py
 python3 test/check_brand.py
+
+echo "== package tests"
+heavy_step swift test
+
+echo "== app build"
+heavy_step xcodebuild -quiet \
+  -project App/Croisquessein.xcodeproj -scheme Croisquessein -configuration Debug \
+  -destination platform=macOS -derivedDataPath build/dd \
+  CODE_SIGN_IDENTITY=- build
+echo "built build/dd/Build/Products/Debug/Croisquessein.app"

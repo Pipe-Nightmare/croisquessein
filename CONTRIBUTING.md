@@ -20,9 +20,9 @@ contributor's run waits until the maintainer approves it.
 
 ## What you need
 
-A Mac on macOS 14 or later with Xcode, and `python3` for the planning checks. Until the first
-code slice lands, `./test/run.sh` checks the planning documents only (links, slice and feature
-IDs); after it, it builds and tests the app as well.
+A Mac on macOS 14 or later with Xcode, and `python3` for the planning checks. `./test/run.sh`
+checks the planning documents (links, slice and feature IDs), runs the package tests and
+builds the app; [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) explains each step.
 
 ## Slices, briefs and the spec
 

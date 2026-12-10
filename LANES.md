@@ -10,10 +10,13 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 
 | Slice | Lane | Needs |
 |---|---|---|
-| S-01 — The app builds, opens and is tested from a fresh clone | FOUNDATION | Xcode and Swift |
+| S-03 — A capture renders any view headless in either appearance | INTERFACE | SwiftUI and AppKit image rendering |
+| S-07 — The app wears its icon and menu bar glyph | DESIGN | Xcode's asset catalog and one line of Swift |
+| S-08 — Runtime state survives a relaunch | FOUNDATION | Swift and Apple's `SQLite3` module |
+| S-11 — Codex reads generated rules from the user's config source | AGENTS | Swift and file handling |
 
-**Next to open.** When S-01 lands: S-03 (INTERFACE), S-08 (FOUNDATION) and S-11 (AGENTS). When S-02 lands, with
-Greg's approval recorded: S-06 (DESIGN). When both have landed: S-07 (DESIGN), and S-04 once S-03 is in too.
+**Next to open.** S-01 and S-02 landed on 2026-12-10 (S-02 with Greg's look owed), opening S-03, S-07, S-08 and
+S-11. When S-03 lands: S-04 (INTERFACE). When Greg's approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
 (size class plus learned tokens) and [D-08](DECISIONS.md) (a cost order the user sets) were ruled on 2026-12-09 and are

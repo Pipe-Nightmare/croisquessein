@@ -2,7 +2,8 @@
 
 ## Requirements
 
-macOS 14 or later, Xcode with a Swift 6 toolchain, and `python3`.
+macOS 14 or later, Xcode with a Swift 6 toolchain, and `python3`. No third-party packages,
+at build or run time.
 
 ## The one command
 
@@ -10,15 +11,75 @@ macOS 14 or later, Xcode with a Swift 6 toolchain, and `python3`.
 ./test/run.sh
 ```
 
-It is the same command CI runs on every pull request. Today it runs the planning checks:
-every relative link in the Markdown resolves, every slice named in `LANES.md` exists in
-`SLICES.md`, and every feature in `ROADMAP-LINKS.md` appears in `ROADMAP.md`. The first code
-slice extends it to build the app and run its tests.
+It is the same command CI runs on every pull request and every push to `master`. In order:
 
-## What exists today
+1. **Planning checks** (`test/check_planning.py`): every relative link in the Markdown
+   resolves, every slice named in `LANES.md` exists in `SLICES.md`, and every feature in
+   `ROADMAP-LINKS.md` appears in `ROADMAP.md`. Then the **brand checks**
+   (`test/check_brand.py`) on `docs/brand/`.
+2. **Package tests**: `swift test`, Swift Testing suites under `Tests/`.
+3. **App build**: `xcodebuild` of the `Croisquessein` scheme with ad-hoc signing
+   (`CODE_SIGN_IDENTITY=-`), into `build/dd` (git ignores `build/`).
 
-The specification, roadmap, slices and lanes. No app code yet; the first slices in
-[LANES.md](../LANES.md) create the project, the test entry point and the design system.
+The script stops at the first failure and exits non-zero. When `xcode-select -p` points at
+the Command Line Tools and `/Applications/Xcode.app` exists, it uses that Xcode for the run.
+When `~/.claude/scripts/build-lease.sh` is executable (the maintainer's machine), the two
+heavy steps run through it; otherwise they run plainly.
+
+While developing, run the suite you touched, for example
+`swift test --filter LocalisationTests`, and the whole script once before landing.
+
+## Running the app
+
+After `./test/run.sh`, open the built app:
+
+```sh
+open build/dd/Build/Products/Debug/Croisquessein.app
+```
+
+It opens a window titled Croisquessein and a menu bar item of the same name. Or open
+`App/Croisquessein.xcodeproj` in Xcode and run the `Croisquessein` scheme.
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `Package.swift` | The package `Croisquessein`: everything except the app target |
+| `Sources/CroisquesseinKit` | The engine. Never imports SwiftUI |
+| `Sources/CroisquesseinUI` | The views, and their string tables in `Resources/<Area>.xcstrings` |
+| `Sources/CroisquesseinTestSupport` | Test doubles and fixture helpers; tests only |
+| `Sources/croisquessein-dev` | The dev tool: `swift run croisquessein-dev <command>` |
+| `Tests/CroisquesseinKitTests`, `Tests/CroisquesseinUITests` | Swift Testing suites |
+| `Tests/Fixtures` | Fixture files the tests read |
+| `App/Croisquessein.xcodeproj` | The app target and scheme. It refers to the package at `..` |
+| `App/Croisquessein/CroisquesseinApp.swift` | The app: composes the package's scenes, nothing more |
+
+The project refers to the root package as a local package, so a new source file goes into the
+package and never touches the project file.
+
+## The dev tool
+
+```sh
+swift run croisquessein-dev version
+```
+
+prints the package version (`AppIdentity.version`). Each subcommand is one entry in the
+`commands` list in `Sources/croisquessein-dev/main.swift`.
+
+## Strings
+
+Every user-facing string lives in a string catalog, one per area, under
+`Sources/CroisquesseinUI/Resources/`, with en, es, de, fr and ja values. `LocalisationTests`
+fails naming any key that lacks one. Look strings up in the package's bundle
+(`bundle: .module`); otherwise SwiftUI searches the app bundle and shows the raw key. The
+app's name, `AppIdentity.name`, is not translated.
+
+## Troubleshooting
+
+- **`could not build module '_DarwinFoundation1'`** or other module errors naming
+  `/Library/Developer/CommandLineTools/SDKs`: a `CPATH` (or `C_INCLUDE_PATH`) in your shell
+  points at the Command Line Tools SDK, which clashes with Xcode's. Run without it:
+  `env -u CPATH ./test/run.sh`.
 
 ## External commands and fixtures
 

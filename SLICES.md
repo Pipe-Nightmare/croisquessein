@@ -8,7 +8,7 @@ and metrics. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`]
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
-Nothing is built yet, so every path below is proposed by the slice that creates it and binding on the slices after it.
+Every path below is proposed by the slice that creates it until that slice lands, and binding on the slices after it.
 S-01 lays the shape: one Swift package at the root (`CroisquesseinKit` for the engine, which never imports SwiftUI;
 `CroisquesseinUI` for views; `CroisquesseinTestSupport` for test doubles; the `croisquessein-dev` tool) and a thin app in
 `App/Croisquessein.xcodeproj` that composes them, plus the background agent [D-06](DECISIONS.md) calls for (S-10).
@@ -114,7 +114,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 |---|---|---|---|---|---|
-| S-01 | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | | FOUNDATION |
+| ~~S-01~~ | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | 2026-12-10 | FOUNDATION |
 | S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | 2026-12-10, look owed | DESIGN |
 | S-03 | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | | INTERFACE |
 | S-04 | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | | INTERFACE |
@@ -173,42 +173,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
 | S-59 | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
-
-### S-01 — The app builds, opens and is tested from a fresh clone
-
-**Feature** F-01 — Native foundation, mapped in `ROADMAP-LINKS.md`.
-
-**Owns** new `Package.swift` (package `Croisquessein`, macOS 14, Swift 6: libraries `CroisquesseinKit`, `CroisquesseinUI`, test-only
-`CroisquesseinTestSupport`, executable `croisquessein-dev`, test targets `CroisquesseinKitTests`, `CroisquesseinUITests`); new
-`App/Croisquessein.xcodeproj` (app target and scheme `Croisquessein`) and `App/Croisquessein/CroisquesseinApp.swift`; new
-`Sources/CroisquesseinKit/AppIdentity.swift`, `Sources/CroisquesseinUI/EmptyWindow.swift`, `Resources/App.xcstrings`,
-`Sources/croisquessein-dev/main.swift` (subcommands; `version` only); new `AppIdentityTests.swift`,
-`LocalisationTests.swift`, `Tests/Fixtures/strings/missing-ja.xcstrings`; `test/run.sh`; `docs/DEVELOPMENT.md`.
-
-**Context** [Scope and principles](SPEC.md#scope-and-principles): Swift and Apple frameworks only, no third-party
-packages, at build or run time. `CroisquesseinKit` never imports SwiftUI; the app target only composes, so nearly every test
-runs under `swift test`. The project refers to the root package as a local package at `..`, the way package
-repositories ship example apps, so a new source file never touches the project file; if the installed Xcode refuses
-that, move the package into a folder and update the paths in SLICES.md and LANES.md in the same pull request. The
-window is a `WindowGroup` and the menu bar item a `MenuBarExtra`, both titled from `AppIdentity.name`.
-`test/run.sh` keeps the planning checks first, then runs `swift test` and an `xcodebuild` of the scheme with
-`-derivedDataPath build/dd` (git ignores `build/`). When `~/.claude/scripts/build-lease.sh` is executable, each of
-those two commands runs as `"$lease" --reason tool --label "croisquessein test/run.sh" -- <command>`; otherwise plainly.
-Traps: GitHub's runner has no signing identity, so build with ad-hoc signing (`CODE_SIGN_IDENTITY=-`); a string in a
-package resource must be looked up with `bundle: .module`, or SwiftUI searches the app bundle and shows the raw key.
-
-**Tests** Swift Testing:
-- `AppIdentityTests.swift`: the window title and the menu bar label both come from `AppIdentity.name`, "Croisquessein";
-- `LocalisationTests.swift`: every key in every `Sources/CroisquesseinUI/Resources/*.xcstrings` has en, es, de, fr and ja
-  values, and the fixture table missing `ja` for one key fails the same check, naming the key;
-- the empty window's one string ("No work source set yet") resolves from the package bundle in en, not as its key;
-- `croisquessein-dev version` prints the package version and exits 0.
-`test/run.sh` itself is not unit-tested: show it exits non-zero on a deliberately failing test, then revert that.
-
-**Demonstrate** `./test/run.sh` from a fresh clone passes, as does the pull request's CI run. Open
-`build/dd/Build/Products/Debug/Croisquessein.app`: a window and a menu bar item, both "Croisquessein" (an attended step).
-
-**Out of scope** Captures S-03, state S-08, CLIs and the clock S-09, the icon S-07, staying up S-10.
 
 ### S-02 — Croisquessein's mark and app icon
 
