@@ -162,6 +162,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 ```json
 {
   "format": 1,
+  "currentVersion": "v1.0.0",
   "items": [
     {
       "id": "S-14",
@@ -186,11 +187,12 @@ The work-source adapter runs a command the user sets that prints one repository'
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `format` | yes | `1`. A newer format is refused whole |
+| `currentVersion` | no | The slice version being built, for example `v1.0.0`. Absent, `null` or blank: none, and no slice is eligible |
 | `id` | yes | The item's id, not empty, unique in the list |
 | `title`, `repository`, `version`, `lane` | yes | Text, shown as given |
 | `class` | yes | The rank from [Order](../SPEC.md#order): 0 decision owed, 1 defect at P1 or P2, 2 slice, 3 roadmap feature, 4 standards violation, 5 chore or P3 defect, 6 coverage gap, 7 refactor candidate |
 | `tier` | no | 1, 2 or 3. Absent or `null` reads *untiered*, treated as tier 2 |
-| `waitsOnItems`, `waitsOnDecisions` | no | Ids this item waits on; absent means none |
+| `waitsOnItems`, `waitsOnDecisions` | no | Ids this item still waits on; absent means none. The command lists only open waits: every id listed keeps the row from being eligible |
 | `ownedPaths` | no | Paths the item may change; absent means none |
 | `landing` | yes | Where and how it lands, compared as text (`origin/master`, `merge-queue`) |
 | `placement` | no | `first` (a broken master, a change to the gate or landing tools) or `lastAlone` (timing work) |
@@ -206,6 +208,14 @@ The work-source adapter runs a command the user sets that prints one repository'
   time limit or output that is not a queue records the failure and when it happened; the last good queue is kept,
   marked stale, with the time it was read, so its age shows. A command that has never succeeded reads *failed*.
   `WorkSource.update(_:)` drops a command's answer when the command itself changes.
+- **The order** (S-40, `Sources/CroisquesseinKit/Loop/Order.swift`, [D-17](../DECISIONS.md)). After each good read
+  `QueueState.order` holds the next item, every eligible id in order, and each skipped row with its reasons: a
+  decision owed (it goes to the gate, never to a worker), a listed wait on an item or a decision, a slice of a version
+  other than `currentVersion`, or a slice with no `currentVersion` named. A `lastAlone` row that comes next is marked
+  `runsAlone`. When the queue holds no slice of `currentVersion`, `newCutOwed` names that version: Croisquessein never
+  starts the next version itself, though other eligible work still comes next. `WorkSource.dispatch(_:reason:)` checks
+  a dispatch against the order and logs one that departs from it in `QueueState.departures` with its reason
+  (`chosen by hand` by default) and the skip reasons it overrides; a decision owed is refused.
 - **Who calls it.** The loop calls `itemBoundary()` after every item. Until the run service and the loop exist
   (S-10, S-42) nothing in the app runs the commands; Settings only stores them.
 

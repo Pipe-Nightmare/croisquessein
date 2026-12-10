@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-30",
+      "title": "Croisquessein knows each account's next reset",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "waitsOnItems": [
+        "S-28",
+        "S-29"
+      ],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-30",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-31",
+      "title": "The work source fills the queue",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "waitsOnDecisions": [
+        "D-92"
+      ],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-31",
+      "skill": "do-slice"
+    },
+    {
+      "id": "D-92",
+      "title": "Which recheck window is the default?",
+      "repository": "example/alpha",
+      "class": 0,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "landing": "origin/master",
+      "brief": "DECISIONS.md#d-92"
+    },
+    {
+      "id": "CH-05",
+      "title": "Time a scenario run on a quiet machine",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "placement": "lastAlone",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    }
+  ]
+}

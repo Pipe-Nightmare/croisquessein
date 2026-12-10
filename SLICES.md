@@ -153,7 +153,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | LOOP |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | INTERFACE |
 | S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
-| S-40 | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | | LOOP |
+| ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | S-41 | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | | LOOP |
 | S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
@@ -1149,36 +1149,6 @@ never by colour alone in the bar; the open menu may use the palette.
 light and a dark menu bar. *Greg's look.*
 
 **Out of scope** Inbox count S-51; starting a run S-45.
-
-### S-40 — The ranked order picks the next item
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/Order.swift`; `QueueState.swift` (the next item and each skip reason); new
-`Tests/Fixtures/queues/order-*.json`, `Tests/Fixtures/scenarios/order.json`; new
-`Tests/CroisquesseinKitTests/OrderTests.swift`.
-
-**Context** [Order](SPEC.md#order): rank 0 to 7, slices in dependency order within the current version; a broken master
-and changes to the gate or landing tools go first; timing work goes last and runs alone; rows waiting on another item
-or a decision are not eligible. Croisquessein never starts the next slice version: an emptied version means a new cut is
-owed. A decision owed (rank 0) is never given to a worker; it goes to the gate (S-44). Departing from the order needs a
-logged reason, which a hand dispatch (S-34) already gives as "chosen by hand". The first-or-last flags come from S-31's
-queue contract; Croisquessein reads them, never infers them. S-31 already sorts the queue by placement, then class
-(`QueueItem.ranked`); this slice decides eligibility on top of it. If S-16 has landed, also write S-31's
-`Tests/Fixtures/scenarios/queue-read.json` and the scenario runner's work-source step; if not, demonstrate `order` in
-`OrderTests.swift` as S-31 did ([D-15](DECISIONS.md)).
-
-**Tests** in `OrderTests.swift`, Swift Testing:
-- the next item is the highest-ranked eligible row;
-- a row waiting on an item and one waiting on a decision are skipped, each with its reason;
-- a first-flagged row goes before rank 1; a timing row goes last and is marked to run alone;
-- a decision owed is never returned as work;
-- with the current version's slices all done, the answer is "new cut owed", never a slice of the next version;
-- a hand dispatch out of order is logged with its reason.
-
-**Demonstrate** A scenario run of `order`: the export lists the next item and every skip reason for each fixture queue.
-
-**Out of scope** Outcomes S-41; tiers S-48.
 
 ### S-41 — Outcomes are confirmed on the remote
 

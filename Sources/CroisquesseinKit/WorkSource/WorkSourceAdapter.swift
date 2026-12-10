@@ -102,6 +102,8 @@ public struct WorkSourceCommand: Sendable {
 public struct QueueReading: Equatable, Sendable {
     public var items: [QueueItem]
     public var refused: [Refusal]
+    /// The slice version the command names as current, or nil when it names none (S-40).
+    public var currentVersion: String?
 }
 
 /// The work-source adapter: runs the queue command and reads its JSON (`docs/ADAPTERS.md#work-source`).
@@ -124,11 +126,14 @@ public struct WorkSourceAdapter: Sendable {
     public static func parse(_ output: String) -> Result<QueueReading, CommandFailure.Problem> {
         struct Document: Decodable {
             let format: Int
+            let currentVersion: String?
             let items: [RowSlot<QueueItem>]
         }
         return decodeDocument(Document.self, from: output, format: \.format).map { document in
             let (items, refused) = RowSlot.split(document.items)
-            return QueueReading(items: QueueItem.ranked(items), refused: refused)
+            let current = document.currentVersion?.trimmingCharacters(in: .whitespaces)
+            return QueueReading(
+                items: QueueItem.ranked(items), refused: refused, currentVersion: current?.isEmpty == false ? current : nil)
         }
     }
 }
@@ -249,6 +254,8 @@ public actor WorkSource {
         if settings.queueCommand != self.settings.queueCommand {
             state.items = []
             state.refusedItems = []
+            state.currentVersion = nil
+            state.order = nil
             state.queueRead = CommandRead(isSet: Self.isSet(settings.queueCommand))
         }
         if settings.decisionsCommand != self.settings.decisionsCommand {
@@ -274,6 +281,8 @@ public actor WorkSource {
             case .success(let reading):
                 state.items = reading.items
                 state.refusedItems = reading.refused
+                state.currentVersion = reading.currentVersion
+                state.order = Order.decide(reading.items, currentVersion: reading.currentVersion)
                 state.queueRead = CommandRead(isSet: true, readAt: clock.now)
             case .failure(let problem):
                 state.queueRead.failure = CommandFailure(at: clock.now, problem: problem)
@@ -293,6 +302,16 @@ public actor WorkSource {
         return state
     }
 
+    /// Checks a dispatch of `id` against the order over the last good queue. A departure from the
+    /// order is logged in `state.departures` with `reason`, and returned; the order's own next row
+    /// returns nil. A decision owed, or an id the queue does not hold, is refused and nothing is logged.
+    @discardableResult
+    public func dispatch(_ id: String, reason: String = OrderDeparture.byHand) throws(DispatchRefusal) -> OrderDeparture? {
+        let order = state.order ?? Order.decide(state.items, currentVersion: state.currentVersion)
+        let departure = try order.departure(dispatching: id, in: state.items, reason: reason, at: clock.now)
+        if let departure { state.departures.append(departure) }
+        return departure
+    }
     private static func isSet(_ command: String) -> Bool {
         !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

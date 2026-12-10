@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-21",
+      "title": "Everything a session leaves is captured on exit",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "tier": 2,
+      "waitsOnItems": [
+        "S-20"
+      ],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-21",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-22",
+      "title": "A stopped item resumes on the other account",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "tier": 3,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-22",
+      "skill": "do-slice"
+    },
+    {
+      "id": "I-07",
+      "title": "The menu bar count lags a landing",
+      "repository": "example/alpha",
+      "class": 1,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 1,
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "D-91",
+      "title": "Which reserve is the default?",
+      "repository": "example/alpha",
+      "class": 0,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "landing": "origin/master",
+      "brief": "DECISIONS.md#d-91"
+    },
+    {
+      "id": "S-23",
+      "title": "A stuck session is stopped and parked",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "waitsOnDecisions": [
+        "D-91"
+      ],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-23",
+      "skill": "do-slice"
+    },
+    {
+      "id": "GATE-02",
+      "title": "Master is broken: the landing tool rejects every push",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 3,
+      "placement": "first",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "CH-04",
+      "title": "Time the full gate on a quiet machine",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "placement": "lastAlone",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "S-60",
+      "title": "The first slice of the next version",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.1.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-60",
+      "skill": "do-slice"
+    },
+    {
+      "id": "CH-03",
+      "title": "Rename the fixture folders",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 1,
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    }
+  ]
+}

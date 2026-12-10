@@ -291,6 +291,9 @@ would use, and nothing is built that S-16 would have to undo.
 lands before S-16. Whoever writes `queue-read.json` adds the scenario runner's work-source step it needs.
 
 **Affected items.** S-31; S-16 (owns the scenario format); S-40 (the next LOOP slice with a scenario demonstration).
+S-40 landed before S-16 too, so its `order` demonstration runs as
+`OrderTests.theExportListsTheNextItemAndEverySkipReason` over `Tests/Fixtures/queues/order-*.json`; the next LOOP slice
+with a scenario demonstration that lands after S-16 writes `Tests/Fixtures/scenarios/queue-read.json` and `order.json`.
 
 **Reconsider** when S-16 lands: the next LOOP slice with a scenario demonstration writes `queue-read.json` and closes
 this.
@@ -318,3 +321,29 @@ so a demonstration runs under its own label and store. If S-59 registers the sam
 must boot out a job this route loaded first.
 **Affected items.** S-10; S-59 (replaces or wraps this route with registration).
 **Reconsider** when S-59 lands, or if macOS starts asking the user to approve `launchctl`-loaded agents.
+
+## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The queue command names the current slice version in an optional top-level
+> `currentVersion` field. A slice of any other version is not eligible; with no `currentVersion`, no slice is. A row is
+> not eligible while it lists any id in `waitsOnItems` or `waitsOnDecisions`: the command lists only open waits, and
+> Croisquessein does not check them against the rest of the queue or the decisions command.
+**Context.** S-40 must answer "new cut owed" once the current version's slices are done, never a slice of the next
+version, and skip rows waiting on an item or a decision. S-31's queue contract carries each row's `version` and waits
+but says neither which version is current nor whether a listed wait is still open. SPEC.md says Croisquessein never
+parses tracker files and reads the queue's flags rather than inferring them.
+**Options considered.** For the version: (1) `currentVersion` in the queue output (chosen); (2) a setting in
+Croisquessein, which the user must keep in step with the tracker by hand; (3) the lowest version among the queue's
+slices, which turns into the next version the moment the current one empties, exactly what the order forbids. For
+waits: (a) every listed id holds the row (chosen); (b) only ids still present in the queue or the owed-decision list
+hold it, which would release a row whose dependency is open but not printed (built, parked, in another repository).
+**Reasons.** (1) keeps the tracker the one source of truth and is backwards compatible: format 1 ignores unknown
+fields, so older commands still parse and simply place no slice. (a) fails safe: a wrongly held row costs one skipped
+item and shows its reason; a wrongly released one sends a worker after unlanded work.
+**Consequences.** A command that omits `currentVersion` gets no slices dispatched and no cut reported; the skip reason
+says why. A command must drop a wait once it is met, or the row never becomes eligible. `docs/ADAPTERS.md#work-source`
+documents both.
+**Affected items.** S-40; S-31's queue contract; the reference setup's queue command (adds `currentVersion`); S-42
+and S-44 (the plan and the version-emptied digest read `QueueState.order`).
+**Reconsider** when the reference command cannot print open waits only, or Greg wants the current version set in the
+app.

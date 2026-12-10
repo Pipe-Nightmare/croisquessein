@@ -13,10 +13,18 @@ public struct QueueState: Codable, Equatable, Sendable {
     public var decisions: [OwedDecision]
     public var refusedDecisions: [Refusal]
     public var decisionsRead: CommandRead
+    /// The slice version the queue command names as current (S-40), or nil when it names none.
+    public var currentVersion: String?
+    /// The ranked order over the last good queue (S-40): the next item and why each other row is
+    /// skipped. Nil until the queue has been read.
+    public var order: OrderDecision?
+    /// Every dispatch that departed from the order, oldest first, each with its reason (S-40).
+    public var departures: [OrderDeparture]
 
     public init(
         items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
-        decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead()
+        decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead(),
+        currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = []
     ) {
         self.items = items
         self.refusedItems = refusedItems
@@ -24,10 +32,19 @@ public struct QueueState: Codable, Equatable, Sendable {
         self.decisions = decisions
         self.refusedDecisions = refusedDecisions
         self.decisionsRead = decisionsRead
+        self.currentVersion = currentVersion
+        self.order = order
+        self.departures = departures
+    }
+
+    /// The row a worker takes next, or nil when none is eligible or the queue is unread.
+    public var nextItem: QueueItem? {
+        order?.next.flatMap { next in items.first { $0.id == next.id } }
     }
 
     private enum CodingKeys: String, CodingKey {
         case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
+        case currentVersion, order, departures
     }
 
     /// Every part is optional, so a hand-written state file names only what it shows.
@@ -39,6 +56,9 @@ public struct QueueState: Codable, Equatable, Sendable {
         decisions = try container.decodeIfPresent([OwedDecision].self, forKey: .decisions) ?? []
         refusedDecisions = try container.decodeIfPresent([Refusal].self, forKey: .refusedDecisions) ?? []
         decisionsRead = try container.decodeIfPresent(CommandRead.self, forKey: .decisionsRead) ?? CommandRead()
+        currentVersion = try container.decodeIfPresent(String.self, forKey: .currentVersion)
+        order = try container.decodeIfPresent(OrderDecision.self, forKey: .order)
+        departures = try container.decodeIfPresent([OrderDeparture].self, forKey: .departures) ?? []
     }
 }
 
