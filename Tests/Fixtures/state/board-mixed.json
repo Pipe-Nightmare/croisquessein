@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "GATE-01",
+        "title": "Master is broken: the gate fails on a clean clone",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "v1.0.0",
+        "lane": "FOUNDATION",
+        "tier": 3,
+        "landing": "origin/master",
+        "placement": "first",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "D-90",
+        "title": "Which watcher interval is the default?",
+        "repository": "example/alpha",
+        "class": 0,
+        "version": "v1.0.0",
+        "lane": "FOUNDATION",
+        "landing": "origin/master",
+        "brief": "DECISIONS.md#d-90"
+      },
+      {
+        "id": "B-01",
+        "title": "A render test fails under load",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.0.0",
+        "lane": "AGENTS",
+        "tier": 1,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "S-16",
+        "title": "A Claude Code session runs headless and is understood",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "AGENTS",
+        "tier": 3,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-16",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-14",
+        "title": "The watcher snapshots every few minutes",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "AGENTS",
+        "tier": 1,
+        "waitsOnItems": [
+          "S-16"
+        ],
+        "waitsOnDecisions": [
+          "D-90"
+        ],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-14",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-17",
+        "title": "The Codex adapter runs a session too",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "AGENTS",
+        "tier": 2,
+        "waitsOnItems": [
+          "S-16"
+        ],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-17",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-32",
+        "title": "The board",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "INTERFACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-32",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-15",
+        "title": "The Config view",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "INTERFACE",
+        "waitsOnItems": [
+          "S-14"
+        ],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-15",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-33",
+        "title": "One card per account",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "INTERFACE",
+        "tier": 2,
+        "waitsOnItems": [
+          "S-32"
+        ],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-33",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-40",
+        "title": "The ranked order picks the next item",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "LOOP",
+        "tier": 3,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-40",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-37",
+        "title": "Dispatch lets Croisquessein choose the account",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "LOOP",
+        "tier": 3,
+        "waitsOnItems": [
+          "S-32",
+          "S-40"
+        ],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-37",
+        "skill": "do-slice"
+      },
+      {
+        "id": "CH-02",
+        "title": "Time the full gate on a quiet machine",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "v1.0.0",
+        "lane": "FOUNDATION",
+        "landing": "origin/master",
+        "placement": "lastAlone",
+        "skill": "fix-issue"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-10T12:12:00Z",
+      "failure": {
+        "at": "2026-12-10T14:58:00Z",
+        "problem": {
+          "exited": {
+            "_0": 128,
+            "stderr": "fatal: unable to access 'https://github.com/example/alpha/': Could not resolve host: github.com"
+          }
+        }
+      }
+    },
+    "decisions": [
+      {
+        "id": "D-90",
+        "title": "Which watcher interval is the default?",
+        "repository": "example/alpha",
+        "citedBy": [
+          "S-14"
+        ]
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-10T12:12:00Z"
+    }
+  }
+}

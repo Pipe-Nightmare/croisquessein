@@ -161,6 +161,27 @@ writes `motion-light-0.png` to `motion-light-1.png` and `motion-light-strip.png`
 `--appearance dark` gives the dark strip. **Approval:** Greg's look at the motion specimen is
 owed ([D-09](../DECISIONS.md)).
 
+## The board
+
+The board ([`Board/`](../Sources/CroisquesseinUI/Board/)) draws `QueueState` alone: one column
+per class and lane, in class rank then lane order, with cards in queue order. Each card wears its
+tier's role down its leading edge and beside its tier word; an untiered card has a dashed
+`textSecondary` edge, a dashed circle and the word "Untiered". Its status is a symbol in a role
+and a word: eligible (`textPrimary`), waiting on an item (`statusWaiting`), waiting on a decision
+(`statusAttention`), running, built (their status roles) and parked (`statusFailed`). Running,
+built and parked come from Croisquessein's own state, which later slices supply
+([D-19](../DECISIONS.md)). Hovering a card raises it to `raised` with a ring in its tier's role and
+draws its lines, beneath the cards, to each item it waits on and each that waits on it; nothing
+else draws a line. A stale queue shows its age and the failure in a banner on `raised`.
+
+```sh
+swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/board-mixed.json \
+  --focus S-14 --appearance light --out /tmp/captures
+```
+
+and the same with `--appearance dark`, and with `board-empty.json` and no `--focus`, give the
+board's capture pairs. **Approval:** Greg's look at the board is owed ([D-09](../DECISIONS.md)).
+
 ## Changing a value
 
 Edit `Palette.swift` and this page together, then run

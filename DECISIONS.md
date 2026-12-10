@@ -359,4 +359,27 @@ bypasses the ruleset. One pull request carries one slice or issue, titled with i
 **Rejected:** pushing a rebased branch straight to `master`, the route every slice took until
 2026-12-10. It left no pull request to record what landed, its checks or its captures, and it let
 an unchecked commit reach `master`.
-
+## D-19 · Where do the board's running, built and parked statuses come from before their slices land? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The board reads only `QueueState`, which gives eligible, waiting on an item and
+> waiting on a decision. Running, built and parked are Croisquessein's own state: `BoardViewModel` takes them as an
+> optional `progress` map that wins over the queue's waits, and nothing passes one until Sessions (S-35), outcomes
+> (S-41) and parking (S-23, S-37) do. All six statuses have their role, symbol and word now, checked by
+> `BoardViewModelTests`; the board's capture pair shows the three the queue can give.
+**Context.** S-32's brief lists six statuses (eligible, waiting on an item, waiting on a decision, running, built,
+parked) and says "Read only `QueueState` (S-31)". S-31's queue contract has no field for whether Croisquessein is
+running an item, has built it or has parked it, and the slices that know those things have not landed.
+**Options considered.** (1) Add a status field to the queue contract: the work source does not know what Croisquessein
+is doing, and the contract is S-31's. (2) Add a board progress section to `CroisquesseinSnapshot` now, so a fixture can
+show all six: a state shape S-35 and S-41 would have to replace with their own. (3) Hold S-32 until S-35 and S-41
+land: stalls the INTERFACE lane and S-34, S-47 and S-58 behind slices that do not block the board's design. (4) Define
+all six statuses and take Croisquessein's progress as an input that later slices supply (chosen).
+**Reasons.** Option 4 is the smallest reversible step: the queue stays the only state read, every status's look is
+fixed and tested, and the slices that own sessions, outcomes and parking wire their state in without changing the
+board.
+**Consequences.** Until S-35 or S-41 lands, the running app's board never shows running, built or parked, and Greg's
+look at the capture pair sees those three only in `BoardViewModelTests`, not in a picture. The snapshot gains an
+optional `now`, so the stale age (and S-33's countdowns) come from the state, never the clock.
+**Affected items.** S-32; S-35, S-41, S-23 and S-37 (pass their state to `BoardViewModel(progress:)`); S-47 (the
+landed state).
+**Reconsider** when S-35 or S-41 lands, or if Greg wants all six statuses in the board's capture pair before then.

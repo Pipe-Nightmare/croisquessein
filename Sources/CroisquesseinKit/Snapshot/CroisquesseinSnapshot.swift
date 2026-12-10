@@ -16,20 +16,26 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var accounts: AccountsState
     /// The ranked queue and owed decisions from the work source (S-31). Absent: no work source set.
     public var queue: QueueState
+    /// The moment the snapshot describes (S-32). Views compute ages and countdowns from it, never
+    /// from the wall clock, so a capture of the same state draws the same pixels. ISO 8601 text in
+    /// a state file. Absent: nil, and each view says what it falls back to.
+    public var now: Date?
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
-        queue: QueueState = QueueState()
+        queue: QueueState = QueueState(), now: Date? = nil
     ) {
         self.version = version
         self.accounts = accounts
         self.queue = queue
+        self.now = now
     }
 
     private enum CodingKeys: String, CodingKey {
         case version
         case accounts
         case queue
+        case now
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -38,6 +44,17 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         version = try container.decode(Int.self, forKey: .version)
         accounts = try container.decodeIfPresent(AccountsState.self, forKey: .accounts) ?? AccountsState()
         queue = try container.decodeIfPresent(QueueState.self, forKey: .queue) ?? QueueState()
+        now = try container.decodeIfPresent(String.self, forKey: .now).map {
+            try ISO8601Text.date($0, key: CodingKeys.now, in: container)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(version, forKey: .version)
+        try container.encode(accounts, forKey: .accounts)
+        try container.encode(queue, forKey: .queue)
+        try container.encodeIfPresent(now.map(ISO8601Text.text), forKey: .now)
     }
 
     /// The state before any work source is set: nothing to show yet.

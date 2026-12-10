@@ -39,6 +39,8 @@ public enum ViewCatalog {
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
             CatalogEntry("specimen") { _ in Specimen() },
             CatalogEntry("motion") { _ in MotionSpecimen() },
+            CatalogEntry("board", placement: .sidebar(title: { BoardStrings.string("board.title") },
+                                                      symbol: "rectangle.split.3x1")) { BoardView(snapshot: $0) },
         ]
     }
 
