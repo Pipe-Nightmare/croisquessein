@@ -56,12 +56,23 @@ private final class ClaudeHome {
         try #require(process.terminationStatus == 0, "git \(arguments) failed")
     }
 
-    /// Every entry under the source with its bytes and modification time.
+    /// Every entry in the source's working tree with its bytes and modification time.
+    ///
+    /// The `.git` folder is left out (B-01). Git and the tools hooked into it own that folder and
+    /// may write there at any moment: a git `trace2` listener configured for the user, for one,
+    /// adds `.git/ai/logs` and `.git/ai/working_logs` to a fresh repository some time after a git
+    /// command runs in it (25 seconds on a loaded machine), so a snapshot taken across a render
+    /// depended on how fast that listener was. The render's promise is about the source's own
+    /// files, which is what this compares.
     func sourceState() throws -> [String: String] {
         var state: [String: String] = [:]
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         let walker = try #require(FileManager.default.enumerator(at: source, includingPropertiesForKeys: keys))
         for case let url as URL in walker {
+            if url.lastPathComponent == ".git" {
+                walker.skipDescendants()
+                continue
+            }
             let values = try url.resourceValues(forKeys: Set(keys))
             let stamp = values.contentModificationDate?.timeIntervalSince1970 ?? 0
             let bytes = values.isRegularFile == true ? try Data(contentsOf: url).base64EncodedString() : "folder"
@@ -209,6 +220,26 @@ private final class ClaudeHome {
         _ = try temp.render(CanaryValue.random())
         #expect(try temp.sourceState() == before)
         #expect(try String(contentsOf: temp.canaryFile, encoding: .utf8).contains(canary.value) == false)
+    }
+
+    @Test func aWriteInsideGitDuringARenderIsNotTheRendersChange() throws {
+        // B-01: what a git hook or listener does to `.git` mid-render must not fail the check above.
+        let temp = try ClaudeHome(fixture: "importing")
+        try temp.git("init", "--quiet")
+        let before = try temp.sourceState()
+        _ = try temp.render()
+        try temp.write("written by a listener\n", to: temp.source.appendingPathComponent(".git/ai/working_logs/x"))
+        #expect(try temp.sourceState() == before)
+    }
+
+    @Test func aChangedSourceFileIsSeenByTheSourceState() throws {
+        let temp = try ClaudeHome(fixture: "importing")
+        try temp.git("init", "--quiet")
+        let before = try temp.sourceState()
+        try temp.write("@AGENTS.md\nchanged\n", to: temp.claudeRules)
+        #expect(try temp.sourceState() != before)
+        try temp.write("new\n", to: temp.source.appendingPathComponent("docs/new.md"))
+        #expect(try temp.sourceState().keys.contains { $0.hasSuffix("/source/docs/new.md") })
     }
 
     @Test func settingsDefaultToAHomeCanaryFileAndItsImportLine() {

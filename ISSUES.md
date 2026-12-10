@@ -10,7 +10,6 @@ Priority: P1 loses data or blocks required delivery; P2 correctness/reproducibil
 
 | ID | Sev | Evidence and next action |
 |---|---|---|
-| B-01 | P2 | Lane AGENTS. `ClaudeRenderTargetTests.noFileInTheSourceFolderChangesDuringARender` (S-12) failed twice in S-10's full `./test/run.sh` under machine load, passes alone and on CI. Make it independent of load and of concurrent suites (its own temporary folder, no wall-clock window), and show it passing in a full run. |
 
 ## Housekeeping
 
