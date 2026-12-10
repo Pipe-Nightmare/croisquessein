@@ -37,6 +37,7 @@ the views that use them.
 | Tiers, sizing and escalation | F-13; Tier and size fields read from slices, eligibility by tier, sizing against capacity, escalation after two failures. | F-13: 0/2 slices; open: S-48, S-49; acceptance: pending; A tier-1 item goes to the cheaper eligible account and a failing item escalates with its reason logged. |
 | Inbox, notifications and morning summary | F-14; One inbox for owed decisions, gate digests, built items, runaway stops and failed canaries; Mac notifications with quiet hours; the morning summary. | F-14: 0/4 slices; open: S-51, S-52, S-53, S-54; acceptance: pending; Greg answers a real owed decision from the inbox and receives the morning summary after a real run. |
 | Metrics and config versioning | F-15; Per-account metrics over 7 and 30 days, split by config commit, and the Metrics view. | F-15: 0/2 slices; open: S-55, S-56; acceptance: pending; Greg reads a week of real figures per account and compares two config commits. |
+| Continuous improvement | F-19; Measured friction per session, improvement notes in each worker's receipt, recurring friction raised as candidates in the inbox and digests, accepted candidates filed through the user's command and given a turn each milestone, and each accepted improvement checked against its baseline. | F-19: 0/7 slices; open: S-60, S-61, S-62, S-63, S-64, S-65, S-66; acceptance: pending; Greg accepts a real candidate raised by a real run, and later reads whether the improvement moved its figure. |
 
 ## v1.1.0 — More providers
 

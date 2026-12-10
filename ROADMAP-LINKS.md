@@ -5,10 +5,11 @@ keeps product scope and prose; this file records which work fulfils that scope.
 IDs are never reused. Titles and milestone headings match ROADMAP.md after removing
 completion marks. Several features may require the same slice.
 
-v1.0.0's fifteen features, F-01 to F-15, map to S-01..S-59 in [SLICES.md](SLICES.md) with no construction left
+v1.0.0's sixteen features, F-01 to F-15 and F-19, map to S-01..S-66 in [SLICES.md](SLICES.md) with no construction left
 unsliced. Every acceptance is pending: each is Greg's own use on his Mac, recorded apart from slices landing. S-18
-serves F-06 and F-08, and S-24 serves F-08 and F-09. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped
-here; their roadmap rows say "not sliced".
+serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 belongs to v1.0.0 although its ID follows v1.1.0's, since
+IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
+rows say "not sliced".
 
 ```json
 {
@@ -253,6 +254,25 @@ here; their roadmap rows say "not sliced".
       "acceptance": {
         "state": "pending",
         "evidence": "Greg reads a week of real figures per account and compares two config commits."
+      }
+    },
+    {
+      "id": "F-19",
+      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "title": "Continuous improvement",
+      "slices": [
+        "S-60",
+        "S-61",
+        "S-62",
+        "S-63",
+        "S-64",
+        "S-65",
+        "S-66"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "pending",
+        "evidence": "Greg accepts a real candidate raised by a real run, and later reads whether the improvement moved its figure."
       }
     }
   ],

@@ -25,6 +25,8 @@ at that skill's bar.
 5. **Visual dispatch.** The backlog is shown on a board; work is dispatched by hand or
    unattended, with every decision logged.
 6. **A work of art.** The app people open to watch their agents work, as much as a tool.
+7. **Each item makes the next one cheaper.** Friction is measured, recurring friction is put
+   to you, and an accepted fix is checked against the figure it was meant to move.
 
 ## Scope and principles
 
@@ -36,7 +38,8 @@ Kiro and Cursor follow in version 1.1 ([D-02](DECISIONS.md)).
 session rules and reset-aware scheduling; a board with manual and unattended dispatch of one
 repository's backlog; worktree execution, mechanical checkpoints and hand-off; runaway
 detection and environment isolation; an inbox for owed decisions, notifications and a morning
-summary; per-account metrics and config versioning; a native app with a menu bar item.
+summary; per-account metrics and config versioning; continuous improvement from measured
+friction and workers' notes; a native app with a menu bar item.
 
 **Out of scope:**
 
@@ -329,7 +332,7 @@ account moves on.
 
 - **Inbox items:** a worker deferring a ruling (it writes a `D-NN`, picked up by the decisions
   command); a gate digest; a `built` item awaiting acceptance; a runaway stop; an item at its
-  hand-off limit or failing at tier 3; a failed canary. Each shows the item, the reason, the last
+  hand-off limit or failing at tier 3; a failed canary; an improvement candidate. Each shows the item, the reason, the last
   output and the snapshot diff. Rulings are written through the repository's own decision tool,
   never by Croisquessein editing `DECISIONS.md` directly.
 - **Notifications:** Mac notifications for inbox items, all accounts cooling and an unattended run
@@ -345,6 +348,79 @@ Per account over 7 and 30 days: items completed per window by tier, first-attemp
 escalation and hand-off rates, tokens per completed item, time lost to cooldowns, runaway stops.
 The aim is a monthly answer to "which subscriptions earn their keep". Every session records its
 config commit; metrics split by commit so a rules or skill change can be compared before and after.
+
+## Continuous improvement
+
+Every item is a chance to make the next one cheaper. Croisquessein measures where an item cost
+more than its peers, asks the worker only about friction it actually met, counts how often each
+friction recurs across items, and puts the recurring ones to the maintainer. An accepted
+improvement is filed in the right tracker, given its turn in the queue, and checked against the
+figure it was meant to move. No model is asked for anything it would not already be writing: the
+notes are part of the worker's receipt, and everything else is code.
+
+### Categories
+
+| Category | A note names | Measured flag | Checked against |
+| --- | --- | --- | --- |
+| tests-and-builds | a slow suite, a gate run that changed nothing, a long wait for a build slot | duration, lease held and waited | lease time per completed item |
+| tokens | re-reading, wide searches, context the brief should have carried | tokens, tool calls | tokens per completed item |
+| brief | context the worker had to work out, an owned file not listed, a ruling nobody had made | none | first-attempt success |
+| rules-and-skills | an instruction that was ambiguous, contradictory or cost a detour | none | first-attempt success, split by config commit |
+| code-health | the trap that bit: a fragile module, a missing test seam, a misleading name | none | tokens per item among items whose diffstat touches the target |
+| tooling | a script failure, a flaky test, a permission prompt | failed or crashed exit | failed and crashed sessions per item |
+| dispatch | a wrong tier, a size estimate far off, a gap in the hand-off bundle | escalation, hand-off | escalation and hand-off rates |
+
+### Measured friction
+
+After capture on exit, a session's tokens, duration, lease time and tool-call count are each
+compared with the median of the same class and tier over the last 30 days. A figure over its
+factor (default 2×) is a flag carrying the figure and the median; with fewer sessions than the
+metrics minimum there is no flag, and the record says so. An escalation, a hand-off and a failed
+or crashed exit are flags in their own right. A measured flag's target is the item's class, since
+the class's prompt template and skill are what its figures speak to.
+
+### Improvement notes
+
+The brief ends with a short instruction (a setting, with a default) asking for an Improvements
+section in the receipt: at most two notes (a setting), each giving category, observation,
+evidence (a figure, a `file:line`, a command and its exit code), proposed change, and target (a
+path, a rule or skill name, a command). "None" is a valid answer and expected to be the common
+one. The section's heading and field labels are settings documented in `docs/ADAPTERS.md`,
+because the receipt format belongs to the worker's skill. A note with no evidence, no target or
+an unknown category is rejected with its reason, as is any note past the limit; rejections stay
+in the session record.
+
+### Recurrence and candidates
+
+Each note and flag has a fingerprint: its category and its normalised target (a path relative to
+the repository, names lowercased). One sighting is noise. A note's fingerprint seen on three items
+(a setting) within 30 days becomes an **improvement candidate** holding every sighting's evidence;
+a measured flag counts only when three consecutive items of its class carry it, since one outlier
+in three is ordinary spread. An item counts once however many of its sessions saw the same thing.
+Candidates go to the inbox and into the next milestone digest, and never stop a run.
+
+### Filing and its turn
+
+**Accept** calls the user's filing command (the reference setup's writes an `ISSUES.md` chore or a
+problem entry in the target's repository) with the category, target, proposal and evidence, and
+stores the row id it prints; Croisquessein never edits a tracker. **Drop** mutes the fingerprint
+for 30 days (a setting), with the reason. A filed row reaches the queue through the work source
+like any other, at chore rank. So a long slice queue cannot starve it, each milestone gives one
+turn (a setting; 0 turns it off) to an eligible filed improvement when none has run since the last
+milestone, logged as a departure from the order with the reason "improvement turn".
+
+### Checking the effect
+
+At acceptance Croisquessein records the category's figure and its baseline over the last 30 days.
+The after period starts when the change is in: when the work source stops listing the filed id
+(the run's own repository), at the next config commit (rules and skills), or when the maintainer
+marks it landed (anything else). After ten items (a setting) the improvement reads moved, not
+moved, moved the wrong way, or too few items, by the metrics minimum; "moved" means better than
+the baseline by more than a margin (a setting, default 10%). "Not moved" and "wrong way" are
+reported as plainly as "moved"; without this step the loop is a suggestion box.
+
+A synthesis across many receipts, a retrospective, is never run by Croisquessein. Where wanted it
+is an ordinary tracker row, dispatched and paid for like any other item.
 
 ## UI
 
@@ -370,10 +446,10 @@ stand in for that approval.
 | Board | The queue as columns by class and lane; colour by tier, badge by status; dependency lines on hover | Drag onto an account, Dispatch, change tier, park |
 | Accounts | One card per account: usage per window with its source, reset countdown, workers in use, config status | Pause, resume, set rules, run canary |
 | Sessions | Live sessions: item, account, elapsed, tokens, output tail, diffstat, lease state | Stop cleanly, open worktree |
-| Inbox | Items needing a human, newest first | Answer, requeue, re-tier, drop |
+| Inbox | Items needing a human, newest first | Answer, requeue, re-tier, drop; accept or drop an improvement candidate |
 | Decision log | Every decision and its reason, filterable by run, item, account | Jump to item or session |
 | Config | Source status, render state and canary per tool, commit history with success rates | Re-render, re-run canaries |
-| Metrics | Per-account figures over 7 and 30 days | Split by config commit |
+| Metrics | Per-account figures over 7 and 30 days; each accepted improvement against its baseline | Split by config commit |
 
 A toolbar run control switches between manual, attended and unattended, sets the bound, and
 schedules a run to start at a chosen reset.
@@ -422,7 +498,7 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
    error puts the account into cooldown and the board shows the correct reset.
 4. **Unattended work loop** — work source, order, gates, outcomes, landing confirmation, stop
    conditions, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
-   notifications, morning summary, metrics. Exit: an overnight run on one repository across both
+   notifications, morning summary, metrics, continuous improvement. Exit: an overnight run on one repository across both
    accounts finishes with every decision logged, every landing confirmed, nothing lost.
 5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work
    stopping at `built`. Exit: a tier-1 item built on each, then checked and landed through a Claude
