@@ -33,12 +33,11 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-14 — A source edit re-renders once it settles | CONFIG | ready | Swift, file events and `git` |
 | H-01 — Config calls `Process` directly | CONFIG | ready, after S-14 in lane order | Swift and processes |
 | S-27 — A limit error cools the account until its reset | LEDGER | in flight, [#12](https://github.com/Pipe-Nightmare/croisquessein/pull/12) | Swift; testing with a manual clock |
-| S-69 — The account's remote CI queue is read | FORGE | ready | Swift; a JSON command contract; testing with a manual clock |
 
 **Next to open.** S-27 opens S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-14 opens S-15 (INTERFACE)
 and S-21 (AGENTS), whose S-20 landed on 2026-12-10. S-18 landed on 2026-12-10; it opens nothing alone: S-22 and S-23
-also wait on S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 opens S-71 (ACCOUNTS) once
-S-33 lands; S-70 also waits on S-37 and S-67. S-06 opens S-58 once S-47 lands.
+also wait on S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed on 2026-12-10; it
+opens S-71 (ACCOUNTS) once S-33 lands, and S-70 also waits on S-37 and S-67. S-06 opens S-58 once S-47 lands.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -58,7 +57,7 @@ S-33 lands; S-70 also waits on S-37 and S-67. S-06 opens S-58 once S-47 lands.
 | LOOP | S-41, S-42, S-43, S-44, S-46, S-48, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, its stop conditions, gate and digests, two workers, tiers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54, S-55 | — | Answering from the inbox, notifications, the morning summary, metrics | Swift; `UserNotifications` |
 | IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
-| FORGE | S-68, S-69, S-70 | — | Remote CI, and bringing a stalled pull request up to date | Swift; a JSON command contract |
+| FORGE | S-68, S-70 | S-69 | Remote CI, and bringing a stalled pull request up to date | Swift; a JSON command contract |
 
 Landed slices keep the lane their row recorded. Each item is built in its own branch.
 
@@ -162,7 +161,7 @@ Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-4
 The expected shape of the rest of the build if each item takes one session, not a promise. Lanes in one step run
 side by side; each lane takes its items in its own order as their dependencies land.
 
-1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-27 (LEDGER), S-69 (FORGE).
+1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-27 (LEDGER).
 2. S-15 (INTERFACE), S-21 (AGENTS), S-28 (LEDGER), S-33 (ACCOUNTS).
 3. S-22 (AGENTS), S-23 then S-24 (SAFETY), S-29 then S-30 (LEDGER), S-34 (DISPATCH), S-41 (LOOP), S-71 (ACCOUNTS).
 4. S-35 then S-36 (INTERFACE), S-37 (DISPATCH), S-38 (ACCOUNTS), S-50 (LOOP), S-73 (IMPROVE).

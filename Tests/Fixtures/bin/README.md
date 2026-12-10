@@ -79,3 +79,18 @@ prints `{"format": 1, "items": [`, writes `queue: cannot read origin/master: …
 It appends its arguments, joined by spaces, as one line to `$HOME/verify-stop.log` and exits 0.
 Given `--fail`, it records the line, prints `verify-stop: could not release the build lease` to
 standard error and exits 1.
+
+## Remote CI command
+
+`ci-queue` stands in for the remote CI command ([docs/ADAPTERS.md → Remote CI
+queue](../../../docs/ADAPTERS.md#remote-ci-queue)). It prints the fixture file named by its first argument as `queue`
+does, with the same directives and exit statuses. The fixtures live in `Tests/Fixtures/forge/`:
+
+| File | Shows |
+| --- | --- |
+| `ci-saturated.json` | `macos-latest` with 5 running and 12 queued, the oldest queued at 10:55; `ubuntu-latest` with 2 running and none queued |
+| `ci-idle.json` | Both kinds with nothing queued |
+
+```sh
+Tests/Fixtures/bin/ci-queue Tests/Fixtures/forge/ci-idle.json
+```

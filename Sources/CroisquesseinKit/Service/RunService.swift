@@ -74,6 +74,7 @@ public actor RunService {
                 case .setWorktreeSettings(let settings): try await store.setWorktreeSettings(settings)
                 case .setStopSettings(let settings): try await store.setStopSettings(settings)
                 case .setEnvironmentSettings(let settings): try await store.setEnvironmentSettings(settings)
+                case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -105,6 +106,7 @@ public actor RunService {
         var canaries = ConfigState()
         var stopping = StopSettings()
         var environment = EnvironmentSettings()
+        var remoteCI = RemoteCISettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -116,6 +118,7 @@ public actor RunService {
                 canaries = try await store.configState()
                 stopping = try await store.stopSettings()
                 environment = try await store.environmentSettings()
+                remoteCI = try await store.remoteCISettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -125,6 +128,6 @@ public actor RunService {
             engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
-            stopSettings: stopping, environmentSettings: environment)
+            stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI)
     }
 }

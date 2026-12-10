@@ -22,6 +22,7 @@ public struct SettingsView: View {
             WorktreeSettingsSection(settings: binding(\.worktreeSettings) { _ = model.setWorktreeSettings($0) }) // S-19
             RunSettingsSection(settings: binding(\.stopSettings) { _ = model.setStopSettings($0) }) // S-18
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { _ = model.setEnvironmentSettings($0) }) // S-25
+            RemoteCISettingsSection(settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) }) // S-69
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

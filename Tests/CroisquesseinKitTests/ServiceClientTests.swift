@@ -17,6 +17,7 @@ import Testing
         .setWorktreeSettings(WorktreeSettings(root: "~/Worktrees")),
         .setStopSettings(StopSettings(gracePeriod: 4.5, verificationStopCommand: "verify-app.sh --stop --repo {worktree}")),
         .setEnvironmentSettings(EnvironmentSettings(claudeCodeVariables: "GH_HOST", codexPaths: "~/scripts")),
+        .setRemoteCISettings(RemoteCISettings(command: "ci-queue --account example", intervalMinutes: 5)),
     ]
 
     static func sampleState() -> ServiceState {
@@ -65,6 +66,7 @@ import Testing
             case .setWorktreeSettings(let settings): #expect(answer.worktreeSettings == settings)
             case .setStopSettings(let settings): #expect(answer.stopSettings == settings)
             case .setEnvironmentSettings(let settings): #expect(answer.environmentSettings == settings)
+            case .setRemoteCISettings(let settings): #expect(answer.remoteCISettings == settings)
             }
         }
         #expect(await client.connections == 1)
