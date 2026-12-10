@@ -9,7 +9,8 @@ passes in and what it reads back. A slice that adds an adapter adds its section 
 
 Every command goes through a `ProcessRunner` (`Sources/CroisquesseinKit/Process/ProcessRunner.swift`), and every
 timer reads a `CroisquesseinClock` (`Sources/CroisquesseinKit/Time/CroisquesseinClock.swift`). Code takes both as
-parameters; nothing calls `Process`, `Date()` or `Task.sleep` directly.
+parameters; nothing calls `Process`, `Date()` or `Task.sleep` directly (`ConfigProcessRunnerTests` checks the engine for
+`Process`).
 
 **`SystemProcessRunner`** starts the child with `posix_spawn`:
 

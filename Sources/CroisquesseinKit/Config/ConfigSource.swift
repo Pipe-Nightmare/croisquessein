@@ -201,20 +201,11 @@ public struct ConfigSource: Sendable, Equatable {
             .sorted { $0.name < $1.name }
     }
 
-    /// The source's `HEAD` commit, or nil when the folder is not in a git repository.
-    public func commit() -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", folder.path, "rev-parse", "--verify", "--quiet", "HEAD"]
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        let value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+    /// The source's `HEAD` commit, or nil when the folder is not in a git repository. Runs
+    /// `git rev-parse` through `git`'s `ProcessRunner`, so a test can hand it a fake.
+    public func commit(git: Git = .user) async -> String? {
+        guard let commit = try? await git.commit("HEAD", in: folder), !commit.isEmpty else { return nil }
+        return commit
     }
 
     func checkFolder() throws {
@@ -229,5 +220,13 @@ public struct ConfigSource: Sendable, Equatable {
             throw ConfigSourceError.unreadable(url.path)
         }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+extension Git {
+    /// `git` for the user's own config source: the real runner and the user's home, so their git
+    /// config and ignore files apply.
+    public static var user: Git {
+        Git(environment: Git.environment(home: FileManager.default.homeDirectoryForCurrentUser))
     }
 }

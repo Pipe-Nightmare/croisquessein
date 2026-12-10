@@ -31,18 +31,21 @@ public struct ClaudeRenderTarget: Sendable {
 
     public let paths: ClaudeTargetPaths
     public let writer: AtomicWrite
+    /// Runs `git check-ignore` for the canary file.
+    public let git: Git
 
-    public init(paths: ClaudeTargetPaths, writer: AtomicWrite = AtomicWrite()) {
+    public init(paths: ClaudeTargetPaths, writer: AtomicWrite = AtomicWrite(), git: Git = .user) {
         self.paths = paths
         self.writer = writer
+        self.git = git
     }
 
     /// `settings`' Claude Code paths, resolved against `home`.
-    public init(settings: ConfigSettings, home: URL, writer: AtomicWrite = AtomicWrite()) {
-        self.init(paths: settings.claudeTarget(home: home), writer: writer)
+    public init(settings: ConfigSettings, home: URL, writer: AtomicWrite = AtomicWrite(), git: Git = .user) {
+        self.init(paths: settings.claudeTarget(home: home), writer: writer, git: git)
     }
 
-    public func render(source: ConfigSource, canary: CanaryValue, commit: String?) -> RenderReport {
+    public func render(source: ConfigSource, canary: CanaryValue, commit: String?) async -> RenderReport {
         let rules: String?
         do {
             try source.checkFolder()
@@ -64,7 +67,7 @@ public struct ClaudeRenderTarget: Sendable {
         if !imported {
             notes.append(.importMissing(rulesFile: source.claudeRulesURL, line: paths.importLine))
         }
-        if GitIgnore.isInRepositoryAndNotIgnored(paths.canaryFile, repository: source.folder) {
+        if await GitIgnore.isInRepositoryAndNotIgnored(paths.canaryFile, repository: source.folder, git: git) {
             notes.append(.canaryFileNotIgnored(paths.canaryFile))
         }
         let configured = entry.action == .written && imported
@@ -253,20 +256,18 @@ public enum ClaudeImports {
 enum GitIgnore {
     /// True when `file` lies inside the git repository holding `repository` and git does not ignore
     /// it (a tracked file counts as not ignored). False when it is ignored, outside the repository,
-    /// or `repository` is not in one. Runs `git check-ignore`, which exits 0 for ignored, 1 for not
-    /// ignored and 128 for a path outside the repository or no repository.
-    static func isInRepositoryAndNotIgnored(_ file: URL, repository: URL) -> Bool {
+    /// or `repository` is not in one, and when git cannot be run. Runs `git check-ignore` through
+    /// `git`'s `ProcessRunner`; it exits 0 for ignored, 1 for not ignored and 128 for a path outside
+    /// the repository or no repository.
+    static func isInRepositoryAndNotIgnored(_ file: URL, repository: URL, git: Git) async -> Bool {
         // git compares real paths, so resolve links such as macOS's /var -> /private/var first.
         let folder = repository.resolvingSymlinksInPath()
         let target = realPath(file)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", folder.path, "check-ignore", "--quiet", "--", target.path]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 1
+        let request = ProcessRequest(
+            executable: git.executable, arguments: ["check-ignore", "--quiet", "--", target.path],
+            environment: git.environment, workingDirectory: folder)
+        guard let result = try? await git.runner.run(request) else { return false }
+        return result.exit.reason == .exited(1)
     }
 
     /// `file` with links resolved in its nearest existing folder, so a file that does not exist yet
