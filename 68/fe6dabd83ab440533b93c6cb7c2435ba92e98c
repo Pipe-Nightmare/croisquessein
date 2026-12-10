@@ -21,7 +21,7 @@ Sources/CroisquesseinUI/Board/BoardViewModel.swift
 docs/DEVELOPMENT.md
   s_453bc945f5f45a::t_9ae3fac7cd596e 120-126
 LANES.md
-  s_453bc945f5f45a::t_9ae3fac7cd596e 23-24
+  s_453bc945f5f45a::t_9ae3fac7cd596e 23-24,26-27
 DECISIONS.md
   s_453bc945f5f45a::t_9ae3fac7cd596e 362-385
 Sources/CroisquesseinUI/Capture/Capture.swift
