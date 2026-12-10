@@ -1,0 +1,214 @@
+Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-59
+SLICES.md
+  s_453bc945f5f45a::t_e18280a9f58b27 132,136,138,143,145-146,148,187
+Tests/Fixtures/forge/ci-saturated.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-7
+Sources/CroisquesseinKit/Snapshot/ConfigState.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 3-4,8-9,11,13,22-26,31-136,144-146,155,161-162,165-166,173,177,192,202
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_e18280a9f58b27 12-13,147-177,186,188,202-204,230,232,241-242,265,283,359-377,379-380,389-521,533,543-546,559-589,690-748
+  s_453bc945f5f45a::t_9c63de85183bac 749
+Tests/Fixtures/scenarios/config-edit.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-14
+Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-50
+Sources/CroisquesseinKit/Worktrees/WorktreeManager.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 12-25,27-36,39-44,94-95,119,182-199
+  s_453bc945f5f45a::t_2e6b24d92c8e42 200-202
+Tests/CroisquesseinKitTests/ConfigPipelineTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-364
+Sources/CroisquesseinKit/Config/ConfigPipeline.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-225
+Sources/CroisquesseinUI/Resources/EnvironmentSettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 1-294
+Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-147
+Sources/CroisquesseinKit/Forge/RemoteCI.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-142
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 29-53,58,66-71,74-75,83-99,130-146,188-211,234-235,242-275,283-284,288-291,297-299,303-304,347-353,357-358,364-386,400-407,419,432-461,465-507,522-589,617,620-622,624-626,655,659-668,672-673,676-677,681-694,705,722,737,759-760,774,792-817,819-820,823,825-830,837,845,847-864,866,880-960
+Tests/Fixtures/scenarios/limit-cooldown.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-21
+Sources/CroisquesseinKit/Config/ConfigScenario.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-249
+Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 4-39
+Sources/CroisquesseinTestSupport/TempRepo.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 6-7,54-74
+  s_453bc945f5f45a::t_9f743ba3cce3fa 75
+Sources/CroisquesseinKit/Config/SourceWatcher.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-167
+Sources/CroisquesseinKit/Ledger/ResetSchedule.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-75
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 29-31,42-51,53,56-57,64-67,73-76,87,90-92,102-108,115-117,122-123
+Sources/CroisquesseinKit/Adapters/CleanStop.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-200
+Sources/CroisquesseinUI/Resources/AccountRulesSettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 1-150
+Sources/CroisquesseinUI/Settings/RunSettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-45
+Tests/Fixtures/scenarios/reset-wait.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-21
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 13-15,62-76
+Tests/CroisquesseinKitTests/ConfigProcessRunnerTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-86
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 27-28,33,41,51,65,76
+Tests/Fixtures/scenarios/snapshot-edits.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-17
+Sources/CroisquesseinUI/Resources/WorktreeSettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 4-39,83,89,95,101,107,148-183
+Tests/Fixtures/scenarios/remote-ci.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-10
+Tests/CroisquesseinUITests/MenuBarTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 110-126
+Tests/CroisquesseinKitTests/RemoteCITests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-300
+Sources/CroisquesseinTestSupport/FakeFileEvents.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-53
+Tests/Fixtures/bin/claude
+  s_453bc945f5f45a::t_e18280a9f58b27 27,37-42
+  s_453bc945f5f45a::t_3abfd0ea80b325 43
+Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-177
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 1-186
+Tests/Fixtures/bin/codex
+  s_453bc945f5f45a::t_e18280a9f58b27 27,37-42
+  s_453bc945f5f45a::t_e27f0dbf3cdb15 43
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 12
+Sources/CroisquesseinKit/Ledger/Ledger.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 62-74,79,81,83-87,91-96,100-101,108-114,119-210,212-213,215-232,234-281,307-328,359-363,366-370,373-379,381-382,386,388
+Sources/CroisquesseinUI/Resources/ConfigSettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 220-255
+Tests/CroisquesseinKitTests/CleanStopTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-311
+Tests/Fixtures/scenarios/env-print.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-22
+Tests/CroisquesseinKitTests/ClaudeRenderTargetTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 34-35,86,88,102,104,111,113,120,122,128,133,136,141,144,154,159,164,170,174,177,180,183,190,198,204,206-207,214,219-220,225,230
+Sources/CroisquesseinUI/Resources/RemoteCISettings.xcstrings
+  s_453bc945f5f45a::t_e18280a9f58b27 1-186
+Tests/CroisquesseinKitTests/EligibilityTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-261
+Sources/CroisquesseinKit/Ledger/UsageProbe.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-36
+Tests/Fixtures/bin/README.md
+  s_453bc945f5f45a::t_e18280a9f58b27 30,32,74-96
+Tests/Fixtures/bin/verify-stop
+  s_453bc945f5f45a::t_e18280a9f58b27 1-12
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 37-44,78-85,91-93,105-108
+Tests/Fixtures/scenarios/reserve-pacing.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-19
+Tests/Fixtures/bin/ci-queue
+  s_453bc945f5f45a::t_e18280a9f58b27 1-26
+Tests/Fixtures/scenarios/stop-stubborn.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-12
+Tests/Fixtures/usage/claude-status-reserve.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-10
+Tests/Fixtures/usage/claude-status-reset-wait.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-10
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 18-21,68-71
+Sources/CroisquesseinKit/Ledger/Cooldown.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-203
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 19-21,24-30,32-33,49-50,52,66-67,84-86,90-93,114-132,142-145,155-158,167-169
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_e18280a9f58b27 553-589,778-1046
+README.md
+  s_453bc945f5f45a::t_a03783838b02fb 50-52
+Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 6-7,28,33,59
+Tests/CroisquesseinKitTests/CodexAdapterTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 36,41-43
+DECISIONS.md
+  s_453bc945f5f45a::t_e18280a9f58b27 135-140,165-170,221-226,244-248,285-289,324-329,356-361,400-405,431-436,461-466,486-491,520-525,555-591,604-835
+Sources/CroisquesseinKit/Config/Canary.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 127-128,137-138,142,149,152-154,156,162-169,173,181-182,283,287-288,291,296-348
+Sources/CroisquesseinKit/Ledger/Eligibility.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-259
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 23-26
+Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 43-47,124-128
+  s_453bc945f5f45a::t_35f6ff44d732ab 129
+Sources/CroisquesseinKit/Config/ClaudeRenderTarget.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 34-35,37,40,44-45,48,70,259-262,266-270
+Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-60
+Sources/croisquessein-dev/RenderCommand.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 2-3,14,23-25,27-28,32,58-67,74-146
+  s_453bc945f5f45a::t_c836fb57791018 147
+Tests/CroisquesseinKitTests/ResetScheduleTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-202
+Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 5-6,23-25,31-40,48-53
+Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-122
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 12-14,43-45,52-56,59-61,69-71,77-78,80,86,89,103-104,118-123
+Sources/CroisquesseinKit/Config/ConfigSource.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 28-30,37,46-47,56,74-76,204-208,225-230
+  s_453bc945f5f45a::t_ba5cba66a8fd84 231-232
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 38-41,43-49,53-55,60,71-73,76-82,154-158
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 30-32,35-38,116-119,169-195
+  s_453bc945f5f45a::t_2ddff7cef8d4a1 196
+Tests/CroisquesseinKitTests/EnvironmentPolicyTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-219
+Tests/CroisquesseinKitTests/SnapshotterTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-288
+Tests/CroisquesseinUITests/AccountRulesSettingsTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-33
+Sources/CroisquesseinKit/Store/Migrations/M005ConfigRenders.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-18
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 10-12,46-48,54-58,61-63,71-73,79-82,84,90,93,104-105,119-124
+Tests/CroisquesseinKitTests/ClaudeAdapterTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 51,56-58
+Tests/Fixtures/streams/env-print.jsonl
+  s_453bc945f5f45a::t_e18280a9f58b27 1-4
+Tests/Fixtures/usage/claude-status-forty.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-10
+App/CroisquesseinAgent/main.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 11
+Sources/CroisquesseinKit/Adapters/VerificationAdapter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-135
+LANES.md
+  s_453bc945f5f45a::t_e18280a9f58b27 32-42,54-57,62,165
+Tests/CroisquesseinKitTests/CanaryTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 81,87
+Tests/CroisquesseinKitTests/CooldownTests.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-246
+ROADMAP.md
+  s_453bc945f5f45a::t_e18280a9f58b27 28-32,41
+Tests/Fixtures/forge/ci-idle.json
+  s_453bc945f5f45a::t_e18280a9f58b27 1-7
+Tests/Fixtures/streams/stubborn.jsonl
+  s_453bc945f5f45a::t_e18280a9f58b27 1-4
+Sources/CroisquesseinKit/Worktrees/Snapshotter.swift
+  s_453bc945f5f45a::t_e18280a9f58b27 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6056134a23affdbd5e28f75aa94d3261e543cc47",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
