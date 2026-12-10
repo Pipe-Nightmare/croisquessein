@@ -1,0 +1,71 @@
+Tests/CroisquesseinKitTests/RemoteCITests.swift
+  s_453bc945f5f45a::t_da5767869abcb2 81-88
+  s_453bc945f5f45a::t_d0a131f52be341 77-79
+  s_453bc945f5f45a::t_415dfe3cd65737 1-76,80,89-300
+LANES.md
+  s_453bc945f5f45a::t_138cdc38425e1c 40-41,61,165
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 76,107,118,128
+Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift
+  s_453bc945f5f45a::t_3093d7e1477b37 1-50
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_138cdc38425e1c 548-607
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 24
+Tests/Fixtures/forge/ci-idle.json
+  s_453bc945f5f45a::t_138cdc38425e1c 1-7
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 39-40,76-77,83-84,97
+Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 1-122
+SLICES.md
+  s_453bc945f5f45a::t_138cdc38425e1c 187
+DECISIONS.md
+  s_453bc945f5f45a::t_138cdc38425e1c 569-596
+Sources/CroisquesseinUI/Resources/RemoteCISettings.xcstrings
+  s_453bc945f5f45a::t_138cdc38425e1c 1-186
+Sources/CroisquesseinKit/Forge/RemoteCI.swift
+  s_453bc945f5f45a::t_16404d6fe9aa8e 1-142
+Tests/Fixtures/bin/README.md
+  s_453bc945f5f45a::t_138cdc38425e1c 81-95
+Tests/Fixtures/scenarios/remote-ci.json
+  s_453bc945f5f45a::t_138cdc38425e1c 1-10
+Tests/Fixtures/forge/ci-saturated.json
+  s_453bc945f5f45a::t_138cdc38425e1c 1-7
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_caae4bba085f96 66
+  s_453bc945f5f45a::t_6612f57fb1db77 419
+  s_453bc945f5f45a::t_c15e98a9b85020 416-418
+  s_453bc945f5f45a::t_b1229b495f50d3 420-422
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_138cdc38425e1c 820-858
+Tests/Fixtures/bin/ci-queue
+  s_453bc945f5f45a::t_138cdc38425e1c 1-26
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 27-28,33,41,51,65,76
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 19,67
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_138cdc38425e1c 30,113,170-174
+  s_453bc945f5f45a::t_50356dedbdd0aa 175-176
+Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift
+  s_453bc945f5f45a::t_1849526b2bf29d 1-177
+ROADMAP.md
+  s_453bc945f5f45a::t_138cdc38425e1c 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c02775de8b653026acecf47b6bb6416c77b4b81b",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
