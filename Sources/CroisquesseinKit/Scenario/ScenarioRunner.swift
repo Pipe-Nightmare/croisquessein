@@ -28,6 +28,11 @@ import Foundation
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it.
 ///
+/// Every session runs through its adapter's `EnvironmentPolicy` (S-25): `inherited` stands for
+/// Croisquessein's own environment, `environment` for Settings → Environment, and the fixture
+/// variable `CROISQUESSEIN_FIXTURE` is allowed on top. The session's `arguments` show the paths
+/// opened, and a stream's `#env-names` line shows the names the child saw.
+///
 /// A `start` step (S-18) launches the session and waits for its first message without waiting
 /// for its exit; a later `stop` step stops it cleanly with the scenario's `gracePeriod` and
 /// `verificationStop` command, advancing the clock through the grace period. With `sibling`, a
@@ -118,6 +123,12 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var verificationStop: String?
     /// Whether a `stop` step starts a sibling process outside the session's group first.
     public var sibling: Bool?
+    /// Settings → Environment for the scenario's sessions (S-25); `~` in a path is the scenario's
+    /// home. Absent: no additions.
+    public var environment: EnvironmentSettings?
+    /// Variables standing for Croisquessein's own environment, beside the `PATH`, `HOME` and
+    /// `CROISQUESSEIN_FIXTURE` every scenario sets, for the session's policy to filter (S-25).
+    public var inherited: [String: String]?
     public var steps: [Step]
 }
 
@@ -503,11 +514,16 @@ public struct ScenarioRunner: Sendable {
             "HOME": home.path,
             "CROISQUESSEIN_FIXTURE": folder.appendingPathComponent(step.stream).standardizedFileURL.path,
         ]
+        let policy = EnvironmentPolicy(provider: step.account).allowing(["CROISQUESSEIN_FIXTURE"])
         let adapter: any AgentAdapter = switch step.account {
         case .claudeCode:
-            ClaudeAdapter(executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
+            ClaudeAdapter(
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
+                policy: policy)
         case .codex:
-            CodexAdapter(executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
+            CodexAdapter(
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
+                policy: policy)
         }
         let checker = CanaryChecker(store: store, clock: clock, adapters: [adapter], scratch: scratch)
         let launched: Bool
@@ -536,11 +552,14 @@ public struct ScenarioRunner: Sendable {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw ScenarioError.missingCLI(path: executable.path)
         }
-        let environment = [
+        let environment = (scenario.inherited ?? [:]).merging([
             "PATH": "\(bin.path):/usr/bin:/bin",
             "HOME": home.path,
             "CROISQUESSEIN_FIXTURE": stream.path,
-        ]
+        ]) { _, fixed in fixed }
+        let policy = EnvironmentPolicy(
+            provider: account, settings: scenario.environment ?? EnvironmentSettings(), home: home.path
+        ).allowing(["CROISQUESSEIN_FIXTURE"])
         let grace = StopSettings(gracePeriod: scenario.gracePeriod ?? StopSettings.defaultGracePeriod).grace
         let verification = scenario.verificationStop.map {
             CommandVerificationAdapter(
@@ -551,11 +570,11 @@ public struct ScenarioRunner: Sendable {
         case .claudeCode:
             return (ClaudeAdapter(
                 executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
-                grace: grace, verification: verification), executable)
+                grace: grace, verification: verification, policy: policy), executable)
         case .codex:
             return (CodexAdapter(
                 executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
-                grace: grace, verification: verification), executable)
+                grace: grace, verification: verification, policy: policy), executable)
         }
     }
 

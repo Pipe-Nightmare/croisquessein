@@ -16,6 +16,7 @@ import Testing
         .setLoginSettings(LoginSettings(startsAtLogin: false)),
         .setWorktreeSettings(WorktreeSettings(root: "~/Worktrees")),
         .setStopSettings(StopSettings(gracePeriod: 4.5, verificationStopCommand: "verify-app.sh --stop --repo {worktree}")),
+        .setEnvironmentSettings(EnvironmentSettings(claudeCodeVariables: "GH_HOST", codexPaths: "~/scripts")),
     ]
 
     static func sampleState() -> ServiceState {
@@ -63,6 +64,7 @@ import Testing
             case .setLoginSettings(let settings): #expect(answer.loginSettings == settings)
             case .setWorktreeSettings(let settings): #expect(answer.worktreeSettings == settings)
             case .setStopSettings(let settings): #expect(answer.stopSettings == settings)
+            case .setEnvironmentSettings(let settings): #expect(answer.environmentSettings == settings)
             }
         }
         #expect(await client.connections == 1)

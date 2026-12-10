@@ -634,3 +634,38 @@ identity or signing setup.
 **Affected items.** S-20; S-21 (the snapshot tree it diffs); S-22 (checks the snapshot ref out); S-23 (no-progress reads
 the snapshot tree).
 **Reconsider** when Greg names the ref, the abandon time or the snapshot interval, or when phase 3 tunes the defaults.
+## D-27 · Which variables and paths does S-25 allow each CLI, and where are they set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each adapter launches through an `EnvironmentPolicy`: by default `HOME`, `LANG`,
+> `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR` and `USER`, plus `CLAUDE_CONFIG_DIR` for Claude Code and
+> `CODEX_HOME` for Codex, and no path. Settings → Environment adds names and paths per CLI, carried through
+> FOUNDATION's service and menu model as Settings → Runs is ([D-24](DECISIONS.md)). Seven provider token names are
+> never passed, even when added. Each path is opened as `--add-dir <path>` for both CLIs.
+**Context.** SPEC.md lists what a session needs besides its worktree (shared scripts, run and evidence folders, lease
+state, simulator tools, git credentials) but names no variable and no path, and those paths are the user's own. It
+says Croisquessein never reads, copies or stores provider tokens. Claude Code's `--add-dir` grants file access to
+more directories and takes every value up to the next option (CLI reference, read 2026-12-10); Codex's `--add-dir`
+adds a workspace root beside the working directory (Non-interactive mode, read 2026-12-10). Claude Code reads
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and
+`CLAUDE_CODE_OAUTH_REFRESH_TOKEN` from the environment (Environment variables, read 2026-12-10); Codex reads
+`OPENAI_API_KEY` and `CODEX_API_KEY`. S-25's Owns names a Settings section but not the service and model files every
+setting passes through, the scenario runner, or a stream for its `env-print` scenario.
+**Options considered.** For the defaults: (1) only what a shell, `git` and the CLI need to run as the user, plus the
+CLI's config-folder variable (chosen); (2) also `SSH_AUTH_SOCK`, so a session can push over SSH unasked, which hands
+every session the user's SSH agent. For tokens: (a) refuse the documented provider token names even when the user
+adds them (chosen); (b) pass whatever the user adds. For the settings: (x) one names field and one paths field per
+CLI, stored as typed (chosen); (y) one shared list for both CLIs, which SPEC's "listed per adapter" rules out. For the
+fakes: (i) a `#env-names` directive that prints every name without values (chosen); (ii) naming candidate variables
+with `#env`, which cannot show that nothing else is present.
+**Reasons.** (1) keeps the defaults free of every credential, so a session that needs SSH or a `gh` token gets it
+only by the user's choice in Settings. (a) is what "never reads, copies or stores provider tokens" asks: passing a
+token through is copying it; each CLI signs in through its own config folder instead. (x) lets each field edit
+freely, and a name or path that cannot be valid is ignored rather than rejected while typing. FOUNDATION has no slice
+in flight, so its additions collide with nothing, as for S-18 and S-19.
+**Consequences.** A session that pushes over SSH needs `SSH_AUTH_SOCK` added in Settings; one using a token-based
+`gh` needs `GH_TOKEN`. Claude Code checks that each `--add-dir` path is a directory, so a listed path that does not
+exist fails the launch rather than being skipped. The scenario runner allows the fixture variable
+`CROISQUESSEIN_FIXTURE` on top of a scenario's policy, and its `inherited` field stands for the app's own environment.
+**Affected items.** S-25; S-34 and S-37 (launch sessions with the stored policy); S-22 (relaunches through it).
+**Reconsider** if either CLI documents another credential variable or a different directory option, or when Greg
+names the paths a session needs by default.

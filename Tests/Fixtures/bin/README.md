@@ -29,6 +29,7 @@ starts with `#` is a directive:
 | `#ignore-sigint` | Ignores `SIGINT` from here on |
 | `#hang` | Becomes `sleep`, one process, so it keeps running and prints nothing more until it is signalled; an earlier `#ignore-sigint` still holds (S-18) |
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
+| `#env-names` | Prints `env-names: ` and the name of every variable in its environment, sorted and space-separated, without values; `PWD`, `OLDPWD` and `SHLVL`, which bash sets itself, are left out (S-25) |
 
 Reaching the end of the file exits 0. Slices that need more add a directive here and to both
 scripts (S-24 adds `#spawn N`).

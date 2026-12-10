@@ -36,6 +36,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setWorktreeSettings(WorktreeSettings)
     /// Settings → Runs: the grace period and verification-stop command (S-18).
     case setStopSettings(StopSettings)
+    /// Settings → Environment: the variable names and paths added to each adapter's allowlist (S-25).
+    case setEnvironmentSettings(EnvironmentSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -71,12 +73,15 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var config: ConfigState
     /// Settings → Runs (S-18).
     public var stopSettings: StopSettings
+    /// Settings → Environment (S-25).
+    public var environmentSettings: EnvironmentSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
         cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
         loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
-        config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings()
+        config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
+        environmentSettings: EnvironmentSettings = EnvironmentSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -89,6 +94,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.worktreeSettings = worktreeSettings
         self.config = config
         self.stopSettings = stopSettings
+        self.environmentSettings = environmentSettings
     }
 }
 

@@ -1,0 +1,22 @@
+{
+  "account": "claude-code",
+  "item": "S-900",
+  "prompt": "Print your environment.",
+  "stream": "../streams/env-print.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "inherited": {
+    "ANTHROPIC_API_KEY": "fixture-not-a-key",
+    "CROISQUESSEIN_ADDED": "added in Settings",
+    "CROISQUESSEIN_UNLISTED": "not allowlisted",
+    "LANG": "en_GB.UTF-8"
+  },
+  "environment": {
+    "claudeCodeVariables": "CROISQUESSEIN_ADDED ANTHROPIC_API_KEY",
+    "claudeCodePaths": "~/shared-scripts\n/tmp/croisquessein-evidence\nnot-absolute"
+  },
+  "steps": [
+    { "run": true }
+  ]
+}

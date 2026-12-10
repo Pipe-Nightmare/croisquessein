@@ -31,6 +31,8 @@ public final class MenuBarModel {
     public private(set) var config = ConfigState()
     /// Settings → Runs (S-18).
     public private(set) var stopSettings = StopSettings()
+    /// Settings → Environment (S-25).
+    public private(set) var environmentSettings = EnvironmentSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -109,6 +111,7 @@ public final class MenuBarModel {
             workSourceSettings = answer.workSourceSettings
             worktreeSettings = answer.worktreeSettings
             stopSettings = answer.stopSettings
+            environmentSettings = answer.environmentSettings
         }
     }
 
@@ -163,6 +166,13 @@ public final class MenuBarModel {
     public func setStopSettings(_ settings: StopSettings) -> Task<Void, Never> {
         stopSettings = settings
         return write(.setStopSettings(settings)) {}
+    }
+
+    /// Takes Settings → Environment at once, then stores it.
+    @discardableResult
+    public func setEnvironmentSettings(_ settings: EnvironmentSettings) -> Task<Void, Never> {
+        environmentSettings = settings
+        return write(.setEnvironmentSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.
