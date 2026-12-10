@@ -1,13 +1,16 @@
 import Foundation
 
-/// The config part of what the views read: each tool's canary (S-13). S-14 adds the source and
-/// each target's render state.
+/// The config part of what the views read: each tool's canary (S-13), and the source and each
+/// target's render state (S-14).
 public struct ConfigState: Codable, Equatable, Sendable {
     /// One entry per tool whose canary has been rendered or run, in `Provider.allCases` order.
     public var tools: [ToolConfig]
+    /// The latest render: the source it read and the commit it recorded. Nil before the first.
+    public var render: RenderRecord?
 
-    public init(tools: [ToolConfig] = []) {
+    public init(tools: [ToolConfig] = [], render: RenderRecord? = nil) {
         self.tools = tools
+        self.render = render
     }
 
     /// The tools whose last canary failed, in order: the ones the menu warns about. Empty when
@@ -16,9 +19,120 @@ public struct ConfigState: Codable, Equatable, Sendable {
         tools.filter { $0.status == .unconfigured }
     }
 
+    /// The tools whose canary must pass before their next item, in order.
+    public var due: [ToolConfig] {
+        tools.filter { $0.status == .due }
+    }
+
     /// The entry for `provider`, or nil when its canary has never been rendered or run.
     public func tool(_ provider: Provider) -> ToolConfig? {
         tools.first { $0.provider == provider }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tools, render
+    }
+
+    /// A state file written before S-14 has no render.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tools = try container.decodeIfPresent([ToolConfig].self, forKey: .tools) ?? []
+        render = try container.decodeIfPresent(RenderRecord.self, forKey: .render)
+    }
+}
+
+/// The source commit a render recorded: `git rev-parse HEAD` of the source, and whether the
+/// source had uncommitted changes then. A dirty commit names no fixed version of the rules.
+public struct SourceCommit: Codable, Equatable, Sendable, CustomStringConvertible {
+    public var sha: String
+    public var dirty: Bool
+
+    public init(sha: String, dirty: Bool) {
+        self.sha = sha
+        self.dirty = dirty
+    }
+
+    /// As the generated header writes it: the sha, then "(dirty)" when there were changes.
+    public var description: String { dirty ? "\(sha) (dirty)" : sha }
+}
+
+/// One render of the source, as the views and later records read it.
+public struct RenderRecord: Codable, Equatable, Sendable {
+    /// The source folder's path.
+    public var source: String
+    public var renderedAt: Date
+    /// Nil when the source is not in a git repository.
+    public var commit: SourceCommit?
+
+    public init(source: String, renderedAt: Date, commit: SourceCommit?) {
+        self.source = source
+        self.renderedAt = renderedAt
+        self.commit = commit
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case source, renderedAt, commit
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        source = try container.decode(String.self, forKey: .source)
+        renderedAt = try ISO8601Text.date(
+            try container.decode(String.self, forKey: .renderedAt), key: CodingKeys.renderedAt, in: container)
+        commit = try container.decodeIfPresent(SourceCommit.self, forKey: .commit)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(source, forKey: .source)
+        try container.encode(ISO8601Text.text(renderedAt), forKey: .renderedAt)
+        try container.encodeIfPresent(commit, forKey: .commit)
+    }
+}
+
+/// What the latest render did to one tool's target.
+public struct TargetState: Codable, Equatable, Sendable {
+    public var renderedAt: Date
+    /// True when the tool's generated files were written and it is waiting on its canary.
+    public var written: Bool
+    /// Why the target was not written; nil when it was.
+    public var reason: String?
+    /// The commit the render recorded for this tool.
+    public var commit: SourceCommit?
+    /// True for Claude Code, which reads its rules from the source in place: a later edit can
+    /// reach a session that started before it, so the commit is the source's at render time,
+    /// never a version the session is known to have seen.
+    public var readsInPlace: Bool
+
+    public init(renderedAt: Date, written: Bool, reason: String? = nil, commit: SourceCommit? = nil, readsInPlace: Bool) {
+        self.renderedAt = renderedAt
+        self.written = written
+        self.reason = reason
+        self.commit = commit
+        self.readsInPlace = readsInPlace
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case renderedAt, written, reason, commit, readsInPlace
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        renderedAt = try ISO8601Text.date(
+            try container.decode(String.self, forKey: .renderedAt), key: CodingKeys.renderedAt, in: container)
+        written = try container.decode(Bool.self, forKey: .written)
+        reason = try container.decodeIfPresent(String.self, forKey: .reason)
+        commit = try container.decodeIfPresent(SourceCommit.self, forKey: .commit)
+        readsInPlace = try container.decodeIfPresent(Bool.self, forKey: .readsInPlace) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ISO8601Text.text(renderedAt), forKey: .renderedAt)
+        try container.encode(written, forKey: .written)
+        try container.encodeIfPresent(reason, forKey: .reason)
+        try container.encodeIfPresent(commit, forKey: .commit)
+        try container.encode(readsInPlace, forKey: .readsInPlace)
     }
 }
 
@@ -27,8 +141,9 @@ public struct ToolConfig: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable {
         /// The last canary passed and nothing has been rendered since.
         case configured
-        /// The last canary failed (`reason` says why). The tool gets no work, and the menu warns,
-        /// until a canary passes.
+        /// The last canary failed, or the last render could not write the tool's target
+        /// (`reason` says why). The tool gets no work, and the menu warns, until a render writes
+        /// it and a canary passes.
         case unconfigured
         /// No canary has passed since the last render, or none has run yet. The tool gets no work
         /// until one passes.
@@ -37,25 +152,29 @@ public struct ToolConfig: Codable, Equatable, Sendable {
 
     public var provider: Provider
     public var status: Status
-    /// Why the last canary failed, for an unconfigured tool. Nil otherwise.
+    /// Why the tool is unconfigured. Nil otherwise.
     public var reason: String?
     /// When the last canary was started, or nil when none has run.
     public var lastRun: Date?
     /// The earliest the next canary may start: 30 minutes after `lastRun`. Nil when none has run.
     public var nextAllowed: Date?
+    /// What the latest render did to this tool's target, or nil before the first render (S-14).
+    public var target: TargetState?
 
     public init(
-        provider: Provider, status: Status, reason: String? = nil, lastRun: Date? = nil, nextAllowed: Date? = nil
+        provider: Provider, status: Status, reason: String? = nil, lastRun: Date? = nil, nextAllowed: Date? = nil,
+        target: TargetState? = nil
     ) {
         self.provider = provider
         self.status = status
         self.reason = reason
         self.lastRun = lastRun
         self.nextAllowed = nextAllowed
+        self.target = target
     }
 
     private enum CodingKeys: String, CodingKey {
-        case provider, status, reason, lastRun, nextAllowed
+        case provider, status, reason, lastRun, nextAllowed, target
     }
 
     /// Dates are ISO 8601 text, so a hand-written state file can set them.
@@ -70,6 +189,7 @@ public struct ToolConfig: Codable, Equatable, Sendable {
         nextAllowed = try container.decodeIfPresent(String.self, forKey: .nextAllowed).map {
             try ISO8601Text.date($0, key: CodingKeys.nextAllowed, in: container)
         }
+        target = try container.decodeIfPresent(TargetState.self, forKey: .target)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -79,5 +199,6 @@ public struct ToolConfig: Codable, Equatable, Sendable {
         try container.encodeIfPresent(reason, forKey: .reason)
         try container.encodeIfPresent(lastRun.map(ISO8601Text.text), forKey: .lastRun)
         try container.encodeIfPresent(nextAllowed.map(ISO8601Text.text), forKey: .nextAllowed)
+        try container.encodeIfPresent(target, forKey: .target)
     }
 }

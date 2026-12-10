@@ -107,4 +107,21 @@ private func localisation(_ locale: String) throws -> Bundle {
         let german = try localisation("de")
         #expect(MenuBarContent.Strings.canaryWarning(failing, bundle: german).first == "Claude Code ist nicht konfiguriert und bekommt keine Arbeit")
     }
+
+    @Test func theMenuListsEachToolWhoseCanaryIsDueAfterARender() throws {
+        let english = try localisation("en")
+        let rendered = ConfigState(tools: [
+            ToolConfig(provider: .claudeCode, status: .due), ToolConfig(provider: .codex, status: .due),
+        ])
+        #expect(MenuBarContent.Strings.dueLines(rendered, bundle: english) == [
+            "Claude Code’s canary is due before its next item", "Codex’s canary is due before its next item",
+        ])
+        let passed = ConfigState(tools: [
+            ToolConfig(provider: .claudeCode, status: .configured),
+            ToolConfig(provider: .codex, status: .unconfigured, reason: "gave no answer"),
+        ])
+        #expect(MenuBarContent.Strings.dueLines(passed, bundle: english).isEmpty)
+        let french = try localisation("fr")
+        #expect(MenuBarContent.Strings.dueLines(rendered, bundle: french).last == "Le canari de Codex est attendu avant sa prochaine tâche")
+    }
 }

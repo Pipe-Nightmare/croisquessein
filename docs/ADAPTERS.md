@@ -143,6 +143,37 @@ exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `
 so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
 the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.
 
+### Push on change
+
+`ConfigPipeline` (`Config/ConfigPipeline.swift`, S-14) renders the source again once it settles
+([SPEC.md → Push on change](../SPEC.md#push-on-change)). The background agent runs it for the source set in
+Settings, and starts a new one when that setting changes.
+
+- **File events.** `SourceWatcher` (`Config/SourceWatcher.swift`) reads FSEvents through the `FileEvents`
+  protocol. It ignores git's own bookkeeping under `.git/` (except `HEAD`, `refs/` and `packed-refs`, so a
+  commit or a branch switch still counts), `.DS_Store`, and any target Croisquessein writes that sits inside the
+  source. Tests use `FakeFileEvents` and `ManualClock`, never the file system's own latency.
+- **Settle time.** Settings → Config source → settle time, 60 seconds by default. Each change starts the wait
+  again: two edits 20 seconds apart give one render 60 seconds after the second. A change during a render gives
+  one more render a settle time after it.
+- **Each render** writes both targets with one new canary value. Each tool whose target was written gets that
+  value and is **due**: it gets no work until a canary against it passes. A tool whose target was refused or
+  failed is **unconfigured** with the reason, keeps its previous value, and does not stop the other tool.
+- **The commit.** Each render records the source's `git rev-parse HEAD`, marked dirty when `git status
+  --porcelain -- .` lists any change in the source folder (or cannot be read). The generated header writes it
+  the same way, `<sha> (dirty)`. Claude Code reads its rules in place, so a later edit can reach a session that
+  started earlier: its record is marked `readsInPlace`, the commit at render time rather than a version it is
+  known to have seen. The store keeps each tool's latest render (`config_renders`).
+
+```sh
+swift run croisquessein-dev render --scenario Tests/Fixtures/scenarios/config-edit.json --export <tmp>/out.json
+```
+
+runs the real pipeline over a git copy of `Tests/Fixtures/source` on a manual clock: two edits 20 seconds apart,
+then one render 60 seconds after the second. It prints the render with its commit and canary and each tool's
+state (`due`), and exports both, with each tool's eligibility. A config scenario has `edit` and `advance` steps
+([D-27](../DECISIONS.md)).
+
 ## Claude Code sessions
 
 `ClaudeAdapter` (`Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`) runs one item's session headless and reads

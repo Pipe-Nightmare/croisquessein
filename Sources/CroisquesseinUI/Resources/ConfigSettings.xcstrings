@@ -217,6 +217,42 @@
         }
       }
     },
+    "configSettings.settleSeconds" : {
+      "comment" : "How long the source must go unchanged before Croisquessein renders it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartezeit vor dem Rendern (Sekunden)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settle time before a render (seconds)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiempo de espera antes de generar (segundos)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délai avant la génération (secondes)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成前の待機時間（秒）"
+          }
+        }
+      }
+    },
     "configSettings.sharedRulesFile" : {
       "comment" : "Label: the shared rules file inside the source folder.",
       "extractionState" : "manual",

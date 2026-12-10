@@ -1,0 +1,14 @@
+{
+  "start": "2026-12-10T12:00:00Z",
+  "source": "../source",
+  "canaryValue": "cq-0123456789abcdef01234567",
+  "settleSeconds": 60,
+  "steps": [
+    { "edit": "AGENTS.md" },
+    { "advance": 20 },
+    { "edit": "skills/check-links/SKILL.md" },
+    { "advance": 59 },
+    { "advance": 1 },
+    { "advance": 600 }
+  ]
+}

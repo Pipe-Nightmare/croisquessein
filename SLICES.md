@@ -129,7 +129,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | ~~S-13~~ | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | 2026-12-10 | AGENTS |
-| S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | CONFIG |
+| ~~S-14~~ | ~~A source edit re-renders once it settles~~ | ~~Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded~~ | ~~S-13~~ | ~~2026-12-10~~ | ~~CONFIG~~ |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
@@ -220,37 +220,6 @@ replaces it with real board captures.
 banner, the line, badges and links, with screenshots of both in the pull request.
 
 **Out of scope** The real board picture S-58; other documentation pages are not in this cut.
-
-### S-14 — A source edit re-renders once it settles
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinKit/Config/SourceWatcher.swift` (FSEvents behind a `FileEvents` protocol),
-`Config/ConfigPipeline.swift` (settle, render every target, rotate the canary, mark canaries due, record the source
-commit); `ConfigState.swift`; `ConfigSettingsSection.swift` (settle time); new
-`Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `Sources/CroisquesseinTestSupport/TempRepo.swift` (a temporary repository
-with a bare origin, reused by later slices), `Tests/Fixtures/scenarios/config-edit.json`; new
-`Tests/CroisquesseinKitTests/ConfigPipelineTests.swift`.
-
-**Context** [Push on change](SPEC.md#push-on-change): the watcher waits for changes to settle (default 60 seconds, a
-setting), each adapter writes atomically (S-11, S-12), the canary rotates and each tool's canary is due before its next
-dispatch (S-13). Record the source commit (`git rev-parse HEAD`, plus "dirty" when the source has uncommitted changes)
-with each render; S-21 stores it per session, and [Metrics](SPEC.md#metrics-and-config-versioning) splits figures by
-it. Because Claude Code reads its rules in place, it may see a later edit mid-session: the record says so, never claims
-a fixed version. Tests drive the pipeline with `FakeFileEvents` and `ManualClock`; real FSEvents is covered by the
-demonstration, since its latency would slow the suite.
-
-**Tests** in `ConfigPipelineTests.swift`, Swift Testing:
-- two events 20 seconds apart give exactly one render, 60 seconds after the second;
-- an event during a render gives one more render after the settle time;
-- one target failing leaves the other rendered and marks only the failing tool unconfigured;
-- every render changes the canary value and marks both tools due;
-- the recorded commit equals the temporary source's `HEAD`, flagged dirty when a file is uncommitted.
-
-**Demonstrate** A scenario run of `config-edit`: the export shows one render, a new canary and both tools due. In the
-running app, edit a file in the configured source: about a minute later the menu shows canaries due.
-
-**Out of scope** The Config view S-15; per-session records S-21.
 
 ### S-15 — The Config view
 
