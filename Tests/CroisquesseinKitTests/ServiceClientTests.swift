@@ -18,6 +18,7 @@ import Testing
         .setStopSettings(StopSettings(gracePeriod: 4.5, verificationStopCommand: "verify-app.sh --stop --repo {worktree}")),
         .setEnvironmentSettings(EnvironmentSettings(claudeCodeVariables: "GH_HOST", codexPaths: "~/scripts")),
         .setRemoteCISettings(RemoteCISettings(command: "ci-queue --account example", intervalMinutes: 5)),
+        .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
     ]
 
     static func sampleState() -> ServiceState {
@@ -67,6 +68,7 @@ import Testing
             case .setStopSettings(let settings): #expect(answer.stopSettings == settings)
             case .setEnvironmentSettings(let settings): #expect(answer.environmentSettings == settings)
             case .setRemoteCISettings(let settings): #expect(answer.remoteCISettings == settings)
+            case .setAccountRules(let rules): #expect(answer.accountRules == rules)
             }
         }
         #expect(await client.connections == 1)

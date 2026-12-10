@@ -68,6 +68,9 @@ public struct UsageSettings: Codable, Equatable, Sendable {
 /// is refreshed or asked whether the account may work; a clear probe returns it to work, and one
 /// still showing the limit cools it until the next reset. Cooldowns are stored, so a relaunch
 /// keeps them.
+///
+/// Each account's usage eligibility (S-28: cooling, reserve, weekly pacing) is judged under the
+/// stored account rules at every read, limit error and question, and kept in `state`.
 public actor Ledger {
     public private(set) var state: LedgerState
     private let store: Store
@@ -117,6 +120,7 @@ public actor Ledger {
         for provider in Provider.allCases {
             await probeIfDue(provider)
         }
+        await assessAll()
         return state
     }
 
@@ -128,15 +132,41 @@ public actor Ledger {
         let history = (try? await store.usageHistory(for: error.provider, sources: Self.reportedSources)) ?? []
         let cooldown = Cooldown.start(error, history: history)
         await cool(error.provider, cooldown, reason: "limit error; reset \(cooldown.basis.rawValue)")
+        await assessAll()
         return cooldown
     }
 
-    /// Whether `provider` may take new work now. Once a cooldown's reset has passed, the probe
-    /// runs first, once, so the answer never sends work to an account still at its limit.
-    public func eligibility(for provider: Provider) async -> UsageEligibility {
+    /// Whether `provider`'s usage lets it take new work now: cooling, the reserve and weekly
+    /// pacing under the stored account rules. Once a cooldown's reset has passed, the probe runs
+    /// first, once, so the answer never sends work to an account still at its limit.
+    public func eligibility(for provider: Provider) async -> Eligibility {
         await probeIfDue(provider)
-        if let cooldown = state.account(provider)?.cooldown { return .cooling(until: cooldown.until) }
-        return .eligible
+        await assessAll()
+        return state.account(provider)?.eligibility ?? .eligible
+    }
+
+    /// Every reason `provider` may not take new work now: its pause and canary from the store,
+    /// then its usage (`eligibility(for:)`). A pause or canary the store cannot give refuses the
+    /// account, naming why, rather than guessing.
+    public func accountEligibility(for provider: Provider) async -> Eligibility {
+        let usage = await eligibility(for: provider)
+        do {
+            let paused = try await store.accounts().first { $0.provider == provider }?.paused ?? false
+            let canary = try await store.canaryRecord(provider).eligibility
+            return Eligibility.decide(paused: paused, canary: canary, usage: usage)
+        } catch {
+            return Eligibility([.unreadable("\(error)")] + usage.refusals)
+        }
+    }
+
+    /// Judges every account's usage under the stored rules, or the defaults when they cannot be
+    /// read.
+    private func assessAll() async {
+        let rules = (try? await store.accountRules()) ?? AccountRules()
+        let now = clock.now
+        for provider in Provider.allCases {
+            update(provider) { $0.eligibility = Eligibility.usage($0, rule: rules[provider], at: now) }
+        }
     }
 
     /// Runs the probe for `provider` when its cooldown's reset has passed and no probe for it is

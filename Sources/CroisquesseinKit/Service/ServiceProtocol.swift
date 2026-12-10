@@ -40,6 +40,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setEnvironmentSettings(EnvironmentSettings)
     /// Settings → Remote CI (S-69).
     case setRemoteCISettings(RemoteCISettings)
+    /// Settings → Account rules: each account's reserve and weekly pacing (S-28).
+    case setAccountRules(AccountRules)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -79,6 +81,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var environmentSettings: EnvironmentSettings
     /// Settings → Remote CI (S-69).
     public var remoteCISettings: RemoteCISettings
+    /// Settings → Account rules (S-28).
+    public var accountRules: AccountRules
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -86,7 +90,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
         config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
-        remoteCISettings: RemoteCISettings = RemoteCISettings()
+        remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -101,6 +105,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.stopSettings = stopSettings
         self.environmentSettings = environmentSettings
         self.remoteCISettings = remoteCISettings
+        self.accountRules = accountRules
     }
 }
 

@@ -201,17 +201,3 @@ public struct CooldownEvent: Codable, Equatable, Sendable, CustomStringConvertib
         try container.encode(reason, forKey: .reason)
     }
 }
-
-/// Whether the ledger lets an account take new work. S-28 adds the reserve and weekly pacing.
-public enum UsageEligibility: Equatable, Sendable, CustomStringConvertible {
-    case eligible
-    /// A limit error cooled the account; it takes no new work until the reset and its probe.
-    case cooling(until: Date)
-
-    public var description: String {
-        switch self {
-        case .eligible: "eligible"
-        case .cooling(let until): "cooling until \(ISO8601Text.text(until))"
-        }
-    }
-}

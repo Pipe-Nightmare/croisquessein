@@ -1,0 +1,19 @@
+{
+  "item": "reserve-pacing",
+  "start": "2026-12-10T12:00:00Z",
+  "usage": {
+    "claudeStatusFile": "../usage/claude-status-reserve.json",
+    "codexSessions": "../usage/codex-sessions"
+  },
+  "rules": {
+    "claude-code": { "reservePercent": 85, "weeklyPacing": true },
+    "codex": { "reservePercent": 85, "weeklyPacing": true }
+  },
+  "paused": ["codex"],
+  "steps": [
+    { "readUsage": true },
+    { "advance": 7200 },
+    { "readUsage": true },
+    { "advance": 86400 }
+  ]
+}
