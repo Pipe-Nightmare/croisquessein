@@ -1,0 +1,26 @@
+SLICES.md
+  s_4a58767bd5eee5::t_393ca16e3c5d70 132,136,141-143,145-148,151-152,155-156,167,170-173,175,178-183,185-194
+LANES.md
+  s_4a58767bd5eee5::t_393ca16e3c5d70 22-24
+  s_4a58767bd5eee5::t_75a2d5facc1d8d 3-21,28,30-46,50-75,79-82,93-103,109-122,124-129,145,156,160-161,165-170,172-179
+  s_4a58767bd5eee5::t_d659a6820ba25f 123
+  s_4a58767bd5eee5::t_beb386c52dafc9 171
+ISSUES.md
+  s_4a58767bd5eee5::t_393ca16e3c5d70 8,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "950282c121614534a28a51ac8343e03567ab53fe",
+  "prompts": {},
+  "sessions": {
+    "s_4a58767bd5eee5": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_e693de85-1cb9-44c0-9901-a695694bb904",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
