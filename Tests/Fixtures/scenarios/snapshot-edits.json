@@ -1,0 +1,17 @@
+{
+  "item": "S-900",
+  "start": "2026-12-10T12:00:00Z",
+  "steps": [
+    { "worktree": "S-900" },
+    { "edit": { "item": "S-900", "file": ".gitignore", "contents": "build/\n" } },
+    { "edit": { "item": "S-900", "file": "NOTES.md", "contents": "First pass.\n" } },
+    { "advance": 60 },
+    { "edit": { "item": "S-900", "file": "build/out.log", "contents": "ignored\n" } },
+    { "advance": 120 },
+    { "advance": 180 },
+    { "edit": { "item": "S-900", "file": "NOTES.md", "contents": "First pass.\nSecond pass.\n" } },
+    { "edit": { "item": "S-900", "file": "Sources/greeting.txt", "contents": "Hello\n" } },
+    { "advance": 30 },
+    { "exit": "S-900" }
+  ]
+}
