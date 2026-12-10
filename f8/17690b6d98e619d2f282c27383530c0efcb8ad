@@ -1,0 +1,47 @@
+ISSUES.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 8,19
+LANES.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 3-24,28,30-48,52-77,81-84,95-105,111-131,147,152-154,156,158-159,162-163,167-181
+ROADMAP-LINKS.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 8-10,46,61,75,178,270-271,278-334
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 553-740,743,775
+ROADMAP.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 13,25-27,33,39-43
+SLICES.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 3,7-9,30-31,120-123,125,132,136,141-143,145-148,150-152,155-156,167,170-173,175,178-183,185-194,207,220,280,606,671,698,759,789,903,931,984,1101,1242,1269,1288,1291-1292,1442,1546-1869,1871
+  s_453bc945f5f45a::t_d37f222826731e 1870
+  s_453bc945f5f45a::t_b1de29bb8b13c8 1872
+CONTRIBUTING.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 42-43
+SPEC.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 194-203,273-274,282-314,397-401,429-431,451,479-482,500,526-527,535-536,555
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 325
+DECISIONS.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 110-111,180-181,497-510,523,529-530
+docs/DESIGN.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 159,180
+docs/brand/README.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 131
+CLAUDE.md
+  s_453bc945f5f45a::t_4691fd51c9a0ba 34-35
+test/check_brand.py
+  s_453bc945f5f45a::t_4691fd51c9a0ba 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f817690b6d98e619d2f282c27383530c0efcb8ad",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
