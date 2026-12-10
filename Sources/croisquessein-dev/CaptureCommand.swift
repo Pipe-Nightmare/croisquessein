@@ -6,7 +6,7 @@ import Foundation
 @MainActor let captureCommand = DevCommand(
     name: "capture",
     summary: "Render a view headless to a PNG: --view <name> --state <json> --appearance light|dark --out <dir>"
-        + " [--frames 0,0.25,0.5,0.75,1]"
+        + " [--frames 0,0.25,0.5,0.75,1] [--focus <item>]"
 ) { arguments in
     let result = MainActor.assumeIsolated { Capture.run(arguments: arguments) }
     FileHandle.standardOutput.write(Data(result.output.utf8))

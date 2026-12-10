@@ -1,0 +1,151 @@
+import CroisquesseinKit
+import SwiftUI
+
+/// One item on the board: its tier's colour down the leading edge, id and tier, title, and its
+/// status as symbol, colour and word. The focused card rises to `raised` with a ring in its
+/// tier's colour; the cards at the other ends of its lines carry a thinner ring.
+struct ItemCard: View {
+    let card: BoardCard
+    let emphasis: CardEmphasis
+
+    static let stripeWidth: CGFloat = 6
+    static let padding: CGFloat = 12
+
+    var body: some View {
+        // The stripe is a background, so the card takes its content's height and the stripe
+        // follows it, whatever height the column offers.
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: card.id)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                Spacer(minLength: 4)
+                TierTag(card: card)
+            }
+            Text(verbatim: card.title)
+                .typeStyle(.body)
+                .fontWeight(.medium)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            StatusLine(status: card.status)
+            if !card.waitsOn.isEmpty {
+                Text(BoardStrings.waitsOn(card.waitsOn))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let placement = card.placement {
+                Label {
+                    Text(BoardStrings.placement(placement))
+                } icon: {
+                    Image(systemName: placement == .first ? "arrow.up.to.line" : "arrow.down.to.line")
+                }
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .labelStyle(.titleAndIcon)
+            }
+        }
+        .padding(Self.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Self.stripeWidth)
+        .background(alignment: .leading) { TierStripe(card: card) }
+        .background(level.role)
+        .clipShape(shape)
+        .overlay {
+            if ringWidth > 0 {
+                shape.strokeBorder(card.tierRole, lineWidth: ringWidth)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var level: SurfaceLevel { emphasis == .focused ? .raised : .surface }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous)
+    }
+
+    private var ringWidth: CGFloat {
+        switch emphasis {
+        case .none: 0
+        case .related: 1.5
+        case .focused: 2.5
+        }
+    }
+}
+
+/// The tier's colour down the card's leading edge; dashed for an untiered card.
+private struct TierStripe: View {
+    let card: BoardCard
+
+    var body: some View {
+        if card.isUntiered {
+            GeometryReader { proxy in
+                Path { path in
+                    let x = ItemCard.stripeWidth / 2
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: proxy.size.height))
+                }
+                .stroke(card.tierRole, style: StrokeStyle(lineWidth: ItemCard.stripeWidth, dash: [6, 5]))
+            }
+            .frame(width: ItemCard.stripeWidth)
+        } else {
+            Rectangle()
+                .fill(card.tierRole)
+                .frame(width: ItemCard.stripeWidth)
+        }
+    }
+}
+
+/// "Tier 2" beside a dot of its colour, or "Untiered" beside a dashed circle.
+private struct TierTag: View {
+    let card: BoardCard
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if card.isUntiered {
+                Image(systemName: "circle.dashed")
+                    .font(.system(size: TypeScale.detail, weight: .bold))
+                    .foregroundStyle(card.tierRole)
+            } else {
+                Circle()
+                    .fill(card.tierRole)
+                    .frame(width: 9, height: 9)
+            }
+            Text(BoardStrings.tier(card.tier))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
+    }
+}
+
+/// A status as its symbol in its colour, then its word. A running item's symbol breathes.
+struct StatusLine: View {
+    let status: BoardStatus
+    @Environment(\.motionPhase) private var phase
+
+    var body: some View {
+        HStack(spacing: 6) {
+            let breath = Motion.breathe(phase, live: status == .running)
+            ZStack {
+                Circle()
+                    .fill(status.role)
+                    .opacity(breath.haloOpacity)
+                    .scaleEffect(breath.haloScale)
+                Image(systemName: status.symbol)
+                    .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                    .foregroundStyle(status.role)
+                    .scaleEffect(breath.scale)
+            }
+            .frame(width: 17, height: 17)
+            Text(status.word)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+        }
+    }
+}

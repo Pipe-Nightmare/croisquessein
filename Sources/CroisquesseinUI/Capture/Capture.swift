@@ -16,12 +16,14 @@ public struct CaptureResult: Equatable, Sendable {
 /// `croisquessein-dev capture`: draws one catalog view from a state file into a PNG, headless.
 ///
 ///     capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]
-///             [--frames 0,0.25,0.5,0.75,1]
+///             [--frames 0,0.25,0.5,0.75,1] [--focus <item>]
 ///
 /// The PNG is `<dir>/<name>-<appearance>.png`, `--size` points (1280 × 800 unless given) at
 /// `Renderer.scale`. With `--frames`, the view is drawn once per phase, with its `motionPhase`
 /// set to it, into `<name>-<appearance>-<phase>.png`, and the frames are laid side by side into
-/// `<name>-<appearance>-strip.png`, instead. Nothing is written unless the capture succeeds.
+/// `<name>-<appearance>-strip.png`, instead. `--focus` draws the item with that id as hovered,
+/// since a capture has no pointer; it must name an item in the state file's queue. Nothing is
+/// written unless the capture succeeds.
 @MainActor
 public enum Capture {
     /// Exit statuses, following `sysexits.h` where one fits.
@@ -41,7 +43,7 @@ public enum Capture {
 
     public static let usage =
         "usage: croisquessein-dev capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]"
-        + " [--frames <phase>,<phase>,...]"
+        + " [--frames <phase>,<phase>,...] [--focus <item>]"
 
     /// The file a capture of `view` in `appearance` is written to, inside `folder`.
     public static func fileURL(view: String, appearance: CaptureAppearance, in folder: URL) -> URL {
@@ -66,14 +68,16 @@ public enum Capture {
         return text == "-0" ? "0" : text
     }
 
-    /// Draws the catalog view `name` from `snapshot`, its motion at `phase` when one is given.
-    /// Nil when the catalog has no such view.
+    /// Draws the catalog view `name` from `snapshot`, its motion at `phase` when one is given and
+    /// the item `focus` as hovered. Nil when the catalog has no such view.
     public static func render(
         view name: String, snapshot: CroisquesseinSnapshot, appearance: CaptureAppearance,
-        size: CGSize = Renderer.defaultSize, phase: Double? = nil
+        size: CGSize = Renderer.defaultSize, phase: Double? = nil, focus: String? = nil
     ) -> CaptureBitmap? {
         guard let entry = ViewCatalog.entry(named: name) else { return nil }
         let view = entry.makeView(snapshot)
+            .environment(\.drawsForCapture, true)
+            .environment(\.focusedItem, focus)
         guard let phase else { return Renderer.render(view, size: size, appearance: appearance) }
         return Renderer.render(view.environment(\.motionPhase, phase), size: size, appearance: appearance)
     }
@@ -103,13 +107,16 @@ public enum Capture {
         } catch {
             return failure(Status.badState, "state file \(request.state.path): \(error)")
         }
+        if let focus = request.focus, !snapshot.queue.items.contains(where: { $0.id == focus }) {
+            return failure(Status.usage, "--focus '\(focus)' is not an item in \(request.state.path)")
+        }
 
         if let phases = request.frames {
             return runFrames(request, snapshot: snapshot, phases: phases)
         }
 
         guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
-                                  size: request.size),
+                                  size: request.size, focus: request.focus),
               let png = bitmap.pngData()
         else {
             return failure(Status.renderFailed, "could not render view '\(request.view)'")
@@ -132,7 +139,7 @@ public enum Capture {
         var bitmaps: [CaptureBitmap] = []
         for phase in phases {
             guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
-                                      size: request.size, phase: phase),
+                                      size: request.size, phase: phase, focus: request.focus),
                   let png = bitmap.pngData()
             else {
                 return failure(Status.renderFailed,
@@ -190,6 +197,8 @@ struct Request: Equatable {
     var size: CGSize
     /// The phases `--frames` asks for, in the order given, or nil for a single capture.
     var frames: [Double]?
+    /// The item `--focus` draws as hovered, or nil.
+    var focus: String?
 
     struct Problem: Error, Equatable {
         let message: String
@@ -199,7 +208,7 @@ struct Request: Equatable {
         var values: [String: String] = [:]
         var rest = arguments[...]
         let required = ["--view", "--state", "--appearance", "--out"]
-        let known = required + ["--size", "--frames"]
+        let known = required + ["--size", "--frames", "--focus"]
         while let flag = rest.popFirst() {
             guard known.contains(flag) else { return .failure(Problem(message: "unknown argument '\(flag)'")) }
             guard let value = rest.popFirst() else { return .failure(Problem(message: "\(flag) needs a value")) }
@@ -229,13 +238,20 @@ struct Request: Equatable {
             }
             frames = phases
         }
+        var focus: String?
+        if let text = values["--focus"] {
+            let id = text.trimmingCharacters(in: .whitespaces)
+            guard !id.isEmpty else { return .failure(Problem(message: "--focus needs an item id")) }
+            focus = id
+        }
         return .success(Request(
             view: values["--view"]!,
             state: URL(fileURLWithPath: values["--state"]!),
             appearance: appearance,
             out: URL(fileURLWithPath: values["--out"]!, isDirectory: true),
             size: size,
-            frames: frames))
+            frames: frames,
+            focus: focus))
     }
 
     /// The phases in `text`: comma-separated numbers from 0 to 1, no two with the same frame
@@ -250,5 +266,29 @@ struct Request: Equatable {
             phases.append(phase)
         }
         return phases
+    }
+}
+
+private struct FocusedItemKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+private struct DrawsForCaptureKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The item a capture draws as hovered (`capture --focus`), since a capture has no pointer.
+    /// Nil in the window, where the pointer decides.
+    public var focusedItem: String? {
+        get { self[FocusedItemKey.self] }
+        set { self[FocusedItemKey.self] = newValue }
+    }
+
+    /// True while `Capture` draws a view. `ImageRenderer` draws AppKit-backed views blank, so a
+    /// view that scrolls in the window lays its content out in plain stacks when this is set.
+    public var drawsForCapture: Bool {
+        get { self[DrawsForCaptureKey.self] }
+        set { self[DrawsForCaptureKey.self] = newValue }
     }
 }
