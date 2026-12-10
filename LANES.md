@@ -12,7 +12,7 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 |---|---|---|
 | S-13 — A canary marks each tool configured or unconfigured | AGENTS | Swift and processes |
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
-| S-19 — Every item gets its own worktree | AGENTS | Swift and `git worktree` |
+| S-20 — Work is snapshotted to a hidden ref | AGENTS | Swift and `git` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
 | S-26 — Each account's usage windows, with their source | LOOP | Swift; careful state handling |
 **Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
@@ -26,6 +26,7 @@ S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits
 S-59 landed on 2026-12-10; it opens nothing, and FOUNDATION has no slice left in v1.0.0.
 S-32 landed on 2026-12-10 with Greg's look owed; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
 slices. S-17 landed on 2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 and S-34 also wait on other slices.
+S-19 landed on 2026-12-10, opening S-20 (AGENTS); S-34 also waits on S-33.
 When Greg's approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)

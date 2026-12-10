@@ -19,6 +19,7 @@ public struct SettingsView: View {
             ConfigSettingsSection(settings: binding(\.configSettings) { _ = model.setConfigSettings($0) }) // S-11
             WorkSourceSettingsSection(settings: binding(\.workSourceSettings) { _ = model.setWorkSourceSettings($0) }) // S-31
             ServiceSettingsSection(login: model.login) // S-59
+            WorktreeSettingsSection(settings: binding(\.worktreeSettings) { _ = model.setWorktreeSettings($0) }) // S-19
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

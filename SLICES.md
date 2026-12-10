@@ -132,7 +132,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
 | S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | AGENTS |
-| S-19 | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | | AGENTS |
+| ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
@@ -492,36 +492,6 @@ same exit. Kill with the negative process group id from S-09's runner, so a name
 stop and the kill, and the sibling still alive.
 
 **Out of scope** When to stop (runaway rules S-23, S-24); snapshotting on exit S-20.
-
-### S-19 — Every item gets its own worktree
-
-**Feature** F-07 — Worktrees, snapshots and hand-off.
-
-**Owns** new `Sources/CroisquesseinKit/Git/Git.swift` (git through S-09's runner), `Worktrees/WorktreeManager.swift`;
-new `Store/Migrations/M00xWorktrees.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/scenarios/worktree-basic.json`; new `Tests/CroisquesseinKitTests/WorktreeManagerTests.swift`.
-
-**Context** [Execution → Worktrees](SPEC.md#execution-checkpoints-and-hand-off): one worktree and branch per item, from
-`origin/master` or a `built` dependency's branch, in the configured root; a worktree survives account changes and is
-removed only once its item is confirmed landed and it is clean. Its branch is always kept. The root is a user setting;
-its default sits under Croisquessein's Application Support folder, never a maintainer path. Name branches
-`croisquessein/<item-id>` and folders `<repo>-<item-id>`. `git` itself is fine in tests (it ships with Xcode): use
-`TempRepo` from S-14 (a bare origin and a clone) and never a provider CLI. Fetch before creating, so the base is the
-remote's current `master`, not a stale local one. Removing an abandoned worktree waits for S-20, which snapshots first.
-
-**Tests** in `WorktreeManagerTests.swift`, Swift Testing, with `TempRepo`:
-- creating from `origin/master` gives a branch at the remote's tip, recorded with its base commit;
-- creating from a built dependency's branch starts at that branch's tip;
-- asking again for the same item reuses the worktree;
-- a confirmed-landed, clean worktree is removed and its branch remains;
-- a dirty one is not removed, and the reason names the changed files;
-- a remote that has moved since the last fetch is fetched before the worktree is made.
-
-**Demonstrate** A scenario run of `worktree-basic`: the export lists the worktree path, branch and base commit, then,
-after the landed step, the worktree gone and the branch kept.
-
-**Out of scope** Snapshots and abandoned worktrees S-20; landing confirmation S-41.
 
 ### S-20 — Work is snapshotted to a hidden ref
 

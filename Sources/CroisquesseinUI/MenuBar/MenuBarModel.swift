@@ -26,6 +26,7 @@ public final class MenuBarModel {
     public private(set) var cliSearchPathText: String
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
+    public private(set) var worktreeSettings = WorktreeSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -101,6 +102,7 @@ public final class MenuBarModel {
             cliSearchPathText = answer.cliSearchPath.text
             configSettings = answer.configSettings
             workSourceSettings = answer.workSourceSettings
+            worktreeSettings = answer.worktreeSettings
         }
     }
 
@@ -141,6 +143,13 @@ public final class MenuBarModel {
     public func setWorkSourceSettings(_ settings: WorkSourceSettings) -> Task<Void, Never> {
         workSourceSettings = settings
         return write(.setWorkSourceSettings(settings)) {}
+    }
+
+    /// Takes Settings → Worktrees at once, then stores it.
+    @discardableResult
+    public func setWorktreeSettings(_ settings: WorktreeSettings) -> Task<Void, Never> {
+        worktreeSettings = settings
+        return write(.setWorktreeSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

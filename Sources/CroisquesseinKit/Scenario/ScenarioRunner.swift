@@ -16,24 +16,34 @@ import Foundation
 ///   "steps": [{ "advance": 30 }, { "run": true }]
 /// }
 /// ```
+///
+/// A scenario with `worktree` or `landed` steps runs them against a scratch repository: a bare
+/// `origin` whose `master` holds one commit, and a clone of it. It needs no account, prompt,
+/// stream or `bin` unless it also has a `run` step.
 public struct Scenario: Codable, Equatable, Sendable {
-    /// One step, in order: move the clock forward `advance` seconds, or `run` a session to its exit.
+    /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
+    /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
+    /// (confirmed on the remote) so its worktree is removed if clean.
     public struct Step: Codable, Equatable, Sendable {
         public var advance: Double?
         public var run: Bool?
-        public init(advance: Double? = nil, run: Bool? = nil) {
+        public var worktree: String?
+        public var landed: String?
+        public init(advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil) {
             self.advance = advance
             self.run = run
+            self.worktree = worktree
+            self.landed = landed
         }
     }
 
-    public var account: Provider
+    public var account: Provider?
     public var item: String
-    public var prompt: String
+    public var prompt: String?
     /// The fixture stream the fake CLI replays.
-    public var stream: String
+    public var stream: String?
     /// The fake CLIs' folder. The CLI is always taken from here, never from a search path.
-    public var bin: String
+    public var bin: String?
     /// The clock's starting time, ISO 8601.
     public var start: Date
     /// The time zone stated resets are read in. Default UTC, so exports are the same anywhere.
@@ -65,24 +75,43 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         public var exit: ExitClass
     }
 
+    /// A `worktree` or `landed` step's result. Paths are relative to the scratch folder.
+    public struct WorktreeStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var item: String
+        public var path: String?
+        public var branch: String
+        public var baseCommit: String?
+        /// Whether the worktree folder exists and the branch exists after the step.
+        public var worktreeExists: Bool
+        public var branchExists: Bool
+        /// A `landed` step's outcome: `removed`, `not landed`, `dirty: <files>` or `unknown`.
+        public var removal: String?
+    }
+
     public var scenario: String
-    public var account: Provider
+    public var account: Provider?
     /// The temporary worktree the sessions ran in. Removed after the run.
     public var worktree: String
     public var steps: [StepRecord]
     public var sessions: [SessionRecord]
+    /// Absent when the scenario has no worktree steps.
+    public var worktrees: [WorktreeStepRecord]?
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case unreadable(path: String, reason: String)
     case badStep(index: Int)
     case missingCLI(path: String)
+    /// A `run` step needs the scenario's account, prompt, stream and `bin`.
+    case missingForRun(String)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
-        case .badStep(let index): "step \(index + 1) is neither an advance nor a run"
+        case .badStep(let index): "step \(index + 1) sets none, or more than one, of advance, run, worktree and landed"
         case .missingCLI(let path): "no fake CLI at \(path)"
+        case .missingForRun(let field): "a run step needs the scenario's \(field)"
         }
     }
 }
@@ -106,13 +135,6 @@ public struct ScenarioRunner: Sendable {
             throw ScenarioError.unreadable(path: file.path, reason: "\(error)")
         }
         let folder = file.deletingLastPathComponent()
-        let bin = folder.appendingPathComponent(scenario.bin, isDirectory: true).standardizedFileURL
-        let stream = folder.appendingPathComponent(scenario.stream).standardizedFileURL
-        let executable = bin.appendingPathComponent(scenario.account.executableName)
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            throw ScenarioError.missingCLI(path: executable.path)
-        }
-
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("croisquessein-scenario-\(UUID().uuidString)", isDirectory: true)
         let worktree = scratch.appendingPathComponent("worktree", isDirectory: true)
@@ -122,43 +144,76 @@ public struct ScenarioRunner: Sendable {
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         let clock = ScenarioClock(now: scenario.start)
-        let environment = [
-            "PATH": "\(bin.path):/usr/bin:/bin",
-            "HOME": home.path,
-            "CROISQUESSEIN_FIXTURE": stream.path,
-        ]
         let timeZone = TimeZone(identifier: scenario.timeZone ?? "UTC") ?? TimeZone(identifier: "UTC")!
-        let adapter: any AgentAdapter
-        switch scenario.account {
-        case .claudeCode:
-            adapter = ClaudeAdapter(
-                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
-        case .codex:
-            adapter = CodexAdapter(
-                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
-        }
-
+        var session: (adapter: any AgentAdapter, executable: URL)?
+        var repository: ScratchRepository?
         var steps: [ScenarioExport.StepRecord] = []
         var sessions: [ScenarioExport.SessionRecord] = []
+        var worktrees: [ScenarioExport.WorktreeStepRecord] = []
         for (index, step) in scenario.steps.enumerated() {
-            if let seconds = step.advance, step.run == nil {
+            let set = [step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil]
+            guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
+            if let seconds = step.advance {
                 clock.advance(by: seconds)
                 steps.append(.init(step: "advance \(Self.format(seconds))s", clock: clock.now))
-            } else if step.run == true, step.advance == nil {
+            } else if step.run == true {
                 steps.append(.init(step: "run", clock: clock.now))
-                let request = SessionRequest(item: scenario.item, prompt: scenario.prompt, worktree: worktree)
+                if session == nil {
+                    session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                }
+                guard let (adapter, executable) = session else { continue }
+                let request = SessionRequest(item: scenario.item, prompt: scenario.prompt ?? "", worktree: worktree)
                 let startedAt = clock.now
                 let events = await (try adapter.launch(request)).allEvents()
                 sessions.append(Self.record(
                     request: request, executable: executable, adapter: adapter, events: events,
                     startedAt: startedAt, endedAt: clock.now))
+            } else if let item = step.worktree ?? step.landed {
+                let label = step.worktree != nil ? "worktree \(item)" : "landed \(item)"
+                steps.append(.init(step: label, clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                worktrees.append(try await repository.step(label, item: item, landed: step.landed != nil, scratch: scratch))
             } else {
                 throw ScenarioError.badStep(index: index)
             }
         }
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
-            worktree: worktree.path, steps: steps, sessions: sessions)
+            worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees)
+    }
+
+    /// The scenario's adapter, on the fake CLI in its `bin` folder.
+    private func adapter(
+        for scenario: Scenario, folder: URL, home: URL, clock: ScenarioClock, timeZone: TimeZone
+    ) throws -> (any AgentAdapter, URL) {
+        guard let account = scenario.account else { throw ScenarioError.missingForRun("account") }
+        guard let binPath = scenario.bin else { throw ScenarioError.missingForRun("bin") }
+        guard let streamPath = scenario.stream else { throw ScenarioError.missingForRun("stream") }
+        guard scenario.prompt != nil else { throw ScenarioError.missingForRun("prompt") }
+        let bin = folder.appendingPathComponent(binPath, isDirectory: true).standardizedFileURL
+        let stream = folder.appendingPathComponent(streamPath).standardizedFileURL
+        let executable = bin.appendingPathComponent(account.executableName)
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw ScenarioError.missingCLI(path: executable.path)
+        }
+        let environment = [
+            "PATH": "\(bin.path):/usr/bin:/bin",
+            "HOME": home.path,
+            "CROISQUESSEIN_FIXTURE": stream.path,
+        ]
+        switch account {
+        case .claudeCode:
+            return (ClaudeAdapter(
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone),
+                    executable)
+        case .codex:
+            return (CodexAdapter(
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone),
+                    executable)
+        }
     }
 
     /// The export as written to disk: pretty, sorted keys, ISO 8601 times.
@@ -193,6 +248,65 @@ public struct ScenarioRunner: Sendable {
 
     private static func format(_ seconds: Double) -> String {
         seconds.rounded() == seconds ? String(Int(seconds)) : String(seconds)
+    }
+}
+
+/// The repository a scenario's worktree steps run against: a bare `origin` whose `master` holds
+/// one commit, a clone of it, a worktree root and a store, all in the scenario's scratch folder.
+/// Git runs with a home of its own, so the user's git config never reaches it.
+private struct ScratchRepository {
+    let git: Git
+    let clone: URL
+    let manager: WorktreeManager
+
+    static func make(in scratch: URL, clock: ScenarioClock) async throws -> ScratchRepository {
+        let home = scratch.appendingPathComponent("git-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let git = Git(environment: [
+            "PATH": "/usr/bin:/bin", "HOME": home.path, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "Croisquessein Scenario", "GIT_AUTHOR_EMAIL": "scenario@croisquessein.invalid",
+            "GIT_COMMITTER_NAME": "Croisquessein Scenario", "GIT_COMMITTER_EMAIL": "scenario@croisquessein.invalid",
+            "GIT_AUTHOR_DATE": "2026-12-10T12:00:00Z", "GIT_COMMITTER_DATE": "2026-12-10T12:00:00Z",
+        ])
+        let origin = scratch.appendingPathComponent("origin.git", isDirectory: true)
+        let clone = scratch.appendingPathComponent("repository", isDirectory: true)
+        try await git.run(["init", "--quiet", "--bare", "--initial-branch=master", origin.path], in: scratch)
+        try await git.run(["clone", "--quiet", origin.path, clone.path], in: scratch)
+        try Data("# Scenario\n".utf8).write(to: clone.appendingPathComponent("README.md"))
+        try await git.run(["add", "README.md"], in: clone)
+        try await git.run(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "Start"], in: clone)
+        try await git.run(["push", "--quiet", "origin", "HEAD:master"], in: clone)
+        let store = try Store(folder: scratch.appendingPathComponent("store", isDirectory: true))
+        let root = scratch.appendingPathComponent("worktrees", isDirectory: true)
+        return ScratchRepository(
+            git: git, clone: clone, manager: WorktreeManager(git: git, store: store, root: root, clock: clock))
+    }
+
+    func step(_ label: String, item: String, landed: Bool, scratch: URL) async throws -> ScenarioExport.WorktreeStepRecord {
+        let branch = WorktreeManager.branch(for: item)
+        var removal: String?
+        var path: String?
+        var baseCommit: String?
+        if landed {
+            let record = try await manager.store.liveWorktree(item: item, repository: clone.path)
+            path = record?.path
+            switch try await manager.removeIfLanded(item, in: clone, landed: true) {
+            case .removed: removal = "removed"
+            case .notLanded: removal = "not landed"
+            case .dirty(let files): removal = "dirty: " + files.joined(separator: ", ")
+            case .unknown: removal = "unknown"
+            }
+        } else {
+            let record = try await manager.worktree(for: item, in: clone)
+            path = record.path
+            baseCommit = record.baseCommit
+        }
+        let relative = path.map { $0.replacingOccurrences(of: scratch.path + "/", with: "") }
+        return ScenarioExport.WorktreeStepRecord(
+            step: label, item: item, path: relative, branch: branch, baseCommit: baseCommit,
+            worktreeExists: path.map { FileManager.default.fileExists(atPath: $0) } ?? false,
+            branchExists: try await git.commit("refs/heads/\(branch)", in: clone) != nil,
+            removal: removal)
     }
 }
 

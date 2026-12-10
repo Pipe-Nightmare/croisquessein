@@ -217,6 +217,38 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-limit.
 print `Codex S-910: completed` and `Codex S-911: limit reached`. The streams are `codex-complete`, `codex-limit`
 and `codex-crash` in `Tests/Fixtures/streams/`.
 
+## Worktrees
+
+`WorktreeManager` (`Sources/CroisquesseinKit/Worktrees/WorktreeManager.swift`) gives each item its own git worktree
+and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off)), running git through `Git`
+(`Sources/CroisquesseinKit/Git/Git.swift`) and the process runner.
+
+| | |
+| --- | --- |
+| **Commands** | In the repository's main checkout: `git fetch --quiet origin`, `git rev-parse --verify --quiet <base>^{commit}`, `git worktree add --quiet -b croisquessein/<item> <root>/<repo>-<item> <commit>` (or, when the branch was kept from an earlier worktree, `git worktree add --quiet <folder> croisquessein/<item>`) and `git worktree remove <folder>`. In the worktree: `git status --porcelain=v1 --untracked-files=all` |
+| **Root** | Settings → Worktrees → Worktree folder, stored as JSON under `worktrees.settings` in the `settings` table. Empty means `Worktrees` in Croisquessein's Application Support folder; `~/` is the user's home |
+| **Environment** | `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin` and the user's `HOME`, so fetching finds their git config and credential helper. Nothing else |
+| **Store** | The `worktrees` table: repository, item, path, branch, base ref, base commit, created and removed times. A removed worktree's row stays, with its removal time |
+
+- **Base.** `origin/master`, fetched first so the branch starts at the remote's current tip, or a `built`
+  dependency's branch (`WorktreeBase.branch("croisquessein/S-15")`) at its tip.
+- **Reuse.** Asking again for an item whose recorded worktree still exists returns it unchanged, whatever the
+  remote has done since. A worktree survives account changes.
+- **Removal.** Only when the caller says the item is confirmed landed (S-41 confirms it on the remote) and the
+  worktree is clean, untracked files included. A dirty one stays, and the answer names its changed files. The branch
+  is always kept. Removing an abandoned worktree waits for S-20, which snapshots it first.
+- **Item ids** name a branch and a folder, so only letters, digits, `.`, `_` and `-` are accepted.
+- **Doubles.** `TempRepo` (`Sources/CroisquesseinTestSupport/`) makes a bare origin with one commit on `master` and
+  a clone, with git given a home of its own so the user's git config never reaches a test. A scenario's `worktree`
+  and `landed` steps run against the same kind of scratch repository:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/worktree-basic.json --export <tmp>/out.json
+```
+
+prints the worktree's path, branch and base commit, then, after the landed step, `removed, worktree gone, branch
+croisquessein/S-900 kept`.
+
 ## Work source
 
 The work-source adapter runs a command the user sets that prints one repository's ranked backlog

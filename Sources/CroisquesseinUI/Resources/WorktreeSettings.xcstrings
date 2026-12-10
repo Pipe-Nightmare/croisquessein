@@ -1,0 +1,150 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "worktreeSettings.defaultRoot" : {
+      "comment" : "Placeholder when no worktree folder is set: the default inside Application Support.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Ordner „Application Support“ von Croisquessein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein's Application Support folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta Application Support de Croisquessein"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier Application Support de Croisquessein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein の Application Support フォルダ"
+          }
+        }
+      }
+    },
+    "worktreeSettings.footer" : {
+      "comment" : "Explains the worktree folder. git and origin/master are not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Eintrag erhält hier einen eigenen git-Worktree und Branch, nach einem Fetch von origin/master erstellt. Ein Worktree wird entfernt, sobald sein Eintrag gelandet und er sauber ist; sein Branch bleibt immer erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each item gets its own git worktree and branch here, made from origin/master after a fetch. A worktree is removed once its item has landed and it is clean; its branch is always kept."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada elemento recibe aquí su propio worktree y rama de git, creados desde origin/master tras un fetch. Un worktree se elimina cuando su elemento ha aterrizado y está limpio; su rama se conserva siempre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque élément reçoit ici son propre worktree et sa branche git, créés depuis origin/master après un fetch. Un worktree est supprimé une fois son élément intégré et propre ; sa branche est toujours conservée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各項目には、fetch の後に origin/master から作られる専用の git worktree とブランチがここに置かれます。worktree は項目がマージされ、変更がなくなると削除されます。ブランチは常に残ります。"
+          }
+        }
+      }
+    },
+    "worktreeSettings.root" : {
+      "comment" : "Label of the field holding the folder worktrees are made in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree-Ordner"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktree folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta de worktrees"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier des worktrees"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "worktree フォルダ"
+          }
+        }
+      }
+    },
+    "worktreeSettings.title" : {
+      "comment" : "Header of the Worktrees section in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worktrees"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "worktree"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
