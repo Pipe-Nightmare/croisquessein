@@ -1,0 +1,77 @@
+Sources/CroisquesseinKit/Config/Canary.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-333
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 28-31
+App/Croisquessein/CroisquesseinApp.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 16-18
+Tests/Fixtures/streams/claude-canary-current.jsonl
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-3
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 68-69,74-75,86
+ROADMAP.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 29
+DECISIONS.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 437-466
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 221-261,292
+Sources/CroisquesseinKit/Store/Migrations/M003Canary.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-19
+Tests/Fixtures/scenarios/canary-old-codex.json
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-11
+SLICES.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 129
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 81-93
+Sources/CroisquesseinKit/Snapshot/ConfigState.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-83
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 10-11
+Tests/CroisquesseinUITests/MenuBarTests.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 92-109
+Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
+  s_453bc945f5f45a::t_b39cff150a2bcb 4-75
+Sources/CroisquesseinKit/Store/Migrations/M004Usage.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-18
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 23-24,30-31,37,46,59,69
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 472-511,514,550,552
+Tests/Fixtures/streams/codex-canary-old.jsonl
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-4
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 113-115,124-128
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 79-94
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 30-31,102
+LANES.md
+  s_453bc945f5f45a::t_b39cff150a2bcb 13,30-31
+Sources/croisquessein-dev/RunCommand.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 12-13,60-61
+  s_453bc945f5f45a::t_7b7163a679ec5b 62
+Tests/CroisquesseinKitTests/CanaryTests.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 1-289
+Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 12,17,23,34-42,106-117
+  s_453bc945f5f45a::t_a1391b3e4bc1ec 118
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 103,112,121
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_b39cff150a2bcb 24-27,33-34,40,44,50,55-65,67-68,78-79,123-134,143-148,156-157,166,169,208-209,214-215,223,228,252-261,266-275,279-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "105f0e9dd40daff6b6796e799a3d6a867cf23e8b",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
