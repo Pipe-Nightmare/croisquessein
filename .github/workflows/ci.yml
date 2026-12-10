@@ -13,17 +13,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    # Classifies the change so a docs-only one skips the macOS build. Any failure here leaves
+    # docs_only unset, and `test` then runs the full gate: the safe default.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          docs_only=false
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            echo "full gate: no base commit to compare against"
+          elif files=$(git diff --name-only "$BASE...$HEAD"); then
+            printf '%s\n' "$files"
+            if printf '%s\n' "$files" | python3 test/docs_only.py; then docs_only=true; fi
+          else
+            echo "full gate: could not diff $BASE...$HEAD"
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
   test:
-    # GitHub's standard hosted macOS runner, which is free on public repositories.
+    # The check `master`'s protection requires, so it must always report: it runs even when
+    # `changes` fails, and a skipped `test` would count as passing.
+    needs: changes
+    if: ${{ !cancelled() }}
+    # Docs only: GitHub's standard Linux runner, for the Python planning and brand checks.
+    # Otherwise GitHub's standard hosted macOS runner, which is free on public repositories.
     # Larger runners (labels ending -large or -xlarge) are billed even on public
-    # repositories: do not change this label without deciding to pay for it.
-    runs-on: macos-latest
+    # repositories: do not change these labels without deciding to pay for it.
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Planning checks only (docs-only change)
+        if: ${{ needs.changes.outputs.docs_only == 'true' }}
+        run: ./test/run.sh --docs-only
       - name: Show toolchain
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: |
           xcodebuild -version
           swift --version
       - name: Test
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: ./test/run.sh
