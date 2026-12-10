@@ -1,8 +1,9 @@
 # Croisquessein — agent instructions
 
 Outside contributors and their agents: start with [CONTRIBUTING.md](CONTRIBUTING.md). The lease,
-BuildDrive, `~/.claude/scripts` and push-to-`master` rules below are the maintainer's machine
-rules; `./test/run.sh` runs without them, and outside work lands by pull request.
+BuildDrive and `~/.claude/scripts` rules below are the maintainer's machine rules;
+`./test/run.sh` runs without them. Every change, the maintainer's included, lands by pull
+request.
 
 Read [SPEC.md](SPEC.md), [DECISIONS.md](DECISIONS.md), [LANES.md](LANES.md) and the selected
 brief in [SLICES.md](SLICES.md) before claiming work or editing. One worker owns each active
@@ -42,10 +43,16 @@ provider tokens, and nothing here calls a model API directly.
 
 ## Landing
 
-This repo has no merge queue. After the authorized change and its proportionate checks, commit
-only owned paths in the worktree, fetch, rebase onto `origin/master`, then push
-`HEAD:refs/heads/master`. Never force push or edit the primary checkout. Fetch again and verify
-`git rev-list --count origin/master..HEAD` prints `0`. Reconcile ROADMAP, SLICES and
-ROADMAP-LINKS together before landing. An outside pull request lands the same way: fetch its
-branch into an owned worktree, gate, and push its commits unrebased where they apply cleanly so
-GitHub records it merged.
+Every change lands by pull request: `master` is protected, refuses direct and force pushes, and
+merges only a pull request whose CI `test` check has passed (D-18 in
+[DECISIONS.md](DECISIONS.md)). After the authorized change and its proportionate checks, commit
+only owned paths on a branch in the worktree, fetch, rebase onto `origin/master`, and push the
+branch. Open one pull request per slice or issue against `master`, titled as a Conventional Commit
+ending in its ID (for example `feat(loop): fill the queue from the work-source commands (S-31)`),
+listing the checks run. Reconcile ROADMAP, SLICES and ROADMAP-LINKS in that same pull request.
+
+No review is required, so merge it yourself: `gh pr merge <n> --squash --auto` hands it to GitHub,
+which squash-merges once the check passes. Never bypass the protection, and never edit the primary
+checkout. A change has landed when its pull request shows merged; a queued auto-merge is not
+landed. If CI fails, fix the branch and push again. An outside pull request lands the same way
+once the maintainer's gate passes on it.
