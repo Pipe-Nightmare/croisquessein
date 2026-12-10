@@ -1,0 +1,71 @@
+Tests/CroisquesseinKitTests/CanaryTests.swift
+  s_453bc945f5f45a::t_6a196689eadd14 81,87
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_6a196689eadd14 39-40,76-77,83-84,97
+Sources/CroisquesseinUI/Resources/EnvironmentSettings.xcstrings
+  s_453bc945f5f45a::t_6a196689eadd14 1-294
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_6a196689eadd14 76,107,118,128
+Tests/CroisquesseinKitTests/EnvironmentPolicyTests.swift
+  s_453bc945f5f45a::t_6a196689eadd14 1-219
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_6a196689eadd14 31-35,126-131,517,520-522,524-526,555,559-562,573,577
+Tests/Fixtures/scenarios/env-print.json
+  s_453bc945f5f45a::t_6a196689eadd14 1-22
+Tests/Fixtures/streams/env-print.jsonl
+  s_453bc945f5f45a::t_6a196689eadd14 1-4
+ROADMAP.md
+  s_453bc945f5f45a::t_6a196689eadd14 31
+DECISIONS.md
+  s_453bc945f5f45a::t_6a196689eadd14 637-671
+Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift
+  s_453bc945f5f45a::t_6a196689eadd14 1-147
+Tests/Fixtures/bin/README.md
+  s_453bc945f5f45a::t_6a196689eadd14 32
+Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift
+  s_453bc945f5f45a::t_6a196689eadd14 1-60
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_453bc945f5f45a::t_6a196689eadd14 12-14,43-45,60-61,71,77-78,80,86,103-104
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_6a196689eadd14 19,67
+Tests/Fixtures/bin/claude
+  s_453bc945f5f45a::t_6a196689eadd14 37-43
+SLICES.md
+  s_453bc945f5f45a::t_6a196689eadd14 143
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_453bc945f5f45a::t_6a196689eadd14 10-12,46-48,62-63,73,79-82,84,90,104-105
+Tests/CroisquesseinKitTests/SnapshotterTests.swift
+  s_453bc945f5f45a::t_6a196689eadd14 140
+LANES.md
+  s_453bc945f5f45a::t_6a196689eadd14 40-41,55
+Tests/CroisquesseinKitTests/CleanStopTests.swift
+  s_453bc945f5f45a::t_6a196689eadd14 77
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_6a196689eadd14 34-35,114,171-175
+  s_453bc945f5f45a::t_8e82c66c41d2e9 176-177
+Tests/Fixtures/bin/codex
+  s_453bc945f5f45a::t_6a196689eadd14 37-43
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_6a196689eadd14 24
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_6a196689eadd14 154,156,198,200,233,381-411
+  s_453bc945f5f45a::t_13bf6c3efb0605 412
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_6a196689eadd14 820-855
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "daa98eecc89348f753ba80763d77396b9bba1aed",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
