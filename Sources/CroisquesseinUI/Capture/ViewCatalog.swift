@@ -38,6 +38,7 @@ public enum ViewCatalog {
         [
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
             CatalogEntry("specimen") { _ in Specimen() },
+            CatalogEntry("motion") { _ in MotionSpecimen() },
         ]
     }
 

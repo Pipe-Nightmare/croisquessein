@@ -7,16 +7,21 @@ public struct CaptureResult: Equatable, Sendable {
     public let status: Int32
     public let output: String
     public let error: String
-    /// The PNG written, or nil when the capture failed and wrote nothing.
+    /// The PNG written, or nil when the capture failed and wrote nothing. With `--frames`, the strip.
     public let written: URL?
+    /// With `--frames`, one PNG per phase in the order given; otherwise empty.
+    public var frames: [URL] = []
 }
 
 /// `croisquessein-dev capture`: draws one catalog view from a state file into a PNG, headless.
 ///
 ///     capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]
+///             [--frames 0,0.25,0.5,0.75,1]
 ///
 /// The PNG is `<dir>/<name>-<appearance>.png`, `--size` points (1280 × 800 unless given) at
-/// `Renderer.scale`. Nothing is written unless the capture succeeds.
+/// `Renderer.scale`. With `--frames`, the view is drawn once per phase, with its `motionPhase`
+/// set to it, into `<name>-<appearance>-<phase>.png`, and the frames are laid side by side into
+/// `<name>-<appearance>-strip.png`, instead. Nothing is written unless the capture succeeds.
 @MainActor
 public enum Capture {
     /// Exit statuses, following `sysexits.h` where one fits.
@@ -36,19 +41,41 @@ public enum Capture {
 
     public static let usage =
         "usage: croisquessein-dev capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]"
+        + " [--frames <phase>,<phase>,...]"
 
     /// The file a capture of `view` in `appearance` is written to, inside `folder`.
     public static func fileURL(view: String, appearance: CaptureAppearance, in folder: URL) -> URL {
         folder.appendingPathComponent("\(view)-\(appearance.rawValue).png")
     }
 
-    /// Draws the catalog view `name` from `snapshot`. Nil when the catalog has no such view.
+    /// The file the frame of `view` at `phase` is written to, inside `folder`: `motion-dark-0.25.png`.
+    public static func frameURL(view: String, appearance: CaptureAppearance, phase: Double, in folder: URL) -> URL {
+        folder.appendingPathComponent("\(view)-\(appearance.rawValue)-\(phaseLabel(phase)).png")
+    }
+
+    /// The file the frame strip of `view` is written to, inside `folder`.
+    public static func stripURL(view: String, appearance: CaptureAppearance, in folder: URL) -> URL {
+        folder.appendingPathComponent("\(view)-\(appearance.rawValue)-strip.png")
+    }
+
+    /// A phase as frame names print it: `0`, `0.25`, `1`, to four decimal places.
+    nonisolated public static func phaseLabel(_ phase: Double) -> String {
+        var text = String(format: "%.4f", phase)
+        while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
+        return text == "-0" ? "0" : text
+    }
+
+    /// Draws the catalog view `name` from `snapshot`, its motion at `phase` when one is given.
+    /// Nil when the catalog has no such view.
     public static func render(
         view name: String, snapshot: CroisquesseinSnapshot, appearance: CaptureAppearance,
-        size: CGSize = Renderer.defaultSize
+        size: CGSize = Renderer.defaultSize, phase: Double? = nil
     ) -> CaptureBitmap? {
         guard let entry = ViewCatalog.entry(named: name) else { return nil }
-        return Renderer.render(entry.makeView(snapshot), size: size, appearance: appearance)
+        let view = entry.makeView(snapshot)
+        guard let phase else { return Renderer.render(view, size: size, appearance: appearance) }
+        return Renderer.render(view.environment(\.motionPhase, phase), size: size, appearance: appearance)
     }
 
     /// Runs the command with the arguments after `capture`.
@@ -77,6 +104,10 @@ public enum Capture {
             return failure(Status.badState, "state file \(request.state.path): \(error)")
         }
 
+        if let phases = request.frames {
+            return runFrames(request, snapshot: snapshot, phases: phases)
+        }
+
         guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
                                   size: request.size),
               let png = bitmap.pngData()
@@ -85,16 +116,64 @@ public enum Capture {
         }
 
         let file = fileURL(view: request.view, appearance: request.appearance, in: request.out)
-        do {
-            try FileManager.default.createDirectory(at: request.out, withIntermediateDirectories: true)
-            try png.write(to: file, options: .atomic)
-        } catch {
-            return failure(Status.cannotWrite, "cannot write \(file.path): \(error.localizedDescription)")
-        }
+        if let problem = write([(file, png)], into: request.out) { return problem }
         return CaptureResult(
             status: Status.success,
             output: "wrote \(file.path) (\(bitmap.width) × \(bitmap.height) pixels)\n",
             error: "", written: file)
+    }
+
+    /// Draws one frame per phase and the strip of them all, and writes them only once every one
+    /// has rendered.
+    private static func runFrames(_ request: Request, snapshot: CroisquesseinSnapshot, phases: [Double])
+        -> CaptureResult
+    {
+        var outputs: [(URL, Data)] = []
+        var bitmaps: [CaptureBitmap] = []
+        for phase in phases {
+            guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
+                                      size: request.size, phase: phase),
+                  let png = bitmap.pngData()
+            else {
+                return failure(Status.renderFailed,
+                               "could not render view '\(request.view)' at phase \(phaseLabel(phase))")
+            }
+            bitmaps.append(bitmap)
+            outputs.append((frameURL(view: request.view, appearance: request.appearance, phase: phase,
+                                     in: request.out), png))
+        }
+        guard let strip = CaptureBitmap.strip(bitmaps), let stripPNG = strip.pngData() else {
+            return failure(Status.renderFailed, "could not lay out the frame strip of '\(request.view)'")
+        }
+
+        let frameFiles = outputs.map(\.0)
+        let stripFile = stripURL(view: request.view, appearance: request.appearance, in: request.out)
+        outputs.append((stripFile, stripPNG))
+        if let problem = write(outputs, into: request.out) { return problem }
+
+        let frame = bitmaps[0]
+        var lines = frameFiles.map { "wrote \($0.path) (\(frame.width) × \(frame.height) pixels)\n" }
+        lines.append("wrote \(stripFile.path) (\(strip.width) × \(strip.height) pixels)\n")
+        var result = CaptureResult(status: Status.success, output: lines.joined(), error: "", written: stripFile)
+        result.frames = frameFiles
+        return result
+    }
+
+    /// Writes each PNG, creating `folder` first. A failure result, or nil when all were written.
+    private static func write(_ files: [(URL, Data)], into folder: URL) -> CaptureResult? {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            return failure(Status.cannotWrite, "cannot write \(folder.path): \(error.localizedDescription)")
+        }
+        for (file, png) in files {
+            do {
+                try png.write(to: file, options: .atomic)
+            } catch {
+                return failure(Status.cannotWrite, "cannot write \(file.path): \(error.localizedDescription)")
+            }
+        }
+        return nil
     }
 
     private static func failure(_ status: Int32, _ message: String) -> CaptureResult {
@@ -109,6 +188,8 @@ struct Request: Equatable {
     var appearance: CaptureAppearance
     var out: URL
     var size: CGSize
+    /// The phases `--frames` asks for, in the order given, or nil for a single capture.
+    var frames: [Double]?
 
     struct Problem: Error, Equatable {
         let message: String
@@ -117,13 +198,14 @@ struct Request: Equatable {
     static func parse(_ arguments: [String]) -> Result<Request, Problem> {
         var values: [String: String] = [:]
         var rest = arguments[...]
-        let known = ["--view", "--state", "--appearance", "--out", "--size"]
+        let required = ["--view", "--state", "--appearance", "--out"]
+        let known = required + ["--size", "--frames"]
         while let flag = rest.popFirst() {
             guard known.contains(flag) else { return .failure(Problem(message: "unknown argument '\(flag)'")) }
             guard let value = rest.popFirst() else { return .failure(Problem(message: "\(flag) needs a value")) }
             values[flag] = value
         }
-        for flag in known.dropLast() where values[flag] == nil {
+        for flag in required where values[flag] == nil {
             return .failure(Problem(message: "\(flag) is required"))
         }
         guard let appearance = CaptureAppearance(rawValue: values["--appearance"]!) else {
@@ -139,11 +221,34 @@ struct Request: Equatable {
             }
             size = CGSize(width: width, height: height)
         }
+        var frames: [Double]?
+        if let text = values["--frames"] {
+            guard let phases = parseFrames(text) else {
+                return .failure(Problem(
+                    message: "--frames must be distinct phases from 0 to 1, comma-separated, e.g. 0,0.25,0.5,0.75,1"))
+            }
+            frames = phases
+        }
         return .success(Request(
             view: values["--view"]!,
             state: URL(fileURLWithPath: values["--state"]!),
             appearance: appearance,
             out: URL(fileURLWithPath: values["--out"]!, isDirectory: true),
-            size: size))
+            size: size,
+            frames: frames))
+    }
+
+    /// The phases in `text`: comma-separated numbers from 0 to 1, no two with the same frame
+    /// name. Nil when any part is not one.
+    static func parseFrames(_ text: String) -> [Double]? {
+        var phases: [Double] = []
+        for part in text.split(separator: ",", omittingEmptySubsequences: false) {
+            guard let phase = Double(part.trimmingCharacters(in: .whitespaces)), phase.isFinite,
+                  (0...1).contains(phase),
+                  !phases.contains(where: { Capture.phaseLabel($0) == Capture.phaseLabel(phase) })
+            else { return nil }
+            phases.append(phase)
+        }
+        return phases
     }
 }

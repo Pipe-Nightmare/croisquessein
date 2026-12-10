@@ -94,6 +94,12 @@ so a view meant for capture uses plain stacks or provides a capture body, as
 `MainWindow.CaptureBody` does. Captures are pixel-identical for the same state: a view must not
 read the clock or anything random.
 
+`--frames 0,0.25,0.5,0.75,1` draws the view once per phase instead, with the environment's
+`motionPhase` set to it, into `<view>-<appearance>-<phase>.png`, and lays the frames side by
+side in `<view>-<appearance>-strip.png`. Phases are distinct numbers from 0 to 1; anything else
+exits 64. A view with motion reads `motionPhase` and asks `Motion` for its values
+([DESIGN.md](DESIGN.md#motion)); a plain capture draws every motion at rest (phase 1).
+
 ```sh
 swift run croisquessein-dev render --source Tests/Fixtures/source --codex-override CODEX.md --home "$(mktemp -d)"
 ```
@@ -134,7 +140,8 @@ sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'selec
 
 Views draw colour roles from `Palette`, surfaces from `SurfaceLevel` and type from `TypeStyle`
 (`Sources/CroisquesseinUI/Design/`), never raw colours or fonts. [DESIGN.md](DESIGN.md) lists
-every role with its light and dark value; `--view specimen` captures all of them.
+every role with its light and dark value; `--view specimen` captures all of them, and
+`--view motion --frames 0,0.25,0.5,0.75,1` the three motions from `Motion`.
 `PaletteTests` checks the WCAG contrast of every role against every ground in both appearances,
 the hue spacing and saturation of the account and tier hues, and that DESIGN.md matches
 `Palette.swift`.

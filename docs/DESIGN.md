@@ -125,6 +125,42 @@ System fonts only, four styles, every size in `TypeScale`. Use `.typeStyle(_:)` 
 | `body` | 13 | regular | default (SF Pro) | Running text and labels |
 | `detail` | 11 | regular | monospaced (SF Mono) | Hashes, paths, branch names, hex values |
 
+## Motion
+
+Three motions, each with one meaning; nothing else moves. Each is a pure function of a phase
+from 0 to 1 in [`Motion.swift`](../Sources/CroisquesseinUI/Design/Motion.swift): a view takes a
+phase, asks `Motion` for its values and draws them, so a capture can pin any phase and a test
+checks a curve without a clock. `MotionTests` checks every rule below.
+
+| Motion | Means | Curve | Duration |
+| --- | --- | --- | --- |
+| **Breathe** `Motion.breathe(_:live:)` | A session is live | A seamless loop: at rest at 0 and 1, fullest at 0.5. The mark grows by 8% and its halo from 1.3× to 1.9× its size, opacity 0.18 to 0.42 | `breathPeriod` 4 s, looping |
+| **Travel** `Motion.TravelPath` | A hand-off moves from one account to another | From the source card's anchor to the destination's along a curve bowed 22% of the distance to the left of travel (upwards, left to right), easing out and in; never goes back, never loops | `travelDuration` 1.2 s, once |
+| **Land** `Motion.land(_:)` | An item has landed | From where the card starts to its landed place, passing it once by about 10% (`landOvershoot` 1.70158), coming back and resting at exactly 1 | `landDuration` 0.9 s, once |
+
+- **A still mark means a still session.** `breathe(_, live: false)` is `Breath.still` at every
+  phase: no halo, no growth. A live mark at rest still shows its halo, so a single frame tells
+  the two apart.
+- Phases outside 0 to 1 wrap for a breath and clamp for travel and land.
+- From a clock: `Motion.loopPhase(elapsed:period:)` for a breath and
+  `Motion.oncePhase(elapsed:duration:)` for travel and land. Durations are named constants in
+  `Motion`; no test measures them in real time.
+- SPEC.md asks nothing of the system's Reduce Motion setting, so these motions do not read it.
+  Stilling a breath would break the rule above; a view slice that needs Reduce Motion decides
+  how first.
+
+The motion specimen draws all three at one phase: a live and a stopped session mark, a tier
+token travelling from the Claude Code swatch to the Codex one, and a card landing in its slot.
+
+```sh
+swift run croisquessein-dev capture --view motion --state Tests/Fixtures/state/empty.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+
+writes `motion-light-0.png` to `motion-light-1.png` and `motion-light-strip.png`; the same with
+`--appearance dark` gives the dark strip. **Approval:** Greg's look at the motion specimen is
+owed ([D-09](../DECISIONS.md)).
+
 ## Changing a value
 
 Edit `Palette.swift` and this page together, then run

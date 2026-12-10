@@ -42,6 +42,21 @@ public struct CaptureBitmap: Equatable, Sendable {
                 Double(pixels[i + 2]) / 255, Double(pixels[i + 3]) / 255)
     }
 
+    /// `frames` laid side by side, left to right, in one bitmap. Nil when there are none or
+    /// their heights differ.
+    public static func strip(_ frames: [CaptureBitmap]) -> CaptureBitmap? {
+        guard let height = frames.first?.height, frames.allSatisfy({ $0.height == height }) else { return nil }
+        let width = frames.reduce(0) { $0 + $1.width }
+        var pixels = [UInt8]()
+        pixels.reserveCapacity(width * height * 4)
+        for y in 0..<height {
+            for frame in frames {
+                let row = y * frame.width * 4
+                pixels.append(contentsOf: frame.pixels[row..<(row + frame.width * 4)])
+            }
+        }
+        return CaptureBitmap(width: width, height: height, pixels: pixels)
+    }
     /// The bitmap as an image, for writing out.
     public func cgImage() -> CGImage? {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }

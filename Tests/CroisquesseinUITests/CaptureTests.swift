@@ -158,7 +158,7 @@ private let emptyState = Repository.fixture("state/empty.json")
         ([String](), "--view is required"),
         (["--view", "empty", "--state", "s.json", "--appearance", "dusk", "--out", "o"], "--appearance must be"),
         (["--view", "empty", "--state", "s.json", "--appearance", "dark", "--out", "o", "--size", "wide"], "--size"),
-        (["--view", "empty", "--frames", "0"], "unknown argument '--frames'"),
+        (["--view", "empty", "--frame", "0"], "unknown argument '--frame'"),
         (["--view"], "--view needs a value"),
     ])
     func badArgumentsExitWithUsage(arguments: [String], message: String) {
