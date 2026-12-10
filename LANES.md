@@ -10,26 +10,27 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 
 | Slice | Lane | Needs |
 |---|---|---|
+| S-06 — A beautiful README | DESIGN | Visual design; Markdown and HTML |
 | S-14 — A source edit re-renders once it settles | AGENTS | Swift, file events and `git` |
 | S-18 — A clean stop ends only the session's own processes | AGENTS | Swift, processes and signals |
 | S-20 — Work is snapshotted to a hidden ref | AGENTS | Swift and `git` |
 | S-25 — A session sees only its allowlisted environment | AGENTS | Swift and processes |
 | S-27 — A limit error cools the account until its reset | LOOP | Swift; testing with a manual clock |
-**Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
+**Next to open.** S-01, S-02 and S-03 landed on 2026-12-10, opening S-04,
 S-07, S-08 and S-11. S-11 landed on 2026-12-10, opening S-12. S-08 landed on 2026-12-10, opening S-09 and S-10. S-04
-landed on 2026-12-10 with Greg's look owed, opening S-05 (INTERFACE). S-05 landed on 2026-12-10 with Greg's look
-owed; it opens nothing yet, since S-35, S-38 and S-47 also wait on other slices. S-09 landed on 2026-12-10, opening
+landed on 2026-12-10, opening S-05 (INTERFACE). S-05 landed on 2026-12-10; it
+opens nothing yet, since S-35, S-38 and S-47 also wait on other slices. S-09 landed on 2026-12-10, opening
 S-16 and S-19 (AGENTS) and S-31 (LOOP). S-12 landed on 2026-12-10; it opens nothing yet, since S-13 also waits on
 S-17. S-31 landed on 2026-12-10, opening S-32 (INTERFACE) and S-40 (LOOP). S-10 landed on 2026-12-10, opening S-59
 (FOUNDATION). S-40 landed on 2026-12-10; it opens nothing yet, since S-41 and S-50 also wait on other slices.
 S-16 landed on 2026-12-10, opening S-17, S-18 and S-25 (AGENTS); S-20 also waits on S-19.
 S-59 landed on 2026-12-10; it opens nothing, and FOUNDATION has no slice left in v1.0.0.
-S-32 landed on 2026-12-10 with Greg's look owed; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
+S-32 landed on 2026-12-10; it opens nothing yet, since S-34, S-47 and S-58 also wait on other
 slices. S-17 landed on 2026-12-10, opening S-13 (AGENTS) and S-26 (LOOP); S-22 and S-34 also wait on other slices.
 S-19 landed on 2026-12-10, opening S-20 (AGENTS); S-34 also waits on S-33.
 S-13 landed on 2026-12-10, opening S-14 (AGENTS); S-28, S-33 and S-51 also wait on other slices.
 S-26 landed on 2026-12-10, opening S-27 (LOOP); S-28, S-29 and S-33 also wait on S-27.
-When Greg's approval of S-02 is recorded: S-06 (DESIGN).
+S-02 and S-07 struck on 2026-12-10 once [D-25](DECISIONS.md) dropped the maintainer's look, opening S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
 (size class plus learned tokens) and [D-08](DECISIONS.md) (a cost order the user sets) were ruled on 2026-12-09 and are
@@ -55,7 +56,7 @@ The DESIGN lane is open to people who do not write Swift. S-02 is pure design: S
 README, checked by a small Python script. S-06 is Markdown and HTML with a designed banner image. S-07 drops S-02's
 artwork into Xcode's asset catalog and sets one image name. S-58 runs the capture command once the board exists and
 swaps the README's picture. INTERFACE slices also welcome designers who pair with a Swift contributor: the captures,
-the palette roles and Greg's look are the heart of each one.
+the palette roles and the capture pairs are the heart of each one.
 
 ## Exclusive paths
 

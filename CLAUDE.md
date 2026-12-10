@@ -31,8 +31,8 @@ run no build gate; CI agrees, running only `./test/run.sh --docs-only` on Linux 
 `test/docs_only.py` classes a change as documentation (Markdown under `Tests/` is not). Tests keep to the shared time limits; a soak or scale test goes behind an
 opt-in flag.
 
-Interface work is not done until Greg has looked at it: capture each designed state in light
-and dark and present it. Tests and agent review never stand in for his approval. Bright colour,
+Interface work is done when its checks pass: capture each designed state in light and dark and
+put the pairs in the pull request. Greg does not review each change ([D-25](DECISIONS.md)). Bright colour,
 its own palette (never Signalbox's yellow and near-black), and motion that means something:
 [SPEC.md](SPEC.md#ui).
 

@@ -107,7 +107,8 @@ The specification has unattended dispatch "pick the cheapest eligible account", 
   Self-balancing, but it would send a tier-1 item to Claude whenever Claude has more room, against the example.
 - **Smallest share of remaining budget the item would use.** Needs D-07's estimate first, and behaves like the option
   above in most cases.
-## D-09 · Does a slice that awaits Greg's look land before he has looked? — UNATTENDED AGENT DECISION
+## D-09 · Does a slice that awaits Greg's look land before he has looked? — SUPERSEDED
+**SUPERSEDED 2026-12-10 by [D-25](#d-25--who-accepts-a-designed-view--resolved):** there is no maintainer's look to wait for.
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** A *Greg's look* slice lands its code on `master` once its gate passes, with its
 > capture pair (or, for S-02, its directions and exports) in the pull request. Its row stays **unstruck**, with its
@@ -176,8 +177,8 @@ palette's pink and blue as drawn; the other glass settings are Apple's defaults.
 **Consequences.** Xcode 16 and earlier cannot build the icon; `docs/DEVELOPMENT.md` names Xcode 26 as the minimum. The
 macOS 14 and 15 icon is Xcode's generated version of the default appearance, with a little glass highlight baked in.
 **Affected items.** S-07; S-39 (adds the glyph's state variants to `Assets.xcassets`); anyone redrawing the icon after
-Greg's look edits the `.icon` layers and the `docs/brand/` masters together.
-**Reconsider** when Greg's look rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
+it edits the `.icon` layers and the `docs/brand/` masters together.
+**Reconsider** when Greg rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
 building the `.icon` file.
 
 ## D-12 · Where do S-11's settings section and adapter notes go before S-09 creates their hub files? — UNATTENDED AGENT DECISION
@@ -493,3 +494,15 @@ AGENTS, gains a `usage` path pair, a `readUsage` step and a `usage` export field
 **Affected items.** S-26; S-27 (probes through `readUsage()`); S-33 (shows `no data`); F-09's acceptance.
 **Reconsider** when the installed CLI shows print mode runs the status line or not, when Claude Code documents
 `rate_limits` anywhere else, or when a Settings section for the usage paths is wanted.
+## D-25 · Who accepts a designed view? — RESOLVED
+**RESOLVED 2026-12-10 by Greg:** its checks, not the maintainer. A designed view, the mark, the icon
+or the README is done when its slice's checks pass, with its light and dark capture pair (or
+screenshots) in the pull request that lands it. Greg does not review each change; anything he
+later wants changed is a new issue or slice. Feature acceptance in ROADMAP.md stays a real use on
+a real Mac, recorded apart from slices landing.
+**Rejected:** the maintainer's own look as each slice's acceptance, which [SPEC.md](SPEC.md#ui)
+asked for until this ruling and [D-09](#d-09--does-a-slice-that-awaits-gregs-look-land-before-he-has-looked--superseded)
+worked around by landing code with its row left open. Twenty slices waited on one person.
+**Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
+for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
+acceptance evidence.

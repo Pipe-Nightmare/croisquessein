@@ -25,8 +25,8 @@ tool (S-03), the palette and type (S-04) and the motion vocabulary (S-05) come b
 on them. Bright, saturated colour on a calm ground, Croisquessein's own palette, **never Signalbox's hazard yellow `#FFD400`
 on near-black `#111315`**. Motion means something: a live session breathes, a hand-off travels from one account to the
 next, a landing lands, and nothing moves for decoration. Every interface slice ends with **a capture pair**, light and
-dark, and **Greg's own look** at it is its acceptance: a slice marked *Greg's look* is struck only after he has looked.
-Tests and agent review never stand in for that look.
+dark, in the pull request that lands it. The slice is struck when its checks pass; Greg does not review each change,
+and anything he later wants changed is a new issue or slice ([D-25](DECISIONS.md)).
 
 Conventions the briefs use without repeating:
 
@@ -115,12 +115,12 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 |---|---|---|---|---|---|
 | ~~S-01~~ | The app builds, opens and is tested from a fresh clone | `./test/run.sh` on a fresh clone runs the planning checks, the package tests and the app build, and passes; the built app opens a window and a menu bar item both named Croisquessein | — | 2026-12-10 | FOUNDATION |
-| S-02 | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette and Greg's dated approval | — | 2026-12-10, look owed | DESIGN |
-| S-03 | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | 2026-12-10, look owed | INTERFACE |
-| S-04 | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | 2026-12-10, look owed | INTERFACE |
-| S-05 | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | 2026-12-10, look owed | INTERFACE |
+| ~~S-02~~ | Croisquessein's mark and app icon | `docs/brand/` holds the light and dark mark, the light and dark app icon masters and the menu bar glyph, and its README records the palette | — | 2026-12-10 | DESIGN |
+| ~~S-03~~ | A capture renders any view headless in either appearance | The same view captured with `--appearance dark` and `--appearance light` gives a dark-surfaced and a light-surfaced PNG, without opening a window | S-01 | 2026-12-10 | INTERFACE |
+| ~~S-04~~ | Croisquessein's palette, type and surfaces | The specimen capture pair shows a vivid hue per account and per tier, the status roles with symbol and word, and four type styles, every text pair passing its contrast test | S-02; S-03 | 2026-12-10 | INTERFACE |
+| ~~S-05~~ | Motion that means something: breathe, travel, land | The motion specimen's frame strip shows a session mark breathing, a hand-off token travelling from one account to the other, and a card landing | S-04 | 2026-12-10 | INTERFACE |
 | S-06 | A beautiful README | The README on GitHub shows the mark matching light or dark, the line, badges, links, a contributing path and the preview banner in both appearances | S-02 | | DESIGN |
-| S-07 | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10, look owed | DESIGN |
+| ~~S-07~~ | The app wears its icon and menu bar glyph | The built app's bundle carries Croisquessein's icon, and its menu bar item draws the glyph as a template image | S-01; S-02 | 2026-12-10 | DESIGN |
 | ~~S-08~~ | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | 2026-12-10 | FOUNDATION |
 | ~~S-09~~ | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | 2026-12-10 | FOUNDATION |
 | ~~S-10~~ | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | 2026-12-10 | FOUNDATION |
@@ -145,7 +145,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
 | S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
-| S-32 | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10, look owed | INTERFACE |
+| ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | INTERFACE |
 | S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | LOOP |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
@@ -181,137 +181,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-65 | Each accepted improvement is checked against its figure | From fixture sessions around accepted improvements, the export reads "moved" with baseline and after figures for a tokens fix, "not moved" for an unchanged tooling fix, and "too few items" for one with four items since | S-14; S-55; S-63 | | LOOP |
 | S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
 
-### S-02 — Croisquessein's mark and app icon
-
-**Feature** F-02 — Identity: mark and app icon.
-
-**Owns** new `docs/brand/README.md`; new `docs/brand/croisquessein-mark-light.svg`, `croisquessein-mark-dark.svg` and their
-1024 × 1024 PNG exports `croisquessein-light.png`, `croisquessein-dark.png`; new `croisquessein-icon-light.svg`/`.png` and
-`croisquessein-icon-dark.svg`/`.png` (the macOS app icon masters, 1024 × 1024); new `croisquessein-glyph.svg` (the menu bar
-glyph, one colour); new `test/check_brand.py` and its one line in `test/run.sh`.
-
-**Context** No Swift needed. [Design direction](SPEC.md#design-direction): bright, saturated colour on a calm ground,
-Croisquessein's own palette. **Do not use Signalbox's colour theme — hazard yellow `#FFD400` on near-black `#111315` — or
-anything that reads as it.** Signalbox's identity record (`docs/brand/README.md` in
-github.com/Pipe-Nightmare/signalbox-core) shows the shape of a brand README worth matching: which variant is which,
-the palette, the approval line. Take its care, not its colours. The concept is yours to find; the name (a race's pit
-wall, sending each car out and bringing it in before it runs dry) and the line "Every agent on track. None of them
-running dry." are the brief. The current README's badge colours (`#FF2D78`, `#00C2FF`, `#FFB000`, `#3DDC84`) are a
-starting point to keep or replace; whatever you choose becomes the palette S-04 builds the app from, so record each
-hex with its role. Show Greg two or three directions as rough PNGs in the pull request before finishing one. SVG is the
-source of truth so anyone can edit with free tools; PNGs are exports. The icon must still read at 16 points, and the
-glyph must work as a one-colour template in a light and a dark menu bar. Check Apple's current Human Interface
-Guidelines for the macOS icon grid, shape and appearance variants (light, dark, and any tinted or clear variant the
-current macOS asks for) rather than recalling them, and cite the page and date in the brand README.
-
-**Tests** in new `test/check_brand.py`, plain Python run by `./test/run.sh`:
-- every file the brand README links exists, and each PNG master is square, 1024 pixels a side (read from its header);
-- each SVG has a square `viewBox`, and the glyph uses exactly one fill colour;
-- the README's palette table parses as hex colours with roles, and none is `#FFD400` or `#111315`;
-- the mark's main colour has at least 3:1 contrast (WCAG formula) against each ground in the table.
-The look cannot be tested: Greg's approval, recorded with its date in the brand README, is the acceptance.
-
-**Demonstrate** `docs/brand/README.md` on GitHub with the system in light and in dark: both marks, both icon masters
-and the glyph, with the palette. The pull request shows the icon at 16, 32, 128 and 512 points and the glyph on a light
-and a dark bar. *Greg's look.*
-
-**Out of scope** Putting the icon and glyph into the app is S-07, the README S-06, the app's full palette S-04.
-
-### S-03 — A capture renders any view headless in either appearance
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/croisquessein-dev/CaptureCommand.swift` and its line in `main.swift`; new
-`Sources/CroisquesseinUI/Capture/ViewCatalog.swift` (view name to view, built from a snapshot; a hub file),
-`Capture/Renderer.swift`, `Sources/CroisquesseinUI/MainWindow.swift` (a split view whose sidebar lists the catalog's main
-views, empty until S-15 adds the first); new `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift` (the Codable state
-every view reads; a hub file); new `Tests/Fixtures/state/empty.json`, `Tests/CroisquesseinUITests/CaptureTests.swift`;
-`App/Croisquessein/CroisquesseinApp.swift` (show `MainWindow`).
-
-**Context** [UI](SPEC.md#ui): every view is captured in light and dark before Greg looks at it, and the build Macs run
-without a display, so a capture never opens a window. Render with SwiftUI's `ImageRenderer` at a stated size and scale
-2, with both `.environment(\.colorScheme, …)` and the matching `NSAppearance` set: colours resolved through AppKit
-follow the drawing appearance, not the SwiftUI environment, so setting only one gives a half-light capture. Check
-`ImageRenderer`'s limits in current documentation: views backed by AppKit (lists, scroll views, text fields) can render
-blank, so a view meant for capture lays its content out in plain stacks or provides a capture body. Command: `capture
---view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]`, default 1280 × 800, writing
-`<name>-<appearance>.png`. An unknown view lists the known ones and exits 2.
-
-**Tests** in new `CaptureTests.swift`, Swift Testing, on the rendered bitmaps:
-- `empty` captured dark has mean background luminance below a stated threshold, and captured light above it;
-- the image's pixel size is the requested size times the scale;
-- an unknown view name returns the known names and a non-zero status and writes no file;
-- a state file that fails to decode names the failing field and writes nothing;
-- the same state captured twice gives pixel-identical images (no clock or random input leaks into a view).
-
-**Demonstrate** The capture pair of `--view empty --state Tests/Fixtures/state/empty.json`: the same window, one
-light-surfaced and one dark-surfaced. *Greg's look.*
-
-**Out of scope** Colours and type S-04, frames of motion S-05, scenario runs S-16.
-
-### S-04 — Croisquessein's palette, type and surfaces
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/CroisquesseinUI/Design/Palette.swift`, `TypeScale.swift`, `Surfaces.swift`, `Specimen.swift`
-(registered in `ViewCatalog.swift`); new `Sources/CroisquesseinUI/Resources/Design.xcstrings`; new
-`Tests/CroisquesseinUITests/PaletteTests.swift`, `TypeScaleTests.swift`; new `docs/DESIGN.md` (every role, its light and
-dark value, and the type styles).
-
-**Context** [Design direction](SPEC.md#design-direction). Start from the approved palette in `docs/brand/README.md`
-(S-02). **Never Signalbox's yellow `#FFD400` or near-black `#111315`.** Work in roles, not raw colours: a vivid hue per
-account (Claude Code, Codex, and room for three more in 1.1), one per tier (1 to 3), status roles (running, waiting,
-cooling, attention, built, landed, failed), a calm ground and two surface levels, each with a light and a dark value
-designed in its own right rather than inverted. Resolve every role from the SwiftUI `colorScheme` into plain values, so
-captures (S-03) and the running app agree. Status never relies on colour alone: each status role carries an SF Symbol
-name and a word, and later views show all three. Type uses system fonts only, four named styles (headline numeral,
-title, body, monospaced detail) with sizes in one place. `docs/DESIGN.md` is what contributors read before building a
-view; keep it in step with `Palette.swift`.
-
-**Tests** Swift Testing:
-- `PaletteTests.swift`: every text role meets 4.5:1 and every graphic role 3:1 against each ground, in both appearances;
-- the account and tier hues are pairwise apart by at least the hue-angle difference recorded in `Palette.swift`, and
-  each meets the saturation floor recorded there, so the board reads across a room;
-- no role is `#FFD400` or `#111315` in either appearance;
-- every status role has a symbol name and a word whose key has all five locales;
-- `TypeScaleTests.swift`: the four styles exist, the numeral is the largest, the detail style is monospaced.
-
-**Demonstrate** The capture pair of `--view specimen --state Tests/Fixtures/state/empty.json`: swatches with role names
-and hex values, the status roles with symbol and word, and the four type styles. *Greg's look* (F-03's acceptance also
-takes S-05's motion specimen).
-
-**Out of scope** Motion S-05; the first view built on these roles is S-15.
-
-### S-05 — Motion that means something: breathe, travel, land
-
-**Feature** F-03 — Design system.
-
-**Owns** new `Sources/CroisquesseinUI/Design/Motion.swift` (breathe, travel and land as functions of a phase from 0 to 1),
-`Design/MotionSpecimen.swift` (registered in `ViewCatalog.swift`); `Sources/croisquessein-dev/CaptureCommand.swift`
-(`--frames`); new `Tests/CroisquesseinUITests/MotionTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a live session breathes, a hand-off visibly travels from one
-account to the next, a landing lands, and nothing animates for decoration. Make each motion a pure function from a
-phase to values (scale, opacity, position along a path, settling offset) and drive views from those values, so a
-capture can pin any point and a test can check the curve without a clock. Breathing is a slow, continuous loop meaning
-"alive": it stops the moment a session stops, so a still mark always means a still session. Travel follows a curve from
-one card's anchor to another's and arrives; it never loops. A landing settles once, with one small overshoot, and rests.
-Durations are named constants in `Motion.swift`; no test or brief measures them in real time. `--frames
-0,0.25,0.5,0.75,1` writes one image per phase and a strip laying them side by side.
-
-**Tests** in `MotionTests.swift`, Swift Testing:
-- breathe at phase 0 equals breathe at phase 1 (a seamless loop) and peaks between them;
-- breathe for a stopped session is constant at every phase;
-- travel is at the source anchor at 0 and the destination at 1, and moves monotonically along its path;
-- land rests at its final value at 1 and overshoots exactly once;
-- `--frames` with five phases writes five frames and one strip five frames wide.
-
-**Demonstrate** The capture pair of `--view motion --state Tests/Fixtures/state/empty.json --frames
-0,0.25,0.5,0.75,1`: a breathing session mark, a token travelling between two account swatches and a card landing.
-*Greg's look*; with S-04's specimen this is F-03's acceptance.
-
-**Out of scope** Where the motions are used: Sessions S-35, the hand-off S-38, the landing S-47.
-
 ### S-06 — A beautiful README
 
 **Feature** F-04 — A beautiful README.
@@ -323,7 +192,7 @@ Durations are named constants in `Motion.swift`; no test or brief measures them 
 spirit: a centred `<picture>` whose `prefers-color-scheme` sources pick the light or dark mark from `docs/brand/`
 (S-02), with the light one as the `<img>` fallback; the name; one strong line in bold; one line saying what it is;
 flat badges; a row of links; then a short, confident account of what it does. Keep Croisquessein's line and its four promises
-from the current README unless Greg approves better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
+from the current README unless SPEC.md gives better ones, and promise nothing [SPEC.md](SPEC.md) does not. Badge
 colours come from the S-02 palette, never Signalbox's. Add a short contributing path: pick a ready slice in
 [LANES.md](LANES.md), say you are taking it, build it as briefed ([CONTRIBUTING.md](CONTRIBUTING.md)). The status badge
 and preview line say honestly what exists. There is no board yet, so the hero picture is a designed banner (the mark,
@@ -334,42 +203,11 @@ replaces it with real board captures.
 - every `src` and `srcset` path in `README.md` exists;
 - each `<picture>` has a dark source, a light source and an `<img>` fallback with alt text;
 - every badge colour in the README is in the brand palette table.
-How it renders on GitHub cannot be tested: Greg's look at the page in light and dark is the acceptance.
 
 **Demonstrate** The pull request branch's README on GitHub with the system in light, then dark: the matching mark and
-banner, the line, badges and links, with screenshots of both in the pull request. *Greg's look.*
+banner, the line, badges and links, with screenshots of both in the pull request.
 
 **Out of scope** The real board picture S-58; other documentation pages are not in this cut.
-
-### S-07 — The app wears its icon and menu bar glyph
-
-**Feature** F-02 — Identity: mark and app icon.
-
-**Owns** new `App/Croisquessein/Assets.xcassets` (`AppIcon`, `MenuBarGlyph`), or an Icon Composer `.icon` file if the
-installed Xcode builds one for this deployment target; `App/Croisquessein/CroisquesseinApp.swift` (the `MenuBarExtra` image);
-`App/Croisquessein.xcodeproj` (asset membership and icon name); `test/check_brand.py` (`--app <path>` bundle check) and the
-line in `test/run.sh` that runs it after the build.
-
-**Context** Little Swift: asset work and one image line. Use S-02's approved masters unchanged; preserve their geometry
-when exporting sizes. Croisquessein targets macOS 14. Whether the Dock can show a dark icon variant depends on the macOS
-version and on what Xcode generates: check Apple's current documentation for app icon appearances and Icon Composer
-rather than recalling, record what you found in `docs/brand/README.md`, and make sure macOS 14 still gets a complete
-icon. The menu bar glyph is a template image (rendered as template, one colour), so macOS tints it for light and dark
-bars; a coloured glyph would be wrong in one of them. The glyph's state variants for running, idle and attention are
-S-39's.
-
-**Tests** in `test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app`, run by `./test/run.sh` after the
-build:
-- the bundle's `Info.plist` names the icon, and the compiled asset catalog lists it (`assetutil --info` on `Assets.car`);
-- the compiled catalog holds the menu bar glyph marked as a template;
-- with no built app the check reports "skipped: no app" and does not fail the planning-only run.
-How the icon looks in the Dock and the glyph in the menu bar is Greg's look, not a test.
-
-**Demonstrate** Build, then Finder → Get Info on `Croisquessein.app` shows the icon; open the app with the menu bar light and
-then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the menu bar, light and dark, is F-02's
-acceptance.
-
-**Out of scope** Menu bar state variants S-39; the README S-06.
 
 ### S-14 — A source edit re-renders once it settles
 
@@ -427,7 +265,7 @@ by its attention role, never by a modal. Commit history with success rates is S-
 The view's layout cannot be unit-tested; the capture pair covers it.
 
 **Demonstrate** The capture pair of `--view config --state Tests/Fixtures/state/config-mixed.json`, and the view in
-the running app's sidebar. *Greg's look.*
+the running app's sidebar.
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
 
@@ -757,35 +595,6 @@ the right one.
 
 **Out of scope** The best account now S-37; scheduled runs S-45.
 
-### S-32 — The board
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Board/BoardView.swift`, `Board/BoardViewModel.swift`, `Board/ItemCard.swift`,
-`Board/DependencyLines.swift`, `Sources/CroisquesseinUI/Resources/Board.xcstrings`; its line in `ViewCatalog.swift`;
-`CaptureCommand.swift` (`--focus <item>`, the hovered item, since a capture has no pointer); new
-`Tests/Fixtures/state/board-mixed.json`, `board-empty.json`; new `Tests/CroisquesseinUITests/BoardViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Board row: the queue as columns by class and lane, colour by tier,
-badge by status, dependency lines on hover. This is the view people watch from across the room, and the README's
-picture (S-58), so it carries the most care: S-04's tier hues on S-04's grounds, status as colour, symbol and word
-(eligible, waiting on an item, waiting on a decision, running, built, parked), untiered items marked as such. Lines
-appear only for the focused item, so the board stays calm. Read only `QueueState` (S-31). A stale queue shows its age
-on the board, never silently. Drag, Dispatch, change tier and park are S-34 and S-37.
-
-**Tests** in `BoardViewModelTests.swift`, Swift Testing, on the composed model:
-- columns are ordered by class rank, then lane, and cards within a column keep queue order;
-- each card's colour role follows its tier, and an untiered card carries the untiered mark;
-- each status gives its role, symbol and word;
-- the focused item's lines connect exactly its dependencies and dependents, and no line shows without focus;
-- an empty queue gives the empty state; a stale queue gives the stale mark with its age;
-- counts use plural forms in all five locales.
-
-**Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-mixed.json --focus <item>`, and
-`board-empty.json`. *Greg's look.*
-
-**Out of scope** Dragging S-34; Dispatch, tier and park S-37; the landing motion S-47.
-
 ### S-33 — One card per account
 
 **Feature** F-10 — Board, accounts and sessions.
@@ -811,7 +620,7 @@ resume, set rules and run canary arrive with S-57.
 - each card exposes a stable anchor named for its account.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-mixed.json`: one card
-reported, one cooling. *Greg's look.*
+reported, one cooling.
 
 **Out of scope** Card actions and rules S-57; the hand-off motion S-38.
 
@@ -876,7 +685,7 @@ Finder through an injected opener, so tests do not open Finder. Each row wears i
 - the tail shows at most the configured lines; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view sessions --state Tests/Fixtures/state/sessions-live.json --frames
-0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still. *Greg's look.*
+0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still.
 
 **Out of scope** The hand-off motion S-38; the menu's session count S-39.
 
@@ -903,7 +712,7 @@ their own. Monospaced detail style for item IDs and times, body for reasons.
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view decisions --state Tests/Fixtures/state/decisions-run.json`, unfiltered and
-filtered to one account. *Greg's look.*
+filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
 
@@ -964,7 +773,7 @@ so frames are reproducible.
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/handoff-midway.json --frames
-0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's. *Greg's look.*
+0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's.
 
 **Out of scope** The resume policy S-50.
 
@@ -994,7 +803,7 @@ never by colour alone in the bar; the open menu may use the palette.
 - every state has a distinct glyph asset; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view menubar` for each of the four fixtures; in the running app, the glyph in a
-light and a dark menu bar. *Greg's look.*
+light and a dark menu bar.
 
 **Out of scope** Inbox count S-51; starting a run S-45.
 
@@ -1108,7 +917,7 @@ Rulings are never written by Croisquessein editing `DECISIONS.md` (S-52 writes t
 The sheets' layout is covered by the captures, not tests.
 
 **Demonstrate** Scenario runs of `attended-gate` and `unattended-digest`, and the capture pairs of `--view gate` and
-`--view digest`. *Greg's look* at both sheets.
+`--view digest`.
 
 **Out of scope** The run control S-45; notifications S-53; the inbox S-51.
 
@@ -1136,7 +945,7 @@ in the toolbar of the window S-03 made; captures render it in a slim line, since
 - strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view runcontrol --state Tests/Fixtures/state/runcontrol.json`, and a scenario run
-of `run-at-reset`: the export shows the run starting at the reset. *Greg's look.*
+of `run-at-reset`: the export shows the run starting at the reset.
 
 **Out of scope** What a run does S-42 to S-44.
 
@@ -1189,7 +998,7 @@ arrival, not a celebration: one settle, no confetti, no loop.
 - a landing confirmed while the card is focused keeps the focus on it.
 
 **Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-landing.json --frames
-0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still. *Greg's look.*
+0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still.
 
 **Out of scope** Notifications about landings S-53.
 
@@ -1306,7 +1115,7 @@ and word, marks what blocks the most work.
 - `InboxViewModelTests.swift`: each kind gives its symbol and word; strings carry all five locales with plural counts.
 
 **Demonstrate** The capture pair of `--view inbox --state Tests/Fixtures/state/inbox-all.json`: one entry of each
-kind. *Greg's look.*
+kind.
 
 **Out of scope** Acting on entries S-52; notifying S-53.
 
@@ -1447,7 +1256,7 @@ framework), in palette roles. "Too few items" from S-55 is shown as such, never 
 - strings carry all five locales, with plural counts.
 
 **Demonstrate** The capture pairs of `--view metrics --state Tests/Fixtures/state/metrics-month.json` and `--view config`
-with the same state. *Greg's look.* Acceptance note: Greg reads a week of real figures and compares two commits.
+with the same state. Acceptance note: Greg reads a week of real figures and compares two commits.
 
 **Out of scope** New figures beyond SPEC's list.
 
@@ -1474,7 +1283,7 @@ this sheet edit the same stored values.
 - the sheet and Settings read and write the same stored value; strings carry all five locales.
 
 **Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-rules.json`, with the rules
-sheet open. *Greg's look.*
+sheet open.
 
 **Out of scope** Rules SPEC does not name.
 
@@ -1493,12 +1302,11 @@ data and must look it: no real repository names or people. Keep S-06's `<picture
 capture to dark readers. Update the README's status badge and preview line to what exists by then.
 
 **Tests** `test/check_brand.py` (from S-02 and S-06) already checks every image path and each picture's light and dark
-sources; extend it so the README's hero picture must name both board captures. Whether the picture does the README
-justice is Greg's look, not a test.
+sources; extend it so the README's hero picture must name both board captures.
 
 **Demonstrate** `swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
-1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. *Greg's look* at the
-rendered README is F-04's acceptance.
+1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. The
+rendered README, captured in light and dark, is F-04's acceptance.
 
 **Out of scope** Any other README rewrite.
 
@@ -1648,7 +1456,7 @@ decision log (S-34) with who did them.
   locales, with plural sighting counts.
 
 **Demonstrate** The capture pair of `--view inbox --state Tests/Fixtures/state/inbox-candidate.json`, and a scenario run
-showing what the fixture filing command received. *Greg's look* at the entry.
+showing what the fixture filing command received.
 
 **Out of scope** Its turn in the queue S-64; checking the effect S-65.
 

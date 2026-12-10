@@ -424,9 +424,10 @@ is an ordinary tracker row, dispatched and paid for like any other item.
 
 ## UI
 
-Croisquessein is meant to be a work of art. Every view is designed, captured in light and dark, and
-approved by the maintainer's own look before it counts as done; tests and agent review never
-stand in for that approval.
+Croisquessein is meant to be a work of art. Every view is designed and captured in light and dark,
+and the capture pair goes in the pull request that lands it. A view is done when its slice's
+checks pass; the maintainer does not review each change, and anything he later wants changed
+is a new issue or slice ([D-25](DECISIONS.md)).
 
 ### Design direction
 

@@ -7,8 +7,6 @@ styles, never a font of their own. The roles live in
 [`Surfaces.swift`](../Sources/CroisquesseinUI/Design/Surfaces.swift). This page lists every
 value; `PaletteTests` fails if it and `Palette.swift` disagree.
 
-**Approval:** Greg's look at the specimen is owed ([D-09](../DECISIONS.md)). Nothing here is
-approved yet.
 
 ## The specimen
 
@@ -158,8 +156,7 @@ swift run croisquessein-dev capture --view motion --state Tests/Fixtures/state/e
 ```
 
 writes `motion-light-0.png` to `motion-light-1.png` and `motion-light-strip.png`; the same with
-`--appearance dark` gives the dark strip. **Approval:** Greg's look at the motion specimen is
-owed ([D-09](../DECISIONS.md)).
+`--appearance dark` gives the dark strip.
 
 ## The board
 
@@ -180,7 +177,7 @@ swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/bo
 ```
 
 and the same with `--appearance dark`, and with `board-empty.json` and no `--focus`, give the
-board's capture pairs. **Approval:** Greg's look at the board is owed ([D-09](../DECISIONS.md)).
+board's capture pairs.
 
 ## Changing a value
 
