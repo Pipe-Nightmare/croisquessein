@@ -1,0 +1,56 @@
+Sources/CroisquesseinUI/Resources/App.xcstrings
+  s_453bc945f5f45a::t_1355b29854fbf9 39-398
+SLICES.md
+  s_453bc945f5f45a::t_1355b29854fbf9 175
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 33-34,62-63,67-68,77
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 73,100,107,115-116
+App/CroisquesseinAgent/com.pipe-nightmare.croisquessein.agent.plist
+  s_453bc945f5f45a::t_1355b29854fbf9 14-20
+Tests/CroisquesseinKitTests/LoginRegistrationTests.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 1-264
+ROADMAP.md
+  s_453bc945f5f45a::t_1355b29854fbf9 25
+Sources/CroisquesseinKit/Service/LoginRegistration.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 1-269
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 21
+docs/DEVELOPMENT.md
+  s_453bc945f5f45a::t_1355b29854fbf9 66-76
+LANES.md
+  s_453bc945f5f45a::t_1355b29854fbf9 26-28
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 29-30,40-41,43-44,47,54-56,65-69,72
+Sources/CroisquesseinKit/Service/AgentLauncher.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 6-8,75-83
+  s_453bc945f5f45a::t_6dd304d9a5c435 84-86
+DECISIONS.md
+  s_453bc945f5f45a::t_1355b29854fbf9 324-325,365-390
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 16,26-27,58
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_1355b29854fbf9 330,343-349
+Sources/CroisquesseinUI/Settings/ServiceSettingsSection.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 1-85
+Sources/CroisquesseinTestSupport/FakeLoginRegistrar.swift
+  s_453bc945f5f45a::t_1355b29854fbf9 1-67
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_1355b29854fbf9 363-397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cba1950e66197164baaae83a1125e9f1dcef51e4",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
