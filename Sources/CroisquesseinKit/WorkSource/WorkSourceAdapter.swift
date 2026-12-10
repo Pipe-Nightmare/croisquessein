@@ -1,0 +1,299 @@
+import Darwin
+import Foundation
+
+/// Settings → Work source: the command that prints the ranked queue and the one that lists owed
+/// decisions. Each is a command line run by `/bin/sh -c`; empty means not set.
+public struct WorkSourceSettings: Codable, Equatable, Sendable {
+    public var queueCommand: String
+    public var decisionsCommand: String
+
+    public init(queueCommand: String = "", decisionsCommand: String = "") {
+        self.queueCommand = queueCommand
+        self.decisionsCommand = decisionsCommand
+    }
+
+    /// The `settings` key the work source is stored under.
+    public static let settingKey = "workSource.settings"
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        queueCommand = try container.decodeIfPresent(String.self, forKey: .queueCommand) ?? ""
+        decisionsCommand = try container.decodeIfPresent(String.self, forKey: .decisionsCommand) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case queueCommand, decisionsCommand
+    }
+}
+
+extension Store {
+    /// Settings → Work source, or neither command set until the user sets one.
+    public func workSourceSettings() throws -> WorkSourceSettings {
+        guard let text = try setting(WorkSourceSettings.settingKey) else { return WorkSourceSettings() }
+        return try JSONDecoder().decode(WorkSourceSettings.self, from: Data(text.utf8))
+    }
+
+    public func setWorkSourceSettings(_ settings: WorkSourceSettings) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try setSetting(String(decoding: try encoder.encode(settings), as: UTF8.self), for: WorkSourceSettings.settingKey)
+    }
+}
+
+/// Runs one user-set work-source command through a `ProcessRunner`, with a time limit on the
+/// injected clock, and hands back everything it printed or why it gave nothing.
+public struct WorkSourceCommand: Sendable {
+    /// How long a command may run before its process group is killed.
+    public static let timeLimit: Duration = .seconds(60)
+
+    private let runner: any ProcessRunner
+    private let clock: any CroisquesseinClock
+    private let home: URL
+
+    public init(runner: any ProcessRunner, clock: any CroisquesseinClock, home: URL) {
+        self.runner = runner
+        self.clock = clock
+        self.home = home
+    }
+
+    /// The request for `command`: `/bin/sh -c <command>` in the home folder, with `PATH` (the
+    /// standard CLI folders, then the system's) and `HOME`, and nothing else.
+    public func request(_ command: String) -> ProcessRequest {
+        let path = CLISearchPath.standard.urls(home: home).map(\.path) + CLILocator.systemPath
+        return ProcessRequest(
+            executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", command],
+            environment: ["PATH": path.joined(separator: ":"), "HOME": home.path], workingDirectory: home)
+    }
+
+    /// Standard output as one text, or why the command gave none.
+    public func run(_ command: String) async -> Result<String, CommandFailure.Problem> {
+        let process: RunningProcess
+        do { process = try runner.start(request(command)) } catch {
+            return .failure(.couldNotStart(String(describing: error)))
+        }
+        let clock = clock
+        let outcome = await withTaskGroup(of: ProcessResult?.self) { group in
+            group.addTask {
+                var lines: [String] = []
+                for await line in process.lines { lines.append(line) }
+                return ProcessResult(lines: lines, exit: await process.exit())
+            }
+            group.addTask {
+                try? await clock.sleep(for: Self.timeLimit)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            if first == nil { process.signal(SIGKILL) }
+            group.cancelAll()
+            return first
+        }
+        guard let outcome else { return .failure(.timedOut) }
+        switch outcome.exit.reason {
+        case .signalled(let signal): return .failure(.signalled(signal))
+        case .exited(let status) where status != 0:
+            return .failure(.exited(status, stderr: outcome.exit.stderr.trimmingCharacters(in: .whitespacesAndNewlines)))
+        case .exited: return .success(outcome.lines.joined(separator: "\n"))
+        }
+    }
+}
+
+/// The ranked queue the work-source command printed: the usable rows in rank order, and the
+/// refused ones with why.
+public struct QueueReading: Equatable, Sendable {
+    public var items: [QueueItem]
+    public var refused: [Refusal]
+}
+
+/// The work-source adapter: runs the queue command and reads its JSON (`docs/ADAPTERS.md#work-source`).
+public struct WorkSourceAdapter: Sendable {
+    /// The newest output format this build reads.
+    public static let currentFormat = 1
+
+    private let command: WorkSourceCommand
+
+    public init(command: WorkSourceCommand) {
+        self.command = command
+    }
+
+    public func read(_ commandLine: String) async -> Result<QueueReading, CommandFailure.Problem> {
+        await command.run(commandLine).flatMap(Self.parse)
+    }
+
+    /// Reads the queue command's output. A row that cannot be used is refused and the rest kept;
+    /// output that is not a queue at all is unreadable.
+    public static func parse(_ output: String) -> Result<QueueReading, CommandFailure.Problem> {
+        struct Document: Decodable {
+            let format: Int
+            let items: [RowSlot<QueueItem>]
+        }
+        return decodeDocument(Document.self, from: output, format: \.format).map { document in
+            let (items, refused) = RowSlot.split(document.items)
+            return QueueReading(items: QueueItem.ranked(items), refused: refused)
+        }
+    }
+}
+
+/// Decodes a command's whole output, refusing a newer format than this build reads.
+func decodeDocument<Document: Decodable>(
+    _ type: Document.Type, from output: String, format: KeyPath<Document, Int>
+) -> Result<Document, CommandFailure.Problem> {
+    let document: Document
+    do {
+        document = try JSONDecoder().decode(Document.self, from: Data(output.utf8))
+    } catch let DecodingError.dataCorrupted(context) where context.codingPath.isEmpty {
+        // The text Foundation gives varies by release; the prefix does not.
+        return .failure(.unreadable("not JSON: " + RowSlot<QueueItem>.reason(.dataCorrupted(context), below: 0)))
+    } catch let error as DecodingError {
+        return .failure(.unreadable(RowSlot<QueueItem>.reason(error, below: 0)))
+    } catch {
+        return .failure(.unreadable(String(describing: error)))
+    }
+    let found = document[keyPath: format]
+    guard found <= WorkSourceAdapter.currentFormat else {
+        return .failure(.unreadable("format \(found) is newer than the \(WorkSourceAdapter.currentFormat) this build reads"))
+    }
+    return .success(document)
+}
+
+/// One row of a command's list, read on its own so a bad row is refused without losing the others.
+struct RowSlot<Row: Decodable & Identifiable & Sendable>: Decodable, Sendable where Row.ID == String {
+    let result: Result<Row, Refusal>
+
+    private enum IDKey: String, CodingKey { case id }
+
+    init(from decoder: any Decoder) throws {
+        let index = decoder.codingPath.last?.intValue ?? 0
+        do {
+            result = .success(try Row(from: decoder))
+        } catch let error as DecodingError {
+            let id = (try? decoder.container(keyedBy: IDKey.self)).flatMap { try? $0.decode(String.self, forKey: .id) }
+            let named = id.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+            result = .failure(Refusal(index: index, id: named, reason: Self.reason(error, below: decoder.codingPath.count)))
+        }
+    }
+
+    /// The usable rows, and the refused ones. A row repeating an earlier row's id is refused.
+    static func split(_ slots: [RowSlot]) -> ([Row], [Refusal]) {
+        var rows: [Row] = []
+        var refused: [Refusal] = []
+        var seen: Set<String> = []
+        for (index, slot) in slots.enumerated() {
+            switch slot.result {
+            case .success(let row) where seen.contains(row.id):
+                refused.append(Refusal(index: index, id: row.id, reason: "repeats an earlier row's id"))
+            case .success(let row):
+                seen.insert(row.id)
+                rows.append(row)
+            case .failure(let refusal):
+                refused.append(refusal)
+            }
+        }
+        return (rows, refused)
+    }
+
+    /// Why decoding failed, naming the field relative to the row (`'class' is missing`).
+    static func reason(_ error: DecodingError, below depth: Int) -> String {
+        func path(_ keys: [any CodingKey]) -> String {
+            var text = ""
+            for key in keys.dropFirst(depth) {
+                if let index = key.intValue { text += "[\(index)]" } else { text += text.isEmpty ? key.stringValue : ".\(key.stringValue)" }
+            }
+            return text
+        }
+        func field(_ keys: [any CodingKey], _ rest: String) -> String {
+            let name = path(keys)
+            return name.isEmpty ? rest : "'\(name)' \(rest)"
+        }
+        switch error {
+        case let .keyNotFound(key, context):
+            return field(context.codingPath + [key], "is missing")
+        case let .typeMismatch(type, context):
+            return field(context.codingPath, path(context.codingPath).isEmpty ? "is not an object" : "is not a \(type)")
+        case let .valueNotFound(type, context):
+            return field(context.codingPath, "is null, expected a \(type)")
+        case let .dataCorrupted(context):
+            let underlying = (context.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String
+            return field(context.codingPath, underlying ?? context.debugDescription)
+        @unknown default:
+            return String(describing: error)
+        }
+    }
+}
+
+/// The work source: runs the queue and decisions commands, and keeps the last good answer of
+/// each when a later run fails, marked stale with its age. The loop calls `itemBoundary()` after
+/// every item, so the queue is re-derived each time (SPEC.md, Work source).
+public actor WorkSource {
+    public private(set) var state: QueueState
+    private var settings: WorkSourceSettings
+    private let queue: WorkSourceAdapter
+    private let decisions: DecisionsAdapter
+    private let clock: any CroisquesseinClock
+
+    public init(
+        settings: WorkSourceSettings, runner: any ProcessRunner = SystemProcessRunner(),
+        clock: any CroisquesseinClock = SystemClock(), home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
+        let command = WorkSourceCommand(runner: runner, clock: clock, home: home)
+        self.settings = settings
+        self.clock = clock
+        queue = WorkSourceAdapter(command: command)
+        decisions = DecisionsAdapter(command: command)
+        state = QueueState()
+        state.queueRead.isSet = Self.isSet(settings.queueCommand)
+        state.decisionsRead.isSet = Self.isSet(settings.decisionsCommand)
+    }
+
+    /// Takes new settings. A command that changes is read afresh, so its old answer is dropped.
+    public func update(_ settings: WorkSourceSettings) {
+        if settings.queueCommand != self.settings.queueCommand {
+            state.items = []
+            state.refusedItems = []
+            state.queueRead = CommandRead(isSet: Self.isSet(settings.queueCommand))
+        }
+        if settings.decisionsCommand != self.settings.decisionsCommand {
+            state.decisions = []
+            state.refusedDecisions = []
+            state.decisionsRead = CommandRead(isSet: Self.isSet(settings.decisionsCommand))
+        }
+        self.settings = settings
+    }
+
+    /// An item boundary: an item has ended, so the queue and decisions are read again.
+    @discardableResult
+    public func itemBoundary() async -> QueueState {
+        await refresh()
+    }
+
+    /// Runs each set command once. A failure keeps the last good answer and records why.
+    @discardableResult
+    public func refresh() async -> QueueState {
+        if Self.isSet(settings.queueCommand) {
+            let result = await queue.read(settings.queueCommand)
+            switch result {
+            case .success(let reading):
+                state.items = reading.items
+                state.refusedItems = reading.refused
+                state.queueRead = CommandRead(isSet: true, readAt: clock.now)
+            case .failure(let problem):
+                state.queueRead.failure = CommandFailure(at: clock.now, problem: problem)
+            }
+        }
+        if Self.isSet(settings.decisionsCommand) {
+            let result = await decisions.read(settings.decisionsCommand)
+            switch result {
+            case .success(let reading):
+                state.decisions = reading.decisions
+                state.refusedDecisions = reading.refused
+                state.decisionsRead = CommandRead(isSet: true, readAt: clock.now)
+            case .failure(let problem):
+                state.decisionsRead.failure = CommandFailure(at: clock.now, problem: problem)
+            }
+        }
+        return state
+    }
+
+    private static func isSet(_ command: String) -> Bool {
+        !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}

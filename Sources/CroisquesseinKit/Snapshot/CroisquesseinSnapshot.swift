@@ -14,15 +14,22 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
 
     /// Every account and whether the runtime store opened (S-08). Absent from a state file: none.
     public var accounts: AccountsState
+    /// The ranked queue and owed decisions from the work source (S-31). Absent: no work source set.
+    public var queue: QueueState
 
-    public init(version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState()) {
+    public init(
+        version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
+        queue: QueueState = QueueState()
+    ) {
         self.version = version
         self.accounts = accounts
+        self.queue = queue
     }
 
     private enum CodingKeys: String, CodingKey {
         case version
         case accounts
+        case queue
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -30,6 +37,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decode(Int.self, forKey: .version)
         accounts = try container.decodeIfPresent(AccountsState.self, forKey: .accounts) ?? AccountsState()
+        queue = try container.decodeIfPresent(QueueState.self, forKey: .queue) ?? QueueState()
     }
 
     /// The state before any work source is set: nothing to show yet.

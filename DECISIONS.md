@@ -261,3 +261,36 @@ reported as not importing it. A user whose `~/.claude` is a git repository adds 
 table.
 
 **Reconsider** when Claude Code changes its import syntax, or if a real source relies on a nested import.
+
+## D-15 · How does S-31 demonstrate `queue-read` before the scenario runner exists? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-31 lands without `Tests/Fixtures/scenarios/queue-read.json`. Its demonstration
+> runs as `WorkSourceTests.aCommandExitingNonZeroShowsItsStderrAndKeepsTheLastGoodQueueStaleWithItsAge`, which walks
+> the same steps against the fixture commands on a `ManualClock` and checks the snapshot export: the ranked items and
+> owed decisions, then the stale queue with its age and standard error after the broken fixture. The scenario file is
+> written by the first LOOP slice with a scenario demonstration that lands after S-16.
+
+**Context.** S-31's brief names a scenario run of `queue-read` and the file `Tests/Fixtures/scenarios/queue-read.json`.
+The scenario runner (`croisquessein-dev run --scenario`) and its file format are S-16's, which has not landed and is
+not one of S-31's dependencies (S-31 depends only on S-09). The runner S-16 describes drives an agent adapter on a
+fixture stream; it has no step that reads a work source yet.
+
+**Options considered.** (1) Hold S-31 until S-16 lands: stalls the LOOP lane (S-32 and S-40 wait on S-31) behind an
+AGENTS slice it does not depend on. (2) Build a scenario runner, or a dev-tool subcommand, in S-31: takes S-16's
+scope and `main.swift` out of order, and fixes a scenario format before its owner does. (3) Write a guessed
+`queue-read.json` now: a file in a format nobody reads yet, likely wrong once S-16 defines it. (4) Cover the walk in
+`WorkSourceTests.swift` and leave the scenario file to after S-16 (chosen).
+
+**Reasons.** Option 4 is the smallest reversible step. Every behaviour the demonstration would show is checked against
+the real fixture commands through `SystemProcessRunner`, with the same `CroisquesseinSnapshot` encoding an export
+would use, and nothing is built that S-16 would have to undo.
+
+**Consequences.** Until the scenario file exists, `queue-read` is demonstrated by running
+`swift test --filter WorkSourceTests`, not by a scenario export. The same applies to S-40's `order` scenario if S-40
+lands before S-16. Whoever writes `queue-read.json` adds the scenario runner's work-source step it needs.
+
+**Affected items.** S-31; S-16 (owns the scenario format); S-40 (the next LOOP slice with a scenario demonstration).
+
+**Reconsider** when S-16 lands: the next LOOP slice with a scenario demonstration writes `queue-read.json` and closes
+this.

@@ -142,3 +142,93 @@ an `add line` giving the import to add, and `warning` for a canary file git does
 exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `--home` is required,
 so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
 the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.
+
+## Work source
+
+The work-source adapter runs a command the user sets that prints one repository's ranked backlog
+([SPEC.md → Work source](../SPEC.md#work-source)). Croisquessein never parses tracker files itself. Code:
+`Sources/CroisquesseinKit/WorkSource/`; the state views read is `QueueState` in the snapshot's `queue`.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Work source → Queue command, stored with the decisions command as JSON under `workSource.settings` in the `settings` table. Empty means not set, and nothing runs |
+| **How it runs** | `/bin/sh -c <command>` in the home folder, so a wrapper can take arguments (`project-queue.sh <repo-key>` behind a wrapper in the reference setup) |
+| **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else, so no token in the app's environment reaches it |
+| **Time limit** | 60 seconds on the injected clock, then the command's process group is killed |
+| **When** | At every item boundary (`WorkSource.itemBoundary()`), and whenever the owner asks (`refresh()`) |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "items": [
+    {
+      "id": "S-14",
+      "title": "The watcher snapshots every few minutes",
+      "repository": "owner/name",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "tier": 1,
+      "waitsOnItems": ["S-13"],
+      "waitsOnDecisions": ["D-90"],
+      "ownedPaths": ["Sources/Watcher/**"],
+      "landing": "origin/master",
+      "placement": "first",
+      "brief": "SLICES.md#s-14",
+      "skill": "do-slice"
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `id` | yes | The item's id, not empty, unique in the list |
+| `title`, `repository`, `version`, `lane` | yes | Text, shown as given |
+| `class` | yes | The rank from [Order](../SPEC.md#order): 0 decision owed, 1 defect at P1 or P2, 2 slice, 3 roadmap feature, 4 standards violation, 5 chore or P3 defect, 6 coverage gap, 7 refactor candidate |
+| `tier` | no | 1, 2 or 3. Absent or `null` reads *untiered*, treated as tier 2 |
+| `waitsOnItems`, `waitsOnDecisions` | no | Ids this item waits on; absent means none |
+| `ownedPaths` | no | Paths the item may change; absent means none |
+| `landing` | yes | Where and how it lands, compared as text (`origin/master`, `merge-queue`) |
+| `placement` | no | `first` (a broken master, a change to the gate or landing tools) or `lastAlone` (timing work) |
+| `brief`, `skill` | one of them | The brief the worker opens, and the skill it runs |
+
+- **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
+  command that already ranks its rows, dependencies included, keeps its order within each class.
+- **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
+- **A bad row is refused, the rest kept.** A row missing a required field, with a class outside 0 to 7, a tier
+  outside 1 to 3, neither a brief nor a skill, or the id of an earlier row is listed in `refusedItems` with its
+  position and the reason (`row 2: 'id' is missing`).
+- **A failing command never leaves a silent stale queue.** A non-zero exit (with its standard error), a signal, the
+  time limit or output that is not a queue records the failure and when it happened; the last good queue is kept,
+  marked stale, with the time it was read, so its age shows. A command that has never succeeded reads *failed*.
+  `WorkSource.update(_:)` drops a command's answer when the command itself changes.
+- **Who calls it.** The loop calls `itemBoundary()` after every item. Until the run service and the loop exist
+  (S-10, S-42) nothing in the app runs the commands; Settings only stores them.
+
+## Owed decisions
+
+The decisions adapter runs the decisions command, which lists every `D-NN` awaiting a ruling. It runs exactly as
+the queue command does (Settings → Work source → Decisions command; same shell, environment, time limit, and
+re-read at every item boundary), and its state is kept beside the queue's with its own freshness.
+
+```json
+{
+  "format": 1,
+  "decisions": [
+    { "id": "D-90", "title": "Which watcher interval is the default?", "repository": "owner/name", "citedBy": ["S-14"] }
+  ]
+}
+```
+
+`id`, `title` and `repository` are required; `citedBy`, the items that cite the decision, may be absent (none).
+Decisions keep the command's order. Unknown fields, refused rows and failures behave as for the queue.
+
+**Doubles.** `Tests/Fixtures/bin/queue` and `Tests/Fixtures/bin/decisions` print the fixture file named by their
+first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#work-source-commands): `mixed.json`
+(every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and
+`decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
+maintainer's own queue or decision tools.

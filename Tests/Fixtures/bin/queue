@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Fake `queue` command for Croisquessein's tests: prints the ranked queue from the fixture file named by
+# its first argument. Never the maintainer's real tool. Directives and exit statuses: Tests/Fixtures/bin/README.md.
+set -u
+name=queue
+fixture="${1:-}"
+if [[ -z "$fixture" ]]; then
+  printf '%s (fixture): no fixture file named\n' "$name" >&2
+  exit 64
+fi
+if [[ ! -r "$fixture" ]]; then
+  printf '%s (fixture): cannot read %s\n' "$name" "$fixture" >&2
+  exit 66
+fi
+while IFS= read -r line || [[ -n "$line" ]]; do
+  case "$line" in
+    '#exit '*) exit "${line#'#exit '}" ;;
+    '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
+    '#'*)
+      printf '%s (fixture): unknown directive: %s\n' "$name" "$line" >&2
+      exit 65
+      ;;
+    *) printf '%s\n' "$line" ;;
+  esac
+done < "$fixture"
+exit 0

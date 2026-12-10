@@ -1,0 +1,186 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "workSourceSettings.decisionsCommand" : {
+      "comment" : "Label of the field holding the command that lists decisions awaiting a ruling.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl für offene Entscheidungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decisions command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando de decisiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande des décisions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "決定事項のコマンド"
+          }
+        }
+      }
+    },
+    "workSourceSettings.footer" : {
+      "comment" : "Explains the two command fields. JSON and /bin/sh are not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Befehl wird von /bin/sh ausgeführt und gibt JSON aus: die sortierte Warteschlange und die Entscheidungen, die noch ausstehen. Croisquessein liest beide nach jedem Eintrag neu und liest deine Tracker-Dateien nie selbst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each command is run by /bin/sh and prints JSON: the ranked queue, and the decisions awaiting a ruling. Croisquessein reads them again after every item and never reads your tracker files itself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada comando se ejecuta con /bin/sh e imprime JSON: la cola ordenada y las decisiones pendientes. Croisquessein los vuelve a leer después de cada elemento y nunca lee por sí mismo tus archivos de seguimiento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque commande est lancée par /bin/sh et affiche du JSON : la file classée et les décisions en attente. Croisquessein les relit après chaque élément et ne lit jamais lui-même vos fichiers de suivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各コマンドは /bin/sh で実行され、JSON を出力します。順位付きのキューと、裁定待ちの決定事項です。Croisquessein は項目が終わるたびに読み直し、トラッカーのファイルを自分で読むことはありません。"
+          }
+        }
+      }
+    },
+    "workSourceSettings.notSet" : {
+      "comment" : "Placeholder in an empty command field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht festgelegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin definir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non défini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定"
+          }
+        }
+      }
+    },
+    "workSourceSettings.queueCommand" : {
+      "comment" : "Label of the field holding the command that prints the ranked queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl für die Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando de la cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande de la file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューのコマンド"
+          }
+        }
+      }
+    },
+    "workSourceSettings.title" : {
+      "comment" : "Title of the Work source section in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsquelle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Work source"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuente de trabajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source de travail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作業ソース"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -13,6 +13,7 @@ public final class MenuBarModel {
     /// The CLI search path as typed in Settings, colons and all.
     public private(set) var cliSearchPathText: String
     public private(set) var configSettings = ConfigSettings()
+    public private(set) var workSourceSettings = WorkSourceSettings()
 
     @ObservationIgnored private let store: Store?
     @ObservationIgnored private let locator: CLILocator
@@ -56,6 +57,7 @@ public final class MenuBarModel {
             state.accounts = try await store.accounts()
             cliSearchPathText = try await store.cliSearchPath().text
             configSettings = try await store.configSettings()
+            workSourceSettings = try await store.workSourceSettings()
         } catch {
             state.store = .failed(String(describing: error))
         }
@@ -102,6 +104,13 @@ public final class MenuBarModel {
     public func setConfigSettings(_ settings: ConfigSettings) -> Task<Void, Never> {
         configSettings = settings
         return write { store in try await store.setConfigSettings(settings) } then: {}
+    }
+
+    /// Takes Settings → Work source at once, then stores it.
+    @discardableResult
+    public func setWorkSourceSettings(_ settings: WorkSourceSettings) -> Task<Void, Never> {
+        workSourceSettings = settings
+        return write { store in try await store.setWorkSourceSettings(settings) } then: {}
     }
 
     /// Runs `body` against the store after every earlier write, so writes land in the order made.

@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "generatedBy": "fixture: an unknown top-level field, ignored",
+  "items": [
+    {
+      "id": "I-03",
+      "title": "The menu shows a stale reset time",
+      "repository": "example/alpha",
+      "class": 1,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 2,
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "S-14",
+      "title": "The watcher snapshots every few minutes",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "tier": 1,
+      "waitsOnItems": ["S-13"],
+      "waitsOnDecisions": ["D-90"],
+      "ownedPaths": ["Sources/Watcher/**", "Tests/WatcherTests.swift"],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-14",
+      "skill": "do-slice",
+      "estimate": "an unknown field, ignored"
+    },
+    {
+      "title": "A row with no id",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "S-15",
+      "title": "The Config view",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "INTERFACE",
+      "waitsOnItems": ["S-14"],
+      "waitsOnDecisions": ["D-90"],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-15",
+      "skill": "do-slice"
+    },
+    {
+      "id": "D-90",
+      "title": "Which watcher interval is the default?",
+      "repository": "example/alpha",
+      "class": 0,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "landing": "origin/master",
+      "brief": "DECISIONS.md#d-15"
+    },
+    {
+      "id": "STD-01",
+      "title": "Every view has an accessibility label",
+      "repository": "example/beta",
+      "class": 4,
+      "version": "v1.0.0",
+      "lane": "INTERFACE",
+      "tier": 1,
+      "landing": "merge-queue",
+      "skill": "fix-standard"
+    },
+    {
+      "id": "GATE-01",
+      "title": "Master is broken: the gate fails on a clean clone",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 3,
+      "landing": "origin/master",
+      "placement": "first",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "CH-02",
+      "title": "Time the full gate on a quiet machine",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "landing": "origin/master",
+      "placement": "lastAlone",
+      "skill": "fix-issue"
+    }
+  ]
+}

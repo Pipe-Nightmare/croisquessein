@@ -48,3 +48,24 @@ env -i PATH=/usr/bin:/bin CROISQUESSEIN_FIXTURE=/tmp/stream.jsonl Tests/Fixtures
 ```
 
 prints `{"type":"start"}`, writes `warming up` to standard error and exits 3.
+
+## Work-source commands
+
+`queue` and `decisions` stand in for the work-source and decisions commands
+([docs/ADAPTERS.md → Work source](../../../docs/ADAPTERS.md#work-source)). Each prints the fixture file
+named by its first argument, line by line, with the `#exit N` and `#stderr TEXT` directives above;
+any other line starting with `#` exits 65. No argument exits 64; an unreadable file exits 66. The
+fixtures live in `Tests/Fixtures/queues/`:
+
+| File | Shows |
+| --- | --- |
+| `mixed.json` | Eight rows out of rank order: every field set on `S-14`, an untiered row, unknown fields, a row with no id, a `first` and a `lastAlone` row |
+| `empty.json` | An empty queue |
+| `broken.json` | Half a queue, then `#stderr` and `#exit 2`, as a queue tool that cannot reach its remote |
+| `decisions.json` | Two owed decisions, one cited by two items |
+
+```sh
+Tests/Fixtures/bin/queue Tests/Fixtures/queues/broken.json
+```
+
+prints `{"format": 1, "items": [`, writes `queue: cannot read origin/master: …` to standard error and exits 2.

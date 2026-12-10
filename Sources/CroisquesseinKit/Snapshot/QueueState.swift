@@ -1,0 +1,170 @@
+import Foundation
+
+/// The ranked queue and the owed decisions, as the work source last read them (S-31). Views read
+/// only this; the board (S-32) shows a stale queue's age, never a silently old one.
+public struct QueueState: Codable, Equatable, Sendable {
+    /// The last good queue, in rank order.
+    public var items: [QueueItem]
+    /// Rows the last good read could not use, with why.
+    public var refusedItems: [Refusal]
+    /// How the queue command last went.
+    public var queueRead: CommandRead
+    /// The last good list of owed decisions, in the command's order.
+    public var decisions: [OwedDecision]
+    public var refusedDecisions: [Refusal]
+    public var decisionsRead: CommandRead
+
+    public init(
+        items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
+        decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead()
+    ) {
+        self.items = items
+        self.refusedItems = refusedItems
+        self.queueRead = queueRead
+        self.decisions = decisions
+        self.refusedDecisions = refusedDecisions
+        self.decisionsRead = decisionsRead
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
+    }
+
+    /// Every part is optional, so a hand-written state file names only what it shows.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        items = try container.decodeIfPresent([QueueItem].self, forKey: .items) ?? []
+        refusedItems = try container.decodeIfPresent([Refusal].self, forKey: .refusedItems) ?? []
+        queueRead = try container.decodeIfPresent(CommandRead.self, forKey: .queueRead) ?? CommandRead()
+        decisions = try container.decodeIfPresent([OwedDecision].self, forKey: .decisions) ?? []
+        refusedDecisions = try container.decodeIfPresent([Refusal].self, forKey: .refusedDecisions) ?? []
+        decisionsRead = try container.decodeIfPresent(CommandRead.self, forKey: .decisionsRead) ?? CommandRead()
+    }
+}
+
+/// How one work-source command last went: when it last gave a good answer, and its failure since.
+/// A failure never clears the last good answer; it marks it stale.
+public struct CommandRead: Codable, Equatable, Sendable {
+    public enum Status: String, Codable, Sendable {
+        /// No command is set in Settings → Work source.
+        case notSet
+        /// Set, and not run yet.
+        case notRead
+        /// The last run gave a good answer.
+        case fresh
+        /// The last run failed; the last good answer is kept, with its age.
+        case stale
+        /// The command has failed every time; there is no good answer to keep.
+        case failed
+    }
+
+    /// Whether a command is set.
+    public var isSet: Bool
+    /// When the command last gave a good answer.
+    public var readAt: Date?
+    /// The latest run's failure, or nil when it succeeded.
+    public var failure: CommandFailure?
+
+    public init(isSet: Bool = false, readAt: Date? = nil, failure: CommandFailure? = nil) {
+        self.isSet = isSet
+        self.readAt = readAt
+        self.failure = failure
+    }
+
+    public var status: Status {
+        guard isSet else { return .notSet }
+        if failure != nil { return readAt == nil ? .failed : .stale }
+        return readAt == nil ? .notRead : .fresh
+    }
+
+    /// How old the kept answer is at `now`, or nil when there is none.
+    public func age(at now: Date) -> TimeInterval? {
+        readAt.map { now.timeIntervalSince($0) }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isSet, readAt, failure
+    }
+
+    /// Dates are ISO 8601 text, so a hand-written state file can set them.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isSet = try container.decodeIfPresent(Bool.self, forKey: .isSet) ?? false
+        readAt = try container.decodeIfPresent(String.self, forKey: .readAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.readAt, in: container)
+        }
+        failure = try container.decodeIfPresent(CommandFailure.self, forKey: .failure)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(isSet, forKey: .isSet)
+        try container.encodeIfPresent(readAt.map(ISO8601Text.text), forKey: .readAt)
+        try container.encodeIfPresent(failure, forKey: .failure)
+    }
+}
+
+/// Why a work-source command gave no usable answer, and when.
+public struct CommandFailure: Codable, Equatable, Sendable, CustomStringConvertible {
+    public enum Problem: Error, Equatable, Codable, Sendable {
+        case couldNotStart(String)
+        /// It exited with this status; `stderr` is everything it wrote to standard error.
+        case exited(Int32, stderr: String)
+        case signalled(Int32)
+        /// It was still running after the work source's time limit, and was killed.
+        case timedOut
+        /// It exited 0 but printed nothing Croisquessein can read, with why.
+        case unreadable(String)
+    }
+
+    public var at: Date
+    public var problem: Problem
+
+    public init(at: Date, problem: Problem) {
+        self.at = at
+        self.problem = problem
+    }
+
+    /// One line for the board and Settings, standard error included.
+    public var description: String {
+        switch problem {
+        case .couldNotStart(let reason): "could not start: \(reason)"
+        case .exited(let status, let stderr):
+            stderr.isEmpty ? "exited \(status)" : "exited \(status): \(stderr)"
+        case .signalled(let signal): "ended by signal \(signal)"
+        case .timedOut: "timed out"
+        case .unreadable(let reason): "unreadable output: \(reason)"
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case at, problem
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        at = try ISO8601Text.date(try container.decode(String.self, forKey: .at), key: CodingKeys.at, in: container)
+        problem = try container.decode(Problem.self, forKey: .problem)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ISO8601Text.text(at), forKey: .at)
+        try container.encode(problem, forKey: .problem)
+    }
+}
+
+/// Dates in state files: ISO 8601 in UTC, to the second.
+enum ISO8601Text {
+    static func text(_ date: Date) -> String {
+        date.formatted(.iso8601)
+    }
+
+    static func date<Key: CodingKey>(_ text: String, key: Key, in container: KeyedDecodingContainer<Key>) throws -> Date {
+        guard let date = try? Date(text, strategy: .iso8601) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: key, in: container, debugDescription: "'\(text)' is not an ISO 8601 date")
+        }
+        return date
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "decisions": [
+    {
+      "id": "D-90",
+      "title": "Which watcher interval is the default?",
+      "repository": "example/alpha",
+      "citedBy": ["S-14", "S-15"],
+      "askedOn": "an unknown field, ignored"
+    },
+    {
+      "id": "D-04",
+      "title": "Which licence does beta take?",
+      "repository": "example/beta"
+    }
+  ]
+}

@@ -144,7 +144,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LOOP |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LOOP |
 | S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LOOP |
-| S-31 | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | | LOOP |
+| ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | S-32 | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | | INTERFACE |
 | S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | INTERFACE |
 | S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | LOOP |
@@ -944,39 +944,6 @@ the right one.
 
 **Out of scope** The best account now S-37; scheduled runs S-45.
 
-### S-31 — The work source fills the queue
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/WorkSource/QueueItem.swift`, `WorkSource/WorkSourceAdapter.swift`,
-`WorkSource/DecisionsAdapter.swift`; new `Sources/CroisquesseinKit/Snapshot/QueueState.swift` and its property in
-`CroisquesseinSnapshot.swift`; new `Sources/CroisquesseinUI/Settings/WorkSourceSettingsSection.swift` and its line in
-`SettingsView.swift`; new `Tests/Fixtures/bin/queue`, `Tests/Fixtures/bin/decisions`, `Tests/Fixtures/queues/`
-(mixed, empty, broken), `Tests/Fixtures/scenarios/queue-read.json`; new
-`Tests/CroisquesseinKitTests/WorkSourceTests.swift`; `docs/ADAPTERS.md` (the queue and decisions contracts).
-
-**Context** [Work source](SPEC.md#work-source): a work-source adapter runs a user-set command that prints the ranked
-backlog, and Croisquessein never parses tracker files itself; owed decisions come from a decisions command. Croisquessein defines
-the JSON both commands print, in `docs/ADAPTERS.md`: per item an id, title, repository, class (the rank 0 to 7 in
-[Order](SPEC.md#order)), version, lane, optional tier, the items and decisions it waits on, its owned paths, its
-landing, an optional first or last-and-alone flag, and the brief or the skill it runs. The reference setup's
-`project-queue.sh` and `decisions-owed.sh` would sit behind wrappers on the maintainer's machine. Re-read at every
-item boundary. A failing command never leaves a silent stale queue: show its error, keep the last good queue marked
-stale with its age.
-
-**Tests** in `WorkSourceTests.swift`, Swift Testing, with the fixture commands:
-- the mixed queue's items come back in rank order with every field read;
-- an item missing tier reads "untiered" (S-48 treats it as tier 2);
-- an unknown field is ignored; an item missing its id is refused with the reason and the others are kept;
-- a command exiting non-zero shows its stderr and keeps the last good queue marked stale with its age;
-- the decisions command's owed decisions come back with repository and the items that cite each;
-- an item boundary runs the queue command again (counted by `FakeProcessRunner`).
-
-**Demonstrate** A scenario run of `queue-read`: the export lists the ranked items and owed decisions, then the stale
-state after the broken fixture.
-
-**Out of scope** Choosing the next item S-40; the board S-32.
-
 ### S-32 — The board
 
 **Feature** F-10 — Board, accounts and sessions.
@@ -1231,7 +1198,10 @@ and changes to the gate or landing tools go first; timing work goes last and run
 or a decision are not eligible. Croisquessein never starts the next slice version: an emptied version means a new cut is
 owed. A decision owed (rank 0) is never given to a worker; it goes to the gate (S-44). Departing from the order needs a
 logged reason, which a hand dispatch (S-34) already gives as "chosen by hand". The first-or-last flags come from S-31's
-queue contract; Croisquessein reads them, never infers them.
+queue contract; Croisquessein reads them, never infers them. S-31 already sorts the queue by placement, then class
+(`QueueItem.ranked`); this slice decides eligibility on top of it. If S-16 has landed, also write S-31's
+`Tests/Fixtures/scenarios/queue-read.json` and the scenario runner's work-source step; if not, demonstrate `order` in
+`OrderTests.swift` as S-31 did ([D-15](DECISIONS.md)).
 
 **Tests** in `OrderTests.swift`, Swift Testing:
 - the next item is the highest-ranked eligible row;
