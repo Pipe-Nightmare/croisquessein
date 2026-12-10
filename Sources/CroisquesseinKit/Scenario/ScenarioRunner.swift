@@ -28,16 +28,25 @@ import Foundation
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it.
 ///
+/// A `start` step (S-18) launches the session and waits for its first message without waiting
+/// for its exit; a later `stop` step stops it cleanly with the scenario's `gracePeriod` and
+/// `verificationStop` command, advancing the clock through the grace period. With `sibling`, a
+/// process outside the session's group runs beside it, and the export says whether it survived.
+///
 /// An `edit` step (S-20) writes a file in an item's worktree, made by an earlier `worktree` step.
 /// From that step on the item's worktree is snapshotted as a running item's is: once an `advance`
 /// reaches the snapshot interval (3 minutes) since the last, and at an `exit` step, which stands
 /// for the item's CLI exiting. The export's `snapshots` holds each attempt and `snapshotLogs` the
 /// `git log` of each item's `refs/croisquessein/snapshots/<item>`.
+///
+/// A `readRemoteCI` step (S-69) reads the remote CI queue once through `RemoteCI`, running the
+/// fake `ci-queue` in `bin` on the fixture file it names. From then on the export's `remoteCI`
+/// records the queue after every step, so each reading's source and age show as the clock moves.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
     /// (confirmed on the remote) so its worktree is removed if clean, ask an account for its
-    /// `canary`, or `readUsage` (S-26).
+    /// `canary`, `readUsage` (S-26), or `start` a session and later `stop` it (S-18).
     public struct Step: Codable, Equatable, Sendable {
         public var advance: Double?
         public var run: Bool?
@@ -45,11 +54,16 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var landed: String?
         public var canary: CanaryStep?
         public var readUsage: Bool?
+        public var start: Bool?
+        public var stop: Bool?
         public var edit: EditStep?
         public var exit: String?
+        /// The remote CI fixture `ci-queue` prints (S-69), relative to the scenario file.
+        public var readRemoteCI: String?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
-            canary: CanaryStep? = nil, readUsage: Bool? = nil, edit: EditStep? = nil, exit: String? = nil
+            canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
+            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -57,8 +71,11 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.landed = landed
             self.canary = canary
             self.readUsage = readUsage
+            self.start = start
+            self.stop = stop
             self.edit = edit
             self.exit = exit
+            self.readRemoteCI = readRemoteCI
         }
     }
 
@@ -101,6 +118,13 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var canaryValue: String?
     /// Where a `readUsage` step reads each account's usage, relative to the scenario file.
     public var usage: UsageSettings?
+    /// The clean stop's grace period in seconds, for `stop` steps. Default `StopSettings`'.
+    public var gracePeriod: Double?
+    /// The verification-stop command template for `stop` steps, run with `bin` first on `PATH`
+    /// and the scenario's home as `HOME`. Absent: none is set.
+    public var verificationStop: String?
+    /// Whether a `stop` step starts a sibling process outside the session's group first.
+    public var sibling: Bool?
     public var steps: [Step]
 }
 
@@ -142,6 +166,18 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         public var removal: String?
     }
 
+    /// A `stop` step's result (S-18).
+    public struct StopRecord: Codable, Equatable, Sendable {
+        public var item: String
+        public var report: StopReport
+        /// The session's exit class, read with `stopRequested: true`.
+        public var exit: ExitClass
+        /// Each line the fixture `verify-stop` recorded in the scenario's home, one per run.
+        public var verificationRuns: [String]
+        /// Whether the sibling process was still running after the stop; absent without one.
+        public var siblingAlive: Bool?
+    }
+
     /// One snapshot attempt (S-20), after an `advance` or at an `exit` step.
     public struct SnapshotStepRecord: Codable, Equatable, Sendable {
         public var step: String
@@ -176,6 +212,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var worktrees: [WorktreeStepRecord]?
     /// Absent when the scenario has no canary steps.
     public var canaries: [CanaryStepRecord]?
+    /// Each `stop` step's clean stop. Absent when the scenario has none.
+    public var stops: [StopRecord]?
     /// Each tool's canary after the last step, and whether it may be given work. Absent when the
     /// scenario has no canary steps.
     public var config: ConfigState?
@@ -186,6 +224,21 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var snapshots: [SnapshotStepRecord]? = nil
     /// `git log --format="%H %s"` of each snapshotted item's ref after the last step, newest first.
     public var snapshotLogs: [String: [String]]? = nil
+    /// The remote CI queue after each step from the first `readRemoteCI` on (S-69). Absent when
+    /// the scenario has none.
+    public var remoteCI: [RemoteCIStepRecord]? = nil
+
+    /// The remote CI queue after one step, read at that step's clock.
+    public struct RemoteCIStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var clock: Date
+        /// `notSet`, `notRead`, `fresh`, `stale` or `failed`.
+        public var status: CommandRead.Status
+        /// Seconds since the kept reading was read; nil with none.
+        public var ageSeconds: Double?
+        public var failure: String?
+        public var runnerKinds: [RunnerKindReading]
+    }
 }
 
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
@@ -193,22 +246,28 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case badStep(index: Int)
     /// A `canary` step needs the scenario's `canaryValue` and `bin`.
     case missingForCanary(String)
+    /// A `stop` step needs a session started by an earlier `start` step.
+    case nothingToStop(index: Int)
     case missingCLI(path: String)
     /// A `run` step needs the scenario's account, prompt, stream and `bin`.
     case missingForRun(String)
     /// An `edit` or `exit` step names an item with no worktree yet, or a file outside it.
     case badEdit(index: Int)
+    /// A `readRemoteCI` step needs the scenario's `bin`.
+    case missingForRemoteCI(String)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "edit and exit"
+                + "start, stop, edit, exit and readRemoteCI"
+        case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
         case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
         case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
+        case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
         }
     }
 }
@@ -251,17 +310,45 @@ public struct ScenarioRunner: Sendable {
         var canaryStore: Store?
         var ledger: Ledger?
         var usage: LedgerState?
+        var stops: [ScenarioExport.StopRecord] = []
+        var started: StartedSession?
         var snapshots: [ScenarioExport.SnapshotStepRecord] = []
         var snapshotDue: [String: Date] = [:]
+        var remoteCI: RemoteCI?
+        var remoteCIRecords: [ScenarioExport.RemoteCIStepRecord] = []
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
-                step.readUsage != nil, step.edit != nil, step.exit != nil,
+                step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
+                step.readRemoteCI != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
                 clock.advance(by: seconds)
                 steps.append(.init(step: "advance \(Self.format(seconds))s", clock: clock.now))
+            } else if step.start == true {
+                steps.append(.init(step: "start", clock: clock.now))
+                guard let item = scenario.item else { throw ScenarioError.missingForRun("item") }
+                if session == nil {
+                    session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                }
+                guard let (adapter, executable) = session else { continue }
+                let request = SessionRequest(item: item, prompt: scenario.prompt ?? "", worktree: worktree)
+                let launched = try adapter.launch(request)
+                let watcher = SessionWatcher(launched)
+                await watcher.firstMessage()
+                started = StartedSession(
+                    session: launched, request: request, adapter: adapter, executable: executable, watcher: watcher,
+                    startedAt: clock.now)
+            } else if step.stop == true {
+                steps.append(.init(step: "stop", clock: clock.now))
+                guard let running = started else { throw ScenarioError.nothingToStop(index: index) }
+                started = nil
+                stops.append(await stop(running, scenario: scenario, home: home, clock: clock))
+                sessions.append(Self.record(
+                    request: running.request, executable: running.executable, adapter: running.adapter,
+                    events: await running.watcher.allEvents(), startedAt: running.startedAt, endedAt: clock.now,
+                    stopRequested: true))
             } else if step.run == true {
                 steps.append(.init(step: "run", clock: clock.now))
                 guard let item = scenario.item else { throw ScenarioError.missingForRun("item") }
@@ -321,6 +408,18 @@ public struct ScenarioRunner: Sendable {
                 else { throw ScenarioError.badEdit(index: index) }
                 snapshots.append(snapshot)
                 snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
+            } else if let fixture = step.readRemoteCI {
+                steps.append(.init(step: "read remote CI \(fixture)", clock: clock.now))
+                guard let bin = scenario.bin else { throw ScenarioError.missingForRemoteCI("bin") }
+                let command = [folder.appendingPathComponent(bin).appendingPathComponent("ci-queue"),
+                               folder.appendingPathComponent(fixture)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                if remoteCI == nil {
+                    remoteCI = RemoteCI(settings: RemoteCISettings(), runner: runner, clock: clock, home: home)
+                }
+                await remoteCI?.update(RemoteCISettings(command: command))
+                await remoteCI?.refresh()
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -332,6 +431,13 @@ public struct ScenarioRunner: Sendable {
                     }
                     snapshotDue[item] = clock.now.addingTimeInterval(Self.snapshotInterval.timeInterval)
                 }
+            }
+            if let remoteCI {
+                let state = await remoteCI.state
+                remoteCIRecords.append(.init(
+                    step: steps.last?.step ?? "", clock: clock.now, status: state.read.status,
+                    ageSeconds: state.age(at: clock.now), failure: state.read.failure?.description,
+                    runnerKinds: state.runnerKinds(at: clock.now)))
             }
         }
         var snapshotLogs: [String: [String]] = [:]
@@ -351,8 +457,64 @@ public struct ScenarioRunner: Sendable {
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
-            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility, usage: usage,
-            snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs)
+            canaries: canaries.isEmpty ? nil : canaries, stops: stops.isEmpty ? nil : stops, config: config,
+            eligibility: eligibility, usage: usage,
+            snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
+            remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords)
+    }
+
+    /// A session a `start` step launched, waiting for its `stop` step.
+    private struct StartedSession {
+        let session: AgentSession
+        let request: SessionRequest
+        let adapter: any AgentAdapter
+        let executable: URL
+        let watcher: SessionWatcher
+        let startedAt: Date
+    }
+
+    /// Stops `running` cleanly, moving the clock through the grace period once the stop waits on
+    /// it, with a sibling process beside it when the scenario asks for one.
+    private func stop(
+        _ running: StartedSession, scenario: Scenario, home: URL, clock: ScenarioClock
+    ) async -> ScenarioExport.StopRecord {
+        var sibling: RunningProcess?
+        if scenario.sibling == true {
+            sibling = try? runner.start(ProcessRequest(
+                executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["600"], environment: [:]))
+        }
+        let grace = StopSettings(gracePeriod: scenario.gracePeriod ?? StopSettings.defaultGracePeriod).grace
+        let adapter = running.adapter
+        let session = running.session
+        let report: StopReport = await withTaskGroup(of: StopReport?.self) { group in
+            group.addTask { await adapter.stop(session) }
+            group.addTask {
+                await clock.waitForSleepers(1)
+                if !Task.isCancelled { clock.advance(by: grace.timeInterval) }
+                return nil
+            }
+            var report: StopReport?
+            for await result in group {
+                if let result {
+                    report = result
+                    group.cancelAll()
+                }
+            }
+            return report!
+        }
+        var siblingAlive: Bool?
+        if let sibling {
+            siblingAlive = kill(sibling.processID, 0) == 0
+            sibling.signal(SIGKILL)
+            _ = await sibling.exit()
+        }
+        let log = home.appendingPathComponent("verify-stop.log")
+        let runs = ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+        let events = await running.watcher.allEvents()
+        return ScenarioExport.StopRecord(
+            item: running.request.item, report: report,
+            exit: adapter.classifyExit(events, stopRequested: true), verificationRuns: runs, siblingAlive: siblingAlive)
     }
 
     /// The snapshot interval scenarios run with: Settings → Worktrees' default.
@@ -427,15 +589,21 @@ public struct ScenarioRunner: Sendable {
             "HOME": home.path,
             "CROISQUESSEIN_FIXTURE": stream.path,
         ]
+        let grace = StopSettings(gracePeriod: scenario.gracePeriod ?? StopSettings.defaultGracePeriod).grace
+        let verification = scenario.verificationStop.map {
+            CommandVerificationAdapter(
+                template: $0, runner: runner, clock: clock, home: home,
+                environment: ["PATH": "\(bin.path):/usr/bin:/bin", "HOME": home.path])
+        }
         switch account {
         case .claudeCode:
             return (ClaudeAdapter(
-                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone),
-                    executable)
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
+                grace: grace, verification: verification), executable)
         case .codex:
             return (CodexAdapter(
-                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone),
-                    executable)
+                executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone,
+                grace: grace, verification: verification), executable)
         }
     }
 
@@ -449,7 +617,7 @@ public struct ScenarioRunner: Sendable {
 
     private static func record(
         request: SessionRequest, executable: URL, adapter: any AgentAdapter, events: [SessionEvent],
-        startedAt: Date, endedAt: Date
+        startedAt: Date, endedAt: Date, stopRequested: Bool = false
     ) -> ScenarioExport.SessionRecord {
         var messages: [String] = []
         var toolCalls: [String] = []
@@ -466,7 +634,7 @@ public struct ScenarioRunner: Sendable {
             item: request.item, executable: executable.path, arguments: adapter.arguments(for: request),
             workingDirectory: request.worktree.path, startedAt: startedAt, endedAt: endedAt, events: events,
             messages: messages, toolCalls: toolCalls, tokens: tokens,
-            exit: adapter.classifyExit(events, stopRequested: false))
+            exit: adapter.classifyExit(events, stopRequested: stopRequested))
     }
 
     private static func format(_ seconds: Double) -> String {
@@ -563,16 +731,25 @@ extension ScratchRepository {
 }
 
 /// The clock a scenario runs on: it moves only when a step advances it, like the test suite's
-/// `ManualClock`, which lives in the test-support target the dev tool does not link.
+/// `ManualClock`, which lives in the test-support target the dev tool does not link. A cancelled
+/// sleeper throws `CancellationError` at once.
 public final class ScenarioClock: CroisquesseinClock, @unchecked Sendable {
     private struct Sleeper {
+        let id: UUID
         let deadline: Date
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private struct Waiter {
+        let id: UUID
+        let count: Int
         let continuation: CheckedContinuation<Void, Never>
     }
 
     private let lock = NSLock()
     private var current: Date
     private var sleepers: [Sleeper] = []
+    private var waiters: [Waiter] = []
 
     public init(now: Date) {
         current = now
@@ -580,18 +757,29 @@ public final class ScenarioClock: CroisquesseinClock, @unchecked Sendable {
 
     public var now: Date { lock.withLock { current } }
 
-    /// Suspends until a step advances the clock to `deadline`. Cancellation is checked when it
-    /// resumes.
+    /// Suspends until a step advances the clock to `deadline`, or the task is cancelled.
     public func sleep(until deadline: Date) async throws {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let due: Bool = lock.withLock {
-                if deadline <= current { return true }
-                sleepers.append(Sleeper(deadline: deadline, continuation: continuation))
-                return false
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let resumeNow: Bool = lock.withLock {
+                    if deadline <= current || Task.isCancelled { return true }
+                    sleepers.append(Sleeper(id: id, deadline: deadline, continuation: continuation))
+                    return false
+                }
+                if resumeNow {
+                    if Task.isCancelled { continuation.resume(throwing: CancellationError()) } else { continuation.resume() }
+                } else {
+                    wakeWaiters()
+                }
             }
-            if due { continuation.resume() }
+        } onCancel: {
+            let cancelled: Sleeper? = lock.withLock {
+                guard let index = sleepers.firstIndex(where: { $0.id == id }) else { return nil }
+                return sleepers.remove(at: index)
+            }
+            cancelled?.continuation.resume(throwing: CancellationError())
         }
-        try Task.checkCancellation()
     }
 
     /// Moves the clock forward by `seconds` and wakes every sleeper now due.
@@ -603,5 +791,86 @@ public final class ScenarioClock: CroisquesseinClock, @unchecked Sendable {
             return due
         }
         due.forEach { $0.continuation.resume() }
+    }
+
+    /// Waits until at least `count` tasks sleep on this clock, or the task is cancelled.
+    public func waitForSleepers(_ count: Int = 1) async {
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready: Bool = lock.withLock {
+                    if sleepers.count >= count || Task.isCancelled { return true }
+                    waiters.append(Waiter(id: id, count: count, continuation: continuation))
+                    return false
+                }
+                if ready { continuation.resume() }
+            }
+        } onCancel: {
+            let cancelled: Waiter? = lock.withLock {
+                guard let index = waiters.firstIndex(where: { $0.id == id }) else { return nil }
+                return waiters.remove(at: index)
+            }
+            cancelled?.continuation.resume()
+        }
+    }
+
+    private func wakeWaiters() {
+        let ready: [Waiter] = lock.withLock {
+            let ready = waiters.filter { $0.count <= sleepers.count }
+            waiters.removeAll { $0.count <= sleepers.count }
+            return ready
+        }
+        ready.forEach { $0.continuation.resume() }
+    }
+}
+
+/// Reads a started session's events in the background, so a `start` step can wait for its first
+/// message and a `stop` step can read them all once it has ended.
+private final class SessionWatcher: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [SessionEvent] = []
+    private var sawMessage = false
+    private var messageWaiters: [CheckedContinuation<Void, Never>] = []
+    private var reader: Task<Void, Never>?
+
+    init(_ session: AgentSession) {
+        let task = Task { [self] in
+            for await event in session.events { take(event) }
+            take(nil)
+        }
+        lock.withLock { reader = task }
+    }
+
+    /// Waits for the session's first message, or for its events to end.
+    func firstMessage() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready: Bool = lock.withLock {
+                if sawMessage { return true }
+                messageWaiters.append(continuation)
+                return false
+            }
+            if ready { continuation.resume() }
+        }
+    }
+
+    /// Every event, once the session's events have ended.
+    func allEvents() async -> [SessionEvent] {
+        let task = lock.withLock { reader }
+        await task?.value
+        return lock.withLock { events }
+    }
+
+    /// Records `event`; nil marks the end, which also releases anyone waiting for a message.
+    private func take(_ event: SessionEvent?) {
+        let release: [CheckedContinuation<Void, Never>] = lock.withLock {
+            if let event { events.append(event) }
+            var isMessage = event == nil
+            if case .message = event { isMessage = true }
+            guard isMessage, !sawMessage else { return [] }
+            sawMessage = true
+            defer { messageWaiters = [] }
+            return messageWaiters
+        }
+        release.forEach { $0.resume() }
     }
 }

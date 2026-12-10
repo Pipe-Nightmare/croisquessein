@@ -198,8 +198,9 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
   any limit is *limit reached* with the last stated reset; a signal nobody sent is *crashed*; the CLI's own error
   result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
   clean exit is *crashed* and a non-zero exit is *failed*.
-- **Not yet.** `stop()` throws `stopNotBuilt` until S-18's clean stop. `readUsage()` reads the adapter's
-  `ClaudeUsageSource` ([Usage sources](#usage-sources)); without one it is nil.
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Claude Code's headless documentation says `SIGINT` ends
+  the turn in progress. `readUsage()` reads the adapter's `ClaudeUsageSource` ([Usage sources](#usage-sources));
+  without one it is nil.
 
 **Scenario runs.** `ScenarioRunner` (`Sources/CroisquesseinKit/Scenario/`) runs the real adapter through
 `SystemProcessRunner` against the fake CLI in a scenario's `bin` folder (never a search path), in a fresh temporary
@@ -236,7 +237,8 @@ the same event kinds and totals.
   limit" and "Quota exceeded. Check your plan and billing details.", arriving in `error` and `turn.failed` events
   (reported once). Codex states the reset in local time as `try again at 3:45 PM` (today) or `try again at Dec 11th,
   2026 3:45 PM`; `try again later` gives a limit with no reset.
-- **Not yet.** `stop()` waits for S-18. `readUsage()` reads the adapter's `CodexUsageSource`
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Codex documents no other way to end a `codex exec` turn,
+  so `SIGINT` (Ctrl-C) asks it to. `readUsage()` reads the adapter's `CodexUsageSource`
   ([Usage sources](#usage-sources)); without one it is nil.
 
 **Scenario runs** work as for Claude Code, with `"account": "codex"`:
@@ -277,7 +279,7 @@ for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#
   request while one runs waits for it. Nothing is launched before the first render.
 - **Not yet.** S-14's pipeline calls `rotate` after each render, and the loop asks for due canaries before dispatch
   (S-37, S-42). Until then nothing in the app runs a canary, and the menu shows only stored failures. A canary has no
-  time limit of its own until S-18's clean stop; a hung one leaves its tool due.
+  time limit of its own yet; a hung one leaves its tool due.
 
 **Scenario runs.** A scenario's `canaryValue` is recorded as rendered for both tools, and each `{"canary": {"account":
 …, "stream": …}}` step asks that account through the fake CLI in `bin`, on the scenario's clock:
@@ -364,6 +366,48 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/usage-report
 
 The export's `usage` lists each account's windows: Claude Code's five-hour at 64% `reported` with its reset and its
 weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`.
+
+## Clean stop
+
+`CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`
+([SPEC.md → Safety](../SPEC.md#safety)). It never kills by name: every signal goes through the session's
+`RunningProcess`, which `SystemProcessRunner` sends to the negative id of the session's own process group, and
+never after that process has been reaped.
+
+1. **Interrupt.** `SIGINT` to the session's group, which is how both CLIs are asked to end a headless turn.
+2. **Grace period.** Wait on the clock for the session to exit: Settings → Runs → Grace period, stored with the
+   command below as JSON under `stop.settings` in the `settings` table. SPEC.md names no default; Croisquessein's is
+   10 seconds.
+3. **Verification stop.** Run the session's verification-stop command once, whether or not the CLI has exited, so its
+   build lease and simulator are released. A failure is logged with its reason and the stop carries on.
+4. **Kill.** If the session is still running, `SIGKILL` to its group, then wait up to one more grace period for it
+   to end. The runner never signals a group again once its leader has been reaped, so a process left in the group
+   can keep the session's output open; the stop then ends with the step `output still open` and no exit.
+
+The report lists each step with the clock's time, the grace period, whether the group was killed, the verification
+stop's result and the exit. Classified with `stopRequested: true`, a stopped session is *killed* unless it had already
+completed.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Runs → Verification stop command, a template such as `verify-app.sh --stop --repo {worktree}`. `{worktree}` becomes the session's worktree path in single quotes. Empty means none: the step reads `not set` |
+| **How it runs** | `/bin/sh -c <command>` in the home folder |
+| **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
+| **Time limit** | 60 seconds on the injected clock, then the command's process group is killed and the step reads failed |
+| **Output** | `stopped` (exit 0), or `failed` with the exit status and the first line of standard error, the signal, or why it could not start |
+
+**Doubles.** `Tests/Fixtures/bin/verify-stop` records its arguments to `$HOME/verify-stop.log`, and `--fail` makes it
+fail ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#verification-stop)). The fake CLIs' `#hang`
+directive keeps a session running, and `stubborn.jsonl` ignores `SIGINT` before it hangs. A scenario's `start` step
+launches a session and waits for its first message; a `stop` step stops it with the scenario's `gracePeriod` and
+`verificationStop`, advancing the clock through the grace period, and `"sibling": true` starts a process outside the
+session's group first:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubborn.json --export <tmp>/out.json
+```
+
+prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
 
 ## Worktrees
 
@@ -531,6 +575,66 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 (every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
+
+## Remote CI queue
+
+The remote CI adapter runs a command the user sets that prints the account's remote CI queue: per runner kind, the
+jobs running, the jobs queued and when the oldest queued job was queued ([SPEC.md → Remote
+CI](../SPEC.md#usage-ledger-and-session-rules)). The reference setup's command reads the GitHub Actions runs of the
+account's repositories with its own login, so Croisquessein holds no forge token. Code:
+`Sources/CroisquesseinKit/Forge/RemoteCI.swift` and `RemoteCIAdapter.swift`; the state views read is
+`RemoteCIState` in the snapshot's `remoteCI`.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. Until the saturation hold (S-70) starts it, nothing in the app runs the loop |
+| **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "runnerKinds": [
+    { "name": "macos-latest", "running": 5, "queued": 12, "oldestQueuedAt": "2026-12-10T10:55:00Z" },
+    { "name": "ubuntu-latest", "running": 2, "queued": 0 }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `name` | yes | The runner label a workflow's `runs-on` asks for (`macos-latest`, `xcode-27`), not empty, unique in the list |
+| `running`, `queued` | yes | Jobs running and queued on that kind, 0 or more |
+| `oldestQueuedAt` | when `queued` is above 0 | When the oldest queued job was queued, ISO 8601 |
+
+- **The oldest wait is Croisquessein's.** It is the time from `oldestQueuedAt` to the moment the command was read,
+  on the injected clock, so the command never needs to know the time. A kind with nothing queued has no wait.
+- **No data is never zero.** With no command, before the first good read, or for a kind the command does not list,
+  the kind reads `no data` with no figures at all. A command should list every kind it watches, with zeros when idle.
+- **A failing command never leaves a silent stale queue.** A non-zero exit (with its standard error), a signal, the
+  time limit or output that is not a queue records the failure and when it happened; the last good reading is kept,
+  marked stale, with its age. A command that has never succeeded reads *failed*. Changing the command drops the old
+  reading and reads at once.
+- **A bad row is refused, the rest kept**, as for the work source: a row missing a field, with a negative count,
+  queued jobs but no `oldestQueuedAt`, or an earlier row's name is listed in `refused` with its position and reason.
+  Unknown fields are ignored.
+
+**Doubles.** `Tests/Fixtures/bin/ci-queue` prints the fixture file named by its first argument from
+[`Tests/Fixtures/forge/`](../Tests/Fixtures/bin/README.md#remote-ci-command): `ci-saturated.json` (macOS 12 queued,
+the oldest since 10:55) and `ci-idle.json` (nothing queued). Tests also drive the adapter through `FakeProcessRunner`
+and `ManualClock`; none runs `gh` or reaches the network. A scenario's `readRemoteCI` step reads one fixture through
+`RemoteCI`, and the export's `remoteCI` records the queue after every step from then on:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/remote-ci.json --export <tmp>/out.json
+```
+
+The export shows the saturated reading (`macos-latest` 5 running, 12 queued, a 3900-second wait, `reported`) at ages
+0 and 90 seconds, then the idle one at ages 0 and 180.
 
 ## Background agent
 

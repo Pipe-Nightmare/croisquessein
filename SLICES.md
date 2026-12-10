@@ -133,7 +133,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
-| S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | SAFETY |
+| ~~S-18~~ | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | 2026-12-10 | SAFETY |
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
@@ -184,7 +184,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
 | S-67 | A pull request is followed until it merges | A fixture item whose receipt names pull request 12 closes only once the fixture forge reports it merged and its merge commit is on `origin/master`; closed unmerged is a failed landing, a failed check makes a repair item, and no auto-merge raises an inbox entry | S-41; S-51 | | IMPROVE |
 | S-68 | A stalled pull request is brought up to date | A fixture pull request whose latest check was cancelled gets one update through the fixture forge and then merges; a refused update, or a third stall, makes a repair item instead | S-67 | | FORGE |
-| S-69 | The account's remote CI queue is read | From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero | S-09 | | FORGE |
+| ~~S-69~~ | ~~The account's remote CI queue is read~~ | ~~From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero~~ | ~~S-09~~ | ~~2026-12-10~~ | ~~FORGE~~ |
 | S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
 | S-71 | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | | ACCOUNTS |
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
@@ -250,37 +250,6 @@ the running app's sidebar.
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
 
-### S-18 — A clean stop ends only the session's own processes
-
-**Feature** F-06 — CLI adapters; F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/CleanStop.swift`, `Adapters/VerificationAdapter.swift` (protocol and command
-adapter); `ClaudeAdapter.swift`, `CodexAdapter.swift` (`stop()`); new `Tests/Fixtures/bin/verify-stop` (records its
-arguments to a file); new `Tests/Fixtures/streams/stubborn.jsonl`, `Tests/Fixtures/scenarios/stop-stubborn.json`;
-`Sources/CroisquesseinUI/Settings/` (a section for the verification-stop command); new
-`Tests/CroisquesseinKitTests/CleanStopTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Safety → Clean stop](SPEC.md#safety): ask the CLI to end its turn, interrupt after a grace period, stop the
-session's own verification (releasing its build lease and simulator), kill only its own process group, never by
-pattern. How each CLI is asked to end a headless turn is to be checked per CLI; an interrupt signal is the usual first
-step. The grace period is a setting; SPEC gives no default, so choose a short one, record it in the settings defaults
-with a comment pointing at SPEC's open questions on defaults. The verification stop is a command template set by the
-user; the reference setup's is `verify-app.sh --stop --repo <worktree>`, and the fixture double records its arguments.
-A failing verification stop is logged and the stop carries on. The worktree snapshot on exit is S-20's, which hooks the
-same exit. Kill with the negative process group id from S-09's runner, so a name-based kill cannot appear.
-
-**Tests** in `CleanStopTests.swift`, Swift Testing, with fake CLIs and `ManualClock`:
-- a fake CLI that exits on the interrupt stops within the grace period and is never killed;
-- one with `#ignore-sigint` is killed when the grace period passes and is classified killed;
-- a sibling process the test started outside the session's group is still running afterwards;
-- the verification stop runs exactly once, with the session's worktree path;
-- a failing verification stop is logged and the session still ends;
-- every signal goes to the session's negative group id (recorded by `FakeProcessRunner`).
-
-**Demonstrate** A scenario run of `stop-stubborn`: the export lists the interrupt, the grace period, the verification
-stop and the kill, and the sibling still alive.
-
-**Out of scope** When to stop (runaway rules S-23, S-24); snapshotting on exit S-20.
 
 ### S-21 — Everything a session leaves is captured on exit
 
@@ -1583,39 +1552,6 @@ in the decision log with its reason.
 pull request.
 
 **Out of scope** Runner wait and the saturation hold S-70.
-
----
-
-### S-69 — The account's remote CI queue is read
-
-**Feature** F-21 — Remote CI capacity.
-
-**Owns** new `Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift` (protocol and command adapter), `Forge/RemoteCI.swift`;
-new `Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift` and its property in `CroisquesseinSnapshot.swift`; new
-`Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`, and its line in
-`SettingsView.swift`; new `Tests/Fixtures/bin/ci-queue`, `Tests/Fixtures/forge/ci-saturated.json`, `ci-idle.json`,
-`Tests/Fixtures/scenarios/remote-ci.json`; `docs/ADAPTERS.md` (the remote CI contract); new
-`Tests/CroisquesseinKitTests/RemoteCITests.swift`.
-
-**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). On 2026-12-10 the account's free macOS runners were
-held by about twenty Signalbox runs for over an hour, and every landing in every repository waited behind them. Contract
-(one JSON object): runner kinds, each with its name (the label a workflow asks for, such as `macos-latest` or
-`xcode-27`), jobs running, jobs queued and the oldest queued job's time; Croisquessein works out the oldest wait from the
-injected clock. Read every few minutes (a setting, default 3). Follow S-26's discipline for figures: every reading
-carries its source and age, a missing command reads "no data" and never zero, and a failing command keeps the previous
-reading marked stale with its age and shows the error. The command is the user's; the reference setup's reads the
-GitHub Actions runs of the account's repositories, so it needs no token Croisquessein holds.
-
-**Tests** in `RemoteCITests.swift`, Swift Testing, with fixture commands and `ManualClock`:
-- the saturated fixture gives each runner kind's running and queued counts and the oldest wait from the clock;
-- with no command set, every runner kind reads "no data", not zero;
-- a failing command keeps the previous reading, marked stale with its age, and shows its error;
-- a second read happens only once the interval has passed on the clock;
-- the snapshot carries the reading, so a view can be captured from it.
-
-**Demonstrate** A scenario run of `remote-ci`: the export shows both fixtures' readings with source and age.
-
-**Out of scope** Holding work S-70; the card S-71.
 
 ---
 

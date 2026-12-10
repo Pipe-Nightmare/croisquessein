@@ -87,6 +87,8 @@ public actor RunService {
                 case .setWorkSourceSettings(let settings): try await store.setWorkSourceSettings(settings)
                 case .setLoginSettings(let settings): try await store.setLoginSettings(settings)
                 case .setWorktreeSettings(let settings): try await store.setWorktreeSettings(settings)
+                case .setStopSettings(let settings): try await store.setStopSettings(settings)
+                case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -135,6 +137,8 @@ public actor RunService {
         var login = LoginSettings()
         var worktrees = WorktreeSettings()
         var canaries = ConfigState()
+        var stopping = StopSettings()
+        var remoteCI = RemoteCISettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -144,6 +148,8 @@ public actor RunService {
                 login = try await store.loginSettings()
                 worktrees = try await store.worktreeSettings()
                 canaries = try await store.configState()
+                stopping = try await store.stopSettings()
+                remoteCI = try await store.remoteCISettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -152,6 +158,7 @@ public actor RunService {
         return ServiceState(
             engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
-            loginSettings: login, worktreeSettings: worktrees, config: canaries)
+            loginSettings: login, worktreeSettings: worktrees, config: canaries,
+            stopSettings: stopping, remoteCISettings: remoteCI)
     }
 }
