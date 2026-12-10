@@ -34,6 +34,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setLoginSettings(LoginSettings)
     /// Settings → Worktrees (S-19).
     case setWorktreeSettings(WorktreeSettings)
+    /// Settings → Runs: the grace period and verification-stop command (S-18).
+    case setStopSettings(StopSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -67,12 +69,14 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var worktreeSettings: WorktreeSettings
     /// Each tool's canary, from the store (S-13).
     public var config: ConfigState
+    /// Settings → Runs (S-18).
+    public var stopSettings: StopSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
         cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
         loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
-        config: ConfigState = ConfigState()
+        config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -84,6 +88,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.loginSettings = loginSettings
         self.worktreeSettings = worktreeSettings
         self.config = config
+        self.stopSettings = stopSettings
     }
 }
 

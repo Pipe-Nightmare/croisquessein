@@ -167,8 +167,9 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
   any limit is *limit reached* with the last stated reset; a signal nobody sent is *crashed*; the CLI's own error
   result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
   clean exit is *crashed* and a non-zero exit is *failed*.
-- **Not yet.** `stop()` throws `stopNotBuilt` until S-18's clean stop. `readUsage()` reads the adapter's
-  `ClaudeUsageSource` ([Usage sources](#usage-sources)); without one it is nil.
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Claude Code's headless documentation says `SIGINT` ends
+  the turn in progress. `readUsage()` reads the adapter's `ClaudeUsageSource` ([Usage sources](#usage-sources));
+  without one it is nil.
 
 **Scenario runs.** `ScenarioRunner` (`Sources/CroisquesseinKit/Scenario/`) runs the real adapter through
 `SystemProcessRunner` against the fake CLI in a scenario's `bin` folder (never a search path), in a fresh temporary
@@ -205,7 +206,8 @@ the same event kinds and totals.
   limit" and "Quota exceeded. Check your plan and billing details.", arriving in `error` and `turn.failed` events
   (reported once). Codex states the reset in local time as `try again at 3:45 PM` (today) or `try again at Dec 11th,
   2026 3:45 PM`; `try again later` gives a limit with no reset.
-- **Not yet.** `stop()` waits for S-18. `readUsage()` reads the adapter's `CodexUsageSource`
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Codex documents no other way to end a `codex exec` turn,
+  so `SIGINT` (Ctrl-C) asks it to. `readUsage()` reads the adapter's `CodexUsageSource`
   ([Usage sources](#usage-sources)); without one it is nil.
 
 **Scenario runs** work as for Claude Code, with `"account": "codex"`:
@@ -246,7 +248,7 @@ for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#
   request while one runs waits for it. Nothing is launched before the first render.
 - **Not yet.** S-14's pipeline calls `rotate` after each render, and the loop asks for due canaries before dispatch
   (S-37, S-42). Until then nothing in the app runs a canary, and the menu shows only stored failures. A canary has no
-  time limit of its own until S-18's clean stop; a hung one leaves its tool due.
+  time limit of its own yet; a hung one leaves its tool due.
 
 **Scenario runs.** A scenario's `canaryValue` is recorded as rendered for both tools, and each `{"canary": {"account":
 …, "stream": …}}` step asks that account through the fake CLI in `bin`, on the scenario's clock:
@@ -361,6 +363,48 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/limit-cooldo
 reads Claude Code's reported 40% (`claude-status-forty.json`), runs the fake Claude into its limit at 12:00:30, and
 probes at the 15:45 reset: the export's `cooldownLog` shows the five-hour window 100% inferred and cooling until
 15:45, then back at work, and its `eligibility` reads `eligible`.
+
+## Clean stop
+
+`CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`
+([SPEC.md → Safety](../SPEC.md#safety)). It never kills by name: every signal goes through the session's
+`RunningProcess`, which `SystemProcessRunner` sends to the negative id of the session's own process group, and
+never after that process has been reaped.
+
+1. **Interrupt.** `SIGINT` to the session's group, which is how both CLIs are asked to end a headless turn.
+2. **Grace period.** Wait on the clock for the session to exit: Settings → Runs → Grace period, stored with the
+   command below as JSON under `stop.settings` in the `settings` table. SPEC.md names no default; Croisquessein's is
+   10 seconds.
+3. **Verification stop.** Run the session's verification-stop command once, whether or not the CLI has exited, so its
+   build lease and simulator are released. A failure is logged with its reason and the stop carries on.
+4. **Kill.** If the session is still running, `SIGKILL` to its group, then wait up to one more grace period for it
+   to end. The runner never signals a group again once its leader has been reaped, so a process left in the group
+   can keep the session's output open; the stop then ends with the step `output still open` and no exit.
+
+The report lists each step with the clock's time, the grace period, whether the group was killed, the verification
+stop's result and the exit. Classified with `stopRequested: true`, a stopped session is *killed* unless it had already
+completed.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Runs → Verification stop command, a template such as `verify-app.sh --stop --repo {worktree}`. `{worktree}` becomes the session's worktree path in single quotes. Empty means none: the step reads `not set` |
+| **How it runs** | `/bin/sh -c <command>` in the home folder |
+| **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
+| **Time limit** | 60 seconds on the injected clock, then the command's process group is killed and the step reads failed |
+| **Output** | `stopped` (exit 0), or `failed` with the exit status and the first line of standard error, the signal, or why it could not start |
+
+**Doubles.** `Tests/Fixtures/bin/verify-stop` records its arguments to `$HOME/verify-stop.log`, and `--fail` makes it
+fail ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#verification-stop)). The fake CLIs' `#hang`
+directive keeps a session running, and `stubborn.jsonl` ignores `SIGINT` before it hangs. A scenario's `start` step
+launches a session and waits for its first message; a `stop` step stops it with the scenario's `gracePeriod` and
+`verificationStop`, advancing the clock through the grace period, and `"sibling": true` starts a process outside the
+session's group first:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubborn.json --export <tmp>/out.json
+```
+
+prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
 
 ## Worktrees
 
