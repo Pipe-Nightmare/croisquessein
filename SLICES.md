@@ -1,10 +1,10 @@
 # Croisquessein — Slices
 
-These fifty-eight slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
+These sixty-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
 an unattended run works one repository's backlog across Claude Code and Codex, checkpoints and hands work between
 them, stops runaways, keeps its own usage rules, and shows all of it on a designed board, with an inbox, notifications
-and metrics. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
+and metrics; recurring friction is raised as improvements, each checked against the figure it meant to move. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
@@ -173,6 +173,13 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | INTERFACE |
 | S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
 | S-59 | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | | FOUNDATION |
+| S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | LOOP |
+| S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | LOOP |
+| S-62 | Recurring friction becomes an improvement candidate | Notes with the same category and target on three fixture items make one candidate holding all three sightings' evidence, two items make none, and the next milestone digest lists the candidate | S-44; S-61 | | LOOP |
+| S-63 | A candidate is accepted or dropped from the inbox | The Inbox capture pair shows a candidate with its sightings; Accept calls the fixture filing command and stores the row id it prints, Drop mutes the fingerprint with its reason, and a failing command keeps the entry with its error | S-52; S-62 | | LOOP |
+| S-64 | A filed improvement gets its turn each milestone | In a fixture run of ten slices and one filed improvement chore, the improvement runs sixth, straight after the five-item milestone, logged as "improvement turn"; with the turn setting at 0 it waits at its rank | S-40; S-44; S-63 | | LOOP |
+| S-65 | Each accepted improvement is checked against its figure | From fixture sessions around accepted improvements, the export reads "moved" with baseline and after figures for a tokens fix, "not moved" for an unchanged tooling fix, and "too few items" for one with four items since | S-14; S-55; S-63 | | LOOP |
+| S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
 
 ### S-02 — Croisquessein's mark and app icon
 
@@ -1686,6 +1693,254 @@ opened. `kill -9` the agent: launchd brings it back within seconds and the app r
 Settings section in each state, light and dark.
 
 **Out of scope** Anything the agent does beyond staying alive.
+
+---
+
+### S-60 — Each session's friction is measured against its peers
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Improve/FrictionFlags.swift`, `Improve/ImprovementCategory.swift` (the seven
+categories); new `Store/Migrations/M00xFrictionFlags.swift` and its line in `Schema.swift`; new
+`Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift` (the flag factor),
+`Resources/ImprovementSettings.xcstrings`, and its line in `SettingsView.swift`; new `Tests/Fixtures/improve/flags-month.json`,
+`Tests/Fixtures/scenarios/friction-flags.json`; new `Tests/CroisquesseinKitTests/FrictionFlagTests.swift`.
+
+**Context** [Measured friction](SPEC.md#measured-friction) and [Categories](SPEC.md#categories). Runs after S-21's
+capture, over its session records, S-23's lease time and S-48's tier. Take the median and the minimum count from S-55's
+`MetricsQuery`; a second median here would disagree with the Metrics view within a week. Each of tokens, duration,
+lease held and waited, and tool-call count is compared with the median of the same class and tier over the 30 days
+before the session, the session itself excluded. The factor is a setting (default 2), strictly over. An escalation
+(S-48), a hand-off (S-22) and a failed or crashed exit class (S-21) are flags with no median. A flag stores its
+category, figure, median, sample size, and target: the item's class. No receipt is read here and no model is asked.
+The trap: a lease wait can rightly last hours ([Safety](SPEC.md#safety)); a long one is a tests-and-builds flag and
+nothing more. This slice never stops, parks or reorders anything.
+
+**Tests** in `FrictionFlagTests.swift`, Swift Testing, over the fixture month and `ManualClock`:
+- a session at 3× its class-and-tier median tokens gets a tokens flag carrying figure, median and sample size;
+- one at exactly 2× gets none;
+- the session's own figures are left out of its median, and sessions older than 30 days are outside it;
+- a class and tier with fewer sessions than S-55's minimum gets no flag and records "too few sessions";
+- escalated, handed-off and crashed sessions get dispatch, dispatch and tooling flags with no median;
+- with the factor set to 3, a 2.5× session gets no flag at the next evaluation;
+- every flag's target is its item's class.
+The fixture month is about twenty session records over two classes and two tiers, the smallest set reaching each case;
+reuse S-55's `month.json` where it already does.
+
+**Demonstrate** A scenario run of `friction-flags`: the export lists each session's flags with figure and median, and
+the too-few case with its reason.
+
+**Out of scope** Notes from receipts S-61; recurrence S-62.
+
+---
+
+### S-61 — Workers are asked for improvement notes, and their notes are read
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Improve/ImprovementNotes.swift`; new `Store/Migrations/M00xImprovementNotes.swift`
+and its line in `Schema.swift`; `Dispatch/BriefWriter.swift` (appends the instruction); `ImprovementSettingsSection.swift`
+and `ImprovementSettings.xcstrings` (instruction text, note limit, heading and field labels); new
+`Tests/Fixtures/receipts/improvements-two.md`, `improvements-three-one-bad.md`, `improvements-none.md`,
+`improvements-missing.md`; `Tests/Fixtures/scenarios/improvement-notes.json`; `docs/ADAPTERS.md` (an improvement notes
+section); new `Tests/CroisquesseinKitTests/ImprovementNotesTests.swift`; `BriefWriterTests.swift`.
+
+**Context** [Improvement notes](SPEC.md#improvement-notes). The receipt is S-21's verbatim final message; read the
+section under the heading the setting names (default "Improvements") the way S-21 pulls out Traps. The receipt format
+belongs to the worker's skill, as S-41's outcome patterns do, so the heading and the five field labels (category,
+observation, evidence, proposal, target) are settings, never literals, with the default format and an example in
+`docs/ADAPTERS.md`. S-34's `BriefWriter` appends the instruction after the traps. Its default names the seven
+categories, the limit and the fields, asks only for friction met in this item, and says "None" is the expected answer;
+keep it under about 120 words, because every brief pays for it. Record one of three states: notes, "none" (the section
+says so) or "missing" (no section), so a skill that never writes one shows up in the counts. Categories match the seven
+names case-insensitively.
+
+**Tests** Swift Testing:
+- `ImprovementNotesTests.swift`: a two-note receipt gives two notes with all five fields verbatim;
+- a note without evidence is rejected "no evidence", one without a target "no target", one with an unknown category
+  "unknown category", and each rejection stays with the session;
+- with the limit at two, a third valid note is rejected "over limit" and the first two are kept in order;
+- "None" records state none with no notes, and a receipt with no section records state missing;
+- a receipt written with changed heading and label settings parses under those settings;
+- `BriefWriterTests.swift`: the brief ends with the instruction, after the traps; an empty instruction adds nothing.
+
+**Demonstrate** A scenario run of `improvement-notes`: the export shows each fixture receipt's notes, rejections and
+state, and the brief written for the first item.
+
+**Out of scope** Fingerprints and recurrence S-62. Teaching the reference setup's skills to write the section is
+config-source work, outside this repository.
+
+---
+
+### S-62 — Recurring friction becomes an improvement candidate
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Improve/Fingerprint.swift`, `Improve/Candidates.swift`; new
+`Store/Migrations/M00xCandidates.swift` and its line in `Schema.swift`; `Loop/Milestones.swift` (candidates in the
+digest); `ImprovementSettingsSection.swift` (sightings needed, window, consecutive items for flags); new
+`Tests/Fixtures/scenarios/candidates.json`; new `Tests/CroisquesseinKitTests/CandidateTests.swift`.
+
+**Context** [Recurrence and candidates](SPEC.md#recurrence-and-candidates). A fingerprint is the category plus the
+normalised target: the path made relative to the repository root, `./` and trailing slashes dropped, any `:line`
+suffix dropped (the same file at another line is the same friction), names lowercased. The trap: every item has its
+own worktree (S-19), so an absolute path never matches across items until the worktree prefix is stripped. Notes count
+by distinct items inside the window (default three in 30 days); a measured flag (S-60) counts only when the last three
+consecutive items of its class carry it. The sessions of one handed-off item (S-22) count once. An open candidate
+gathers later sightings and is never raised twice; a muted fingerprint (S-63) raises nothing. S-44's digest lists open
+candidates with their sighting counts and still offers continue, re-plan or stop: a candidate never stops a run or
+waits for an answer.
+
+**Tests** in `CandidateTests.swift`, Swift Testing, with `ManualClock`:
+- notes with one fingerprint on three items make one candidate holding the three sightings' evidence; two make none;
+- `<worktree-a>/Sources/X.swift:88` and `<worktree-b>/Sources/X.swift:120` share the fingerprint
+  `code-health|sources/x.swift`;
+- two sessions of one handed-off item count once;
+- a sighting older than the window drops out, so a third arriving 31 days after the first raises nothing;
+- a fourth sighting joins the open candidate, and no second candidate appears;
+- a tokens flag on three consecutive slice items raises a candidate; flagged, clear, flagged, flagged does not;
+- an attended run's digest lists the open candidate beside its usual choices; an unattended run logs it and continues.
+
+**Demonstrate** A scenario run of `candidates`: the export shows the candidate with its sightings, and the digest text
+that lists it.
+
+**Out of scope** The inbox entry, Accept and Drop S-63.
+
+---
+
+### S-63 — A candidate is accepted or dropped from the inbox
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Improve/FilingAdapter.swift` (protocol and command adapter); new
+`Store/Migrations/M00xFiledImprovements.swift` and its line in `Schema.swift`; `Inbox/InboxActions.swift` (Accept and
+Drop); `Inbox/InboxItem.swift` (the candidate kind), `InboxView.swift`, `InboxViewModel.swift`, `Resources/Inbox.xcstrings`
+(INTERFACE's files: take them only when no INTERFACE slice touching them is in flight); `ImprovementSettingsSection.swift`
+(filing command, mute days); new `Tests/Fixtures/bin/file-improvement` (records its input and prints an id; a `#fail`
+directive exits 1), `Tests/Fixtures/state/inbox-candidate.json`; `docs/ADAPTERS.md` (the filing contract); new
+`Tests/CroisquesseinKitTests/FilingTests.swift`; `InboxViewModelTests.swift`.
+
+**Context** [Filing and its turn](SPEC.md#filing-and-its-turn). The filing command is a template the user sets, like
+S-52's decision tool; the reference setup's writes an `ISSUES.md` chore or a problem entry in the target's repository,
+and Croisquessein never edits a tracker. Contract: one JSON object on standard input (category, target, repository,
+proposal, every sighting's evidence) and the filed row's id on the last line of output. JSON rather than arguments,
+because evidence spans lines and quoting it is the trap. Store the id with the fingerprint and the time. Drop takes a
+reason and mutes the fingerprint for the setting's days (default 30); once that lapses only new sightings can raise it.
+The entry leaves on Accept or Drop; a non-zero exit keeps it, showing the command's error output. S-51's pattern gives
+the kind its symbol and word; a candidate blocks nothing, so it never takes the attention role. Both actions go in the
+decision log (S-34) with who did them.
+
+**Tests** Swift Testing:
+- `FilingTests.swift`: Accept passes category, target, repository, proposal and each sighting's evidence to the fixture,
+  which records them, and the printed id is stored with the fingerprint;
+- a failing command keeps the entry with its error and stores nothing;
+- Drop records its reason; a new sighting inside the mute raises nothing, and one after it lapses can raise again;
+- Accept and Drop are each logged in the decision log;
+- `InboxViewModelTests.swift`: the candidate kind shows its symbol, word and sighting count; strings carry all five
+  locales, with plural sighting counts.
+
+**Demonstrate** The capture pair of `--view inbox --state Tests/Fixtures/state/inbox-candidate.json`, and a scenario run
+showing what the fixture filing command received. *Greg's look* at the entry.
+
+**Out of scope** Its turn in the queue S-64; checking the effect S-65.
+
+---
+
+### S-64 — A filed improvement gets its turn each milestone
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** `Sources/CroisquesseinKit/Loop/Order.swift` (the turn), `Loop/Milestones.swift`; `ImprovementSettingsSection.swift`
+and `ImprovementSettings.xcstrings` (turns per milestone); new `Tests/Fixtures/queues/improvement-turn.json`,
+`Tests/Fixtures/scenarios/improvement-turn.json`; `Tests/CroisquesseinKitTests/OrderTests.swift`.
+
+**Context** [Filing and its turn](SPEC.md#filing-and-its-turn) and [Order](SPEC.md#order). `Order.swift` is S-40's
+landed ranking; any departure from it carries a logged reason. Croisquessein knows a queue row is a filed improvement
+only by matching its id against S-63's stored ids, never by reading the row's text, because it never parses tracker
+files ([Work source](SPEC.md#work-source)). At a milestone boundary (S-44), when no filed improvement has run since the
+previous milestone, the first eligible filed improvement goes next, logged "improvement turn". Eligibility is S-40's,
+unchanged: a row that waits stays waiting. A broken master and changes to the gate or landing tools still go first,
+and timing work still goes last and alone. One turn per milestone is the default; 0 turns the rule off.
+
+**Tests** in `OrderTests.swift`, Swift Testing, with fixture queues:
+- at a milestone with an eligible filed improvement and none run since the last, it is next, logged "improvement turn";
+- when one already ran since the last milestone at its own rank, no turn is given;
+- with the setting at 0 it keeps its rank;
+- a filed improvement that waits on an item is not taken;
+- a broken-master row still goes before it;
+- a row whose id matches no filed improvement never gets a turn, whatever its class.
+
+**Demonstrate** A scenario run of `improvement-turn`: the export's decision log shows ten slices and the improvement
+running sixth with its reason; the same run with the setting at 0 shows it at its rank.
+
+**Out of scope** Checking the effect S-65.
+
+---
+
+### S-65 — Each accepted improvement is checked against its figure
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Improve/EffectCheck.swift` (with `markLanded`); new
+`Store/Migrations/M00xImprovementChecks.swift` and its line in `Schema.swift`; new
+`Sources/CroisquesseinKit/Snapshot/ImprovementState.swift` and its property in `CroisquesseinSnapshot.swift`;
+`ImprovementSettingsSection.swift` and `ImprovementSettings.xcstrings` (items after, margin); new
+`Tests/Fixtures/improve/effects.json`, `Tests/Fixtures/scenarios/improvement-effects.json`; new
+`Tests/CroisquesseinKitTests/EffectCheckTests.swift`.
+
+**Context** [Checking the effect](SPEC.md#checking-the-effect); each category's figure is the last column of
+[Categories](SPEC.md#categories). Compute through S-55's `MetricsQuery` and its minimum count, never a second
+implementation. The baseline is the figure over the 30 days before acceptance (S-63's time). The after period starts
+when the change is in: for the run's own repository, the first item boundary at which the work source (S-31) no longer
+lists the filed id; for rules and skills, the next config commit S-14 records; for anything else, `markLanded`. Until
+then the entry reads "waiting for the change", never a verdict. After the setting's items (default 10): "moved" when
+better than the baseline by more than the margin (default 10%) in the figure's good direction, "wrong way" when worse
+by more, otherwise "not moved"; fewer items than S-55's minimum reads "too few items". For code-health the figure
+counts only items whose diffstat (S-21) touches the target path.
+
+**Tests** in `EffectCheckTests.swift`, Swift Testing, with `ManualClock`:
+- a tokens improvement whose ten later items use 30% fewer tokens reads "moved" with both figures;
+- an unchanged tooling figure reads "not moved", and a 20% worse one "wrong way";
+- four items after reads "too few items";
+- the after period starts when the filed id leaves the queue, not at acceptance;
+- a rules-and-skills improvement starts at the next config commit, and with none reads "waiting for the change";
+- `markLanded` starts the period for a tooling improvement;
+- code-health counts only items whose diffstat touches the target.
+
+**Demonstrate** A scenario run of `improvement-effects`: the export lists each improvement's baseline, after figure and
+verdict.
+
+**Out of scope** The view and its Mark landed button S-66.
+
+---
+
+### S-66 — The Metrics view shows each improvement against its baseline
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** `Sources/CroisquesseinUI/Metrics/MetricsView.swift`, `Metrics/MetricsViewModel.swift`,
+`Resources/Metrics.xcstrings`; new `Tests/Fixtures/state/metrics-improvements.json`;
+`Tests/CroisquesseinUITests/MetricsViewModelTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window): Metrics shows each accepted improvement against its baseline, from S-65's
+`ImprovementState`. S-56 built the view; add a section to it rather than a new view. Each row: category, target,
+baseline, after figure, items counted, verdict. Verdicts use S-04's status roles with symbol and word, never colour
+alone. "Not moved" and "wrong way" are neither hidden nor greyed: SPEC asks for them as plainly as "moved". "Too few
+items" and "waiting for the change" are shown as such, never as a rate (S-56's rule). A row waiting for the change
+whose category needs a person offers Mark landed, which calls S-65's `markLanded` and is logged. The fixture state holds
+one improvement of each verdict and one waiting.
+
+**Tests** in `MetricsViewModelTests.swift`, Swift Testing:
+- each verdict gives its own symbol, word and status role;
+- figures read in their category's unit: tokens as counts, success as a percentage, lease time as a duration;
+- Mark landed appears only on a waiting row whose category needs a person, and calls `markLanded`;
+- strings carry all five locales, with plural item counts.
+The section's layout is covered by the captures, not tests.
+
+**Demonstrate** The capture pair of `--view metrics --state Tests/Fixtures/state/metrics-improvements.json`. *Greg's
+look.* Acceptance note: Greg accepts a real candidate raised by a real run, and later reads its verdict here.
+
+**Out of scope** New figures beyond SPEC's categories.
 
 ---
 
