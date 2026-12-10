@@ -11,8 +11,9 @@ struct CroisquesseinApp: App {
         MenuBarExtra {
             EmptyMenu()
         } label: {
-            // Labelled explicitly: otherwise the item's accessible name is the symbol's name.
-            Label(AppScenes.menuBarTitle, systemImage: AppScenes.menuBarSymbol)
+            // Labelled explicitly: otherwise the item's accessible name is the image's name.
+            // MenuBarGlyph is a template image in Assets.xcassets, so macOS tints it for each bar.
+            Label(AppScenes.menuBarTitle, image: "MenuBarGlyph")
                 .accessibilityLabel(AppScenes.menuBarTitle)
         }
     }

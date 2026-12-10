@@ -44,3 +44,5 @@ heavy_step xcodebuild -quiet \
   -destination platform=macOS -derivedDataPath build/dd \
   CODE_SIGN_IDENTITY=- build
 echo "built build/dd/Build/Products/Debug/Croisquessein.app"
+echo "== bundle check"
+python3 test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Croisquessein app icon layer 1: the track, both appearances</title>
+  <!-- Copied unchanged from docs/brand/croisquessein-icon-light.svg and -dark.svg; test/check_brand.py checks it. -->
+  <path d="M 696.7 748.4 A 300 300 0 1 1 696.7 275.6" fill="none" stroke="#F0206E" stroke-width="170" stroke-linecap="round"/>
+</svg>

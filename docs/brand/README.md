@@ -19,7 +19,7 @@ SVG is the source of truth; every PNG is an export of the SVG beside it. All are
 | Mark, dark | [croisquessein-mark-dark.svg](croisquessein-mark-dark.svg) | [croisquessein-dark.png](croisquessein-dark.png) | The mark on a dark page; clear background |
 | App icon, light (default) | [croisquessein-icon-light.svg](croisquessein-icon-light.svg) | [croisquessein-icon-light.png](croisquessein-icon-light.png) | macOS default icon appearance |
 | App icon, dark | [croisquessein-icon-dark.svg](croisquessein-icon-dark.svg) | [croisquessein-icon-dark.png](croisquessein-icon-dark.png) | macOS dark icon appearance |
-| Menu bar glyph | [croisquessein-glyph.svg](croisquessein-glyph.svg) | (none: S-07 adds it to the asset catalog as a template image) | The menu bar item, light and dark bars |
+| Menu bar glyph | [croisquessein-glyph.svg](croisquessein-glyph.svg) | (none: the app's asset catalog holds it as a template image, see [In the app](#in-the-app)) | The menu bar item, light and dark bars |
 
 The two marks differ only in the car: a deeper blue on light pages, a brighter cyan on dark ones.
 The track keeps one pink in both. A README picks the matching mark with a `prefers-color-scheme`
@@ -75,6 +75,42 @@ latest entry is October 28, 2026) and
   glows. The track has round ends for that reason.
 - **Menu bar extras.** The menu bar is 24 points tall. An icon there uses black and clear only, and
   the system colours the black for light, dark and selected bars.
+
+## In the app
+
+The app carries the icon as an Icon Composer document and the glyph in its asset catalog (S-07,
+[D-11](../../DECISIONS.md)). Both draw the masters above unchanged; `test/check_brand.py` compares
+their shapes and colours with the masters on every run.
+
+| Asset | Built from | What the app does with it |
+| --- | --- | --- |
+| [AppIcon.icon](../../App/Croisquessein/AppIcon.icon/icon.json) | Background fill: the light and dark grounds. One group, `mark`, of two layers: [1-track.svg](../../App/Croisquessein/AppIcon.icon/Assets/1-track.svg) and the car, [2-car-light.svg](../../App/Croisquessein/AppIcon.icon/Assets/2-car-light.svg) by default and [2-car-dark.svg](../../App/Croisquessein/AppIcon.icon/Assets/2-car-dark.svg) in dark. Each layer is its master's shape on the 1024 canvas | The app icon, named by `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon` |
+| [MenuBarGlyph](../../App/Croisquessein/Assets.xcassets/MenuBarGlyph.imageset/MenuBarGlyph.svg) | The glyph's shapes unchanged, sized 18 × 18 points, vector preserved, marked *template* | The `MenuBarExtra` label's image; macOS tints it for light, dark and selected bars |
+
+The group keeps Icon Composer's default Liquid Glass (specular highlight, neutral shadow) with
+translucency off, so the track and car keep their palette colours: rendered, the track's body stays
+within two levels of `#F0206E`. Edit the icon in Icon Composer (Xcode → Open Developer Tool) or
+by hand; render it with `ictool` from `Icon Composer.app/Contents/Executables`.
+
+**What Apple's documentation says, checked on 2026-12-10.**
+[Creating your app icon using Icon Composer](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer):
+an Icon Composer file represents the icon on every platform and appearance; when the app's minimum
+deployment is a release without Liquid Glass icons, Xcode generates icon images for those releases
+from the file at build time; and the file replaces any `AppIcon` asset catalog. Icon Composer
+previews macOS in default, dark and mono (clear and tinted) appearances.
+
+**What the build holds**, read from the Debug bundle with `assetutil --info` (Xcode 27.2; CI builds
+with Xcode 26.6 on GitHub's `macos-latest`, macOS 26):
+
+- `Info.plist` names `CFBundleIconName = AppIcon` and `CFBundleIconFile = AppIcon`, and
+  `Contents/Resources/AppIcon.icns` exists.
+- `Assets.car` holds the Liquid Glass icon as three stacks (light `NSAppearanceNameAqua`, dark
+  `NSAppearanceNameDarkAqua`, and tintable) for macOS 26 and later, which shows the dark icon in a
+  dark Dock and generates clear and tinted variants from the layers.
+- For macOS 14 and 15, which have no dark app icons, `Assets.car` also holds flat generated images
+  at 16, 32, 64, 128, 256 and 512 points @2x and 1024 pixels, with Apple's margin (the shape spans
+  824 of 1024 pixels). They show the default (light) appearance, so macOS 14 gets a complete icon.
+- `MenuBarGlyph` is compiled at 1x and 2x with *Template Mode: template*.
 
 ## Exports
 

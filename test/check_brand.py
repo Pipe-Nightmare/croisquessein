@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Brand checks for docs/brand/: the files the brand README links, the PNG and SVG masters, the glyph
-and the palette. Plain Python, no third-party packages. Exit 0 when every check passes, 1 when any
+and the palette; and that the app's AppIcon.icon and MenuBarGlyph asset draw those masters unchanged.
+With `--app <path>`, also the built bundle: its Info.plist names the icon, its compiled asset catalog
+holds the icon (complete for macOS 14, and in dark) and the menu bar glyph as a template image. A
+missing app is reported as "skipped: no app" and does not fail. Plain Python, no third-party
+packages; the bundle check uses Apple's `assetutil`. Exit 0 when every check passes, 1 when any
 fails. The look itself cannot be tested: Greg's approval is the acceptance.
 """
 import re
@@ -181,6 +185,144 @@ for main_role, main in mains[:1]:
         if ratio < MIN_CONTRAST:
             fail(f"'{main_role}' {main} on '{ground_role}' {ground} is {ratio:.2f}:1, under {MIN_CONTRAST}:1")
 
+# 7. The app's icon and glyph assets carry S-02's masters unchanged (S-07).
+APP_SRC = ROOT / "App" / "Croisquessein"
+ICON_DOC = APP_SRC / "AppIcon.icon"
+GLYPH_SET = APP_SRC / "Assets.xcassets" / "MenuBarGlyph.imageset"
+APP_SWIFT = APP_SRC / "CroisquesseinApp.swift"
+SHAPE = re.compile(r"<(?:path|circle|rect)\b[^>]*/>")
+def shapes(path):
+    """The drawn elements of an SVG, whitespace-normalised, in order."""
+    return [" ".join(s.split()) for s in SHAPE.findall(path.read_text(encoding="utf-8"))]
+def icon_colour(text):
+    """'srgb:r,g,b,a' from icon.json as upper-case #RRGGBB, or None."""
+    match = re.fullmatch(r"(?:extended-)?srgb:([\d.]+),([\d.]+),([\d.]+),([\d.]+)", text or "")
+    if not match:
+        return None
+    return "#" + "".join(f"{round(float(c) * 255):02X}" for c in match.groups()[:3])
+def master_parts(appearance):
+    """(ground, track, car) elements of an icon master: the background rect and the two mark shapes."""
+    parts = shapes(BRAND / f"croisquessein-icon-{appearance}.svg")
+    if len(parts) != 3:
+        fail(f"croisquessein-icon-{appearance}.svg has {len(parts)} shapes, not a ground, a track and a car")
+        return None
+    return parts
+def check_app_sources():
+    import json
+    light, dark = master_parts("light"), master_parts("dark")
+    if not (light and dark):
+        return
+    layers = ICON_DOC / "Assets"
+    expected = {"1-track.svg": [light[1]], "2-car-light.svg": [light[2]], "2-car-dark.svg": [dark[2]]}
+    if light[1] != dark[1]:
+        fail("the light and dark icon masters draw different tracks; AppIcon.icon has one track layer")
+    for name, want in expected.items():
+        path = layers / name
+        if not path.exists():
+            fail(f"{path.relative_to(ROOT)} is missing")
+        elif shapes(path) != want:
+            fail(f"{path.relative_to(ROOT)} does not draw the icon master's shape unchanged")
+    try:
+        doc = json.loads((ICON_DOC / "icon.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        fail(f"App/Croisquessein/AppIcon.icon/icon.json cannot be read: {error}")
+        return
+    fills = {s.get("appearance", "light"): icon_colour(s.get("value", {}).get("solid"))
+             for s in doc.get("fill-specializations", [])}
+    for appearance, parts in (("light", light), ("dark", dark)):
+        ground = re.search(r'fill="(#[0-9A-Fa-f]{6})"', parts[0])
+        if ground and fills.get(appearance) != ground.group(1).upper():
+            fail(f"AppIcon.icon's {appearance} background is {fills.get(appearance)}, "
+                 f"not the master's {ground.group(1).upper()}")
+    named = set()
+    for group in doc.get("groups", []):
+        for layer in group.get("layers", []):
+            if "image-name" in layer:
+                named.add(layer["image-name"])
+            named |= {s.get("value") for s in layer.get("image-name-specializations", [])}
+    if named != set(expected):
+        fail(f"AppIcon.icon's layers name {sorted(named)}, not {sorted(expected)}")
+    if "macOS" not in doc.get("supported-platforms", {}).get("squares", []):
+        fail("AppIcon.icon does not list macOS among its platforms")
+    glyph_svg = GLYPH_SET / "MenuBarGlyph.svg"
+    if not glyph_svg.exists():
+        fail(f"{glyph_svg.relative_to(ROOT)} is missing")
+    elif GLYPH.exists() and shapes(glyph_svg) != shapes(GLYPH):
+        fail(f"{glyph_svg.relative_to(ROOT)} does not draw croisquessein-glyph.svg's shapes unchanged")
+    try:
+        props = json.loads((GLYPH_SET / "Contents.json").read_text(encoding="utf-8")).get("properties", {})
+    except (OSError, ValueError) as error:
+        fail(f"MenuBarGlyph.imageset/Contents.json cannot be read: {error}")
+        props = {}
+    if props.get("template-rendering-intent") != "template":
+        fail("MenuBarGlyph.imageset is not marked as a template image")
+def glyph_name():
+    """The image the app's menu bar item names, from CroisquesseinApp.swift."""
+    match = re.search(r'Label\([^)]*\bimage:\s*"([^"]+)"', APP_SWIFT.read_text(encoding="utf-8"))
+    return match.group(1) if match else None
+# The point sizes macOS before 26 needs from a compiled icon, the Finder and Dock's sizes.
+LEGACY_POINTS = {16, 32, 128, 256, 512}
+def check_app_bundle(app):
+    """The built bundle names its icon, its compiled catalog holds it complete for macOS 14 and in
+    dark, and the menu bar glyph is in the catalog as a template image."""
+    import json
+    import plistlib
+    import subprocess
+    if not app.exists():
+        print(f"skipped: no app ({app})")
+        return
+    info_path = app / "Contents" / "Info.plist"
+    try:
+        info = plistlib.loads(info_path.read_bytes())
+    except (OSError, ValueError) as error:
+        fail(f"{info_path} cannot be read: {error}")
+        return
+    icon = info.get("CFBundleIconName")
+    if not icon:
+        fail("the bundle's Info.plist names no icon (CFBundleIconName)")
+    icns = info.get("CFBundleIconFile")
+    if icns and not (app / "Contents" / "Resources" / (icns if icns.endswith(".icns") else icns + ".icns")).exists():
+        fail(f"Info.plist names icon file {icns}, which is not in Contents/Resources")
+    car = app / "Contents" / "Resources" / "Assets.car"
+    if not car.exists():
+        fail("the bundle has no compiled asset catalog (Contents/Resources/Assets.car)")
+        return
+    try:
+        out = subprocess.run(["xcrun", "assetutil", "--info", str(car)], check=True,
+                             capture_output=True, text=True).stdout
+        entries = [e for e in json.loads(out) if isinstance(e, dict)]
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        fail(f"assetutil --info could not read {car}: {error}")
+        return
+    def named(name, kind):
+        return [e for e in entries if e.get("Name") == name and e.get("AssetType") == kind]
+    if icon:
+        images = named(icon, "Icon Image")
+        points = {e["PixelWidth"] // max(int(e.get("Scale", 1)), 1) for e in images if "PixelWidth" in e}
+        if not images and not named(icon, "IconImageStack"):
+            fail(f"the compiled catalog does not list the icon {icon}")
+        elif not LEGACY_POINTS <= points:
+            missing = ", ".join(str(p) for p in sorted(LEGACY_POINTS - points))
+            fail(f"the compiled icon {icon} has no image at {missing} points, which macOS 14 needs")
+        stacks = {e.get("Appearance") for e in named(icon, "IconImageStack")}
+        if "NSAppearanceNameDarkAqua" not in stacks:
+            fail(f"the compiled icon {icon} has no dark appearance")
+    glyph = glyph_name()
+    if not glyph:
+        fail("CroisquesseinApp.swift's menu bar Label names no image")
+        return
+    renditions = named(glyph, "Image")
+    if not renditions:
+        fail(f"the compiled catalog does not hold the menu bar glyph {glyph}")
+    elif any(e.get("Template Mode") != "template" for e in renditions):
+        fail(f"the menu bar glyph {glyph} is not compiled as a template image")
+check_app_sources()
+if "--app" in sys.argv[1:]:
+    index = sys.argv.index("--app")
+    if index + 1 >= len(sys.argv):
+        print("usage: check_brand.py [--app <path to Croisquessein.app>]")
+        sys.exit(2)
+    check_app_bundle(Path(sys.argv[index + 1]))
 for failure in failures:
     print(f"FAIL {failure}")
 print(f"brand checks: {'FAILED' if failures else 'passed'} ({len(failures)} problem(s))")

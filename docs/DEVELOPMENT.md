@@ -2,8 +2,9 @@
 
 ## Requirements
 
-macOS 14 or later, Xcode with a Swift 6 toolchain, and `python3`. No third-party packages,
-at build or run time.
+macOS 14 or later, Xcode 26 or later (its Swift 6 toolchain, and Icon Composer support for
+the app icon, `App/Croisquessein/AppIcon.icon`), and `python3`. No third-party packages, at
+build or run time. The built app still runs on macOS 14: Xcode generates its older icon images.
 
 ## The one command
 
@@ -24,6 +25,10 @@ It is the same command CI runs on every pull request and every push to `master`.
    running a suite by hand.
 3. **App build**: `xcodebuild` of the `Croisquessein` scheme with ad-hoc signing
    (`CODE_SIGN_IDENTITY=-`), into `build/dd` (git ignores `build/`).
+4. **Bundle check**: `test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app`.
+   The built `Info.plist` names the icon, and the compiled `Assets.car` (read with
+   `assetutil --info`) holds it at every size macOS 14 needs, in dark, and the menu bar
+   glyph as a template image. Without a built app it prints `skipped: no app`.
 
 The script stops at the first failure and exits non-zero. When `xcode-select -p` points at
 the Command Line Tools and `/Applications/Xcode.app` exists, it uses that Xcode for the run.
@@ -58,6 +63,7 @@ It opens a window titled Croisquessein and a menu bar item of the same name. Or 
 | `Tests/Fixtures` | Fixture files the tests read |
 | `App/Croisquessein.xcodeproj` | The app target and scheme. It refers to the package at `..` |
 | `App/Croisquessein/CroisquesseinApp.swift` | The app: composes the package's scenes, nothing more |
+| `App/Croisquessein/AppIcon.icon`, `Assets.xcassets` | The app icon (Icon Composer) and the menu bar glyph, from `docs/brand/` ([brand README](brand/README.md#in-the-app)) |
 
 The project refers to the root package as a local package, so a new source file goes into the
 package and never touches the project file.

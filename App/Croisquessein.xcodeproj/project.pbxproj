@@ -9,10 +9,14 @@
 /* Begin PBXBuildFile section */
 		CB5E0000000000000000000B /* CroisquesseinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000005 /* CroisquesseinApp.swift */; };
 		CB5E0000000000000000000C /* CroisquesseinUI in Frameworks */ = {isa = PBXBuildFile; productRef = CB5E0000000000000000000F /* CroisquesseinUI */; };
+		CB5E0000000000000000001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000018 /* Assets.xcassets */; };
+		CB5E0000000000000000001B /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000019 /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		CB5E00000000000000000005 /* CroisquesseinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CroisquesseinApp.swift; sourceTree = "<group>"; };
+		CB5E00000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CB5E00000000000000000019 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		CB5E00000000000000000006 /* Croisquessein.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Croisquessein.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -48,6 +52,8 @@
 			isa = PBXGroup;
 			children = (
 				CB5E00000000000000000005 /* CroisquesseinApp.swift */,
+				CB5E00000000000000000018 /* Assets.xcassets */,
+				CB5E00000000000000000019 /* AppIcon.icon */,
 			);
 			path = Croisquessein;
 			sourceTree = "<group>";
@@ -120,6 +126,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CB5E0000000000000000001A /* Assets.xcassets in Resources */,
+				CB5E0000000000000000001B /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -173,6 +181,7 @@
 		CB5E00000000000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -191,6 +200,7 @@
 		CB5E00000000000000000016 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;

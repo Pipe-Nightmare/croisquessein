@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Croisquessein app icon layer 2: the car, dark appearance</title>
+  <!-- Copied unchanged from docs/brand/croisquessein-icon-dark.svg; test/check_brand.py checks it. -->
+  <circle cx="812" cy="512" r="85" fill="#00C2FF"/>
+</svg>

@@ -155,3 +155,27 @@ and its four segments need colour, so its glyph would lose the idea.
 redrawing S-02's masters and, if S-04, S-06 or S-07 have landed, their artwork; the palette roles may survive.
 **Affected items.** S-02, and through its artwork S-04, S-06, S-07 and S-39.
 **Reconsider** when Greg looks at S-02 and prefers another direction or asks for a new one.
+
+## D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The app icon is an Icon Composer document, `App/Croisquessein/AppIcon.icon`, built
+> from S-02's masters as a light-and-dark background fill and one group of two layers (track, car), with Icon
+> Composer's default Liquid Glass and translucency off. There is no `AppIcon.appiconset`. The menu bar glyph is an SVG
+> template image in `App/Croisquessein/Assets.xcassets`. Building the app now needs Xcode 26 or later.
+**Context.** S-07 asks for an icon that shows dark in a dark Dock where macOS can, and is still complete on macOS 14.
+The local build uses Xcode 27.2; CI's `macos-latest` is macOS 26 with Xcode 26.6. Apple's
+[Icon Composer article](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)
+(checked 2026-12-10) says Xcode generates icon images for earlier releases from the file at build time, and that the
+file replaces an `AppIcon` asset catalog.
+**Options considered.** (1) `AppIcon.icon` only (chosen). (2) `AppIcon.appiconset` only: builds on any Xcode, but a
+macOS asset catalog icon has no dark appearance, so the dark master would never be seen. (3) Both, under one name:
+Xcode uses the `.icon` and ignores the catalog icon, so the catalog's images would be dead weight that could drift.
+**Reasons.** Option 1 is the only one that ships the dark icon. Both toolchains in use build it, and the built bundle
+holds flat images at every size macOS 14 asks for (checked by `test/check_brand.py --app`). Translucency off keeps the
+palette's pink and blue as drawn; the other glass settings are Apple's defaults.
+**Consequences.** Xcode 16 and earlier cannot build the icon; `docs/DEVELOPMENT.md` names Xcode 26 as the minimum. The
+macOS 14 and 15 icon is Xcode's generated version of the default appearance, with a little glass highlight baked in.
+**Affected items.** S-07; S-39 (adds the glyph's state variants to `Assets.xcassets`); anyone redrawing the icon after
+Greg's look edits the `.icon` layers and the `docs/brand/` masters together.
+**Reconsider** when Greg's look rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
+building the `.icon` file.

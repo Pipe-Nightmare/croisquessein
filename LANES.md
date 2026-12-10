@@ -11,7 +11,6 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 | Slice | Lane | Needs |
 |---|---|---|
 | S-04 — Croisquessein's palette, type and surfaces | INTERFACE | SwiftUI, colour and type design |
-| S-07 — The app wears its icon and menu bar glyph | DESIGN | Xcode's asset catalog and one line of Swift |
 | S-08 — Runtime state survives a relaunch | FOUNDATION | Swift and Apple's `SQLite3` module |
 | S-11 — Codex reads generated rules from the user's config source | AGENTS | Swift and file handling |
 
