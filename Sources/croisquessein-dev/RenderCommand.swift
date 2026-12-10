@@ -55,13 +55,16 @@ enum RenderCommand {
         let home = URL(fileURLWithPath: absolute(homePath), isDirectory: true)
         let canary = options["--canary"].map(CanaryValue.init) ?? .random()
 
-        let commit = source.commit()
-        let reports = [
-            ClaudeRenderTarget(settings: settings, home: home).render(source: source, canary: canary, commit: commit),
-            CodexRenderTarget(settings: settings, home: home).render(
-                source: source, canary: canary, commit: commit
-            ),
-        ]
+        let reports = blocking {
+            let commit = await source.commit()
+            return [
+                await ClaudeRenderTarget(settings: settings, home: home)
+                    .render(source: source, canary: canary, commit: commit),
+                CodexRenderTarget(settings: settings, home: home).render(
+                    source: source, canary: canary, commit: commit
+                ),
+            ]
+        }
         for report in reports {
             print(lines(for: report).joined(separator: "\n"))
         }
@@ -117,6 +120,23 @@ enum RenderCommand {
         }
         print("exported \(exportFile.path)")
         return 0
+    }
+
+    /// Runs `work` to its end and returns its result, for a command that is not itself async.
+    private static func blocking<Value: Sendable>(_ work: @escaping @Sendable () async -> Value) -> Value {
+        let result = Handoff<Value>()
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            result.value = await work()
+            done.signal()
+        }
+        done.wait()
+        return result.value!
+    }
+
+    /// A value handed from a task back to the waiting command.
+    private final class Handoff<Value>: @unchecked Sendable {
+        var value: Value?
     }
 
     /// The scenario's result, handed from the task back to the waiting command.

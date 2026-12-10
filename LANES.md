@@ -31,7 +31,6 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 |---|---|---|---|
 | S-06 — A beautiful README | DESIGN | ready | Visual design; Markdown and HTML |
 | S-15 — The Config view | INTERFACE | ready | SwiftUI and an eye for detail |
-| H-01 — Config calls `Process` directly | CONFIG | ready | Swift and processes |
 | S-21 — Everything a session leaves is captured on exit | AGENTS | ready | Swift concurrency, processes, `git` |
 | S-27 — A limit error cools the account until its reset | LEDGER | in flight, [#12](https://github.com/Pipe-Nightmare/croisquessein/pull/12) | Swift; testing with a manual clock |
 
@@ -50,7 +49,7 @@ opens S-71 (ACCOUNTS) once S-33 lands, and S-70 also waits on S-37 and S-67. S-0
 | DESIGN | S-06, S-58 | S-02, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
 | INTERFACE | S-15, S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
 | ACCOUNTS | S-33, S-38, S-57, S-71 | — | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
-| CONFIG | H-01 | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
+| CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
 | AGENTS | S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19, S-20 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | S-27, S-28, S-29, S-30 | — | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
@@ -69,7 +68,6 @@ cell in ISSUES.md starts `Lane <NAME>.`
 
 | Issue | Lane | Paths it fixes |
 |---|---|---|
-| H-01 | CONFIG | `Config/ConfigSource.swift`, `Config/ClaudeRenderTarget.swift`; its line in `docs/ADAPTERS.md` (a hub file) |
 
 ### For design contributors
 

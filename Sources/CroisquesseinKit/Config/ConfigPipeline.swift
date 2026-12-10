@@ -175,7 +175,7 @@ public actor ConfigPipeline {
         let canary = newCanary()
         let header = commit?.description
         let reports: [Provider: RenderReport] = [
-            .claudeCode: ClaudeRenderTarget(settings: settings, home: home)
+            .claudeCode: await ClaudeRenderTarget(settings: settings, home: home)
                 .render(source: source, canary: canary, commit: header),
             .codex: CodexRenderTarget(settings: settings, home: home)
                 .render(source: source, canary: canary, commit: header),
