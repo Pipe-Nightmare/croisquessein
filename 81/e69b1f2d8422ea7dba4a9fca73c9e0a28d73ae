@@ -1,0 +1,46 @@
+LANES.md
+  s_453bc945f5f45a::t_819162ca7d178f 38-39,58
+docs/ADAPTERS.md
+  s_453bc945f5f45a::t_819162ca7d178f 379-380,429-447
+  s_453bc945f5f45a::t_6c4ce10bee0171 448
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_453bc945f5f45a::t_819162ca7d178f 49-51,57,67,87,106-108,117
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_819162ca7d178f 1013-1046
+Sources/CroisquesseinKit/Ledger/ResetSchedule.swift
+  s_453bc945f5f45a::t_89d69c4f51d2c8 1-75
+Sources/CroisquesseinKit/Ledger/Eligibility.swift
+  s_453bc945f5f45a::t_819162ca7d178f 226-227
+Tests/CroisquesseinKitTests/ResetScheduleTests.swift
+  s_453bc945f5f45a::t_76c9ed76816ee1 1-202
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_453bc945f5f45a::t_819162ca7d178f 32-33,258-262,487-488,491,493-497,499-501
+ROADMAP.md
+  s_453bc945f5f45a::t_819162ca7d178f 32
+SLICES.md
+  s_453bc945f5f45a::t_819162ca7d178f 148
+DECISIONS.md
+  s_453bc945f5f45a::t_819162ca7d178f 805-835
+Sources/CroisquesseinKit/Ledger/Ledger.swift
+  s_453bc945f5f45a::t_819162ca7d178f 72-74,163-173,175,180-183
+Tests/Fixtures/scenarios/reset-wait.json
+  s_453bc945f5f45a::t_819162ca7d178f 1-21
+Tests/Fixtures/usage/claude-status-reset-wait.json
+  s_453bc945f5f45a::t_819162ca7d178f 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "81e69b1f2d8422ea7dba4a9fca73c9e0a28d73ae",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
