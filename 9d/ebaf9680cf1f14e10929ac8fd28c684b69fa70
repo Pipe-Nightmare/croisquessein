@@ -1,0 +1,40 @@
+docs/images/render.py
+  s_453bc945f5f45a::t_ab0f6bcf518eea 18,23
+  s_453bc945f5f45a::t_9f76b19ca4f7a5 49,51-55,58-70,72-80
+  s_453bc945f5f45a::t_a096bfffc89e4d 1-17,19-22,24-48,50,56-57,71,81-93
+ROADMAP.md
+  s_453bc945f5f45a::t_ab0f6bcf518eea 27
+LANES.md
+  s_453bc945f5f45a::t_ab0f6bcf518eea 42-43,52
+test/check_brand.py
+  s_453bc945f5f45a::t_233ebfd5d34459 321-422,424-425
+  s_453bc945f5f45a::t_0c9dbfb209f540 3-6
+docs/images/banner-dark.svg
+  s_453bc945f5f45a::t_ab0f6bcf518eea 1-58
+SLICES.md
+  s_453bc945f5f45a::t_ab0f6bcf518eea 124
+docs/slices/v1.0.0.md
+  s_453bc945f5f45a::t_ab0f6bcf518eea 741-773
+docs/brand/README.md
+  s_453bc945f5f45a::t_57a5047d79cc28 134-159
+docs/images/banner-light.svg
+  s_453bc945f5f45a::t_ab0f6bcf518eea 1-58
+README.md
+  s_453bc945f5f45a::t_81e8e5fb7a6687 3-8,11-12,16-19,22,28-33,36,45-60,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9debaf9680cf1f14e10929ac8fd28c684b69fa70",
+  "prompts": {},
+  "sessions": {
+    "s_453bc945f5f45a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_45e93df9-1ddc-455b-b572-9b3d30f7d245",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
