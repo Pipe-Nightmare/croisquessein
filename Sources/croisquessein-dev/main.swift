@@ -18,6 +18,7 @@ let commands: [DevCommand] = [
         return 0
     },
     captureCommand,
+    DevCommand(name: "render", summary: RenderCommand.summary, run: RenderCommand.run),
 ]
 
 @MainActor func usage() -> String {

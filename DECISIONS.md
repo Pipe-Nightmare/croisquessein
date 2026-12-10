@@ -179,3 +179,46 @@ macOS 14 and 15 icon is Xcode's generated version of the default appearance, wit
 Greg's look edits the `.icon` layers and the `docs/brand/` masters together.
 **Reconsider** when Greg's look rejects the generated macOS 14 icon or the glass rendering, or if CI's Xcode stops
 building the `.icon` file.
+
+## D-12 · Where do S-11's settings section and adapter notes go before S-09 creates their hub files? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-11 lands its own files now and adds nothing to the two hub files S-09 creates.
+> `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift` is built and compiled but not yet shown; S-09 adds its
+> line to `SettingsView.swift` when it creates that file, bound to a stored `ConfigSettings`. S-11's adapter text waits in
+> `docs/adapters/config-render.md`; S-09 moves it into `docs/ADAPTERS.md` as the *Render targets* section and deletes
+> the file. The section's strings live in their own table, `Resources/ConfigSettings.xcstrings`.
+**Context.** S-11's brief adds a line to `SettingsView.swift` and a section to `docs/ADAPTERS.md`, both created by S-09,
+which depends on S-08 and had not landed. LANES.md gives both hub files to FOUNDATION and lists S-11 after S-09 in each.
+Settings are stored in S-08's `settings` table, which does not exist yet either.
+**Options considered.** (1) Wait for S-09 before landing S-11: keeps the brief to the letter, but stalls the AGENTS
+lane (S-12 depends on S-11) behind two FOUNDATION slices. (2) Create `SettingsView.swift` and `docs/ADAPTERS.md` in
+S-11: takes FOUNDATION's hub files out of order and collides with S-09's own creation of them. (3) Land S-11's own files
+and hand the two registrations to S-09 (chosen). For the strings, a shared `Settings.xcstrings` would be one more
+file S-09 and S-11 both create; a table per section has one owner.
+**Reasons.** Option 3 is the smallest reversible step: the renderer, dev tool and tests need neither hub, the section
+compiles and is checked by `LocalisationTests`, and S-09's registration is one line plus a moved paragraph. Hub
+ownership in LANES.md stays as written.
+**Consequences.** Until S-09 lands, the config source is set only through `croisquessein-dev render`'s flags; the app
+shows no Config source section. S-09's brief carries the two extra steps. The dev tool's demonstration passes
+`--codex-override CODEX.md`, because the override setting defaults to none and the dev tool does not guess it.
+**Affected items.** S-11, S-09; later sections that would share a Settings table (S-18, S-19, S-21, S-25, S-28, S-31,
+S-34, S-37, S-52, S-53, S-59) may follow the same table-per-section pattern or S-09's, whichever S-09 sets.
+**Reconsider** when S-09 lands (its registrations close this), or if Greg asks for one Settings string table.
+
+## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The Codex skills target defaults to `~/.agents/skills/<name>`, not the
+> `~/.codex/skills/<name>` that SPEC.md's render-target table named. The rules target stays `~/.codex/AGENTS.md`.
+> Both are settings.
+**Context.** S-11's brief says to check the default target paths against current Codex docs. Codex's skill loader
+(`codex-rs/ext/skills/src/host_roots.rs` in `openai/codex`, read on 2026-12-10) reads user skills from
+`~/.agents/skills` and keeps `$CODEX_HOME/skills` only as a "deprecated user skills location, kept for backward
+compatibility". Global rules are still `$CODEX_HOME/AGENTS.md`.
+**Options considered.** (1) Keep `~/.codex/skills/`: matches SPEC.md, but builds on a path Codex has deprecated and may
+drop. (2) Default to `~/.agents/skills/` (chosen). (3) Link into both: doubles every link and may list each skill twice.
+**Reasons.** Option 2 follows the current loader, and a user who wants the old folder sets it in one field.
+**Consequences.** `~/.agents/skills/` is a cross-tool folder, so it may hold other tools' entries; the renderer leaves
+anything it did not link alone and reports a real file in a skill's place. SPEC.md's render-target table
+now reads `~/.agents/skills/<name>` for Codex.
+**Affected items.** S-11; S-15 (the Config view shows the path); SPEC.md's render-target table.
+**Reconsider** when Codex moves its skills folder again, or when Greg prefers the older path.

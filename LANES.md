@@ -12,10 +12,11 @@ Contributors start here. A slice is ready when everything in its `Depends on` ha
 |---|---|---|
 | S-04 — Croisquessein's palette, type and surfaces | INTERFACE | SwiftUI, colour and type design |
 | S-08 — Runtime state survives a relaunch | FOUNDATION | Swift and Apple's `SQLite3` module |
-| S-11 — Codex reads generated rules from the user's config source | AGENTS | Swift and file handling |
+| S-12 — Claude Code's canary file and its import | AGENTS | Swift, file handling and `git check-ignore` |
 
 **Next to open.** S-01, S-02 and S-03 landed on 2026-12-10 (S-02 and S-03 with Greg's look owed), opening S-04,
-S-07, S-08 and S-11. When S-04 lands: S-05 (INTERFACE). When Greg's approval of S-02 is recorded: S-06 (DESIGN).
+S-07, S-08 and S-11. S-11 landed on 2026-12-10, opening S-12. When S-04 lands: S-05 (INTERFACE). When Greg's
+approval of S-02 is recorded: S-06 (DESIGN).
 
 **Rulings.** None owed. [D-06](DECISIONS.md) (the run service is its own background process), [D-07](DECISIONS.md)
 (size class plus learned tokens) and [D-08](DECISIONS.md) (a cost order the user sets) were ruled on 2026-12-09 and are

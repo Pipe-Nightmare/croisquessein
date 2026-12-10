@@ -124,7 +124,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-08 | Runtime state survives a relaunch | Codex paused from the menu bar item is still paused after a relaunch, and a database from a newer Croisquessein is refused with a visible message and left untouched | S-01 | | FOUNDATION |
 | S-09 | Each CLI is found or visibly missing | With the fixture folder as the CLI search path the menu lists both CLIs with their fixture versions; with an empty path both read "not found" | S-08 | | FOUNDATION |
 | S-10 | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | | FOUNDATION |
-| S-11 | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | | AGENTS |
+| ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | S-12 | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | | AGENTS |
 | S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
 | S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
@@ -407,6 +407,9 @@ process group), `Sources/CroisquesseinKit/Time/CroisquesseinClock.swift` (an inj
 `FakeProcessRunner.swift`; new `Tests/Fixtures/bin/claude`, `codex`, `README.md`; new `docs/ADAPTERS.md`; new
 `Sources/CroisquesseinUI/Settings/SettingsView.swift` (a hub file), `Settings/CLISettingsSection.swift`;
 `MenuBarContent.swift`; new `ProcessRunnerTests.swift`, `CLILocatorTests.swift`, `ManualClockTests.swift`.
+It also registers S-11's `ConfigSettingsSection` in `SettingsView.swift`, bound to a stored `ConfigSettings`, and moves
+`docs/adapters/config-render.md` into `docs/ADAPTERS.md` as its *Render targets* section, deleting the file
+([D-12](DECISIONS.md)).
 
 **Context** [Integration](SPEC.md#integration): every external command sits behind an adapter with a fixture double;
 this is the seam all of them use. The fake CLIs are small bash scripts that replay a stream file named by
@@ -467,42 +470,6 @@ Real process launch through launchd cannot run in CI; the demonstration covers i
 the agent. Reopen the app: it shows Codex still paused. Greg's run of a fresh clone's build is F-01's acceptance.
 
 **Out of scope** Registration as a login item and relaunch after a crash (S-59); any run logic beyond holding state.
-
-### S-11 — Codex reads generated rules from the user's config source
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinKit/Config/ConfigSource.swift`, `RulesRenderer.swift`, `CodexRenderTarget.swift`,
-`AtomicWrite.swift`, `CanaryValue.swift`; new `Sources/croisquessein-dev/RenderCommand.swift` and its line in `main.swift`;
-new `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/source/` (shared rules, a Codex override, two skills); new
-`Tests/CroisquesseinKitTests/RulesRendererTests.swift`; `docs/ADAPTERS.md` (render targets).
-
-**Context** [Central config](SPEC.md#central-config), [Render targets](SPEC.md#render-targets), [Push on
-change](SPEC.md#push-on-change) step 2. Croisquessein never invents a source: the user names a folder and, within it, the
-shared rules file, each tool's override and the skills folder (settings, defaulting to `AGENTS.md`, none and
-`skills/`). The generated file is a header (generated, do not edit, source path and commit), the shared rules, the
-override and the canary line, in that order. Skills are linked one link per skill. Write atomically: a temporary file
-in the target's folder, then rename. Refuse to overwrite a target without Croisquessein's header, whether a hand-written file
-or a link such as the reference setup's link script makes: leave it, report "not written by Croisquessein", and mark the tool
-unconfigured. That keeps Croisquessein and that script from fighting while Greg decides whether to replace it ([open
-questions](SPEC.md#open-questions)). The canary value is random per render, lives only in generated files, and never in
-the source. Target paths are settings defaulting to Codex's documented `~/.codex/AGENTS.md` and `~/.codex/skills/`;
-check those against current Codex docs. Trap: the renderer takes a home folder, and a test guard fails any path
-resolving outside the temporary home, so no test touches a real `~/.codex`.
-
-**Tests** in `RulesRendererTests.swift`, Swift Testing, in a temporary home:
-- the rendered file holds header, shared rules, override and canary line, in that order;
-- rendering twice with the same source and canary value gives identical bytes;
-- a hand-written target and a linked target are each left untouched and reported, the tool unconfigured;
-- each skill is linked; a skill removed from the source loses its link; a real file in a skill's place is left, reported;
-- a rename that fails (injected) leaves the previous file intact;
-- the canary value never appears in any source file.
-
-**Demonstrate** `swift run croisquessein-dev render --source Tests/Fixtures/source --home <tmp>` lists what it wrote and what
-it refused; `cat <tmp>/.codex/AGENTS.md`. Acceptance note: on a real machine, Codex's canary passes (S-13).
-
-**Out of scope** Claude Code's canary file S-12, asking the canary S-13, the watcher S-14.
 
 ### S-12 — Claude Code's canary file and its import
 

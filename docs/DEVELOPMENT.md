@@ -94,6 +94,13 @@ so a view meant for capture uses plain stacks or provides a capture body, as
 `MainWindow.CaptureBody` does. Captures are pixel-identical for the same state: a view must not
 read the clock or anything random.
 
+```sh
+swift run croisquessein-dev render --source Tests/Fixtures/source --codex-override CODEX.md --home "$(mktemp -d)"
+```
+
+renders a config source into the given home folder and lists what it wrote and what it refused;
+[adapters/config-render.md](adapters/config-render.md) describes the targets.
+
 ## Strings
 
 Every user-facing string lives in a string catalog, one per area, under
