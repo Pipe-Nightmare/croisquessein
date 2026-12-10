@@ -7,6 +7,7 @@ public enum Schema {
     public static let migrations: [Migration] = [
         M001Accounts.migration,
         M002Worktrees.migration, // S-19
+        M003Usage.migration, // S-26
     ]
 
     /// The version a fully migrated file is at.

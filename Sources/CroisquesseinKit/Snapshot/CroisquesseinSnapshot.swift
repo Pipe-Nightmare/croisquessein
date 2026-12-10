@@ -20,15 +20,18 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     /// from the wall clock, so a capture of the same state draws the same pixels. ISO 8601 text in
     /// a state file. Absent: nil, and each view says what it falls back to.
     public var now: Date?
+    /// Each account's usage windows (S-26). Absent: every window reads "no data".
+    public var ledger: LedgerState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
-        queue: QueueState = QueueState(), now: Date? = nil
+        queue: QueueState = QueueState(), now: Date? = nil, ledger: LedgerState = LedgerState()
     ) {
         self.version = version
         self.accounts = accounts
         self.queue = queue
         self.now = now
+        self.ledger = ledger
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -36,6 +39,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case accounts
         case queue
         case now
+        case ledger
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -47,6 +51,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         now = try container.decodeIfPresent(String.self, forKey: .now).map {
             try ISO8601Text.date($0, key: CodingKeys.now, in: container)
         }
+        ledger = try container.decodeIfPresent(LedgerState.self, forKey: .ledger) ?? LedgerState()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -55,6 +60,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(accounts, forKey: .accounts)
         try container.encode(queue, forKey: .queue)
         try container.encodeIfPresent(now.map(ISO8601Text.text), forKey: .now)
+        try container.encode(ledger, forKey: .ledger)
     }
 
     /// The state before any work source is set: nothing to show yet.

@@ -1,0 +1,175 @@
+import Foundation
+
+/// Each account's usage windows, as the ledger last read them (S-26). Views read only this: the
+/// Accounts card (S-33) shows each window's figure with its source, or "no data".
+public struct LedgerState: Codable, Equatable, Sendable {
+    /// One per provider, in `Provider.allCases` order.
+    public var accounts: [AccountUsage]
+
+    public init(accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }) {
+        self.accounts = accounts
+    }
+
+    public func account(_ provider: Provider) -> AccountUsage? {
+        accounts.first { $0.provider == provider }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case accounts
+    }
+
+    /// Absent `accounts`: every provider with no data, so a state file names only what it shows.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
+            ?? Provider.allCases.map { AccountUsage(provider: $0) })
+    }
+}
+
+/// One account's usage: the newest good snapshot, how the last read went, and each window's
+/// reading from that snapshot.
+public struct AccountUsage: Codable, Equatable, Sendable {
+    public var provider: Provider
+    /// The newest good snapshot. A failed read never clears it.
+    public var snapshot: UsageSnapshot?
+    /// When the source was last read without failing.
+    public var readAt: Date?
+    /// Why the last read gave no snapshot when nothing was wrong (no status file yet), or nil.
+    public var note: String?
+    /// The latest read's failure, or nil when it did not fail.
+    public var failure: UsageFailure?
+
+    public init(
+        provider: Provider, snapshot: UsageSnapshot? = nil, readAt: Date? = nil, note: String? = nil,
+        failure: UsageFailure? = nil
+    ) {
+        self.provider = provider
+        self.snapshot = snapshot
+        self.readAt = readAt
+        self.note = note
+        self.failure = failure
+    }
+
+    /// Every window, in `UsageWindowKind` order, each with its figure or "no data".
+    public var windows: [UsageWindowReading] {
+        UsageWindowKind.allCases.map { kind in
+            UsageWindowReading(
+                kind: kind, figure: snapshot?.window(kind),
+                source: snapshot?.source, observedAt: snapshot?.observedAt)
+        }
+    }
+
+    public func window(_ kind: UsageWindowKind) -> UsageWindowReading {
+        windows.first { $0.kind == kind } ?? UsageWindowReading(kind: kind)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case provider, snapshot, readAt, note, failure, windows
+    }
+
+    /// `windows` is written for a reader of the file and derived again on reading, never read.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        provider = try container.decode(Provider.self, forKey: .provider)
+        snapshot = try container.decodeIfPresent(UsageSnapshot.self, forKey: .snapshot)
+        readAt = try container.decodeIfPresent(String.self, forKey: .readAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.readAt, in: container)
+        }
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        failure = try container.decodeIfPresent(UsageFailure.self, forKey: .failure)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(provider, forKey: .provider)
+        try container.encode(windows, forKey: .windows)
+        try container.encodeIfPresent(snapshot, forKey: .snapshot)
+        try container.encodeIfPresent(readAt.map(ISO8601Text.text), forKey: .readAt)
+        try container.encodeIfPresent(note, forKey: .note)
+        try container.encodeIfPresent(failure, forKey: .failure)
+    }
+}
+
+/// One window as a view shows it: its percentage, reset and source, or "no data".
+public struct UsageWindowReading: Codable, Equatable, Sendable {
+    /// What a window with no figure reads.
+    public static let noData = "no data"
+
+    public var kind: UsageWindowKind
+    public var usedPercent: Double?
+    public var resetsAt: Date?
+    /// Where the figure came from; nil with no figure.
+    public var source: UsageSnapshot.Source?
+    /// When the figure was seen; nil with no figure.
+    public var observedAt: Date?
+
+    public init(kind: UsageWindowKind, figure: UsageWindow? = nil, source: UsageSnapshot.Source? = nil, observedAt: Date? = nil) {
+        self.kind = kind
+        usedPercent = figure?.usedPercent
+        resetsAt = figure?.resetsAt
+        self.source = figure == nil ? nil : source
+        self.observedAt = figure == nil ? nil : observedAt
+    }
+
+    public var hasData: Bool { usedPercent != nil }
+
+    /// The source's name (`reported`, `estimated`, `inferred`), or "no data".
+    public var sourceName: String { source?.rawValue ?? Self.noData }
+
+    private enum CodingKeys: String, CodingKey {
+        case window, usedPercent, resetsAt, source, observedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(UsageWindowKind.self, forKey: .window)
+        usedPercent = try container.decodeIfPresent(Double.self, forKey: .usedPercent)
+        resetsAt = try container.decodeIfPresent(String.self, forKey: .resetsAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.resetsAt, in: container)
+        }
+        let sourceName = try container.decodeIfPresent(String.self, forKey: .source)
+        source = sourceName.flatMap(UsageSnapshot.Source.init(rawValue:))
+        observedAt = try container.decodeIfPresent(String.self, forKey: .observedAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.observedAt, in: container)
+        }
+    }
+
+    /// A window with no figure is written `"source": "no data"`, with nothing else.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .window)
+        try container.encode(sourceName, forKey: .source)
+        try container.encodeIfPresent(usedPercent, forKey: .usedPercent)
+        try container.encodeIfPresent(resetsAt.map(ISO8601Text.text), forKey: .resetsAt)
+        try container.encodeIfPresent(observedAt.map(ISO8601Text.text), forKey: .observedAt)
+    }
+}
+
+/// Why reading an account's usage source failed, and when.
+public struct UsageFailure: Codable, Equatable, Sendable, CustomStringConvertible {
+    public var at: Date
+    public var reason: String
+
+    public init(at: Date, reason: String) {
+        self.at = at
+        self.reason = reason
+    }
+
+    public var description: String { reason }
+
+    private enum CodingKeys: String, CodingKey {
+        case at, reason
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        at = try ISO8601Text.date(try container.decode(String.self, forKey: .at), key: CodingKeys.at, in: container)
+        reason = try container.decode(String.self, forKey: .reason)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ISO8601Text.text(at), forKey: .at)
+        try container.encode(reason, forKey: .reason)
+    }
+}
