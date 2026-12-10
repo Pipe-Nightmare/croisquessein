@@ -1,7 +1,7 @@
 Tests/CroisquesseinUITests/MenuBarTests.swift
   s_b5171578e83101::t_cc545ca2bbaa1a 1-77
 docs/DEVELOPMENT.md
-  s_b5171578e83101::t_e752377b4a27f9 74-102
+  s_b5171578e83101::t_e752377b4a27f9 74-102,97-125
 Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
   s_b5171578e83101::t_cb37a80812e521 1-52
 Sources/CroisquesseinKit/Store/Schema.swift
