@@ -89,4 +89,22 @@ private func localisation(_ locale: String) throws -> Bundle {
         }
         #expect(MenuBarContent.Strings.serviceLine(.unavailable("no agent"), bundle: bundle).contains("no agent"))
     }
+
+    @Test func theMenuWarnsForEachUnconfiguredToolUntilItsCanaryPasses() throws {
+        let english = try localisation("en")
+        let failing = ConfigState(tools: [
+            ToolConfig(provider: .claudeCode, status: .unconfigured, reason: "gave no answer"),
+            ToolConfig(provider: .codex, status: .unconfigured, reason: "answered cq-old, not the current canary cq-new"),
+        ])
+        #expect(MenuBarContent.Strings.canaryWarning(failing, bundle: english) == [
+            "Claude Code is unconfigured and gets no work", "Canary failed: gave no answer",
+            "Codex is unconfigured and gets no work", "Canary failed: answered cq-old, not the current canary cq-new",
+        ])
+        let passed = ConfigState(tools: [
+            ToolConfig(provider: .claudeCode, status: .configured), ToolConfig(provider: .codex, status: .due),
+        ])
+        #expect(MenuBarContent.Strings.canaryWarning(passed, bundle: english).isEmpty)
+        let german = try localisation("de")
+        #expect(MenuBarContent.Strings.canaryWarning(failing, bundle: german).first == "Claude Code ist nicht konfiguriert und bekommt keine Arbeit")
+    }
 }

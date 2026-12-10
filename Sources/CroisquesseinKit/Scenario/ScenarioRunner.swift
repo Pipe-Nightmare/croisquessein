@@ -21,32 +21,51 @@ import Foundation
 /// `origin` whose `master` holds one commit, and a clone of it. It needs no account, prompt,
 /// stream or `bin` unless it also has a `run` step.
 ///
+/// A scenario with `canary` steps (S-13) records `canaryValue` as rendered for both tools, then
+/// asks each step's account for its canary through the fake CLI in `bin`, replaying the step's
+/// stream, against a scratch store on the scenario's clock.
+///
 /// A `readUsage` step reads each account's usage once through the ledger (S-26), from the
 /// scenario's `usage` paths, and the export's `usage` holds the ledger's state after it.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
-    /// (confirmed on the remote) so its worktree is removed if clean, or `readUsage` (S-26).
+    /// (confirmed on the remote) so its worktree is removed if clean, ask an account for its
+    /// `canary`, or `readUsage` (S-26).
     public struct Step: Codable, Equatable, Sendable {
         public var advance: Double?
         public var run: Bool?
         public var worktree: String?
         public var landed: String?
+        public var canary: CanaryStep?
         public var readUsage: Bool?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
-            readUsage: Bool? = nil
+            canary: CanaryStep? = nil, readUsage: Bool? = nil
         ) {
             self.advance = advance
             self.run = run
             self.worktree = worktree
             self.landed = landed
+            self.canary = canary
             self.readUsage = readUsage
         }
     }
 
+    /// A `canary` step: the account asked and the fixture stream its fake CLI replays as the
+    /// answer.
+    public struct CanaryStep: Codable, Equatable, Sendable {
+        public var account: Provider
+        public var stream: String
+        public init(account: Provider, stream: String) {
+            self.account = account
+            self.stream = stream
+        }
+    }
+
     public var account: Provider?
-    public var item: String
+    /// The item a `run` step works. Not needed by other steps.
+    public var item: String?
     public var prompt: String?
     /// The fixture stream the fake CLI replays.
     public var stream: String?
@@ -56,6 +75,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var start: Date
     /// The time zone stated resets are read in. Default UTC, so exports are the same anywhere.
     public var timeZone: String?
+    /// The canary value both tools' generated files are taken to carry, for `canary` steps.
+    public var canaryValue: String?
     /// Where a `readUsage` step reads each account's usage, relative to the scenario file.
     public var usage: UsageSettings?
     public var steps: [Step]
@@ -99,6 +120,18 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         public var removal: String?
     }
 
+    /// A `canary` step's result (S-13).
+    public struct CanaryStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var account: Provider
+        /// False when the canary reused a result from inside the last 30 minutes.
+        public var launched: Bool
+        public var arguments: [String]
+        public var answer: String?
+        public var passed: Bool
+        public var reason: String?
+    }
+
     public var scenario: String
     public var account: Provider?
     /// The temporary worktree the sessions ran in. Removed after the run.
@@ -107,6 +140,12 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var sessions: [SessionRecord]
     /// Absent when the scenario has no worktree steps.
     public var worktrees: [WorktreeStepRecord]?
+    /// Absent when the scenario has no canary steps.
+    public var canaries: [CanaryStepRecord]?
+    /// Each tool's canary after the last step, and whether it may be given work. Absent when the
+    /// scenario has no canary steps.
+    public var config: ConfigState?
+    public var eligibility: [String: String]?
     /// The ledger after the last `readUsage` step. Absent when the scenario has none.
     public var usage: LedgerState?
 }
@@ -114,6 +153,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
 public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case unreadable(path: String, reason: String)
     case badStep(index: Int)
+    /// A `canary` step needs the scenario's `canaryValue` and `bin`.
+    case missingForCanary(String)
     case missingCLI(path: String)
     /// A `run` step needs the scenario's account, prompt, stream and `bin`.
     case missingForRun(String)
@@ -122,9 +163,10 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
-            "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed and readUsage"
+            "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary and readUsage"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
+        case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
         }
     }
 }
@@ -163,11 +205,14 @@ public struct ScenarioRunner: Sendable {
         var steps: [ScenarioExport.StepRecord] = []
         var sessions: [ScenarioExport.SessionRecord] = []
         var worktrees: [ScenarioExport.WorktreeStepRecord] = []
+        var canaries: [ScenarioExport.CanaryStepRecord] = []
+        var canaryStore: Store?
         var ledger: Ledger?
         var usage: LedgerState?
         for (index, step) in scenario.steps.enumerated() {
             let set = [
-                step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.readUsage != nil,
+                step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
+                step.readUsage != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -175,11 +220,12 @@ public struct ScenarioRunner: Sendable {
                 steps.append(.init(step: "advance \(Self.format(seconds))s", clock: clock.now))
             } else if step.run == true {
                 steps.append(.init(step: "run", clock: clock.now))
+                guard let item = scenario.item else { throw ScenarioError.missingForRun("item") }
                 if session == nil {
                     session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
                 }
                 guard let (adapter, executable) = session else { continue }
-                let request = SessionRequest(item: scenario.item, prompt: scenario.prompt ?? "", worktree: worktree)
+                let request = SessionRequest(item: item, prompt: scenario.prompt ?? "", worktree: worktree)
                 let startedAt = clock.now
                 let events = await (try adapter.launch(request)).allEvents()
                 sessions.append(Self.record(
@@ -203,14 +249,78 @@ public struct ScenarioRunner: Sendable {
                         clock: clock)
                 }
                 usage = await ledger?.refresh()
+            } else if let canary = step.canary {
+                let label = "canary \(canary.account.rawValue)"
+                steps.append(.init(step: label, clock: clock.now))
+                if canaryStore == nil {
+                    canaryStore = try await Self.canaryStore(for: scenario, in: scratch, clock: clock)
+                }
+                guard let canaryStore else { continue }
+                canaries.append(try await canaryStep(
+                    canary, label: label, scenario: scenario, folder: folder, home: home, store: canaryStore,
+                    clock: clock, timeZone: timeZone, scratch: scratch))
             } else {
                 throw ScenarioError.badStep(index: index)
             }
         }
+        var config: ConfigState?
+        var eligibility: [String: String]?
+        if let canaryStore {
+            config = try await canaryStore.configState()
+            var refusals: [String: String] = [:]
+            for provider in Provider.allCases {
+                refusals[provider.rawValue] = try await canaryStore.canaryRecord(provider).eligibility.description
+            }
+            eligibility = refusals
+        }
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
-            usage: usage)
+            canaries: canaries.isEmpty ? nil : canaries, config: config, eligibility: eligibility, usage: usage)
+    }
+
+    /// A scratch store with the scenario's canary value rendered for both tools.
+    private static func canaryStore(for scenario: Scenario, in scratch: URL, clock: ScenarioClock) async throws -> Store {
+        guard let value = scenario.canaryValue else { throw ScenarioError.missingForCanary("canaryValue") }
+        let store = try Store(folder: scratch.appendingPathComponent("canary-store", isDirectory: true))
+        let checker = CanaryChecker(store: store, clock: clock, adapters: [])
+        try await checker.rendered(CanaryValue(value), for: Provider.allCases)
+        return store
+    }
+
+    /// Asks one account for its canary through the fake CLI, replaying the step's stream.
+    private func canaryStep(
+        _ step: Scenario.CanaryStep, label: String, scenario: Scenario, folder: URL, home: URL, store: Store,
+        clock: ScenarioClock, timeZone: TimeZone, scratch: URL
+    ) async throws -> ScenarioExport.CanaryStepRecord {
+        guard let binPath = scenario.bin else { throw ScenarioError.missingForCanary("bin") }
+        let bin = folder.appendingPathComponent(binPath, isDirectory: true).standardizedFileURL
+        let executable = bin.appendingPathComponent(step.account.executableName)
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw ScenarioError.missingCLI(path: executable.path)
+        }
+        let environment = [
+            "PATH": "\(bin.path):/usr/bin:/bin",
+            "HOME": home.path,
+            "CROISQUESSEIN_FIXTURE": folder.appendingPathComponent(step.stream).standardizedFileURL.path,
+        ]
+        let adapter: any AgentAdapter = switch step.account {
+        case .claudeCode:
+            ClaudeAdapter(executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
+        case .codex:
+            CodexAdapter(executable: executable, runner: runner, clock: clock, environment: environment, timeZone: timeZone)
+        }
+        let checker = CanaryChecker(store: store, clock: clock, adapters: [adapter], scratch: scratch)
+        let launched: Bool
+        let result: CanaryResult?
+        switch try await checker.check(step.account) {
+        case .ran(let ran): (launched, result) = (true, ran)
+        case .reused(let stored): (launched, result) = (false, stored)
+        case .notRendered: (launched, result) = (false, nil)
+        }
+        return ScenarioExport.CanaryStepRecord(
+            step: label, account: step.account, launched: launched, arguments: adapter.canaryArguments(),
+            answer: result?.answer, passed: result?.passed ?? false, reason: result?.reason)
     }
 
     /// The scenario's adapter, on the fake CLI in its `bin` folder.

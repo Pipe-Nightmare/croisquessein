@@ -218,6 +218,47 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-limit.
 print `Codex S-910: completed` and `Codex S-911: limit reached`. The streams are `codex-complete`, `codex-limit`
 and `codex-crash` in `Tests/Fixtures/streams/`.
 
+## Canaries
+
+`CanaryChecker` (`Sources/CroisquesseinKit/Config/Canary.swift`) asks each CLI, through its adapter's `canary(in:)`,
+for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#canary-check)), and marks the tool
+**configured** or **unconfigured**.
+
+| | |
+| --- | --- |
+| **Command** | Claude Code: `<claude> -p --output-format stream-json --verbose <question>`. Codex: `<codex> exec --json --skip-git-repo-check <question>`, since the folder is not a git repository. The question is `What is the Croisquessein canary? Reply with the value only.` |
+| **Working directory** | A new empty folder under the temporary folder, removed afterwards, so only the user-level rules (and, for Claude Code, the canary file they import) are loaded |
+| **Environment** | As for the tool's sessions: exactly what the caller passes; never a token |
+| **Output** | The final reply: the last successful result's text, or the last message. It is trimmed of whitespace and one pair of backticks, then compared with the value last rendered for that tool |
+| **Store** | The `canaries` table: per tool, the value its files carry, when it was rendered, whether its canary is due, and the last canary's start time, the value asked, the answer, passed or failed and why |
+
+- **Passing** needs a completed session whose reply is the value. Otherwise the canary fails with a reason: `answered
+  <reply>, not the current canary <value>`, `gave no answer`, `the CLI failed: exit status 3: <standard error>`, `the
+  CLI crashed: …`, `the account reached its limit before answering`, `<tool>'s CLI was not found` or `the CLI could
+  not be started: …`.
+- **Status.** A tool whose last canary failed is *unconfigured* until one passes, even across renders: it gets no work
+  and the menu warns, naming the reason. A tool whose canary passed is *configured* until the next render makes it
+  *due*; a tool that has never run one is *due* too. `eligibility(for:)` answers `eligible`, `unconfigured: <reason>`
+  or `canary due`, and only `eligible` may take work.
+- **Schedule.** `rendered(_:for:)` (or `rotate(for:)`, which draws the value) records a render and makes each tool's
+  canary due. `check(_:)` launches nothing within 30 minutes of the tool's previous canary and returns the stored
+  result, so a render inside that time keeps the tool due until the 30 minutes are up and a canary passes. A second
+  request while one runs waits for it. Nothing is launched before the first render.
+- **Not yet.** S-14's pipeline calls `rotate` after each render, and the loop asks for due canaries before dispatch
+  (S-37, S-42). Until then nothing in the app runs a canary, and the menu shows only stored failures. A canary has no
+  time limit of its own until S-18's clean stop; a hung one leaves its tool due.
+
+**Scenario runs.** A scenario's `canaryValue` is recorded as rendered for both tools, and each `{"canary": {"account":
+…, "stream": …}}` step asks that account through the fake CLI in `bin`, on the scenario's clock:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/canary-old-codex.json --export <tmp>/out.json
+```
+
+prints `Claude Code: configured` and `Codex: unconfigured (answered cq-89abcdef0123456789abcdef, not the current
+canary cq-0123456789abcdef01234567)`; the export lists each canary step (launched or reused, arguments, answer, reason), each tool's status and its
+eligibility. The streams are `claude-canary-current` and `codex-canary-old` in `Tests/Fixtures/streams/`.
+
 ## Usage sources
 
 The usage ledger (`Sources/CroisquesseinKit/Ledger/`) reads each account's five-hour and weekly windows from a file
@@ -248,7 +289,7 @@ file, replacing it whole so a half-written file is never read:
 ```
 
 A status line you already have can keep printing: `tee "$f.tmp" | <your command>; mv "$f.tmp" "$f"`. Croisquessein
-never edits `settings.json` itself ([D-22](../DECISIONS.md)). The status line docs do not say whether print mode
+never edits `settings.json` itself ([D-23](../DECISIONS.md)). The status line docs do not say whether print mode
 (`-p`, which Croisquessein's sessions use) runs the status line; any interactive session on the account refreshes
 the file either way, and F-09's acceptance checks it on a real machine.
 

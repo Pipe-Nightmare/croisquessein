@@ -126,7 +126,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-10~~ | Runs live in Croisquessein's own background process | After the window closes and the app quits the background agent keeps running, and reopening the app shows the same state | S-08 | 2026-12-10 | FOUNDATION |
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
-| S-13 | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | | AGENTS |
+| ~~S-13~~ | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | 2026-12-10 | AGENTS |
 | S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | AGENTS |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
@@ -370,36 +370,6 @@ then dark: the glyph tinted correctly in both. *Greg's look* in the Dock and the
 acceptance.
 
 **Out of scope** Menu bar state variants S-39; the README S-06.
-
-### S-13 — A canary marks each tool configured or unconfigured
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinKit/Config/Canary.swift` (rotate, ask, compare, schedule); `ClaudeAdapter.swift` and
-`CodexAdapter.swift` (`canary()`); new `Store/Migrations/M00xCanary.swift` and its line in `Schema.swift`;
-`MenuBarContent.swift` (the unconfigured warning); new `Sources/CroisquesseinKit/Snapshot/ConfigState.swift` and its property
-in `CroisquesseinSnapshot.swift`; new `Tests/Fixtures/streams/claude-canary-current.jsonl`, `codex-canary-old.jsonl`,
-`Tests/Fixtures/scenarios/canary-old-codex.json`; new `Tests/CroisquesseinKitTests/CanaryTests.swift`.
-
-**Context** [Canary check](SPEC.md#canary-check) and [Push on change](SPEC.md#push-on-change) steps 3 to 5. Ask each CLI
-headless for the Croisquessein canary through its adapter (S-16, S-17) and compare the final reply, trimmed, with the current
-value. Fail visible: a failed tool is unconfigured, gets no work, and the menu warns until it passes. Each canary costs
-tokens, so a tool's canary runs at most once per 30 minutes; this cut reads the two rules together as: after a render
-the tool's canary is due, dispatch to it waits until that canary has passed, and it never runs sooner than 30 minutes
-after the tool's previous one. Results are stored with their time, so a relaunch keeps them.
-
-**Tests** in `CanaryTests.swift`, Swift Testing, with the fake CLIs and `ManualClock`:
-- the current value passes and the tool reads configured;
-- an old value fails, the tool reads unconfigured, and an eligibility query for it says "unconfigured";
-- a CLI exiting non-zero fails the canary with the exit reason;
-- a second request inside 30 minutes launches nothing and reuses the stored result;
-- after a render the tool is due and refuses dispatch until the next canary passes, even inside the 30 minutes;
-- the menu's warning lists each unconfigured tool and disappears when both pass.
-
-**Demonstrate** A scenario run of `canary-old-codex`: the export shows Claude Code configured and Codex unconfigured,
-with reasons. Acceptance note: on a real machine both tools pass after a real config change (F-05's acceptance).
-
-**Out of scope** Re-rendering on change S-14; the Config view S-15.
 
 ### S-14 — A source edit re-renders once it settles
 

@@ -20,17 +20,21 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     /// from the wall clock, so a capture of the same state draws the same pixels. ISO 8601 text in
     /// a state file. Absent: nil, and each view says what it falls back to.
     public var now: Date?
+    /// Each tool's canary (S-13). Absent: no canary rendered or run.
+    public var config: ConfigState
     /// Each account's usage windows (S-26). Absent: every window reads "no data".
     public var ledger: LedgerState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
-        queue: QueueState = QueueState(), now: Date? = nil, ledger: LedgerState = LedgerState()
+        queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState(),
+        ledger: LedgerState = LedgerState()
     ) {
         self.version = version
         self.accounts = accounts
         self.queue = queue
         self.now = now
+        self.config = config
         self.ledger = ledger
     }
 
@@ -39,6 +43,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case accounts
         case queue
         case now
+        case config
         case ledger
     }
 
@@ -51,6 +56,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         now = try container.decodeIfPresent(String.self, forKey: .now).map {
             try ISO8601Text.date($0, key: CodingKeys.now, in: container)
         }
+        config = try container.decodeIfPresent(ConfigState.self, forKey: .config) ?? ConfigState()
         ledger = try container.decodeIfPresent(LedgerState.self, forKey: .ledger) ?? LedgerState()
     }
 
@@ -60,6 +66,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(accounts, forKey: .accounts)
         try container.encode(queue, forKey: .queue)
         try container.encodeIfPresent(now.map(ISO8601Text.text), forKey: .now)
+        try container.encode(config, forKey: .config)
         try container.encode(ledger, forKey: .ledger)
     }
 

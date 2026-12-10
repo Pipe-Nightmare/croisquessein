@@ -76,6 +76,22 @@ public struct CodexAdapter: AgentAdapter {
         return AgentSession(item: request.item, process: process, parser: parser)
     }
 
+    /// The canary's command line: `exec --json --skip-git-repo-check` and `Canary.question`. The
+    /// canary runs in an empty folder that is not a git repository, which `codex exec` refuses
+    /// without `--skip-git-repo-check` (Non-interactive mode, "Codex requires commands to run inside
+    /// a Git repository", read 2026-12-10).
+    public func canaryArguments() -> [String] {
+        ["exec", "--json", "--skip-git-repo-check", Canary.question]
+    }
+    /// Asks for the canary headless in `folder`, an empty folder, so only the global rules in
+    /// `~/.codex/AGENTS.md` are loaded (S-13).
+    public func canary(in folder: URL) throws -> AgentSession {
+        let process = try runner.start(ProcessRequest(
+            executable: executable, arguments: canaryArguments(), environment: environment, workingDirectory: folder))
+        let clock = self.clock
+        let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return AgentSession(item: Canary.item, process: process, parser: parser)
+    }
     /// `SessionClassifier`'s rules, with a limit on standard error read as Codex states it.
     public func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
         let clock = self.clock

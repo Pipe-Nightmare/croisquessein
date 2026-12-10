@@ -65,11 +65,14 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var loginSettings: LoginSettings
     /// Settings → Worktrees (S-19).
     public var worktreeSettings: WorktreeSettings
+    /// Each tool's canary, from the store (S-13).
+    public var config: ConfigState
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
         cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
-        loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings()
+        loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
+        config: ConfigState = ConfigState()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -80,6 +83,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.workSourceSettings = workSourceSettings
         self.loginSettings = loginSettings
         self.worktreeSettings = worktreeSettings
+        self.config = config
     }
 }
 

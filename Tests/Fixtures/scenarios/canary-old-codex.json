@@ -1,0 +1,11 @@
+{
+  "start": "2026-12-10T12:00:00Z",
+  "bin": "../bin",
+  "canaryValue": "cq-0123456789abcdef01234567",
+  "steps": [
+    { "canary": { "account": "claude-code", "stream": "../streams/claude-canary-current.jsonl" } },
+    { "canary": { "account": "codex", "stream": "../streams/codex-canary-old.jsonl" } },
+    { "advance": 60 },
+    { "canary": { "account": "codex", "stream": "../streams/codex-canary-old.jsonl" } }
+  ]
+}

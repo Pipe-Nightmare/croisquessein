@@ -434,7 +434,36 @@ query through `Store.open()` from their own extension instead of adding methods 
 **Affected items.** S-19; S-14 (reuses `TempRepo`); S-20, S-21, S-23 (store their rows the same way).
 **Reconsider** if FOUNDATION wants store queries kept inside `Store.swift`.
 
-## D-22 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION
+## D-22 · How does S-13 ask the canary, judge its answer and reach the menu? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each CLI is asked `What is the Croisquessein canary? Reply with the value only.`
+> in a new empty folder (Codex with `--skip-git-repo-check`), and passes only when its session completes with a final
+> reply that, trimmed of whitespace and one pair of backticks, is the value last rendered for it. A failed canary keeps
+> the tool unconfigured, across renders, until one passes. The canary state reaches the menu through one more field on
+> FOUNDATION's service state and menu model, and `AgentAdapter` gains `canary(in:)`.
+**Context.** S-13's brief says to ask each CLI headless and compare the final reply, trimmed, but names no question,
+folder or answer form, and its Owns lists `MenuBarContent.swift` but not the service and model files the menu's state
+has passed through since S-10. The rules line asks for the value in backticks, which a model may repeat. Codex
+refuses to run outside a git repository unless told otherwise (Non-interactive mode, read 2026-12-10).
+**Options considered.** For the folder: (1) a new empty folder (chosen); (2) an item's worktree, whose project rules
+could answer instead of the generated ones; (3) a scratch git repository, which Codex accepts without the flag but
+costs a `git init` per canary. For the answer: (a) trimmed, with one pair of backticks dropped (chosen); (b) exact
+after trimming, failing a model that quotes the value as the rules line writes it. For a failure followed by a render:
+(i) unconfigured until a pass (chosen); (ii) due again, which would clear the menu's warning without any passing
+canary. For the menu: (x) one optional field on `ServiceState` and `MenuBarModel`, and one argument at the app's call
+site (chosen); (y) a separate request for canary state, a larger change to FOUNDATION's protocol.
+**Reasons.** An empty folder loads only user-level rules, which is where Croisquessein's generated files sit. Dropping
+backticks accepts only the value itself, so a wrong or missing value still fails. (i) is "Fail visible": the warning
+stays until a canary passes, as SPEC.md says. FOUNDATION has no slice in flight or left in v1.0.0, so (x) collides
+with nothing and follows S-19's pattern ([D-21](DECISIONS.md)).
+**Consequences.** A limit reached during a canary fails it with that reason, and the account's cooldown is S-27's. No
+canary has its own time limit until S-18's clean stop. Nothing in the app runs a canary until S-14's pipeline and the
+loop call `CanaryChecker`; the menu shows stored failures only.
+**Affected items.** S-13; S-14 (calls `rotate`), S-15 (reads `ConfigState`), S-28 (reads `eligibility(for:)`), S-33
+and S-51 (show the status).
+**Reconsider** if a real CLI answers the canary in another form, or when S-18's clean stop can bound a canary's time.
+
+## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Claude Code's `rate_limits` reach Croisquessein through a status line command the
 > user adds to `~/.claude/settings.json`, which saves its standard input to `~/.claude/croisquessein-status.json`;

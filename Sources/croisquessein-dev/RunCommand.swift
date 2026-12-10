@@ -9,7 +9,8 @@ enum RunCommand {
         usage: croisquessein-dev run --scenario <file> --export <file>
           --scenario  a scenario file, such as Tests/Fixtures/scenarios/claude-complete.json
           --export    where to write the export as JSON (its folder is created)
-        Prints one line per session (account, item and exit class) and per worktree step. Exits 0
+        Prints one line per session (account, item and exit class), per worktree step and, after
+        canary steps, per tool (configured, unconfigured with its reason, or due). Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -55,6 +56,9 @@ enum RunCommand {
             let branch = step.branchExists ? "branch \(step.branch) kept" : "no branch \(step.branch)"
             let base = step.baseCommit.map { " from \($0.prefix(12))" } ?? ""
             print("\(step.step): \(step.removal.map { "\($0), " } ?? "")\(state), \(branch)\(base)")
+        }
+        for tool in result.config?.tools ?? [] {
+            print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")
         }
         print("exported \(exportFile.path)")
         return 0

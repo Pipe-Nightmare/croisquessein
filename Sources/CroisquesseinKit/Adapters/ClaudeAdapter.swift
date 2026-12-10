@@ -78,6 +78,19 @@ public struct ClaudeAdapter: AgentAdapter {
         return AgentSession(item: request.item, process: process, parser: parser)
     }
 
+    /// The canary's command line: the session's flags with `Canary.question` as the prompt.
+    public func canaryArguments() -> [String] {
+        ["-p", "--output-format", "stream-json", "--verbose", Canary.question]
+    }
+    /// Asks for the canary headless in `folder`, an empty folder, so only the user-level rules
+    /// and the canary file they import are loaded (S-13).
+    public func canary(in folder: URL) throws -> AgentSession {
+        let process = try runner.start(ProcessRequest(
+            executable: executable, arguments: canaryArguments(), environment: environment, workingDirectory: folder))
+        let clock = self.clock
+        let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return AgentSession(item: Canary.item, process: process, parser: parser)
+    }
     /// `SessionClassifier`'s rules, with a limit on standard error read as Claude Code states it.
     public func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
         let clock = self.clock
