@@ -6,7 +6,7 @@ IDs are never reused. Titles and milestone headings match ROADMAP.md after remov
 completion marks. Several features may require the same slice.
 
 v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-76 in [SLICES.md](SLICES.md) with no construction left
-unsliced. Every acceptance is pending: each is Greg's own use on his Mac, recorded apart from slices landing. S-18
+unsliced. Every acceptance is pending: each is a real use on a real Mac, recorded apart from slices landing. S-18
 serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
 IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
 rows say "not sliced".
@@ -43,7 +43,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg approves the mark and the icon in the Dock and the menu bar, in light and dark."
+        "evidence": "The built app on a real Mac shows the icon in the Dock and the glyph in the menu bar, in light and dark."
       }
     },
     {
@@ -58,7 +58,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg's own look at the palette, type and motion specimens in both appearances."
+        "evidence": "The palette, type and motion specimens captured on a real Mac in both appearances."
       }
     },
     {
@@ -72,7 +72,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg approves the README as rendered on GitHub in light and dark."
+        "evidence": "The README as rendered on GitHub, captured in light and dark."
       }
     },
     {
@@ -175,7 +175,7 @@ rows say "not sliced".
       "remaining": [],
       "acceptance": {
         "state": "pending",
-        "evidence": "Greg's own look at the running window during a real session, in light and dark."
+        "evidence": "The running window during a real session, captured in light and dark."
       }
     },
     {

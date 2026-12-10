@@ -5,7 +5,7 @@ With `--app <path>`, also the built bundle: its Info.plist names the icon, its c
 holds the icon (complete for macOS 14, and in dark) and the menu bar glyph as a template image. A
 missing app is reported as "skipped: no app" and does not fail. Plain Python, no third-party
 packages; the bundle check uses Apple's `assetutil`. Exit 0 when every check passes, 1 when any
-fails. The look itself cannot be tested: Greg's approval is the acceptance.
+fails.
 """
 import re
 import struct

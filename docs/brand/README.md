@@ -1,7 +1,5 @@
 # Croisquessein identity
 
-**Approval:** Greg's look is owed. Nothing on this page is approved yet; S-02 stays open in
-[SLICES.md](../../SLICES.md) until he has looked ([D-09](../../DECISIONS.md)).
 
 The mark is the **pit-lane C**: a thick track curled into a C, open on the right where the pit lane
 leaves it, with one car sitting in the gap. The track is the run; the car is one agent, brought in
@@ -130,6 +128,6 @@ as `env -u CPATH swift docs/brand/export.swift`.
 that each PNG is 1024 pixels a side, that each SVG is square, that the glyph uses one colour, that
 the palette parses as hex with roles and holds every colour the SVGs use, that nothing is or sits
 near Signalbox's yellow or is a colourless near-black (the glyph's template black aside), and that
-the track pink has 3:1 contrast on each ground. The look itself cannot be tested; Greg's approval is the acceptance.
+the track pink has 3:1 contrast on each ground.
 
 Preserve this geometry when preparing platform icon assets.

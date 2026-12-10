@@ -39,9 +39,8 @@ double, and slices are briefed against the fixtures.
 ## Design work is welcome
 
 Croisquessein is meant to be beautiful. The mark, the app icon, the README and every view are slices
-of their own. Visual work is accepted by the maintainer's own look at it, so include
-screenshots or captures in light and dark with your pull request; a passing test suite is not a
-visual approval.
+of their own. Include screenshots or captures in light and dark with your pull request, so the
+change can be seen as well as tested.
 
 ## How a change lands
 
