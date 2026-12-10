@@ -132,7 +132,12 @@ acceptance in ROADMAP.md is untouched. A *Greg's look* row counts as open in the
 **Reconsider** when Greg rules on this, or when his look rejects a landed slice in a way that forces dependants to be
 rebuilt.
 
-## D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION
+## D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep direction A, the pit-lane C: the pink track curled into a C with the blue car in the gap.**
+>
+> **What was rejected and why.** Direction B (two on the loop) and direction C (never-empty gauge), for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The mark is the **pit-lane C**: a thick pink track curled into a C, open on the
 > right where the pit lane leaves it, with one blue car in the gap. S-02 finishes that direction in `docs/brand/`.
@@ -157,7 +162,12 @@ redrawing S-02's masters and, if S-04, S-06 or S-07 have landed, their artwork; 
 **Affected items.** S-02, and through its artwork S-04, S-06, S-07 and S-39.
 **Reconsider** when Greg looks at S-02 and prefers another direction or asks for a new one.
 
-## D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION
+## D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The app icon is an Icon Composer document, `App/Croisquessein/AppIcon.icon`, built
 > from S-02's masters as a light-and-dark background fill and one group of two layers (track, car), with Icon
@@ -208,7 +218,12 @@ S-34, S-37, S-52, S-53, S-59) may follow the same table-per-section pattern or S
 **Closed** 2026-12-10 by S-09: `SettingsView.swift` registers the section, bound to a `ConfigSettings` stored
 under `config.settings`; the notes are `docs/ADAPTERS.md#render-targets`; Settings keeps one string table per section.
 
-## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION
+## D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The Codex skills target defaults to `~/.agents/skills/<name>`, not the
 > `~/.codex/skills/<name>` that SPEC.md's render-target table named. The rules target stays `~/.codex/AGENTS.md`.
@@ -226,7 +241,11 @@ now reads `~/.agents/skills/<name>` for Codex.
 **Affected items.** S-11; S-15 (the Config view shows the path); SPEC.md's render-target table.
 **Reconsider** when Codex moves its skills folder again, or when Greg prefers the older path.
 
-## D-14 · Where does Claude Code's canary file go, and which imports count? — UNATTENDED AGENT DECISION
+## D-14 · Where does Claude Code's canary file go, and which imports count? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
 
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The canary file defaults to `~/.claude/croisquessein-canary.md`, a setting, and the
@@ -263,7 +282,11 @@ table.
 
 **Reconsider** when Claude Code changes its import syntax, or if a real source relies on a nested import.
 
-## D-15 · How does S-31 demonstrate `queue-read` before the scenario runner exists? — UNATTENDED AGENT DECISION
+## D-15 · How does S-31 demonstrate `queue-read` before the scenario runner exists? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
 
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-31 lands without `Tests/Fixtures/scenarios/queue-read.json`. Its demonstration
@@ -298,7 +321,12 @@ with a scenario demonstration that lands after S-16 writes `Tests/Fixtures/scena
 
 **Reconsider** when S-16 lands: the next LOOP slice with a scenario demonstration writes `queue-read.json` and closes
 this.
-## D-16 · How does the app start the background agent before S-59 registers it? — UNATTENDED AGENT DECISION
+## D-16 · How does the app start the background agent before S-59 registers it? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** When the app cannot find the agent's job, it resolves the property list bundled at
 > `Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist` against where the app is now (an
@@ -325,7 +353,12 @@ must boot out a job this route loaded first.
 **Revisited** 2026-12-10 by S-59: the route stays for runs the login-item service does not hold (starting at
 login off, a scratch label or store, a failed registration); registering boots its job out first ([D-19](DECISIONS.md)).
 
-## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION
+## D-17 · How does the order know the current version, and when a row's wait is over? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The queue command names the current slice version in an optional top-level
 > `currentVersion` field. A slice of any other version is not eligible; with no `currentVersion`, no slice is. A row is
@@ -364,7 +397,12 @@ bypasses the ruleset. One pull request carries one slice or issue, titled with i
 an unchecked commit reach `master`.
 
 
-## D-19 · How does S-59 show starting at login and its Settings states without Greg at the Mac? — UNATTENDED AGENT DECISION
+## D-19 · How does S-59 show starting at login and its Settings states without Greg at the Mac? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-59 lands with its relaunch-after-`kill -9` demonstration run under a scratch
 > service label, and with its two other demonstrations left to Greg's run of F-01: logging out and in to find the agent
@@ -390,7 +428,12 @@ while the app is open. No Settings captures are committed.
 **Affected items.** S-59; F-01's acceptance; D-16 (its route stays as the fallback).
 **Reconsider** when Greg's F-01 run shows the agent missing after a login, or when a Settings capture body exists.
 
-## D-20 · Where do the board's running, built and parked statuses come from before their slices land? — UNATTENDED AGENT DECISION
+## D-20 · Where do the board's running, built and parked statuses come from before their slices land? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The board reads only `QueueState`, which gives eligible, waiting on an item and
 > waiting on a decision. Running, built and parked are Croisquessein's own state: `BoardViewModel` takes them as an
@@ -415,7 +458,12 @@ optional `now`, so the stale age (and S-33's countdowns) come from the state, ne
 landed state).
 **Reconsider** when S-35 or S-41 lands, or if Greg wants all six statuses in the board's capture pair before then.
 
-## D-21 · How does S-19 get a test repository and a store table before the slices it names? — UNATTENDED AGENT DECISION
+## D-21 · How does S-19 get a test repository and a store table before the slices it names? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** S-19 creates `TempRepo` itself, and adds its `worktrees` table and its Settings
 > value through the smallest additions to FOUNDATION's store, service and menu bar model: `Store.open()` becomes
@@ -435,7 +483,12 @@ query through `Store.open()` from their own extension instead of adding methods 
 **Affected items.** S-19; S-14 (reuses `TempRepo`); S-20, S-21, S-23 (store their rows the same way).
 **Reconsider** if FOUNDATION wants store queries kept inside `Store.swift`.
 
-## D-22 · How does S-13 ask the canary, judge its answer and reach the menu? — UNATTENDED AGENT DECISION
+## D-22 · How does S-13 ask the canary, judge its answer and reach the menu? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Each CLI is asked `What is the Croisquessein canary? Reply with the value only.`
 > in a new empty folder (Codex with `--skip-git-repo-check`), and passes only when its session completes with a final
@@ -464,7 +517,12 @@ loop call `CanaryChecker`; the menu shows stored failures only.
 and S-51 (show the status).
 **Reconsider** if a real CLI answers the canary in another form, or when S-18's clean stop can bound a canary's time.
 
-## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION
+## D-23 · How does Claude Code's status JSON reach Croisquessein, and where are the usage paths set? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
 > **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Claude Code's `rate_limits` reach Croisquessein through a status line command the
 > user adds to `~/.claude/settings.json`, which saves its standard input to `~/.claude/croisquessein-status.json`;
@@ -494,6 +552,43 @@ AGENTS, gains a `usage` path pair, a `readUsage` step and a `usage` export field
 **Affected items.** S-26; S-27 (probes through `readUsage()`); S-33 (shows `no data`); F-09's acceptance.
 **Reconsider** when the installed CLI shows print mode runs the status line or not, when Claude Code documents
 `rate_limits` anywhere else, or when a Settings section for the usage paths is wanted.
+
+## D-24 · How does S-18 ask each CLI to stop, how long does it wait, and where is the verification stop set? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The clean stop sends `SIGINT` to the session's process group as the request to end
+> its turn, waits a 10-second grace period, runs the verification-stop command once, then sends `SIGKILL` to the group
+> if it is still running. The grace period and the command template (`{worktree}` standing for the quoted worktree
+> path) are one Settings → Runs value, carried through FOUNDATION's service and menu model.
+**Context.** S-18's brief asks for the way each CLI ends a headless turn to be checked, and for a short grace period
+since SPEC.md gives no default. Claude Code's headless documentation says to send `SIGINT` to end the turn in
+progress before stopping the process (Run Claude Code programmatically, "Stop a run with SIGTERM", read 2026-12-10).
+Codex's non-interactive documentation names no way to end a `codex exec` turn, and both CLIs run with standard input
+from `/dev/null`, so no in-band request is possible. The brief's Owns names a Settings section but not the service
+and model files every setting has passed through since S-10, nor the fake CLIs that need a way to keep running.
+**Options considered.** For the request: (1) `SIGINT` for both (chosen); (2) `SIGTERM`, which Claude Code documents
+as leaving the turn unfinished with no result. For the default: (a) 10 seconds (chosen); (b) 30 seconds, holding a
+build lease three times as long behind a stuck session. For the order: (i) interrupt, grace, verification stop, kill,
+as the brief and its Demonstrate list them, running the verification stop even when the CLI exited in time (chosen);
+(ii) verification stop only after a kill, which would leave a lease held by a CLI that exited but whose verification
+outlived it. For the fakes: (x) a `#hang` directive in both fake CLIs (chosen); (y) a separate hanging script, which
+would not exercise the adapters' real command lines.
+**Reasons.** (1) is what Claude Code documents and what Ctrl-C sends to Codex. Ten seconds is long enough for a CLI to
+write its last event and short enough that a stuck session gives its lease back quickly. (i) releases the lease and
+simulator once, whatever the CLI did. FOUNDATION has no slice in flight or left in v1.0.0, so its additions collide
+with nothing and follow S-19's pattern ([D-21](DECISIONS.md)).
+**Consequences.** A CLI that leaves processes in its group after its own process has ended is not killed, since
+the runner never signals a group after its leader is reaped; the wait after the kill is bounded by one more grace
+period, and the stop then reports `output still open` instead of waiting forever. `stop()` no longer throws and returns a `StopReport`;
+S-20 snapshots the worktree on the same exit, and S-23 and S-24 call `stop()` when a rule fires.
+**Affected items.** S-18; S-20, S-22, S-23, S-24 (call or follow the stop); SPEC.md's open question on defaults.
+**Reconsider** if Codex documents a way to end a headless turn, or if a real session needs longer than 10 seconds to
+end its turn.
+
 ## D-25 · Who accepts a designed view? — RESOLVED
 **RESOLVED 2026-12-10 by Greg:** its checks, not the maintainer. A designed view, the mark, the icon
 or the README is done when its slice's checks pass, with its light and dark capture pair (or
@@ -506,3 +601,235 @@ worked around by landing code with its row left open. Twenty slices waited on on
 **Affected items.** S-02, S-03, S-04, S-05, S-07 and S-32, struck on 2026-12-10; S-06, which waited
 for S-02's approval; every slice that ended in *Greg's look*; F-02, F-03, F-04 and F-10's
 acceptance evidence.
+## D-26 · Where does S-20 keep its snapshots, when is a worktree abandoned, and how does the scenario stand in for the CLI? — UNATTENDED AGENT DECISION — RESOLVED
+
+> **RESOLVED 2026-12-10 by Greg: Keep the agent's choice as recorded in this entry.**
+>
+> **What was rejected and why.** The other options listed in this entry, for the reasons the entry gives.
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Snapshots go to `refs/croisquessein/snapshots/<item>`, not
+> `refs/croisquessein/<item>`. A worktree is abandoned once it has had no session for 7 days (Settings → Worktrees,
+> 1 to 90 days), counted from the last session's end or, with none, from the worktree's creation. An item's first
+> snapshot has its worktree's `HEAD` as parent. The `snapshot-edits` scenario's `exit` step stands for the CLI exiting;
+> the real exit hook is `Snapshotter.snapshotting(_:worktree:every:)`, tested with the fake `claude`.
+**Context.** SPEC names the ref `refs/croisquessein/<item>`, and S-19 named each item's branch `croisquessein/<item>`.
+git reads a short name `x` as `refs/x` before `refs/heads/x`, so with both refs `git push origin croisquessein/S-20`
+fails with "src refspec matches more than one", and `git checkout croisquessein/S-20` warns the same way. SPEC gives
+no default abandon time and lists snapshot defaults as an open question. S-20's Owns gives the scenario runner only
+"an edit step", but its Demonstrate needs the CLI's exit; a `run` step in the item's worktree would rewrite the
+section S-18 (#15) and S-27 (#12) are both changing.
+**Options considered.** For the ref: (1) `refs/croisquessein/snapshots/<item>` (chosen); (2) keep SPEC's name and
+rename the branches, which changes S-19's landed contract and every existing branch; (3) keep both and make every
+command spell the branch in full, which leaves the user's own short-name commands broken. For the abandon time: 7
+days (chosen), 3 days, or 30. For the exit: an `exit` step that calls the same snapshot as the hook (chosen), or the
+`run` step working in the item's worktree.
+**Reasons.** Option 1 is still a hidden ref under `refs/croisquessein/`, still never pushed by a branch push, and
+leaves every branch name as S-19 made it. Seven days outlasts a weekend and a week's reset on either account, so a
+worktree waiting on a reset is not taken from under it; the final snapshot keeps its work either way. The `exit` step
+keeps the scenario change to new steps, so the other lanes' open changes to `run` merge cleanly.
+**Consequences.** S-21 and S-22 read and restore `Snapshotter.ref(for:)`. The snapshot interval defaults to SPEC's 3
+minutes. Snapshot commits carry Croisquessein's own name and the clock's time, so they never need the user's git
+identity or signing setup.
+**Affected items.** S-20; S-21 (the snapshot tree it diffs); S-22 (checks the snapshot ref out); S-23 (no-progress reads
+the snapshot tree).
+**Reconsider** when Greg names the ref, the abandon time or the snapshot interval, or when phase 3 tunes the defaults.
+
+
+## D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each tool's latest render is a row in a new `config_renders` table
+> (`M005ConfigRenders`), and a target the render could not write makes its tool unconfigured until a render writes it
+> and a canary passes. The `config-edit` scenario runs through `croisquessein-dev render --scenario`, with its own
+> runner in `Config/`, not through `run --scenario`. The background agent watches the configured source with FSEvents,
+> and the menu lists each tool whose canary is due.
+
+**Context.** S-14's Owns names no migration, yet "one target failing ... marks only the failing tool unconfigured"
+must reach the eligibility S-28 reads and survive a relaunch, and S-13's `canaries` table has no place for a render
+failure. Its Demonstrate asks for "a scenario run of `config-edit`", but `ScenarioRunner.swift` is AGENTS' file:
+S-20 changed it while S-14 was built, and S-18 and S-27, in flight, rewrite much of it. "About a minute later the menu shows canaries due" needs the pipeline running in
+the agent and a menu line for due tools, and neither existed.
+
+**Options considered.** For render state: (1) a migration and one row per tool (chosen); (2) a failed canary result
+standing in for the render failure, which would show a canary that never ran and block the next one for 30 minutes;
+(3) state held only in memory, lost on relaunch. For the scenario: (a) a config scenario format and runner in
+`Config/`, run by CONFIG's own `render` command (chosen); (b) an `edit` step in `ScenarioRunner.swift`, taking a file
+whose lane has a slice in flight that changes it. For the app: (x) `RunService` takes optional file events and the
+agent passes FSEvents; the menu gains a due line (chosen); (y) leave the pipeline unwired until a later slice.
+
+**Reasons.** (1) follows every other slice that stores something and keeps the canary record truthful. (b) was what
+the lane rules forbade while S-20 was in flight, and would collide with S-18 and S-27; (a) needs no other lane's file and keeps the same export shape as other
+scenarios. FOUNDATION has no slice in flight or left in v1.0.0, so (x) collides with nothing, and tests opt in to file
+events, so none watches the real file system.
+
+**Consequences.** A config scenario has only `edit` and `advance` steps, and `run --scenario` does not read one. The
+first render happens on the first edit after the agent starts or the source setting changes, not at launch, so a
+launch costs no canary. A folder that cannot be watched renders nothing and shows no error until S-15's view.
+
+**Affected items.** S-14; S-15 (reads `ConfigState.render` and each tool's `target`, calls `ConfigPipeline.render()`
+for Re-render); S-21 (reads the render's commit); S-28 (eligibility now includes render failures).
+
+**Reconsider** when AGENTS has no slice touching `ScenarioRunner.swift` in flight and one scenario format is wanted,
+or if a launch should render once.
+
+## D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The command prints `{"format": 1, "runnerKinds": [{"name", "running", "queued",
+> "oldestQueuedAt"}]}`, with `oldestQueuedAt` required only while jobs are queued. Croisquessein works out each kind's
+> oldest wait at the moment of the read and tags the reading `reported`. A kind reads "no data" with no command, before
+> the first good read and when the command does not list it. Settings → Remote CI travels through the run service
+> and the menu bar model as Settings → Worktrees does, and scenarios gain a `readRemoteCI` step. Nothing in the app
+> starts the read loop yet.
+**Context.** S-69's brief gives the contract's fields but not their names, says a missing command reads "no data",
+and leaves open what an unlisted kind reads. Its Owns names a Settings section and a scenario but not the FOUNDATION
+service, protocol and model files every setting passes through since S-10, nor AGENTS' `ScenarioRunner.swift`.
+**Options considered.** For an unlisted kind: (1) "no data" (chosen); (2) zero jobs, taking the list as complete.
+For the wait: (1) worked out at the read, so a stale reading keeps the wait it had (chosen); (2) worked out at every
+view from the snapshot's "now", which grows a wait nobody has seen. For the settings: (1) the smallest additions to
+FOUNDATION's files, following D-21 (chosen); (2) a store-only setting with no Settings section, which drops the
+brief's section. For the loop: (1) `RemoteCI.run()` exists and is tested, started by its first consumer (chosen);
+(2) start it in the run service now, which adds a part of the service's state no view reads yet.
+**Reasons.** S-26's rule is that a missing figure is never zero, and S-70 dispatches on "no data", so reading an
+unlisted kind as idle is the one way the hold could be wrong. A wait measured at the read is a figure the command
+gave; its age says how old. FOUNDATION has no slice left in v1.0.0, and S-18 (now landed) added its setting the same
+way. AGENTS has no slice in flight touching `ScenarioRunner.swift`, and the step is new, beside S-18's.
+**Consequences.** A command must list every kind it watches, with zeros when idle. S-70 starts the loop and reads
+`RemoteCIState.runnerKind(_:at:)` for a repository's kind; S-71 reads `runnerKinds(at:)` with the snapshot's "now".
+A stale reading is marked on each kind, so neither needs `CommandRead` itself.
+**Affected items.** S-69; S-70 (starts the loop, adds the threshold to the same Settings section); S-71 (the card).
+**Reconsider** if Greg wants an unlisted kind read as idle, or the reference setup's command cannot list kinds it
+has not seen used.
+## D-30 · Which variables and paths does S-25 allow each CLI, and where are they set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each adapter launches through an `EnvironmentPolicy`: by default `HOME`, `LANG`,
+> `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR` and `USER`, plus `CLAUDE_CONFIG_DIR` for Claude Code and
+> `CODEX_HOME` for Codex, and no path. Settings → Environment adds names and paths per CLI, carried through
+> FOUNDATION's service and menu model as Settings → Runs is ([D-24](DECISIONS.md)). Seven provider token names are
+> never passed, even when added. Each path is opened as `--add-dir <path>` for both CLIs.
+**Context.** SPEC.md lists what a session needs besides its worktree (shared scripts, run and evidence folders, lease
+state, simulator tools, git credentials) but names no variable and no path, and those paths are the user's own. It
+says Croisquessein never reads, copies or stores provider tokens. Claude Code's `--add-dir` grants file access to
+more directories and takes every value up to the next option (CLI reference, read 2026-12-10); Codex's `--add-dir`
+adds a workspace root beside the working directory (Non-interactive mode, read 2026-12-10). Claude Code reads
+`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and
+`CLAUDE_CODE_OAUTH_REFRESH_TOKEN` from the environment (Environment variables, read 2026-12-10); Codex reads
+`OPENAI_API_KEY` and `CODEX_API_KEY`. S-25's Owns names a Settings section but not the service and model files every
+setting passes through, the scenario runner, or a stream for its `env-print` scenario.
+**Options considered.** For the defaults: (1) only what a shell, `git` and the CLI need to run as the user, plus the
+CLI's config-folder variable (chosen); (2) also `SSH_AUTH_SOCK`, so a session can push over SSH unasked, which hands
+every session the user's SSH agent. For tokens: (a) refuse the documented provider token names even when the user
+adds them (chosen); (b) pass whatever the user adds. For the settings: (x) one names field and one paths field per
+CLI, stored as typed (chosen); (y) one shared list for both CLIs, which SPEC's "listed per adapter" rules out. For the
+fakes: (i) a `#env-names` directive that prints every name without values (chosen); (ii) naming candidate variables
+with `#env`, which cannot show that nothing else is present.
+**Reasons.** (1) keeps the defaults free of every credential, so a session that needs SSH or a `gh` token gets it
+only by the user's choice in Settings. (a) is what "never reads, copies or stores provider tokens" asks: passing a
+token through is copying it; each CLI signs in through its own config folder instead. (x) lets each field edit
+freely, and a name or path that cannot be valid is ignored rather than rejected while typing. FOUNDATION has no slice
+in flight, so its additions collide with nothing, as for S-18 and S-19.
+**Consequences.** A session that pushes over SSH needs `SSH_AUTH_SOCK` added in Settings; one using a token-based
+`gh` needs `GH_TOKEN`. Claude Code checks that each `--add-dir` path is a directory, so a listed path that does not
+exist fails the launch rather than being skipped. The scenario runner allows the fixture variable
+`CROISQUESSEIN_FIXTURE` on top of a scenario's policy, and its `inherited` field stands for the app's own environment.
+**Affected items.** S-25; S-34 and S-37 (launch sessions with the stored policy); S-22 (relaunches through it).
+**Reconsider** if either CLI documents another credential variable or a different directory option, or when Greg
+names the paths a session needs by default.
+
+## D-31 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The probe after a cooldown's reset is the adapter's `readUsage()`, never a
+> headless call. Only a figure seen at or after the reset that is still full keeps the account cooling; anything else
+> returns it to work. A limit error fills the window its message names, else the reported window whose reset is
+> within 30 minutes of the stated one, else the fullest reported window, else the five-hour window. Cooldowns are
+> stored under `usage.cooldowns` in the `settings` table, and a `run` step in a scenario with `usage` paths records
+> its limit error in the scenario's ledger.
+**Context.** S-27's brief asks for "the adapter's `readUsage()`, or the cheapest headless call the CLI allows: check
+which", and marks "the window" full without saying which window a limit error belongs to. Claude Code names its
+window only in two of its four messages, Codex names none, and S-16 and S-17 parse a stated reset but no window.
+Claude Code's status file and Codex's session logs change only when a session runs, so a probe at the reset may read
+a figure from before it. The brief names a `limit-cooldown` scenario but not the scenario runner, which AGENTS holds,
+and S-18 (SAFETY) and S-20 (AGENTS), in flight beside it, change it too.
+**Options considered.** For the probe: (1) `readUsage()` (chosen); (2) a one-turn headless prompt, which costs tokens
+on every probe and, on Claude Code, needs a session to refresh the status file anyway. For a stale figure: (a) keep
+cooling until a fresh figure arrives, which could hold an account forever when no session runs; (b) let the reset
+decide and rely on a new limit error (chosen). For the window: (i) always the five-hour window, wrong for a weekly
+limit and for weekly-only plans; (ii) the chain above (chosen). For the scenario: (A) a small `run`-step hook in the
+runner, kept to a few lines so it merges in beside S-18's and S-20's changes (chosen); (B) no scenario, losing the
+brief's demonstration.
+**Reasons.** (1) and (b) never spend tokens or block an account on missing data, and the provider's reset is the best
+evidence there is; a still-limited account is caught by its next session's limit error, which cools it again at once.
+(ii) uses every clue a message or report gives before guessing. Storing cooldowns follows S-26's stored settings.
+**Consequences.** An account can take one item after its reset that hits the limit again; that session's limit error
+cools it again, so the cost is one short failed session. A message naming no window, with no reported figures, cools
+the five-hour window even if the weekly one ran out; its stated reset is still honoured, so the account waits the
+right time.
+**Affected items.** S-27; S-28 (adds reserve and pacing to `UsageEligibility`); S-33 (shows the cooling window);
+S-42 (calls `recordLimit` and `eligibility(for:)`).
+**Reconsider** when a CLI reports which window a limit error belongs to, or if real use shows accounts sent work
+straight back into their limit.
+
+## D-32 · Where is the reserve's line, which figures do reserve and pacing judge, and where are the rules set? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A window refuses new work when its figure is strictly above the reserve, so 85%
+> exactly still takes work. Reserve and pacing judge only a figure whose reset is still ahead; a cooled window is
+> judged by its cooldown alone, and a window with no figure, or a weekly one with no reset, refuses nothing. The week
+> starts seven days before the weekly window's reset. Canary due refuses like unconfigured, and a store that cannot
+> say whether the account is paused or configured refuses it. Each account has its own rule (reserve 85%, pacing on),
+> stored under `usage.rules` and set in Settings → Account rules, which reaches the run service as every setting
+> does. A scenario with `usage` and `rules` exports each account's eligibility after every step.
+**Context.** S-28's brief says "no new work above a set usage" and tests 84% and 86% but not 85%. It does not say
+what a figure from before its window's reset counts for, though Claude Code's status file and Codex's logs change
+only when a session runs, nor what a cooled window's 100% adds to the reserve. It reads pacing as linear but does not
+say where the week starts. Its Owns names a Settings section and a scenario but not the FOUNDATION service, protocol
+and model files every setting passes through, nor AGENTS' `ScenarioRunner.swift`. S-57 sets the same rules per
+account from the card, Codex's reserve at 70% among them.
+**Options considered.** For the line: (1) refuse above the reserve (chosen); (2) refuse at it. For an old figure:
+(a) ignore it once its reset has passed (chosen); (b) count it until a new read replaces it, which holds an account
+at its reserve for as long as no session runs. For a cooled window: (i) its cooldown alone (chosen); (ii) cooling and
+reserve both. For the rules: (A) one rule per account (chosen), as S-57 needs; (B) one rule for both accounts. For the
+settings path: (1) the smallest additions to FOUNDATION's files, following D-21 and D-29 (chosen); (2) a store-only
+setting with no section, which drops the brief's section. For the scenario: (1) `rules` and `paused` fields and an
+`eligibilityLog` in the runner, with no AGENTS slice touching it in flight (chosen); (2) no scenario.
+**Reasons.** (1) follows SPEC's "above". (a) uses the provider's reset as the evidence it is, as D-31 does for a
+cooldown, and keeps the reserve from deadlocking an idle account. (i) keeps one cause one reason. A refused account
+waits, so refusing on a canary not yet passed or an unreadable store costs only time, while guessing could send work
+to an account that cannot do it.
+**Consequences.** Linear pacing refuses any weekly use above zero in the first moments of a week; SPEC defers tuning
+to after phase 3, and the setting turns it off. An account whose figure is past its reset takes work on no figure at
+all until its next read. S-37 and S-42 read `Ledger.accountEligibility(for:)`; S-57 edits `AccountRules`.
+**Affected items.** S-28; S-30 (holds items for the earliest reset); S-37 and S-42 (read the answer); S-57 (the same
+rules from the card).
+**Reconsider** when phase 3 tunes pacing, if Greg wants the reserve to refuse at the line, or if real use shows an
+account taking work on a figure older than its reset.
+
+## D-33 · When is a held item released, and what is an account's next reset? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-10, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A ready item no account can take is held until the earliest moment one of the
+> accounts that could take it has every refusal cleared: a cooldown at its end, a window over its reserve at that
+> window's reset, and pacing when the share of the week gone reaches the share used. A pause, an unconfigured or due
+> canary, an unreadable store, or a blocking window with no reset ahead is cleared by no reset; with every account
+> like that the item reads "no known reset". An account's next reset is the earliest reset still ahead among its
+> windows, the cooled window's included, whether or not that window blocks anything. The scenario's eligibility log
+> gains each account's next reset and the item's wait.
+**Context.** S-30's brief says a suitable reset is one after which S-28's eligibility would let the account take the
+item, and that a reset of a window that is not blocking does not count. It does not say when pacing clears, though
+the weekly reset can be days after the pace has caught up, nor whether an account blocked twice waits for the first
+or the last of its resets. Items and their accounts do not exist in the ledger yet: S-37 chooses accounts and S-48
+limits them by tier.
+**Options considered.** For an account blocked by several refusals: (1) the last to clear (chosen); (2) the first,
+which releases the item to an account still refused. For pacing: (a) the moment the pace reaches the share used
+(chosen); (b) the weekly reset, which holds an account days after its eligibility would let it work. For the next
+reset: (i) the earliest among all its windows (chosen), as the brief's test says; (ii) only blocking windows'. For the
+item: (A) the caller names the accounts that could take it (chosen), so S-37 and S-48 narrow them; (B) every account,
+always.
+**Reasons.** (1) and (a) are exactly when S-28's answer changes, so the hold ends when eligibility would let the
+account work and no sooner. (i) is what the card and menu bar show as "next reset"; the hold, not the next reset,
+decides release. (A) keeps tier and choice out of this slice.
+**Consequences.** A paused or unconfigured account never releases an item by waiting, and an item only such accounts
+could take reads "no known reset" until someone acts. A probe at a cooldown's end can still cool the account again;
+the item is then held to the new end.
+**Affected items.** S-30; S-37 (asks `itemWait(accounts:)` with the accounts it allows); S-39 (shows the next
+reset); S-45 (starts a run at a chosen reset); S-50 (waits for a reset on resume).
+**Reconsider** when phase 3 tunes pacing, or if real use shows items released to accounts that are refused again at
+once.

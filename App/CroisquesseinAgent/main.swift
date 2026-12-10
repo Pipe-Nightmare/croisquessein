@@ -8,7 +8,7 @@ import CroisquesseinKit
 import Foundation
 
 let label = ServiceIdentity.label()
-let service = RunService(folder: Store.folder())
+let service = RunService(folder: Store.folder(), fileEvents: FSEventsFileEvents()) // S-14: watch the config source
 Task { await service.start() }
 let listener = ServiceXPCListener(machServiceName: label, service: service)
 listener.resume()

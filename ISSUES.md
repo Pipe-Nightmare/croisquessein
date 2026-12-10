@@ -16,4 +16,3 @@ Each row's evidence starts with its lane, `Lane <NAME>.`, as [LANES.md](LANES.md
 
 | ID | Sev | Evidence and next action |
 |---|---|---|
-| H-01 | P3 | Lane CONFIG. `docs/ADAPTERS.md` (Processes and time) says nothing calls `Process` directly, but `ConfigSource.commit()` (`Config/ConfigSource.swift`, S-11) and the `git check-ignore` call in `Config/ClaudeRenderTarget.swift` (S-12) do. Route both through S-09's `ProcessRunner` so tests can use `FakeProcessRunner`, and keep the docs line true. |

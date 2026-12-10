@@ -1,0 +1,294 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "environmentSettings.claudeCode.paths" : {
+      "comment" : "Label of the extra folders Claude Code may use besides the worktree. Keep Claude Code untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code-Pfade"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code paths"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutas de Claude Code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chemins de Claude Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code のパス"
+          }
+        }
+      }
+    },
+    "environmentSettings.claudeCode.variables" : {
+      "comment" : "Label of the extra environment variable names passed to Claude Code. Keep Claude Code untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code-Variablen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code variables"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variables de Claude Code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variables de Claude Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code の変数"
+          }
+        }
+      }
+    },
+    "environmentSettings.codex.paths" : {
+      "comment" : "Label of the extra folders Codex may use besides the worktree. Keep Codex untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex-Pfade"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex paths"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rutas de Codex"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chemins de Codex"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex のパス"
+          }
+        }
+      }
+    },
+    "environmentSettings.codex.variables" : {
+      "comment" : "Label of the extra environment variable names passed to Codex. Keep Codex untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex-Variablen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex variables"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variables de Codex"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variables de Codex"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex の変数"
+          }
+        }
+      }
+    },
+    "environmentSettings.footer" : {
+      "comment" : "Explains the environment allowlist under the Environment section. Keep HOME, PATH and --add-dir untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Sitzung sieht nur HOME, PATH, die Benutzer- und Gebietsschemavariablen, die Variable für den Konfigurationsordner ihrer CLI und die hier ergänzten Namen, getrennt durch Leerzeichen oder Kommas. Anbieter-Tokens wie ANTHROPIC_API_KEY und OPENAI_API_KEY werden nie weitergegeben: Jede CLI meldet sich über ihren eigenen Konfigurationsordner an. Jeder Pfad, einer pro Zeile, wird mit der Option --add-dir der CLI freigegeben; der Arbeitsordner der Sitzung ist immer ihre Arbeitskopie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A session sees only HOME, PATH, the user and locale variables, its CLI's config folder variable and the names added here, separated by spaces or commas. Provider tokens such as ANTHROPIC_API_KEY and OPENAI_API_KEY are never passed: each CLI signs in through its own config folder. Each path, one per line, is opened with the CLI's --add-dir option; the session's working folder is always its worktree."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una sesión solo ve HOME, PATH, las variables de usuario e idioma, la variable de la carpeta de configuración de su CLI y los nombres añadidos aquí, separados por espacios o comas. Los tokens de proveedor como ANTHROPIC_API_KEY y OPENAI_API_KEY nunca se pasan: cada CLI inicia sesión desde su propia carpeta de configuración. Cada ruta, una por línea, se abre con la opción --add-dir de la CLI; la carpeta de trabajo de la sesión es siempre su copia de trabajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une session ne voit que HOME, PATH, les variables d’utilisateur et de langue, la variable du dossier de configuration de sa CLI et les noms ajoutés ici, séparés par des espaces ou des virgules. Les jetons de fournisseur comme ANTHROPIC_API_KEY et OPENAI_API_KEY ne sont jamais transmis : chaque CLI se connecte depuis son propre dossier de configuration. Chaque chemin, un par ligne, est ouvert avec l’option --add-dir de la CLI ; le dossier de travail de la session est toujours sa copie de travail."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションに見えるのは HOME、PATH、ユーザーとロケールの変数、その CLI の設定フォルダーの変数、ここで追加した名前（スペースまたはカンマ区切り）だけです。ANTHROPIC_API_KEY や OPENAI_API_KEY などのプロバイダーのトークンは決して渡しません。各 CLI は自分の設定フォルダーでサインインします。各パス（1 行に 1 つ）は CLI の --add-dir オプションで開きます。セッションの作業フォルダーは常にそのワークツリーです。"
+          }
+        }
+      }
+    },
+    "environmentSettings.paths.prompt" : {
+      "comment" : "Placeholder in an empty paths field: one folder per line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/scripts, einer pro Zeile"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/scripts, one per line"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/scripts, una por línea"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/scripts, un par ligne"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "~/scripts（1 行に 1 つ）"
+          }
+        }
+      }
+    },
+    "environmentSettings.title" : {
+      "comment" : "The Settings section's title: what a session's CLI may see.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgebung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Environment"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entorno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Environnement"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "環境"
+          }
+        }
+      }
+    },
+    "environmentSettings.variables.prompt" : {
+      "comment" : "Placeholder in an empty variables field. Keep the variable names untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GH_HOST SSH_AUTH_SOCK"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GH_HOST SSH_AUTH_SOCK"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GH_HOST SSH_AUTH_SOCK"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GH_HOST SSH_AUTH_SOCK"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GH_HOST SSH_AUTH_SOCK"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

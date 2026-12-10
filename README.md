@@ -47,9 +47,9 @@ Version 1 drives Claude Code and Codex through their own CLIs.
 ### Development preview
 
 The first pieces are built and tested against fixtures: the app and its background service, the
-Claude Code and Codex adapters, config rendering with canaries, a worktree per item, each
-account's usage windows, and the board drawn from a fixture queue. Croisquessein does not yet
-dispatch real work. The picture above is a designed banner; a capture of the running board
+Claude Code and Codex adapters with their clean stop, config rendering with canaries, a worktree
+and snapshots per item, the usage rules (cooldowns, reserve, weekly pacing and resets), and the
+board drawn from a fixture queue. Croisquessein does not yet dispatch real work. The picture above is a designed banner; a capture of the running board
 replaces it once the board shows live sessions.
 
 ### Contributing

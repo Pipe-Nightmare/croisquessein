@@ -34,6 +34,14 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setLoginSettings(LoginSettings)
     /// Settings → Worktrees (S-19).
     case setWorktreeSettings(WorktreeSettings)
+    /// Settings → Runs: the grace period and verification-stop command (S-18).
+    case setStopSettings(StopSettings)
+    /// Settings → Environment: the variable names and paths added to each adapter's allowlist (S-25).
+    case setEnvironmentSettings(EnvironmentSettings)
+    /// Settings → Remote CI (S-69).
+    case setRemoteCISettings(RemoteCISettings)
+    /// Settings → Account rules: each account's reserve and weekly pacing (S-28).
+    case setAccountRules(AccountRules)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -67,12 +75,22 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var worktreeSettings: WorktreeSettings
     /// Each tool's canary, from the store (S-13).
     public var config: ConfigState
+    /// Settings → Runs (S-18).
+    public var stopSettings: StopSettings
+    /// Settings → Environment (S-25).
+    public var environmentSettings: EnvironmentSettings
+    /// Settings → Remote CI (S-69).
+    public var remoteCISettings: RemoteCISettings
+    /// Settings → Account rules (S-28).
+    public var accountRules: AccountRules
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
         cliSearchPath: CLISearchPath, configSettings: ConfigSettings, workSourceSettings: WorkSourceSettings,
         loginSettings: LoginSettings = LoginSettings(), worktreeSettings: WorktreeSettings = WorktreeSettings(),
-        config: ConfigState = ConfigState()
+        config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
+        environmentSettings: EnvironmentSettings = EnvironmentSettings(),
+        remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -84,6 +102,10 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.loginSettings = loginSettings
         self.worktreeSettings = worktreeSettings
         self.config = config
+        self.stopSettings = stopSettings
+        self.environmentSettings = environmentSettings
+        self.remoteCISettings = remoteCISettings
+        self.accountRules = accountRules
     }
 }
 

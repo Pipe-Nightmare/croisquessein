@@ -25,12 +25,16 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
     /// (D-14 in DECISIONS.md). Claude Code reads its rules in place, so this is the only file
     /// Croisquessein writes for it.
     public var claudeCanaryFile: String
+    /// How long the source must go without a change before it is rendered, in seconds (SPEC.md,
+    /// "Push on change"). An edit inside this time starts the wait again.
+    public var settleSeconds: Double
 
     public static let defaultSharedRulesFile = "AGENTS.md"
     public static let defaultSkillsFolder = "skills"
     public static let defaultCodexRulesFile = "~/.codex/AGENTS.md"
     public static let defaultCodexSkillsFolder = "~/.agents/skills"
     public static let defaultClaudeCanaryFile = "~/.claude/croisquessein-canary.md"
+    public static let defaultSettleSeconds: Double = 60
 
     public init(
         sourceFolder: String? = nil,
@@ -39,7 +43,8 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         skillsFolder: String = ConfigSettings.defaultSkillsFolder,
         codexRulesFile: String = ConfigSettings.defaultCodexRulesFile,
         codexSkillsFolder: String = ConfigSettings.defaultCodexSkillsFolder,
-        claudeCanaryFile: String = ConfigSettings.defaultClaudeCanaryFile
+        claudeCanaryFile: String = ConfigSettings.defaultClaudeCanaryFile,
+        settleSeconds: Double = ConfigSettings.defaultSettleSeconds
     ) {
         self.sourceFolder = sourceFolder
         self.sharedRulesFile = sharedRulesFile
@@ -48,6 +53,7 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
         self.codexRulesFile = codexRulesFile
         self.codexSkillsFolder = codexSkillsFolder
         self.claudeCanaryFile = claudeCanaryFile
+        self.settleSeconds = settleSeconds
     }
 
     /// Settings stored before a field existed (S-09 stores them under `config.settings`) decode
@@ -65,7 +71,9 @@ public struct ConfigSettings: Codable, Sendable, Equatable {
             codexSkillsFolder: try container.decodeIfPresent(String.self, forKey: .codexSkillsFolder)
                 ?? Self.defaultCodexSkillsFolder,
             claudeCanaryFile: try container.decodeIfPresent(String.self, forKey: .claudeCanaryFile)
-                ?? Self.defaultClaudeCanaryFile
+                ?? Self.defaultClaudeCanaryFile,
+            settleSeconds: try container.decodeIfPresent(Double.self, forKey: .settleSeconds)
+                ?? Self.defaultSettleSeconds
         )
     }
 
@@ -193,20 +201,11 @@ public struct ConfigSource: Sendable, Equatable {
             .sorted { $0.name < $1.name }
     }
 
-    /// The source's `HEAD` commit, or nil when the folder is not in a git repository.
-    public func commit() -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", folder.path, "rev-parse", "--verify", "--quiet", "HEAD"]
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        let value = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return value.isEmpty ? nil : value
+    /// The source's `HEAD` commit, or nil when the folder is not in a git repository. Runs
+    /// `git rev-parse` through `git`'s `ProcessRunner`, so a test can hand it a fake.
+    public func commit(git: Git = .user) async -> String? {
+        guard let commit = try? await git.commit("HEAD", in: folder), !commit.isEmpty else { return nil }
+        return commit
     }
 
     func checkFolder() throws {
@@ -221,5 +220,13 @@ public struct ConfigSource: Sendable, Equatable {
             throw ConfigSourceError.unreadable(url.path)
         }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+extension Git {
+    /// `git` for the user's own config source: the real runner and the user's home, so their git
+    /// config and ignore files apply.
+    public static var user: Git {
+        Git(environment: Git.environment(home: FileManager.default.homeDirectoryForCurrentUser))
     }
 }

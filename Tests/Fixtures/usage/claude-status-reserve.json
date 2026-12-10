@@ -1,0 +1,10 @@
+{
+  "session_id": "5c2e8a41-7d90-4b3f-9e16-0a4f7c2d8b63",
+  "cwd": "/tmp/croisquessein-fixture/worktree",
+  "model": { "id": "claude-sonnet-4-5", "display_name": "Sonnet" },
+  "version": "2.1.300",
+  "rate_limits": {
+    "five_hour": { "used_percentage": 86, "resets_at": 1796911200 },
+    "seven_day": { "used_percentage": 40, "resets_at": 1797336000 }
+  }
+}

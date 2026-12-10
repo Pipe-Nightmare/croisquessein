@@ -27,7 +27,9 @@ starts with `#` is a directive:
 | `#exit N` | Exits at once with status `N`; later lines are not replayed |
 | `#stderr TEXT` | Prints `TEXT` to standard error |
 | `#ignore-sigint` | Ignores `SIGINT` from here on |
+| `#hang` | Becomes `sleep`, one process, so it keeps running and prints nothing more until it is signalled; an earlier `#ignore-sigint` still holds (S-18) |
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
+| `#env-names` | Prints `env-names: ` and the name of every variable in its environment, sorted and space-separated, without values; `PWD`, `OLDPWD` and `SHLVL`, which bash sets itself, are left out (S-25) |
 
 Reaching the end of the file exits 0. Slices that need more add a directive here and to both
 scripts (S-24 adds `#spawn N`).
@@ -69,3 +71,26 @@ Tests/Fixtures/bin/queue Tests/Fixtures/queues/broken.json
 ```
 
 prints `{"format": 1, "items": [`, writes `queue: cannot read origin/master: …` to standard error and exits 2.
+
+## Verification stop
+
+`verify-stop` stands in for the user's verification-stop command, such as the reference setup's
+`verify-app.sh --stop --repo <worktree>` ([docs/ADAPTERS.md → Clean stop](../../../docs/ADAPTERS.md#clean-stop)).
+It appends its arguments, joined by spaces, as one line to `$HOME/verify-stop.log` and exits 0.
+Given `--fail`, it records the line, prints `verify-stop: could not release the build lease` to
+standard error and exits 1.
+
+## Remote CI command
+
+`ci-queue` stands in for the remote CI command ([docs/ADAPTERS.md → Remote CI
+queue](../../../docs/ADAPTERS.md#remote-ci-queue)). It prints the fixture file named by its first argument as `queue`
+does, with the same directives and exit statuses. The fixtures live in `Tests/Fixtures/forge/`:
+
+| File | Shows |
+| --- | --- |
+| `ci-saturated.json` | `macos-latest` with 5 running and 12 queued, the oldest queued at 10:55; `ubuntu-latest` with 2 running and none queued |
+| `ci-idle.json` | Both kinds with nothing queued |
+
+```sh
+Tests/Fixtures/bin/ci-queue Tests/Fixtures/forge/ci-idle.json
+```

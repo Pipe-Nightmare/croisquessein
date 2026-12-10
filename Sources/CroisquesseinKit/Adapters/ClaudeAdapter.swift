@@ -7,9 +7,9 @@ import Foundation
 /// ([Run Claude Code programmatically](https://code.claude.com/docs/en/headless), "Stream
 /// responses"): print mode is `-p`, and `--output-format stream-json` needs `--verbose` there.
 ///
-/// The child gets exactly `environment` and nothing of Croisquessein's own, so no token in the
-/// app's environment reaches it; the adapter never reads, copies or stores a provider token.
-/// S-25 narrows `environment` to the adapter's allowlist.
+/// The child gets only the names `policy` allows from `environment`, and nothing else of
+/// Croisquessein's own, so no token in the app's environment reaches it; the adapter never reads,
+/// copies or stores a provider token. Each path `policy` lists is opened with `--add-dir` (S-25).
 public struct ClaudeAdapter: AgentAdapter {
     /// What means "out of quota" for Claude Code. Each entry is quoted from a source:
     ///
@@ -43,14 +43,24 @@ public struct ClaudeAdapter: AgentAdapter {
     /// The child's whole environment. It needs a `PATH` (the CLI is a `#!/usr/bin/env` script) and
     /// a `HOME` (where Claude Code keeps its login).
     public let environment: [String: String]
+    /// What the child may see: the variable names passed from `environment`, and the paths
+    /// opened besides the worktree (Settings → Environment, S-25).
+    public let policy: EnvironmentPolicy
     /// The time zone a stated reset such as `resets 3:45pm` is read in: the user's own.
     public let timeZone: TimeZone
     /// Where `readUsage()` reads the account's usage (S-26). Nil: it reports none.
     public let usage: ClaudeUsageSource?
 
+    /// How `stop()` ends a session: the grace period after the interrupt (Settings → Runs).
+    public let grace: Duration
+    /// The session's verification stop, or nil when none is set.
+    public let verification: (any VerificationAdapter)?
+
     public init(
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        environment: [String: String], timeZone: TimeZone = .current, usage: ClaudeUsageSource? = nil
+        environment: [String: String], timeZone: TimeZone = .current, usage: ClaudeUsageSource? = nil,
+        grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil,
+        policy: EnvironmentPolicy = EnvironmentPolicy(provider: .claudeCode)
     ) {
         self.executable = executable
         self.runner = runner
@@ -58,24 +68,29 @@ public struct ClaudeAdapter: AgentAdapter {
         self.environment = environment
         self.timeZone = timeZone
         self.usage = usage
+        self.grace = grace
+        self.verification = verification
+        self.policy = policy
     }
 
     public var provider: Provider { .claudeCode }
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
-    /// The command line after the executable: print mode, the stream format, then the prompt with
-    /// any hand-off bundle named at its end.
+    /// The command line after the executable: each path `policy` opens as `--add-dir <path>`,
+    /// print mode, the stream format, then the prompt with any hand-off bundle named at its end.
+    /// The paths come first because `--add-dir` takes every value up to the next option, so a
+    /// prompt straight after one would be read as a directory.
     public func arguments(for request: SessionRequest) -> [String] {
-        ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
+        policy.directoryArguments() + ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {
         let process = try runner.start(ProcessRequest(
             executable: executable, arguments: arguments(for: request),
-            environment: environment, workingDirectory: request.worktree))
+            environment: policy.environment(from: environment), workingDirectory: request.worktree))
         let clock = self.clock
         let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
-        return AgentSession(item: request.item, process: process, parser: parser)
+        return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
     }
 
     /// The canary's command line: the session's flags with `Canary.question` as the prompt.
@@ -86,7 +101,8 @@ public struct ClaudeAdapter: AgentAdapter {
     /// and the canary file they import are loaded (S-13).
     public func canary(in folder: URL) throws -> AgentSession {
         let process = try runner.start(ProcessRequest(
-            executable: executable, arguments: canaryArguments(), environment: environment, workingDirectory: folder))
+            executable: executable, arguments: canaryArguments(), environment: policy.environment(from: environment),
+            workingDirectory: folder))
         let clock = self.clock
         let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: Canary.item, process: process, parser: parser)
@@ -100,9 +116,12 @@ public struct ClaudeAdapter: AgentAdapter {
         }
     }
 
-    /// The clean stop is S-18's. Until then this throws `AgentAdapterError.stopNotBuilt`.
-    public func stop(_ session: AgentSession) async throws {
-        throw AgentAdapterError.stopNotBuilt
+    /// The clean stop. Claude Code's headless documentation says to send `SIGINT` to end the turn
+    /// in progress before stopping the process (Run Claude Code programmatically, "Stop a run with
+    /// SIGTERM", read 2026-12-10), so the interrupt is the request to end the turn.
+    @discardableResult
+    public func stop(_ session: AgentSession) async -> StopReport {
+        await CleanStop(clock: clock, grace: grace, verification: verification).stop(session)
     }
 
     /// The newest snapshot `usage` gives (`ClaudeUsageSource`), or nil without one.

@@ -24,6 +24,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     '#exit '*) exit "${line#'#exit '}" ;;
     '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
     '#ignore-sigint') trap '' INT ;;
+    '#hang') exec /bin/sleep 86400 ;;
     '#env '*)
       for variable in ${line#'#env '}; do
         if [[ -n "${!variable+set}" ]]; then
@@ -32,6 +33,13 @@ while IFS= read -r line || [[ -n "$line" ]]; do
           printf '%s unset\n' "$variable"
         fi
       done
+      ;;
+    '#env-names')
+      names=()
+      for variable in $(compgen -e | LC_ALL=C sort); do
+        case "$variable" in PWD | OLDPWD | SHLVL | _) ;; *) names+=("$variable") ;; esac
+      done
+      printf 'env-names: %s\n' "${names[*]}"
       ;;
     '#'*)
       printf '%s (fixture): unknown directive: %s\n' "$name" "$line" >&2

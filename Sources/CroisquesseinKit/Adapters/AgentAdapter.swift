@@ -35,16 +35,29 @@ public struct AgentSession: Sendable {
     /// The CLI's process group, never Croisquessein's own.
     public let processGroup: Int32
     public let events: AsyncStream<SessionEvent>
+    /// The folder the CLI runs in, whose verification a clean stop stops (S-18). Nil when unknown.
+    public let worktree: URL?
+    private let sendSignal: @Sendable (Int32) -> Void
+    private let waitForExit: @Sendable () async -> SessionExit
 
-    public init(item: String, processGroup: Int32, events: AsyncStream<SessionEvent>) {
+    /// A session from its parts. `signal` reaches the session's process group; `exit` waits for
+    /// its process to end, and may be awaited any number of times.
+    public init(
+        item: String, processGroup: Int32, events: AsyncStream<SessionEvent>, worktree: URL? = nil,
+        signal: @escaping @Sendable (Int32) -> Void = { _ in },
+        exit: @escaping @Sendable () async -> SessionExit = { SessionExit() }
+    ) {
         self.item = item
         self.processGroup = processGroup
         self.events = events
+        self.worktree = worktree
+        self.sendSignal = signal
+        self.waitForExit = exit
     }
 
     /// A session reading `process`'s output line by line through `parser`, then the parser's
     /// closing events once the output has ended, then `.exit`.
-    public init(item: String, process: RunningProcess, parser: some StreamParser) {
+    public init(item: String, process: RunningProcess, parser: some StreamParser, worktree: URL? = nil) {
         let (events, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
         Task {
             var parser = parser
@@ -55,8 +68,17 @@ public struct AgentSession: Sendable {
             continuation.yield(.exit(SessionExit(await process.exit())))
             continuation.finish()
         }
-        self.init(item: item, processGroup: process.processGroup, events: events)
+        self.init(
+            item: item, processGroup: process.processGroup, events: events, worktree: worktree,
+            signal: { process.signal($0) }, exit: { SessionExit(await process.exit()) })
     }
+
+    /// Sends `signal` to the session's own process group, never to a process found by name, and
+    /// never after its process has been reaped.
+    public func signal(_ signal: Int32) { sendSignal(signal) }
+
+    /// Waits until the session's process has ended, and says how.
+    public func exited() async -> SessionExit { await waitForExit() }
 
     /// Reads every event until the session has ended.
     public func allEvents() async -> [SessionEvent] {
@@ -129,23 +151,14 @@ public protocol AgentAdapter: Sendable {
     /// How a session ended, from all of its events (the last is `.exit`). `stopRequested` is true
     /// when Croisquessein asked the session to stop.
     func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass
-    /// Ends `session` at a clean point, never with a bare kill (SPEC.md, Safety). S-18 builds it;
-    /// until then every adapter throws `AgentAdapterError.stopNotBuilt`.
-    func stop(_ session: AgentSession) async throws
+    /// Ends `session` at a clean point, never with a bare kill (SPEC.md, Safety → Clean stop):
+    /// `CleanStop` with the adapter's grace period and verification stop. Classify the session's
+    /// events afterwards with `stopRequested: true`.
+    @discardableResult
+    func stop(_ session: AgentSession) async -> StopReport
     /// The account's best usage snapshot, from its usage source (S-26, `Ledger/`), or nil when the
     /// adapter was given none or it holds no figure yet.
     func readUsage() async -> UsageSnapshot?
-}
-
-public enum AgentAdapterError: Error, Equatable, CustomStringConvertible {
-    /// The clean stop is S-18's and has not been built.
-    case stopNotBuilt
-
-    public var description: String {
-        switch self {
-        case .stopNotBuilt: "the clean stop is not built yet (S-18)"
-        }
-    }
 }
 
 /// How every adapter's `classifyExit` reads a session's events, so both CLIs classify alike.

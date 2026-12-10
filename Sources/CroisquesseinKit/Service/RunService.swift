@@ -16,11 +16,21 @@ public actor RunService {
     private var heartbeats = 0
     private var lastHeartbeat: Date
     private var beating: Task<Void, Never>?
+    private let fileEvents: (any FileEvents)?
+    private let home: URL
+    private var pipeline: ConfigPipeline?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
-    /// never hidden: every client reads it in `state.accounts.store`.
-    public init(folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid()) {
+    /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
+    /// config source is watched and re-rendered once it settles (S-14), its targets resolved
+    /// against `home`.
+    public init(
+        folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid(),
+        fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) {
         self.clock = clock
+        self.fileEvents = fileEvents
+        self.home = home
         let now = clock.now
         engine = EngineIdentity(processID: processID, startedAt: now)
         lastHeartbeat = now
@@ -36,9 +46,10 @@ public actor RunService {
         }
     }
 
-    /// Starts counting heartbeats on the clock, once.
-    public func start() {
+    /// Starts counting heartbeats on the clock, and watching the config source, once.
+    public func start() async {
         guard beating == nil else { return }
+        await restartConfigPipeline()
         let clock = clock
         beating = Task { [weak self] in
             while !Task.isCancelled {
@@ -52,6 +63,8 @@ public actor RunService {
     public func stop() async {
         beating?.cancel()
         beating = nil
+        await pipeline?.stop()
+        pipeline = nil
         await store?.close()
     }
 
@@ -68,10 +81,16 @@ public actor RunService {
                 case .state: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
-                case .setConfigSettings(let settings): try await store.setConfigSettings(settings)
+                case .setConfigSettings(let settings):
+                    try await store.setConfigSettings(settings)
+                    if beating != nil { await restartConfigPipeline() } // S-14
                 case .setWorkSourceSettings(let settings): try await store.setWorkSourceSettings(settings)
                 case .setLoginSettings(let settings): try await store.setLoginSettings(settings)
                 case .setWorktreeSettings(let settings): try await store.setWorktreeSettings(settings)
+                case .setStopSettings(let settings): try await store.setStopSettings(settings)
+                case .setEnvironmentSettings(let settings): try await store.setEnvironmentSettings(settings)
+                case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
+                case .setAccountRules(let rules): try await store.setAccountRules(rules)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -92,6 +111,25 @@ public actor RunService {
         return (try? ServiceWire.encode(response)) ?? Data()
     }
 
+    /// The pipeline watching the config source, or nil when none is set or the service has no
+    /// file events.
+    public func configPipeline() -> ConfigPipeline? {
+        pipeline
+    }
+
+    /// Replaces the config pipeline with one for the stored settings (S-14).
+    private func restartConfigPipeline() async {
+        await pipeline?.stop()
+        pipeline = nil
+        guard let fileEvents, let store, storeStatus == .open,
+              let settings = try? await store.configSettings(), settings.source() != nil else { return }
+        let next = ConfigPipeline(
+            settings: settings, home: home, store: store, clock: clock, events: fileEvents,
+            commits: GitSourceCommitReader(git: Git(environment: Git.environment(home: home))))
+        // A folder that cannot be watched renders nothing; S-15's view shows the source's state.
+        if (try? await next.start()) != nil { pipeline = next }
+    }
+
     /// The service's state now.
     public func state() async -> ServiceState {
         var accounts = AccountsState(store: storeStatus)
@@ -101,6 +139,10 @@ public actor RunService {
         var login = LoginSettings()
         var worktrees = WorktreeSettings()
         var canaries = ConfigState()
+        var stopping = StopSettings()
+        var environment = EnvironmentSettings()
+        var remoteCI = RemoteCISettings()
+        var rules = AccountRules()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -110,6 +152,10 @@ public actor RunService {
                 login = try await store.loginSettings()
                 worktrees = try await store.worktreeSettings()
                 canaries = try await store.configState()
+                stopping = try await store.stopSettings()
+                environment = try await store.environmentSettings()
+                remoteCI = try await store.remoteCISettings()
+                rules = try await store.accountRules()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -118,6 +164,8 @@ public actor RunService {
         return ServiceState(
             engine: engine, heartbeats: heartbeats, lastHeartbeat: lastHeartbeat, accounts: accounts,
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
-            loginSettings: login, worktreeSettings: worktrees, config: canaries)
+            loginSettings: login, worktreeSettings: worktrees, config: canaries,
+            stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
+            accountRules: rules)
     }
 }

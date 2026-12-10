@@ -1,0 +1,186 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "remoteCISettings.command" : {
+      "comment" : "Label of the field holding the command that prints the account's remote CI queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl für die CI-Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote CI command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando de la cola de CI"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande de la file CI"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CI キューのコマンド"
+          }
+        }
+      }
+    },
+    "remoteCISettings.footer" : {
+      "comment" : "Explains the remote CI command. JSON, CI and /bin/sh are not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Befehl wird von /bin/sh ausgeführt und gibt JSON aus: für jede Runner-Art die laufenden und wartenden Jobs und den ältesten wartenden Job. Ohne Befehl zeigt jede Runner-Art „keine Daten“, nie null. Croisquessein hält dafür kein Token; der Befehl bringt sein eigenes mit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The command is run by /bin/sh and prints JSON: for each runner kind, the jobs running and queued and the oldest queued job. With no command every runner kind reads “no data”, never zero. Croisquessein holds no token for it; the command brings its own."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El comando se ejecuta con /bin/sh e imprime JSON: para cada tipo de runner, los trabajos en curso y en cola y el trabajo en cola más antiguo. Sin comando, cada tipo de runner muestra «sin datos», nunca cero. Croisquessein no guarda ningún token para ello; el comando trae el suyo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La commande est lancée par /bin/sh et affiche du JSON : pour chaque type de runner, les jobs en cours et en attente et le plus ancien job en attente. Sans commande, chaque type de runner affiche « pas de données », jamais zéro. Croisquessein ne détient aucun jeton pour cela ; la commande apporte le sien."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コマンドは /bin/sh で実行され、JSON を出力します。ランナーの種類ごとに、実行中と待機中のジョブ、最も古い待機中のジョブです。コマンドがなければ、どのランナーの種類も「データなし」と表示され、ゼロにはなりません。Croisquessein はそのためのトークンを持たず、コマンドが自分のものを使います。"
+          }
+        }
+      }
+    },
+    "remoteCISettings.interval" : {
+      "comment" : "Stepper label: minutes between reads of the remote CI command. %lld is the number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lesen alle (Minuten): %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read every (minutes): %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer cada (minutos): %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire toutes les (minutes) : %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取り間隔（分）: %lld"
+          }
+        }
+      }
+    },
+    "remoteCISettings.notSet" : {
+      "comment" : "Placeholder in an empty command field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht festgelegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin definir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non défini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定"
+          }
+        }
+      }
+    },
+    "remoteCISettings.title" : {
+      "comment" : "Title of the Remote CI section in Settings. CI is not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote-CI"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote CI"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CI remota"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CI distante"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リモート CI"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

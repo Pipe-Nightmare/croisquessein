@@ -129,23 +129,23 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-11~~ | Codex reads generated rules from the user's config source | Rendering the fixture source writes Codex's rules file with header, shared rules, override and canary line in order, links each skill, and leaves a hand-written target untouched and reported | S-01 | 2026-12-10 | AGENTS |
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | ~~S-13~~ | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | 2026-12-10 | AGENTS |
-| S-14 | A source edit re-renders once it settles | Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded | S-13 | | CONFIG |
+| ~~S-14~~ | ~~A source edit re-renders once it settles~~ | ~~Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded~~ | ~~S-13~~ | ~~2026-12-10~~ | ~~CONFIG~~ |
 | S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
-| S-18 | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | | SAFETY |
+| ~~S-18~~ | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | 2026-12-10 | SAFETY |
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
-| S-20 | Work is snapshotted to a hidden ref | Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged | S-16; S-19 | | AGENTS |
+| ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
-| S-25 | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | | SAFETY |
+| ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
-| S-27 | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | | LEDGER |
-| S-28 | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | | LEDGER |
+| ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
+| ~~S-28~~ | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | 2026-12-10 | LEDGER |
 | S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
-| S-30 | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | | LEDGER |
+| ~~S-30~~ | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | 2026-12-10 | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | ACCOUNTS |
@@ -184,7 +184,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
 | S-67 | A pull request is followed until it merges | A fixture item whose receipt names pull request 12 closes only once the fixture forge reports it merged and its merge commit is on `origin/master`; closed unmerged is a failed landing, a failed check makes a repair item, and no auto-merge raises an inbox entry | S-41; S-51 | | IMPROVE |
 | S-68 | A stalled pull request is brought up to date | A fixture pull request whose latest check was cancelled gets one update through the fixture forge and then merges; a refused update, or a third stall, makes a repair item instead | S-67 | | FORGE |
-| S-69 | The account's remote CI queue is read | From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero | S-09 | | FORGE |
+| ~~S-69~~ | ~~The account's remote CI queue is read~~ | ~~From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero~~ | ~~S-09~~ | ~~2026-12-10~~ | ~~FORGE~~ |
 | S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
 | S-71 | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | | ACCOUNTS |
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
@@ -192,37 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-14 — A source edit re-renders once it settles
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinKit/Config/SourceWatcher.swift` (FSEvents behind a `FileEvents` protocol),
-`Config/ConfigPipeline.swift` (settle, render every target, rotate the canary, mark canaries due, record the source
-commit); `ConfigState.swift`; `ConfigSettingsSection.swift` (settle time); new
-`Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `Sources/CroisquesseinTestSupport/TempRepo.swift` (a temporary repository
-with a bare origin, reused by later slices), `Tests/Fixtures/scenarios/config-edit.json`; new
-`Tests/CroisquesseinKitTests/ConfigPipelineTests.swift`.
-
-**Context** [Push on change](SPEC.md#push-on-change): the watcher waits for changes to settle (default 60 seconds, a
-setting), each adapter writes atomically (S-11, S-12), the canary rotates and each tool's canary is due before its next
-dispatch (S-13). Record the source commit (`git rev-parse HEAD`, plus "dirty" when the source has uncommitted changes)
-with each render; S-21 stores it per session, and [Metrics](SPEC.md#metrics-and-config-versioning) splits figures by
-it. Because Claude Code reads its rules in place, it may see a later edit mid-session: the record says so, never claims
-a fixed version. Tests drive the pipeline with `FakeFileEvents` and `ManualClock`; real FSEvents is covered by the
-demonstration, since its latency would slow the suite.
-
-**Tests** in `ConfigPipelineTests.swift`, Swift Testing:
-- two events 20 seconds apart give exactly one render, 60 seconds after the second;
-- an event during a render gives one more render after the settle time;
-- one target failing leaves the other rendered and marks only the failing tool unconfigured;
-- every render changes the canary value and marks both tools due;
-- the recorded commit equals the temporary source's `HEAD`, flagged dirty when a file is uncommitted.
-
-**Demonstrate** A scenario run of `config-edit`: the export shows one render, a new canary and both tools due. In the
-running app, edit a file in the configured source: about a minute later the menu shows canaries due.
-
-**Out of scope** The Config view S-15; per-session records S-21.
 
 ### S-15 — The Config view
 
@@ -253,66 +222,6 @@ the running app's sidebar.
 
 **Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
 
-### S-18 — A clean stop ends only the session's own processes
-
-**Feature** F-06 — CLI adapters; F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/CleanStop.swift`, `Adapters/VerificationAdapter.swift` (protocol and command
-adapter); `ClaudeAdapter.swift`, `CodexAdapter.swift` (`stop()`); new `Tests/Fixtures/bin/verify-stop` (records its
-arguments to a file); new `Tests/Fixtures/streams/stubborn.jsonl`, `Tests/Fixtures/scenarios/stop-stubborn.json`;
-`Sources/CroisquesseinUI/Settings/` (a section for the verification-stop command); new
-`Tests/CroisquesseinKitTests/CleanStopTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Safety → Clean stop](SPEC.md#safety): ask the CLI to end its turn, interrupt after a grace period, stop the
-session's own verification (releasing its build lease and simulator), kill only its own process group, never by
-pattern. How each CLI is asked to end a headless turn is to be checked per CLI; an interrupt signal is the usual first
-step. The grace period is a setting; SPEC gives no default, so choose a short one, record it in the settings defaults
-with a comment pointing at SPEC's open questions on defaults. The verification stop is a command template set by the
-user; the reference setup's is `verify-app.sh --stop --repo <worktree>`, and the fixture double records its arguments.
-A failing verification stop is logged and the stop carries on. The worktree snapshot on exit is S-20's, which hooks the
-same exit. Kill with the negative process group id from S-09's runner, so a name-based kill cannot appear.
-
-**Tests** in `CleanStopTests.swift`, Swift Testing, with fake CLIs and `ManualClock`:
-- a fake CLI that exits on the interrupt stops within the grace period and is never killed;
-- one with `#ignore-sigint` is killed when the grace period passes and is classified killed;
-- a sibling process the test started outside the session's group is still running afterwards;
-- the verification stop runs exactly once, with the session's worktree path;
-- a failing verification stop is logged and the session still ends;
-- every signal goes to the session's negative group id (recorded by `FakeProcessRunner`).
-
-**Demonstrate** A scenario run of `stop-stubborn`: the export lists the interrupt, the grace period, the verification
-stop and the kill, and the sibling still alive.
-
-**Out of scope** When to stop (runaway rules S-23, S-24); snapshotting on exit S-20.
-
-### S-20 — Work is snapshotted to a hidden ref
-
-**Feature** F-07 — Worktrees, snapshots and hand-off.
-
-**Owns** new `Sources/CroisquesseinKit/Worktrees/Snapshotter.swift`; `WorktreeManager.swift` (abandoned removal after a final
-snapshot); `ScenarioRunner.swift` (an edit step); `WorktreeSettingsSection.swift` (snapshot interval, abandon time); new
-`Tests/Fixtures/scenarios/snapshot-edits.json`; new `Tests/CroisquesseinKitTests/SnapshotterTests.swift`.
-
-**Context** [Execution → Snapshots](SPEC.md#execution-checkpoints-and-hand-off): every few minutes (default 3) and
-whenever the CLI exits, commit the worktree's state to `refs/croisquessein/<item>` with a temporary index, so the branch,
-the real index and the agent's own commits are untouched. Use `GIT_INDEX_FILE` pointing at a temporary file, add
-everything not ignored, write the tree, and commit it with the previous snapshot as parent; skip when the tree is
-unchanged. Snapshots are never pushed: Croisquessein pushes nothing, and a plain branch push does not send other refs. The
-exit hook covers S-18's clean stop too. An abandoned worktree (no session for the configured time) gets a final
-snapshot, then is removed, its ref and branch kept, so nothing is lost even when it was dirty.
-
-**Tests** in `SnapshotterTests.swift`, Swift Testing, with `TempRepo` and `ManualClock`:
-- edits followed by three minutes add one snapshot containing them; no edits add none;
-- the branch tip, the real index file's bytes and the agent's staged changes are identical before and after;
-- the CLI's exit adds a snapshot; an untracked file is in it and an ignored file is not;
-- each snapshot's parent is the previous snapshot;
-- pushing the branch to the bare origin sends no `refs/croisquessein/` ref;
-- an abandoned dirty worktree past its time is snapshotted, then removed, with ref and branch kept.
-
-**Demonstrate** A scenario run of `snapshot-edits`: the export lists the snapshot commits; `git log
-refs/croisquessein/<item>` in the exported temporary repository shows them.
-
-**Out of scope** Restoring a snapshot for a hand-off S-22; capture on exit S-21.
 
 ### S-21 — Everything a session leaves is captured on exit
 
@@ -440,90 +349,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 
 **Out of scope** Setting these per account from the card S-57.
 
-### S-25 — A session sees only its allowlisted environment
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`; `ClaudeAdapter.swift`, `CodexAdapter.swift` (launch
-through the policy); new `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and its line in
-`SettingsView.swift`; new `Tests/Fixtures/scenarios/env-print.json`; new
-`Tests/CroisquesseinKitTests/EnvironmentPolicyTests.swift`; `docs/ADAPTERS.md`.
-
-**Context** [Safety → Environment](SPEC.md#safety): each adapter has an explicit environment allowlist; a session's
-working directory is its worktree; the other paths it needs (shared scripts, run and evidence folders, lease state,
-simulator tools, the git credentials it pushes with) are listed per adapter, not opened wholesale. Opened means each
-CLI's own directory permission options (for example extra allowed directories or writable roots): check the current
-flags for both CLIs. Each CLI keeps its normal config folder, so the home folder stays; moving it would move its hooks
-and skills. Croisquessein never reads, copies or stores provider tokens: its defaults pass no credential variables, and the
-CLIs sign in through their own config folders. The user may add variable names and paths in Settings.
-
-**Tests** in `EnvironmentPolicyTests.swift`, Swift Testing, with the fake CLI's `#env` directive:
-- the printed environment holds only the allowlisted names;
-- a variable set in Croisquessein's own environment but not allowlisted is absent;
-- a variable the user added in Settings is present;
-- the working directory is the session's worktree;
-- each listed path appears as the CLI's directory permission argument, and no unlisted path does.
-
-**Demonstrate** A scenario run of `env-print`: the export shows the child's environment names, working directory and
-arguments.
-
-**Out of scope** Runaway rules S-23 and S-24.
-
-### S-27 — A limit error cools the account until its reset
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/Cooldown.swift`, `Ledger/UsageProbe.swift`; `Ledger.swift` (source
-precedence); `LedgerState.swift`; new `Tests/Fixtures/scenarios/limit-cooldown.json`; new
-`Tests/CroisquesseinKitTests/CooldownTests.swift`.
-
-**Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules): the out-of-quota error is the one signal every CLI
-shares, so it always overrides an estimate or a report. *Inferred* means a limit error was seen and the window is full
-until the stated or estimated reset. The estimate, when the error states no reset: the window's last reported reset if
-there is one, otherwise the error's time plus the window's length. Cooldown lasts until that reset; then a cheap usage
-check (the adapter's `readUsage()`, or the cheapest headless call the CLI allows: check which) runs once before the
-account takes work again. S-16 and S-17 already classify the limit and parse a stated reset.
-
-**Tests** in `CooldownTests.swift`, Swift Testing, with `ManualClock`:
-- a limit error with a stated reset marks the window 100% inferred and the account cooling until that time;
-- an inferred full window wins over a reported 40% for the same window;
-- with no stated reset, the last reported reset is used; with neither, error time plus window length;
-- at the reset the probe runs exactly once; a clear probe returns the account to work;
-- a probe still showing the limit cools the account again until the next reset;
-- a cooling account refuses new work with "cooling until <time>".
-
-**Demonstrate** A scenario run of `limit-cooldown`: the export shows the inferred window, the cooldown, the probe and
-the account back at work. Acceptance note: a real limit error cools the account and the board shows the right reset
-(F-09's acceptance, read on S-33's card).
-
-**Out of scope** Reserve and pacing S-28; capacity S-29.
-
-### S-28 — Reserve and weekly pacing decide whether an account takes new work
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/Eligibility.swift` (may this account take new work now, and every reason it may
-not); new `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift` and its line in `SettingsView.swift`; new
-`Tests/Fixtures/scenarios/reserve-pacing.json`; new `Tests/CroisquesseinKitTests/EligibilityTests.swift`.
-
-**Context** [Rules](SPEC.md#usage-ledger-and-session-rules): reserve (no new work above a set usage, default 85% of a
-window, so a running item can finish) and weekly pacing (weekly usage spread across the week rather than spent on
-Monday). This cut reads pacing as linear: an account is ahead of pace when its weekly share used exceeds the share of
-the weekly window elapsed. It is a setting that can be turned off, and SPEC defers tuning to after phase 3. One
-eligibility answer gathers every reason: paused (S-08), unconfigured or canary due (S-13), cooling (S-27), reserve,
-pacing. A running session is never stopped by crossing the reserve; only new work is refused.
-
-**Tests** in `EligibilityTests.swift`, Swift Testing, with `ManualClock`:
-- at 84% of the five-hour window an account may take work; at 86% it may not, naming the reserve and the window;
-- 40% weekly used two days into a seven-day window refuses with pacing named; 20% does not;
-- pacing turned off never refuses;
-- paused, unconfigured and cooling accounts each refuse with their own reason, and all reasons show together;
-- a running session continues when its account crosses the reserve.
-
-**Demonstrate** A scenario run of `reserve-pacing`: the export shows each account's eligibility and reasons at each
-step.
-
-**Out of scope** Choosing between eligible accounts S-37; setting rules from the card S-57.
 
 ### S-29 — Capacity profiles turn tokens into estimated usage
 
@@ -552,32 +377,6 @@ its evidence and time, so the UI can say where an estimate came from.
 error, with the capacity's evidence.
 
 **Out of scope** Sizing items against capacity S-49.
-
-### S-30 — Croisquessein knows each account's next reset
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/ResetSchedule.swift`; `LedgerState.swift` (next reset per account); new
-`Tests/Fixtures/scenarios/reset-wait.json`; new `Tests/CroisquesseinKitTests/ResetScheduleTests.swift`.
-
-**Context** [Reset-aware scheduling](SPEC.md#usage-ledger-and-session-rules): the ledger knows each next reset; ready
-items no account can take wait for the earliest suitable reset rather than going to an ineligible account. A suitable
-reset is one after which S-28's eligibility would let that account take the item; a reset of a window that is not the
-blocking one does not count. Starting an unattended run at a chosen reset is S-45's control; this slice provides the
-times. Which account is best right now depends on how accounts are ranked, which [D-08](DECISIONS.md) settles, so it
-is S-37's, not this slice's.
-
-**Tests** in `ResetScheduleTests.swift`, Swift Testing, with `ManualClock`:
-- each account's next reset is the earliest reset among its windows;
-- an item blocked by Claude Code's five-hour window and Codex's cooldown waits for whichever ends first;
-- a reset of a window that is not blocking does not release the item;
-- when that reset passes, the item becomes eligible on that account;
-- with no known reset, the item's wait says "no known reset".
-
-**Demonstrate** A scenario run of `reset-wait`: the export shows each next reset and the item held, then released at
-the right one.
-
-**Out of scope** The best account now S-37; scheduled runs S-45.
 
 ### S-33 — One card per account
 
@@ -1615,39 +1414,6 @@ in the decision log with its reason.
 pull request.
 
 **Out of scope** Runner wait and the saturation hold S-70.
-
----
-
-### S-69 — The account's remote CI queue is read
-
-**Feature** F-21 — Remote CI capacity.
-
-**Owns** new `Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift` (protocol and command adapter), `Forge/RemoteCI.swift`;
-new `Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift` and its property in `CroisquesseinSnapshot.swift`; new
-`Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`, and its line in
-`SettingsView.swift`; new `Tests/Fixtures/bin/ci-queue`, `Tests/Fixtures/forge/ci-saturated.json`, `ci-idle.json`,
-`Tests/Fixtures/scenarios/remote-ci.json`; `docs/ADAPTERS.md` (the remote CI contract); new
-`Tests/CroisquesseinKitTests/RemoteCITests.swift`.
-
-**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). On 2026-12-10 the account's free macOS runners were
-held by about twenty Signalbox runs for over an hour, and every landing in every repository waited behind them. Contract
-(one JSON object): runner kinds, each with its name (the label a workflow asks for, such as `macos-latest` or
-`xcode-27`), jobs running, jobs queued and the oldest queued job's time; Croisquessein works out the oldest wait from the
-injected clock. Read every few minutes (a setting, default 3). Follow S-26's discipline for figures: every reading
-carries its source and age, a missing command reads "no data" and never zero, and a failing command keeps the previous
-reading marked stale with its age and shows the error. The command is the user's; the reference setup's reads the
-GitHub Actions runs of the account's repositories, so it needs no token Croisquessein holds.
-
-**Tests** in `RemoteCITests.swift`, Swift Testing, with fixture commands and `ManualClock`:
-- the saturated fixture gives each runner kind's running and queued counts and the oldest wait from the clock;
-- with no command set, every runner kind reads "no data", not zero;
-- a failing command keeps the previous reading, marked stale with its age, and shows its error;
-- a second read happens only once the interval has passed on the clock;
-- the snapshot carries the reading, so a view can be captured from it.
-
-**Demonstrate** A scenario run of `remote-ci`: the export shows both fixtures' readings with source and age.
-
-**Out of scope** Holding work S-70; the card S-71.
 
 ---
 

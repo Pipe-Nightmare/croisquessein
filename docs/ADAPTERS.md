@@ -9,7 +9,8 @@ passes in and what it reads back. A slice that adds an adapter adds its section 
 
 Every command goes through a `ProcessRunner` (`Sources/CroisquesseinKit/Process/ProcessRunner.swift`), and every
 timer reads a `CroisquesseinClock` (`Sources/CroisquesseinKit/Time/CroisquesseinClock.swift`). Code takes both as
-parameters; nothing calls `Process`, `Date()` or `Task.sleep` directly.
+parameters; nothing calls `Process`, `Date()` or `Task.sleep` directly (`ConfigProcessRunnerTests` checks the engine for
+`Process`).
 
 **`SystemProcessRunner`** starts the child with `posix_spawn`:
 
@@ -143,6 +144,37 @@ exits 0 when every tool is configured, 1 when one is not, 64 on a usage error. `
 so the dev tool never writes into your real home unless you name it. `--claude-canary <file>` moves
 the canary file. `--canary <value>` fixes the value; otherwise each run draws a new one.
 
+### Push on change
+
+`ConfigPipeline` (`Config/ConfigPipeline.swift`, S-14) renders the source again once it settles
+([SPEC.md → Push on change](../SPEC.md#push-on-change)). The background agent runs it for the source set in
+Settings, and starts a new one when that setting changes.
+
+- **File events.** `SourceWatcher` (`Config/SourceWatcher.swift`) reads FSEvents through the `FileEvents`
+  protocol. It ignores git's own bookkeeping under `.git/` (except `HEAD`, `refs/` and `packed-refs`, so a
+  commit or a branch switch still counts), `.DS_Store`, and any target Croisquessein writes that sits inside the
+  source. Tests use `FakeFileEvents` and `ManualClock`, never the file system's own latency.
+- **Settle time.** Settings → Config source → settle time, 60 seconds by default. Each change starts the wait
+  again: two edits 20 seconds apart give one render 60 seconds after the second. A change during a render gives
+  one more render a settle time after it.
+- **Each render** writes both targets with one new canary value. Each tool whose target was written gets that
+  value and is **due**: it gets no work until a canary against it passes. A tool whose target was refused or
+  failed is **unconfigured** with the reason, keeps its previous value, and does not stop the other tool.
+- **The commit.** Each render records the source's `git rev-parse HEAD`, marked dirty when `git status
+  --porcelain -- .` lists any change in the source folder (or cannot be read). The generated header writes it
+  the same way, `<sha> (dirty)`. Claude Code reads its rules in place, so a later edit can reach a session that
+  started earlier: its record is marked `readsInPlace`, the commit at render time rather than a version it is
+  known to have seen. The store keeps each tool's latest render (`config_renders`).
+
+```sh
+swift run croisquessein-dev render --scenario Tests/Fixtures/scenarios/config-edit.json --export <tmp>/out.json
+```
+
+runs the real pipeline over a git copy of `Tests/Fixtures/source` on a manual clock: two edits 20 seconds apart,
+then one render 60 seconds after the second. It prints the render with its commit and canary and each tool's
+state (`due`), and exports both, with each tool's eligibility. A config scenario has `edit` and `advance` steps
+([D-27](../DECISIONS.md)).
+
 ## Claude Code sessions
 
 `ClaudeAdapter` (`Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift`) runs one item's session headless and reads
@@ -151,9 +183,9 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
 
 | | |
 | --- | --- |
-| **Command** | `<claude> -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. A hand-off bundle is named at the end of the prompt |
+| **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt |
 | **Working directory** | The item's worktree |
-| **Environment** | Exactly what the caller passes (a `PATH` and a `HOME`), nothing of the app's own; S-25 narrows it to an allowlist. The adapter never reads, copies or stores a provider token |
+| **Environment** | Only the names the [environment policy](#environment) allows from what the caller passes, nothing else of the app's own. The adapter never reads, copies or stores a provider token |
 | **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result`, `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
 
 - **No line is dropped.** A line that is not JSON, a type the parser does not know (`tool_progress`, `system/api_retry`
@@ -167,8 +199,9 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
   any limit is *limit reached* with the last stated reset; a signal nobody sent is *crashed*; the CLI's own error
   result is *failed*; a successful result with exit 0 is *completed*. With no result, output cut off mid-line or a
   clean exit is *crashed* and a non-zero exit is *failed*.
-- **Not yet.** `stop()` throws `stopNotBuilt` until S-18's clean stop. `readUsage()` reads the adapter's
-  `ClaudeUsageSource` ([Usage sources](#usage-sources)); without one it is nil.
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Claude Code's headless documentation says `SIGINT` ends
+  the turn in progress. `readUsage()` reads the adapter's `ClaudeUsageSource` ([Usage sources](#usage-sources));
+  without one it is nil.
 
 **Scenario runs.** `ScenarioRunner` (`Sources/CroisquesseinKit/Scenario/`) runs the real adapter through
 `SystemProcessRunner` against the fake CLI in a scenario's `bin` folder (never a search path), in a fresh temporary
@@ -194,9 +227,9 @@ the same event kinds and totals.
 
 | | |
 | --- | --- |
-| **Command** | `<codex> exec --json <prompt>`, `<codex>` as `CLILocator` found it. Sandbox and approval settings are the user's Codex config; the adapter adds none |
+| **Command** | `<codex> exec --json [--add-dir <path>]… <prompt>`, `<codex>` as `CLILocator` found it, with each path the [environment policy](#environment) lists. Sandbox and approval settings are the user's Codex config; the adapter adds none |
 | **Working directory** | The item's worktree (Codex refuses to run outside a git repository) |
-| **Environment** | As for Claude Code: exactly what the caller passes, a `PATH` and a `HOME`; never a token |
+| **Environment** | As for Claude Code: only the names the [environment policy](#environment) allows; never a token |
 | **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
 
 - **No line is dropped.** `turn.started` carries nothing and gives no event; a reasoning item, a to-do list, an
@@ -205,7 +238,8 @@ the same event kinds and totals.
   limit" and "Quota exceeded. Check your plan and billing details.", arriving in `error` and `turn.failed` events
   (reported once). Codex states the reset in local time as `try again at 3:45 PM` (today) or `try again at Dec 11th,
   2026 3:45 PM`; `try again later` gives a limit with no reset.
-- **Not yet.** `stop()` waits for S-18. `readUsage()` reads the adapter's `CodexUsageSource`
+- **Stopping.** `stop()` is the [clean stop](#clean-stop); Codex documents no other way to end a `codex exec` turn,
+  so `SIGINT` (Ctrl-C) asks it to. `readUsage()` reads the adapter's `CodexUsageSource`
   ([Usage sources](#usage-sources)); without one it is nil.
 
 **Scenario runs** work as for Claude Code, with `"account": "codex"`:
@@ -228,7 +262,7 @@ for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#
 | --- | --- |
 | **Command** | Claude Code: `<claude> -p --output-format stream-json --verbose <question>`. Codex: `<codex> exec --json --skip-git-repo-check <question>`, since the folder is not a git repository. The question is `What is the Croisquessein canary? Reply with the value only.` |
 | **Working directory** | A new empty folder under the temporary folder, removed afterwards, so only the user-level rules (and, for Claude Code, the canary file they import) are loaded |
-| **Environment** | As for the tool's sessions: exactly what the caller passes; never a token |
+| **Environment** | As for the tool's sessions: only the names the [environment policy](#environment) allows; never a token. No path is opened |
 | **Output** | The final reply: the last successful result's text, or the last message. It is trimmed of whitespace and one pair of backticks, then compared with the value last rendered for that tool |
 | **Store** | The `canaries` table: per tool, the value its files carry, when it was rendered, whether its canary is due, and the last canary's start time, the value asked, the answer, passed or failed and why |
 
@@ -246,7 +280,7 @@ for the canary its generated rules carry ([SPEC.md → Canary check](../SPEC.md#
   request while one runs waits for it. Nothing is launched before the first render.
 - **Not yet.** S-14's pipeline calls `rotate` after each render, and the loop asks for due canaries before dispatch
   (S-37, S-42). Until then nothing in the app runs a canary, and the menu shows only stored failures. A canary has no
-  time limit of its own until S-18's clean stop; a hung one leaves its tool due.
+  time limit of its own yet; a hung one leaves its tool due.
 
 **Scenario runs.** A scenario's `canaryValue` is recorded as rendered for both tools, and each `{"canary": {"account":
 …, "stream": …}}` step asks that account through the fake CLI in `bin`, on the scenario's clock:
@@ -322,8 +356,28 @@ the file either way, and F-09's acceptance checks it on a real machine.
 An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
 ledger's figures and history survive a relaunch.
 
+**Cooldown** (S-27, `Ledger/Cooldown.swift`, [D-31](../DECISIONS.md)). A session that ends at its limit gives a
+`LimitError` (`LimitError(provider:at:exit:events:)`), and `Ledger.recordLimit(_:)` cools the account:
+
+- **The window.** The one the message names (Claude Code's "session limit" is the five-hour window, its "weekly
+  limit" the weekly one); otherwise the reported window whose reset is within 30 minutes of the stated one; otherwise
+  the fullest reported window; otherwise the five-hour window.
+- **Until.** The stated reset; otherwise the window's last reported reset, when it is after the error; otherwise the
+  error's time plus the window's length (five hours or seven days).
+- **Precedence.** While cooling, the window reads 100% `inferred` until that reset, whatever the source reports, and
+  the inferred figure is stored in `usage_windows` like any snapshot. `Ledger.eligibility(for:)` answers
+  `cooling until <time>` ([Eligibility](#eligibility)).
+- **The probe.** At or after the reset, the first `refresh()` or `eligibility(for:)` runs one `UsageProbe`: the
+  adapter's `readUsage()`, a file read that costs no tokens. A figure for the window seen at or after the reset that
+  is still 100% or more cools the account again, until that figure's reset (or the window's length from the probe
+  when it states none). Anything else, an older figure included, returns the account to work; a new limit error
+  would cool it again.
+- **Kept.** Each cooling account's cooldown is stored as JSON under `usage.cooldowns` in the `settings` table, so a
+  relaunch keeps it, and `AccountUsage.cooldownLog` lists each cooling and return to work with its reason.
+
 **Doubles.** [`Tests/Fixtures/usage/`](../Tests/Fixtures/usage/): `claude-status-both.json`,
-`claude-status-five-hour.json` and `claude-status-malformed.json`; `codex-sessions/` (two nested sessions, the older
+`claude-status-five-hour.json`, `claude-status-forty.json`, `claude-status-malformed.json`,
+`claude-status-reserve.json` and `claude-status-reset-wait.json`; `codex-sessions/` (two nested sessions, the older
 holding the newest sample, with a `rate_limits: null` line and a cut-off line) and `codex-weekly-only/`. A scenario's
 `readUsage` step reads them through the ledger, with the scenario's `usage` paths taken from its own folder:
 
@@ -332,7 +386,139 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/usage-report
 ```
 
 The export's `usage` lists each account's windows: Claude Code's five-hour at 64% `reported` with its reset and its
-weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`.
+weekly `no data`, and Codex's five-hour at 37.5% and weekly at 18%, both `reported`. With `usage` set, a `run` step
+that ends at a limit records the limit error in the same ledger:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/limit-cooldown.json --export <tmp>/out.json
+```
+
+reads Claude Code's reported 40% (`claude-status-forty.json`), runs the fake Claude into its limit at 12:00:30, and
+probes at the 15:45 reset: the export's `cooldownLog` shows the five-hour window 100% inferred and cooling until
+15:45, then back at work, and its `eligibility` reads `eligible`. With `rules` set too, and any `paused` accounts, the
+export's `eligibilityLog` gives each account's eligibility after every step:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/reserve-pacing.json --export <tmp>/out.json
+```
+
+reads Claude Code's 86% five-hour and 40% weekly (`claude-status-reserve.json`) two days into the week: refused for
+the reserve and for pacing. Once the five-hour window resets at 14:00 only pacing is left, and a day later Claude Code
+is `eligible`. Codex, paused, reads `paused` throughout.
+
+### Eligibility
+
+S-28, `Ledger/Eligibility.swift`, [D-32](../DECISIONS.md). One answer says whether an account may take new work
+now and gives every reason it may not, in this order:
+
+- `paused` (S-08); `unconfigured: <reason>` or `canary due` (S-13); `cooling until <time>` (S-27);
+- `reserve: <window> window at <n>% is above the <r>% reserve`, for each window whose figure is above the account's
+  reserve (default 85%);
+- `pacing: weekly window at <n>% is ahead of its <p>% pace`, when weekly pacing is on (the default) and the weekly
+  share used is above the share of the week gone. The week starts seven days before the weekly window's reset, and
+  the pace grows in a straight line from 0% to 100% across it.
+
+A cooled window is judged by its cooldown alone. A figure whose reset has passed is from the window before and judges
+nothing, and a window with no figure, or a weekly window with no reset, refuses nothing. `Ledger.eligibility(for:)`
+gives the usage reasons, judged under the stored rules each time it is asked, and `AccountUsage.eligibility` keeps the
+last answer (exported as `eligibility` and, when refused, `refusals`). `Ledger.accountEligibility(for:)` adds the pause
+and canary from the store; a store it cannot read refuses the account with `unreadable: <why>`. Nothing here stops a
+running session: crossing the reserve refuses only new work. Settings → Account rules sets each account's reserve and
+pacing, stored as JSON under `usage.rules` in the `settings` table; a rule changed there counts at the next answer.
+
+**Next reset and holding** (S-30, `Ledger/ResetSchedule.swift`, [D-33](../DECISIONS.md)). Each account's
+`nextReset` is the earliest reset still ahead among its windows, the cooled window's included, kept with its
+eligibility and exported as `nextReset`. `Ledger.itemWait(accounts:)` says what a ready item waits for, among the
+accounts that could take it: `eligible on <accounts>` when any may take it now; otherwise
+`held until <time> for <account>`, the earliest moment one of them would be let take it; otherwise
+`held: no known reset`. An account is let take it once every refusal has cleared: a cooldown at its end, a window over
+its reserve at that window's reset, and pacing when the week's share gone reaches the share used. A reset of a window
+that refuses nothing releases nothing, and a pause, an unconfigured or due canary, an unreadable store or a blocking
+window with no reset ahead is no reset's to clear. Choosing among eligible accounts is S-37's. With `rules` set, a
+scenario's `eligibilityLog` gives each account's `nextResets` and the `itemWait` after every step too:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/reset-wait.json --export <tmp>/out.json
+```
+
+reads Claude Code's 90% five-hour window resetting at 15:00 and its 20% weekly window resetting at 14:00
+(`claude-status-reset-wait.json`), then runs the fake Codex into its limit, cooling it until 15:45. The item is held
+until 15:00 for Claude Code; the weekly reset at 14:00 releases nothing, and at 15:00 the item is `eligible on
+claude-code`.
+
+## Clean stop
+
+`CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`
+([SPEC.md → Safety](../SPEC.md#safety)). It never kills by name: every signal goes through the session's
+`RunningProcess`, which `SystemProcessRunner` sends to the negative id of the session's own process group, and
+never after that process has been reaped.
+
+1. **Interrupt.** `SIGINT` to the session's group, which is how both CLIs are asked to end a headless turn.
+2. **Grace period.** Wait on the clock for the session to exit: Settings → Runs → Grace period, stored with the
+   command below as JSON under `stop.settings` in the `settings` table. SPEC.md names no default; Croisquessein's is
+   10 seconds.
+3. **Verification stop.** Run the session's verification-stop command once, whether or not the CLI has exited, so its
+   build lease and simulator are released. A failure is logged with its reason and the stop carries on.
+4. **Kill.** If the session is still running, `SIGKILL` to its group, then wait up to one more grace period for it
+   to end. The runner never signals a group again once its leader has been reaped, so a process left in the group
+   can keep the session's output open; the stop then ends with the step `output still open` and no exit.
+
+The report lists each step with the clock's time, the grace period, whether the group was killed, the verification
+stop's result and the exit. Classified with `stopRequested: true`, a stopped session is *killed* unless it had already
+completed.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Runs → Verification stop command, a template such as `verify-app.sh --stop --repo {worktree}`. `{worktree}` becomes the session's worktree path in single quotes. Empty means none: the step reads `not set` |
+| **How it runs** | `/bin/sh -c <command>` in the home folder |
+| **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
+| **Time limit** | 60 seconds on the injected clock, then the command's process group is killed and the step reads failed |
+| **Output** | `stopped` (exit 0), or `failed` with the exit status and the first line of standard error, the signal, or why it could not start |
+
+**Doubles.** `Tests/Fixtures/bin/verify-stop` records its arguments to `$HOME/verify-stop.log`, and `--fail` makes it
+fail ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#verification-stop)). The fake CLIs' `#hang`
+directive keeps a session running, and `stubborn.jsonl` ignores `SIGINT` before it hangs. A scenario's `start` step
+launches a session and waits for its first message; a `stop` step stops it with the scenario's `gracePeriod` and
+`verificationStop`, advancing the clock through the grace period, and `"sibling": true` starts a process outside the
+session's group first:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubborn.json --export <tmp>/out.json
+```
+
+prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
+
+## Environment
+
+`EnvironmentPolicy` (`Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`) is what a session's CLI may see
+([SPEC.md → Safety](../SPEC.md#safety)). Each adapter launches through its own policy: the child's environment holds
+only the allowlisted names its caller's environment sets, and each listed path is opened with the CLI's directory
+permission option. The working directory is always the session's worktree. Each CLI keeps its normal config folder,
+so `HOME` passes through and the CLI signs in, and finds its hooks and skills, there.
+
+| | |
+| --- | --- |
+| **Variables, both CLIs** | `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR`, `USER`, when set |
+| **Variables, per CLI** | Claude Code: `CLAUDE_CONFIG_DIR`. Codex: `CODEX_HOME`. Each is set only when the user moved the CLI's config folder |
+| **Never passed** | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_REFRESH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, even when added in Settings: Croisquessein never reads, copies or stores a provider token |
+| **Paths** | None by default. Each listed path becomes `--add-dir <path>`, which both CLIs take: Claude Code to read and edit files there, Codex as a workspace root beside the working directory |
+| **Settings** | Settings → Environment, per CLI: variable names separated by spaces, commas or new lines, and paths one per line, with `~` for the home folder. A name that is not a valid variable name, or a path that is not absolute, is ignored. Stored as JSON under `environment.settings` in the `settings` table |
+
+Shared scripts, run and evidence folders, lease state, simulator tools and the git credentials a session pushes with
+are listed in Settings, not opened wholesale. A session that pushes over SSH needs `SSH_AUTH_SOCK` added; one that
+uses `gh` with a token in the environment needs `GH_TOKEN` added.
+
+**Doubles.** The fake CLIs' `#env NAME…` prints named variables and `#env-names` prints every name in the child's
+environment, without values ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#replaying-a-stream)). A
+scenario's `inherited` stands for Croisquessein's own environment and its `environment` for Settings → Environment;
+the fixture variable `CROISQUESSEIN_FIXTURE` is allowed on top:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/env-print.json --export <tmp>/out.json
+```
+
+The export's session shows `env-names: CROISQUESSEIN_ADDED CROISQUESSEIN_FIXTURE HOME LANG PATH`, the unlisted
+variable and the provider token unset, the worktree as its working directory, and both paths as `--add-dir` arguments.
 
 ## Worktrees
 
@@ -344,6 +530,7 @@ and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-of
 | --- | --- |
 | **Commands** | In the repository's main checkout: `git fetch --quiet origin`, `git rev-parse --verify --quiet <base>^{commit}`, `git worktree add --quiet -b croisquessein/<item> <root>/<repo>-<item> <commit>` (or, when the branch was kept from an earlier worktree, `git worktree add --quiet <folder> croisquessein/<item>`) and `git worktree remove <folder>`. In the worktree: `git status --porcelain=v1 --untracked-files=all` |
 | **Root** | Settings → Worktrees → Worktree folder, stored as JSON under `worktrees.settings` in the `settings` table. Empty means `Worktrees` in Croisquessein's Application Support folder; `~/` is the user's home |
+| **Timing** | Settings → Worktrees → Snapshot interval (minutes, default 3) and Abandoned after (days, default 7), stored in the same JSON as `snapshotMinutes` and `abandonDays`. Settings stored before S-20 read both as their defaults |
 | **Environment** | `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin` and the user's `HOME`, so fetching finds their git config and credential helper. Nothing else |
 | **Store** | The `worktrees` table: repository, item, path, branch, base ref, base commit, created and removed times. A removed worktree's row stays, with its removal time |
 
@@ -353,7 +540,10 @@ and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-of
   remote has done since. A worktree survives account changes.
 - **Removal.** Only when the caller says the item is confirmed landed (S-41 confirms it on the remote) and the
   worktree is clean, untracked files included. A dirty one stays, and the answer names its changed files. The branch
-  is always kept. Removing an abandoned worktree waits for S-20, which snapshots it first.
+  is always kept.
+- **Abandoned.** `removeIfAbandoned` takes the end of the item's last session (none: the worktree's creation). Once
+  the abandon time has passed, the worktree gets a final snapshot and is removed with `git worktree remove --force`,
+  dirty or not; its branch and snapshot ref stay. Before then the answer is `notAbandoned`.
 - **Item ids** name a branch and a folder, so only letters, digits, `.`, `_` and `-` are accepted.
 - **Doubles.** `TempRepo` (`Sources/CroisquesseinTestSupport/`) makes a bare origin with one commit on `master` and
   a clone, with git given a home of its own so the user's git config never reaches a test. A scenario's `worktree`
@@ -365,6 +555,37 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/worktree-bas
 
 prints the worktree's path, branch and base commit, then, after the landed step, `removed, worktree gone, branch
 croisquessein/S-900 kept`.
+
+### Snapshots
+
+`Snapshotter` (`Sources/CroisquesseinKit/Worktrees/Snapshotter.swift`) checkpoints an item's worktree without the
+agent knowing ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off), [D-26](../DECISIONS.md)).
+
+| | |
+| --- | --- |
+| **Ref** | `refs/croisquessein/snapshots/<item>`, in the main repository, so it outlives the worktree. Not `refs/croisquessein/<item>`, which would make the branch's short name `croisquessein/<item>` ambiguous |
+| **Commands** | In the worktree: `git rev-parse --path-format=absolute --git-path index`, then, with `GIT_INDEX_FILE` set to a temporary copy of that index, `git add --all` and `git write-tree`; `git commit-tree --no-gpg-sign <tree> -m "Snapshot of <item> (<reason>)" -p <parent>` and `git update-ref -m <message> <ref> <commit> <previous>` |
+| **Commit** | Author and committer `Croisquessein <snapshots@croisquessein.invalid>`, dated by the clock, so no git identity or signing setup of the user's is needed. Parent: the previous snapshot, or the worktree's `HEAD` for the first |
+| **When** | Every snapshot interval while the item runs (`watch`), and when its CLI exits (`snapshotting(_:worktree:every:)` wraps the session and snapshots before passing its `.exit` on, so a clean stop is covered), and before an abandoned worktree is removed |
+
+- **Untouched.** Only the temporary index is written to: the branch, the real index (staged changes included) and
+  the agent's commits stay as they were.
+- **Content.** Everything git does not ignore, untracked files included. A worktree whose tree matches the last
+  snapshot (before the first, its `HEAD`) adds nothing.
+- **Never pushed.** Croisquessein pushes nothing, and a branch push, `--all` or `--tags`, sends no
+  `refs/croisquessein/` ref.
+- **Moved safely.** `update-ref` names the previous snapshot as the expected old value, so two snapshots racing
+  cannot drop one.
+- **Scenario.** An `edit` step writes a file in an item's worktree; from then on an `advance` that reaches the interval
+  takes a snapshot, and an `exit` step stands for the CLI exiting:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/snapshot-edits.json --export <tmp>/out.json
+```
+
+prints each attempt (`advance 120s: interval S-900, snapshot <commit> (3 files)`, `advance 180s: interval S-900,
+unchanged`, `exit S-900: exit S-900, snapshot <commit> (4 files)`), then `git log` of
+`refs/croisquessein/snapshots/S-900`, the two snapshots above the base commit.
 
 ## Work source
 
@@ -465,6 +686,66 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 (every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
+
+## Remote CI queue
+
+The remote CI adapter runs a command the user sets that prints the account's remote CI queue: per runner kind, the
+jobs running, the jobs queued and when the oldest queued job was queued ([SPEC.md → Remote
+CI](../SPEC.md#usage-ledger-and-session-rules)). The reference setup's command reads the GitHub Actions runs of the
+account's repositories with its own login, so Croisquessein holds no forge token. Code:
+`Sources/CroisquesseinKit/Forge/RemoteCI.swift` and `RemoteCIAdapter.swift`; the state views read is
+`RemoteCIState` in the snapshot's `remoteCI`.
+
+| | |
+| --- | --- |
+| **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. Until the saturation hold (S-70) starts it, nothing in the app runs the loop |
+| **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "runnerKinds": [
+    { "name": "macos-latest", "running": 5, "queued": 12, "oldestQueuedAt": "2026-12-10T10:55:00Z" },
+    { "name": "ubuntu-latest", "running": 2, "queued": 0 }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `name` | yes | The runner label a workflow's `runs-on` asks for (`macos-latest`, `xcode-27`), not empty, unique in the list |
+| `running`, `queued` | yes | Jobs running and queued on that kind, 0 or more |
+| `oldestQueuedAt` | when `queued` is above 0 | When the oldest queued job was queued, ISO 8601 |
+
+- **The oldest wait is Croisquessein's.** It is the time from `oldestQueuedAt` to the moment the command was read,
+  on the injected clock, so the command never needs to know the time. A kind with nothing queued has no wait.
+- **No data is never zero.** With no command, before the first good read, or for a kind the command does not list,
+  the kind reads `no data` with no figures at all. A command should list every kind it watches, with zeros when idle.
+- **A failing command never leaves a silent stale queue.** A non-zero exit (with its standard error), a signal, the
+  time limit or output that is not a queue records the failure and when it happened; the last good reading is kept,
+  marked stale, with its age. A command that has never succeeded reads *failed*. Changing the command drops the old
+  reading and reads at once.
+- **A bad row is refused, the rest kept**, as for the work source: a row missing a field, with a negative count,
+  queued jobs but no `oldestQueuedAt`, or an earlier row's name is listed in `refused` with its position and reason.
+  Unknown fields are ignored.
+
+**Doubles.** `Tests/Fixtures/bin/ci-queue` prints the fixture file named by its first argument from
+[`Tests/Fixtures/forge/`](../Tests/Fixtures/bin/README.md#remote-ci-command): `ci-saturated.json` (macOS 12 queued,
+the oldest since 10:55) and `ci-idle.json` (nothing queued). Tests also drive the adapter through `FakeProcessRunner`
+and `ManualClock`; none runs `gh` or reaches the network. A scenario's `readRemoteCI` step reads one fixture through
+`RemoteCI`, and the export's `remoteCI` records the queue after every step from then on:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/remote-ci.json --export <tmp>/out.json
+```
+
+The export shows the saturated reading (`macos-latest` 5 running, 12 queued, a 3900-second wait, `reported`) at ages
+0 and 90 seconds, then the idle one at ages 0 and 180.
 
 ## Background agent
 

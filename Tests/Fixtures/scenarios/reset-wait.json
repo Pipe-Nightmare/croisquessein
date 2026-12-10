@@ -1,0 +1,21 @@
+{
+  "account": "codex",
+  "item": "S-930",
+  "prompt": "Add a greeting to README.md.",
+  "stream": "../streams/codex-limit.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "usage": {
+    "claudeStatusFile": "../usage/claude-status-reset-wait.json",
+    "codexSessions": ""
+  },
+  "rules": {},
+  "steps": [
+    { "readUsage": true },
+    { "advance": 30 },
+    { "run": true },
+    { "advance": 7170 },
+    { "advance": 3600 }
+  ]
+}

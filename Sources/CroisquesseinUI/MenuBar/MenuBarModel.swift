@@ -27,8 +27,15 @@ public final class MenuBarModel {
     public private(set) var configSettings = ConfigSettings()
     public private(set) var workSourceSettings = WorkSourceSettings()
     public private(set) var worktreeSettings = WorktreeSettings()
+    public private(set) var remoteCISettings = RemoteCISettings()
+    /// Settings → Account rules (S-28).
+    public private(set) var accountRules = AccountRules()
     /// Each tool's canary, as the service last reported it (S-13).
     public private(set) var config = ConfigState()
+    /// Settings → Runs (S-18).
+    public private(set) var stopSettings = StopSettings()
+    /// Settings → Environment (S-25).
+    public private(set) var environmentSettings = EnvironmentSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -106,6 +113,10 @@ public final class MenuBarModel {
             configSettings = answer.configSettings
             workSourceSettings = answer.workSourceSettings
             worktreeSettings = answer.worktreeSettings
+            stopSettings = answer.stopSettings
+            environmentSettings = answer.environmentSettings
+            remoteCISettings = answer.remoteCISettings
+            accountRules = answer.accountRules
         }
     }
 
@@ -153,6 +164,34 @@ public final class MenuBarModel {
     public func setWorktreeSettings(_ settings: WorktreeSettings) -> Task<Void, Never> {
         worktreeSettings = settings
         return write(.setWorktreeSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runs at once, then stores it.
+    @discardableResult
+    public func setStopSettings(_ settings: StopSettings) -> Task<Void, Never> {
+        stopSettings = settings
+        return write(.setStopSettings(settings)) {}
+    }
+
+    /// Takes Settings → Environment at once, then stores it.
+    @discardableResult
+    public func setEnvironmentSettings(_ settings: EnvironmentSettings) -> Task<Void, Never> {
+        environmentSettings = settings
+        return write(.setEnvironmentSettings(settings)) {}
+    }
+
+    /// Takes Settings → Remote CI at once, then stores it (S-69).
+    @discardableResult
+    public func setRemoteCISettings(_ settings: RemoteCISettings) -> Task<Void, Never> {
+        remoteCISettings = settings
+        return write(.setRemoteCISettings(settings)) {}
+    }
+
+    /// Takes Settings → Account rules at once, then stores it (S-28).
+    @discardableResult
+    public func setAccountRules(_ rules: AccountRules) -> Task<Void, Never> {
+        accountRules = rules
+        return write(.setAccountRules(rules)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

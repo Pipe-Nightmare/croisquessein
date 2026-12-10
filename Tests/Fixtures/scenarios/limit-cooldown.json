@@ -1,0 +1,21 @@
+{
+  "account": "claude-code",
+  "item": "S-902",
+  "prompt": "Add a greeting to README.md.",
+  "stream": "../streams/claude-limit.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "usage": {
+    "claudeStatusFile": "../usage/claude-status-forty.json",
+    "codexSessions": ""
+  },
+  "steps": [
+    { "readUsage": true },
+    { "advance": 30 },
+    { "run": true },
+    { "readUsage": true },
+    { "advance": 13470 },
+    { "readUsage": true }
+  ]
+}
