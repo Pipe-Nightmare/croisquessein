@@ -9,9 +9,38 @@ public struct WorktreeSettings: Codable, Equatable, Sendable {
     /// `Worktrees` inside Croisquessein's Application Support folder, never a maintainer path.
     public var root: String
 
-    public init(root: String = "") {
+    /// Minutes between a running item's snapshots (S-20). SPEC's default is 3.
+    public var snapshotMinutes: Int
+
+    /// Days without a session after which an item's worktree counts as abandoned, is snapshotted
+    /// and removed (S-20; D-26 sets the default).
+    public var abandonDays: Int
+
+    public static let defaultSnapshotMinutes = 3
+    public static let defaultAbandonDays = 7
+
+    public init(
+        root: String = "", snapshotMinutes: Int = WorktreeSettings.defaultSnapshotMinutes,
+        abandonDays: Int = WorktreeSettings.defaultAbandonDays
+    ) {
         self.root = root
+        self.snapshotMinutes = snapshotMinutes
+        self.abandonDays = abandonDays
     }
+
+    /// Settings stored before a field existed read it as its default.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        root = try values.decodeIfPresent(String.self, forKey: .root) ?? ""
+        snapshotMinutes = try values.decodeIfPresent(Int.self, forKey: .snapshotMinutes) ?? Self.defaultSnapshotMinutes
+        abandonDays = try values.decodeIfPresent(Int.self, forKey: .abandonDays) ?? Self.defaultAbandonDays
+    }
+
+    /// The watcher's interval, at least a minute.
+    public var snapshotInterval: Duration { .seconds(max(1, snapshotMinutes) * 60) }
+
+    /// How long a worktree may go without a session before it is abandoned, at least a day.
+    public var abandonAfter: Duration { .seconds(max(1, abandonDays) * 86_400) }
 
     /// The root as a folder: `root` with `~` resolved against `home`, or `Worktrees` in `support`
     /// (Croisquessein's Application Support folder) when it is empty.
@@ -62,6 +91,8 @@ public enum WorktreeRemoval: Equatable, Sendable {
     case removed
     /// The item is not confirmed landed, so its worktree stays.
     case notLanded
+    /// The item has had a session within the abandon time, so its worktree stays.
+    case notAbandoned
     /// The worktree has changes, named here, so it stays.
     case dirty(files: [String])
     /// Croisquessein has no live worktree for the item.
@@ -85,7 +116,7 @@ public enum WorktreeError: Error, Equatable, CustomStringConvertible {
 /// One worktree and branch per item (SPEC.md, Execution → Worktrees). The branch is
 /// `croisquessein/<item>` and the folder `<root>/<repo>-<item>`. A worktree survives account
 /// changes and is removed only once its item is confirmed landed and it is clean; its branch is
-/// always kept. Removing an abandoned worktree waits for S-20, which snapshots it first.
+/// always kept. An abandoned worktree is snapshotted first (S-20), then removed even when dirty.
 public struct WorktreeManager: Sendable {
     public let git: Git
     public let store: Store
@@ -145,6 +176,27 @@ public struct WorktreeManager: Sendable {
         let files = changes.compactMap { line in line.count > 3 ? String(line.dropFirst(3)) : nil }
         guard files.isEmpty else { return .dirty(files: files) }
         try await git.run(["worktree", "remove", folder.path], in: repository)
+        try await store.markWorktreeRemoved(item: item, repository: repository.path, at: clock.now)
+        return .removed
+    }
+
+    /// Removes the item's worktree once it is abandoned: no session for `after` since
+    /// `lastSession` (nil: since the worktree was made). A final snapshot goes to
+    /// `refs/croisquessein/snapshots/<item>` first, so the worktree is removed even when dirty and nothing
+    /// git does not ignore is lost. Its branch and snapshot ref are kept.
+    public func removeIfAbandoned(
+        _ item: String, in repository: URL, lastSession: Date?, after: Duration, snapshotter: Snapshotter
+    ) async throws -> WorktreeRemoval {
+        guard let record = try await store.liveWorktree(item: item, repository: repository.path) else { return .unknown }
+        let since = max(lastSession ?? record.createdAt, record.createdAt)
+        guard clock.now.timeIntervalSince(since) >= after.timeInterval else { return .notAbandoned }
+        let folder = URL(fileURLWithPath: record.path, isDirectory: true)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            _ = try await snapshotter.snapshot(item, worktree: folder, reason: .abandoned)
+            try await git.run(["worktree", "remove", "--force", folder.path], in: repository)
+        } else {
+            try await git.run(["worktree", "prune"], in: repository)
+        }
         try await store.markWorktreeRemoved(item: item, repository: repository.path, at: clock.now)
         return .removed
     }
