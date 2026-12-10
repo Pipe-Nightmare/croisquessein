@@ -1,0 +1,54 @@
+Sources/CroisquesseinUI/Capture/Renderer.swift
+  s_b5171578e83101::t_11fc7210ccf6ed 76-80
+  s_b5171578e83101::t_11f409a9d52f0f 108-110
+  s_b5171578e83101::t_eef6403e14f0bb 1-49,51-69,71,73-75,81-100,102-107,111-119
+  s_b5171578e83101::t_33a819b77230ce 50
+  s_b5171578e83101::t_d4e0154b45a978 70
+  s_b5171578e83101::t_fe9a01d7b9a4f4 72
+  s_b5171578e83101::t_34315a10d70101 101
+App/Croisquessein/CroisquesseinApp.swift
+  s_b5171578e83101::t_6d954fc15e9785 9
+LANES.md
+  s_b5171578e83101::t_7c1fd5da13c0f4 13,18-19
+SLICES.md
+  s_b5171578e83101::t_7c1fd5da13c0f4 119
+Sources/CroisquesseinUI/Capture/Capture.swift
+  s_b5171578e83101::t_5c50a49c65a50f 1-149
+Sources/CroisquesseinUI/Capture/ViewCatalog.swift
+  s_b5171578e83101::t_67f3750aa5bf96 1-57
+docs/DEVELOPMENT.md
+  s_b5171578e83101::t_804da0e2aee855 73-89
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_b5171578e83101::t_49d21156886a7c 1-86
+Sources/croisquessein-dev/CaptureCommand.swift
+  s_b5171578e83101::t_da5d2ba26cacf9 6
+  s_b5171578e83101::t_966baa3f4799d0 1-5,7-14
+Sources/croisquessein-dev/main.swift
+  s_b5171578e83101::t_1958579438a38d 20
+Sources/CroisquesseinUI/MainWindow.swift
+  s_b5171578e83101::t_71875e3d9b2427 52-55
+  s_b5171578e83101::t_57640b335563c2 1-51,56-89
+Package.swift
+  s_b5171578e83101::t_92373443e89334 27
+Tests/CroisquesseinUITests/CaptureTests.swift
+  s_b5171578e83101::t_aa99bc12cd7258 128-145
+  s_b5171578e83101::t_80e04c57b15ea5 1-127,146-187
+Tests/Fixtures/state/empty.json
+  s_b5171578e83101::t_7c1fd5da13c0f4 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d16b141146e08fb0150c4664f55f2af3b91d124",
+  "prompts": {},
+  "sessions": {
+    "s_b5171578e83101": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_0f2aefa9-c05a-4214-8c2a-89744bf7d40c",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Greg Raine <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
