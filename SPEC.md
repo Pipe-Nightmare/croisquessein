@@ -191,6 +191,16 @@ source and time, and the UI shows which one a figure came from.
 **Capacity profiles** learn, per account, how much work fits in a window (tokens before a limit,
 items of each tier completed), starting from a configured guess.
 
+**Remote CI:** a repository that lands through CI shares its runners with every other repository
+on the account; free macOS runners are few, and a queue of other work delays every landing behind
+it. A remote CI command (a setting; the reference setup's reads the account's running and queued
+GitHub Actions jobs) reports, per runner kind, the jobs running, the jobs queued and the oldest
+wait, tagged with its source and read every few minutes. While the queue for the runner kind a
+repository needs is longer than a threshold (a setting), Croisquessein starts no new item there,
+naming "remote CI saturated"; running sessions are never stopped by it. Each pull request's wait
+for a runner is recorded with its item, and the Accounts view shows remote CI beside the
+accounts.
+
 **Reset-aware scheduling:** the ledger knows each next reset; an unattended run can start at a
 chosen reset; ready items no account can take wait for the earliest suitable reset rather than
 going to an ineligible account; the menu bar shows the next reset and the best account now.
@@ -260,12 +270,47 @@ account whose remaining budget fits.
 | --- | --- |
 | landed | confirm on the remote (`rev-list --count origin/master..HEAD` is 0, or the repository's queue says landed), then close |
 | queued | follow the repository's merge queue; on rejection, a repair worker gets the branch, blocker and log |
+| pull request | follow it on the forge until merged ([Pull request landings](#pull-request-landings)) |
+| held | the result only records tracker state; kept for one combined landing ([Held results](#held-results)) |
 | built | hold for acceptance; dependents may build stacked on it but never land first |
 | blocked | wait on the named blocker; escalate if it outlasts the bound |
 | deferred | the worker wrote a `D-NN`; park the item and dependents, notify, continue |
 | escalated, failed | mark the row and move on |
 
 The previous receipt's traps section goes to the next worker on the same repository unedited.
+
+### Pull request landings
+
+A repository whose `master` is protected lands by pull request, usually squash-merged by GitHub
+once its check passes. A squash merge writes a new commit, so the branch's own commits never reach
+`master` and `rev-list --count origin/master..HEAD` never prints 0: a landed check would call every
+real landing a failure. For a pull request the forge is the authority. A pull request status
+command (a setting; the reference setup's wraps `gh pr view`) prints its state, its checks and
+whether auto-merge is set:
+
+- **merged:** confirmed once a fetch shows the merge commit on `origin/master`, then closed;
+- **closed unmerged:** a failed landing;
+- **check failed:** a repair item with the branch, the failing check and its log;
+- **check cancelled, or branch behind:** the update command (a setting; the reference setup's wraps
+  `gh pr update-branch --rebase`) brings the branch up to date and starts a fresh check; a refusal
+  or a third update makes a repair item;
+- **open with no auto-merge set:** an inbox entry, since nothing will merge it;
+- **waiting:** checked every few minutes. A waiting pull request holds no account and no worker
+  slot.
+
+A queued auto-merge is never a landing. Croisquessein updates a branch only through the forge,
+never by pushing to it.
+
+### Held results
+
+A worker whose only change records tracker state (a blocker found, a row updated) need not land
+it alone: the brief's instruction (a setting) asks it to commit and stop with outcome *held*.
+Croisquessein checks the held branch's diff touches only tracker files (patterns, a setting); one
+that touches anything else goes to the inbox instead. At a milestone, or once three results are
+held (a setting), it cherry-picks them onto one branch from `origin/master` in its own worktree;
+any that conflict stay apart. It then dispatches one tier-1 landing item for the combined branch,
+and each conflicting one, through the repository's own landing. Croisquessein builds the branch;
+a worker lands it.
 
 **Stop conditions:** the agreed bound (count or wall clock); nothing eligible (a wait, rechecked
 every 30–60 minutes for up to 12 hours, when rows wait on a ruling); two consecutive escalations
@@ -349,6 +394,11 @@ escalation and hand-off rates, tokens per completed item, time lost to cooldowns
 The aim is a monthly answer to "which subscriptions earn their keep". Every session records its
 config commit; metrics split by commit so a rules or skill change can be compared before and after.
 
+**Replay:** every decision records the inputs it was made from (the queue's order, each account's
+eligibility and ledger figures, the settings in force). A past run can then be replayed against
+changed settings, and the export lists every decision that would have gone differently, with both
+reasons. It answers "what would a 70% reserve have done last night" before the setting is changed.
+
 ## Continuous improvement
 
 Every item is a chance to make the next one cheaper. Croisquessein measures where an item cost
@@ -376,7 +426,9 @@ After capture on exit, a session's tokens, duration, lease time and tool-call co
 compared with the median of the same class and tier over the last 30 days. A figure over its
 factor (default 2×) is a flag carrying the figure and the median; with fewer sessions than the
 metrics minimum there is no flag, and the record says so. An escalation, a hand-off and a failed
-or crashed exit are flags in their own right. A measured flag's target is the item's class, since
+or crashed exit are flags in their own right. So is a push refused by branch protection: a
+rules-and-skills flag whose target is the repository's instruction file, because an instruction
+the remote now refuses will refuse every worker that follows it. A measured flag's target is the item's class, since
 the class's prompt template and skill are what its figures speak to.
 
 ### Improvement notes
@@ -396,7 +448,7 @@ Each note and flag has a fingerprint: its category and its normalised target (a 
 the repository, names lowercased). One sighting is noise. A note's fingerprint seen on three items
 (a setting) within 30 days becomes an **improvement candidate** holding every sighting's evidence;
 a measured flag counts only when three consecutive items of its class carry it, since one outlier
-in three is ordinary spread. An item counts once however many of its sessions saw the same thing.
+in three is ordinary spread. A refused push is a fact, not spread, and counts as a note does. An item counts once however many of its sessions saw the same thing.
 Candidates go to the inbox and into the next milestone digest, and never stop a run.
 
 ### Filing and its turn
@@ -445,7 +497,7 @@ is a new issue or slice ([D-25](DECISIONS.md)).
 | View | Shows | Actions |
 | --- | --- | --- |
 | Board | The queue as columns by class and lane; colour by tier, badge by status; dependency lines on hover | Drag onto an account, Dispatch, change tier, park |
-| Accounts | One card per account: usage per window with its source, reset countdown, workers in use, config status | Pause, resume, set rules, run canary |
+| Accounts | One card per account: usage per window with its source, reset countdown, workers in use, config status; remote CI's running and queued jobs | Pause, resume, set rules, run canary |
 | Sessions | Live sessions: item, account, elapsed, tokens, output tail, diffstat, lease state | Stop cleanly, open worktree |
 | Inbox | Items needing a human, newest first | Answer, requeue, re-tier, drop; accept or drop an improvement candidate |
 | Decision log | Every decision and its reason, filterable by run, item, account | Jump to item or session |
@@ -471,6 +523,8 @@ Croisquessein adds accounts and a mechanical parent; everything else it calls. I
 | Owed decisions and writing a ruling | `decisions-owed.sh`, `decision-resolve.sh` |
 | Builds, tests, simulators | `build-lease.sh`, `verify-app.sh`, used by workers as today |
 | Lease state for runaway detection | `build-lease-status.sh`, read only |
+| Pull request state and updating its branch | wrappers over `gh pr view` and `gh pr update-branch` |
+| Remote CI queue | a wrapper over the GitHub Actions runs of the account's repositories |
 | Stopping a session's verification | `verify-app.sh --stop --repo <worktree>` |
 | Delivery figures per app | `scoreboard.py` |
 | Rendering config to Codex | replaces `link-agent-clients.sh` |
@@ -478,8 +532,8 @@ Croisquessein adds accounts and a mechanical parent; everything else it calls. I
 These scripts are private to the maintainer's machines. Every one sits behind an adapter with
 a fixture double, so Croisquessein builds and tests from a fresh public clone.
 
-**Landing:** each repository lands as its own instructions say (a merge queue, a gate, tagged
-versions, or fetch, rebase and push). The worker lands; Croisquessein confirms on the remote.
+**Landing:** each repository lands as its own instructions say (a merge queue, a pull request
+merged by the forge, a gate, tagged versions, or fetch, rebase and push). The worker lands; Croisquessein confirms on the remote.
 
 **Signalbox** is separate and not a dependency. Workers label their build leases with the item,
 so Signalbox can title the jobs Croisquessein started; any closer link is optional.
@@ -498,7 +552,7 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
    accounts, sessions and decision log; menu bar item; automatic account choice. Exit: a limit
    error puts the account into cooldown and the board shows the correct reset.
 4. **Unattended work loop** — work source, order, gates, outcomes, landing confirmation, stop
-   conditions, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
+   conditions, pull request landings, held results, remote CI, replay, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
    notifications, morning summary, metrics, continuous improvement. Exit: an overnight run on one repository across both
    accounts finishes with every decision logged, every landing confirmed, nothing lost.
 5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work

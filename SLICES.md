@@ -1,10 +1,12 @@
 # Croisquessein — Slices
 
-These sixty-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
+These seventy-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
 an unattended run works one repository's backlog across Claude Code and Codex, checkpoints and hands work between
 them, stops runaways, keeps its own usage rules, and shows all of it on a designed board, with an inbox, notifications
-and metrics; recurring friction is raised as improvements, each checked against the figure it meant to move. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
+and metrics; recurring friction is raised as improvements, each checked against the figure it meant to move; landings by pull
+request are followed to the merge, remote CI is respected, tracker-only results land together, and a past run can be
+replayed against new settings. No slice releases, notarises or uploads anything. Spec: [`SPEC.md`](SPEC.md), which wins where this file
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
@@ -180,6 +182,16 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-64 | A filed improvement gets its turn each milestone | In a fixture run of ten slices and one filed improvement chore, the improvement runs sixth, straight after the five-item milestone, logged as "improvement turn"; with the turn setting at 0 it waits at its rank | S-40; S-44; S-63 | | LOOP |
 | S-65 | Each accepted improvement is checked against its figure | From fixture sessions around accepted improvements, the export reads "moved" with baseline and after figures for a tokens fix, "not moved" for an unchanged tooling fix, and "too few items" for one with four items since | S-14; S-55; S-63 | | LOOP |
 | S-66 | The Metrics view shows each improvement against its baseline | The Metrics capture pair lists each accepted improvement with category, target, baseline, after figure and verdict, a "not moved" as plainly as a "moved", and Mark landed on one waiting for its change | S-56; S-65 | | INTERFACE |
+| S-67 | A pull request is followed until it merges | A fixture item whose receipt names pull request 12 closes only once the fixture forge reports it merged and its merge commit is on `origin/master`; closed unmerged is a failed landing, a failed check makes a repair item, and no auto-merge raises an inbox entry | S-41; S-51 | | LOOP |
+| S-68 | A stalled pull request is brought up to date | A fixture pull request whose latest check was cancelled gets one update through the fixture forge and then merges; a refused update, or a third stall, makes a repair item instead | S-67 | | LOOP |
+| S-69 | The account's remote CI queue is read | From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero | S-09 | | LOOP |
+| S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | LOOP |
+| S-71 | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | | INTERFACE |
+| S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | LOOP |
+| S-73 | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | | LOOP |
+| S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | LOOP |
+| S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | LOOP |
+| S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | LOOP |
 
 ### S-06 — A beautiful README
 
@@ -1557,6 +1569,333 @@ The section's layout is covered by the captures, not tests.
 look.* Acceptance note: Greg accepts a real candidate raised by a real run, and later reads its verdict here.
 
 **Out of scope** New figures beyond SPEC's categories.
+
+---
+
+### S-67 — A pull request is followed until it merges
+
+**Feature** F-20 — Pull request landings.
+
+**Owns** new `Sources/CroisquesseinKit/Forge/PullRequestAdapter.swift` (protocol and command adapter),
+`Forge/PullRequestFollower.swift`; `Loop/Outcome.swift` (the pull request outcome); new
+`Store/Migrations/M00xPullRequests.swift` and its line in `Schema.swift`; `Inbox/InboxItem.swift` (an "awaiting merge"
+kind; INTERFACE's file, taken when no INTERFACE slice touching it is in flight); new
+`Sources/CroisquesseinUI/Settings/PullRequestSettingsSection.swift`, `Resources/PullRequestSettings.xcstrings`, and its
+line in `SettingsView.swift`; new `Tests/Fixtures/bin/pr-status` (prints the next state of a scripted sequence),
+`Tests/Fixtures/forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`,
+`Tests/Fixtures/receipts/pull-request.md`, `Tests/Fixtures/scenarios/pr-landing.json`; `docs/ADAPTERS.md` (the pull
+request status contract); new `Tests/CroisquesseinKitTests/PullRequestTests.swift`.
+
+**Context** [Pull request landings](SPEC.md#pull-request-landings). [D-18](DECISIONS.md) is this repository's own
+landing and the reference setup's shape: `gh pr merge --squash --auto`. The trap that makes this slice necessary: a
+squash merge writes a new commit, so S-41's `rev-list --count origin/master..HEAD` never prints 0 for a real landing.
+Confirm by the merge commit the status command reports: after a fetch, `git merge-base --is-ancestor <oid>
+origin/master`. A forge that says merged before the fetch shows it is rechecked, never closed early. Contract (one JSON
+object): state (open, merged, closed), merge commit, auto-merge set, merge state (clean, behind, blocked, dirty,
+unknown), and checks, each with name, state, queued and started times and a log URL. Poll on the injected clock
+(default 3 minutes). A waiting pull request is an item state, "awaiting merge", not a session: it holds no account and
+no worker slot. A failed check reuses S-41's repair item. A failing status command is never read as merged.
+
+**Tests** in `PullRequestTests.swift`, Swift Testing, with `TempRepo` and `ManualClock`:
+- open, then merged with its merge commit on the bare origin: confirmed and closed;
+- merged on the forge but the commit not yet on `origin/master`: not closed, rechecked at the next poll;
+- closed unmerged: a failed landing, counted as S-43 counts one;
+- a failed check: a repair item carrying the branch, the check's name and its log URL;
+- open with no auto-merge: one inbox entry, which leaves once auto-merge is set;
+- while waiting, the item reads "awaiting merge" and the account's workers in use are unchanged; a status command
+  exiting non-zero leaves it waiting with the error shown.
+
+**Demonstrate** A scenario run of `pr-landing`: the export shows each fixture pull request's states and step taken.
+
+**Out of scope** Cancelled checks and branches behind S-68; runner wait S-70.
+
+---
+
+### S-68 — A stalled pull request is brought up to date
+
+**Feature** F-20 — Pull request landings.
+
+**Owns** `Sources/CroisquesseinKit/Forge/PullRequestFollower.swift`; new `Forge/BranchUpdater.swift` (the update command
+adapter); `PullRequestSettingsSection.swift` and `PullRequestSettings.xcstrings` (update command, update limit); new
+`Tests/Fixtures/bin/pr-update` (records each call; a `#refuse` directive exits 1 with a conflict message),
+`Tests/Fixtures/forge/cancelled-then-merged.json`, `behind-then-merged.json`, `refused.json`,
+`Tests/Fixtures/scenarios/pr-update.json`; `docs/ADAPTERS.md` (the update contract); `PullRequestTests.swift`.
+
+**Context** [Pull request landings](SPEC.md#pull-request-landings). The incident this answers: on 2026-12-10 this
+repository's PR #4 had its queued check cancelled when master moved on, then sat with a cancelled check and auto-merge
+set, and nothing noticed until a person asked. Update when the latest check of any required name reads cancelled, or
+when the merge state reads behind (GitHub reports that only where the branch must be up to date, so a clean branch
+that is merely older is left alone). The update goes through the forge command only (the reference setup's wraps
+`gh pr update-branch --rebase`); Croisquessein never pushes. The trap: a cancelled run stays in the check history after
+an update starts a new one, so judge only the latest run of each check name by its queued time. A refusal (a conflict)
+or a stall after the limit (default two updates) makes S-41's repair item with the command's message. Every update goes
+in the decision log with its reason.
+
+**Tests** in `PullRequestTests.swift`, Swift Testing, with `ManualClock`:
+- a latest check cancelled: one update call, then the new check passes and the merge is confirmed;
+- merge state behind: one update; merge state clean on an older base: no update;
+- an older cancelled run followed by a newer passing one: no update;
+- a refused update: a repair item carrying the message, and no second call;
+- a third stall after two updates: a repair item, and no third call;
+- each update is in the decision log with "check cancelled" or "branch behind".
+
+**Demonstrate** A scenario run of `pr-update`: the export shows the fixture forge's calls and the outcome of each
+pull request.
+
+**Out of scope** Runner wait and the saturation hold S-70.
+
+---
+
+### S-69 — The account's remote CI queue is read
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** new `Sources/CroisquesseinKit/Forge/RemoteCIAdapter.swift` (protocol and command adapter), `Forge/RemoteCI.swift`;
+new `Sources/CroisquesseinKit/Snapshot/RemoteCIState.swift` and its property in `CroisquesseinSnapshot.swift`; new
+`Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`, and its line in
+`SettingsView.swift`; new `Tests/Fixtures/bin/ci-queue`, `Tests/Fixtures/forge/ci-saturated.json`, `ci-idle.json`,
+`Tests/Fixtures/scenarios/remote-ci.json`; `docs/ADAPTERS.md` (the remote CI contract); new
+`Tests/CroisquesseinKitTests/RemoteCITests.swift`.
+
+**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). On 2026-12-10 the account's free macOS runners were
+held by about twenty Signalbox runs for over an hour, and every landing in every repository waited behind them. Contract
+(one JSON object): runner kinds, each with its name (the label a workflow asks for, such as `macos-latest` or
+`xcode-27`), jobs running, jobs queued and the oldest queued job's time; Croisquessein works out the oldest wait from the
+injected clock. Read every few minutes (a setting, default 3). Follow S-26's discipline for figures: every reading
+carries its source and age, a missing command reads "no data" and never zero, and a failing command keeps the previous
+reading marked stale with its age and shows the error. The command is the user's; the reference setup's reads the
+GitHub Actions runs of the account's repositories, so it needs no token Croisquessein holds.
+
+**Tests** in `RemoteCITests.swift`, Swift Testing, with fixture commands and `ManualClock`:
+- the saturated fixture gives each runner kind's running and queued counts and the oldest wait from the clock;
+- with no command set, every runner kind reads "no data", not zero;
+- a failing command keeps the previous reading, marked stale with its age, and shows its error;
+- a second read happens only once the interval has passed on the clock;
+- the snapshot carries the reading, so a view can be captured from it.
+
+**Demonstrate** A scenario run of `remote-ci`: the export shows both fixtures' readings with source and age.
+
+**Out of scope** Holding work S-70; the card S-71.
+
+---
+
+### S-70 — New work waits while remote CI is saturated
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** new `Sources/CroisquesseinKit/Dispatch/RemoteCIHold.swift`; `Dispatch/Dispatcher.swift`; `Forge/PullRequestFollower.swift`
+(runner wait); new `Store/Migrations/M00xRunnerWait.swift` and its line in `Schema.swift`; `RemoteCISettingsSection.swift`
+and `RemoteCISettings.xcstrings` (threshold, the runner kind each work source's repository needs); new
+`Tests/Fixtures/scenarios/remote-ci-hold.json`; new `Tests/CroisquesseinKitTests/RemoteCIHoldTests.swift`.
+
+**Context** [Remote CI](SPEC.md#usage-ledger-and-session-rules). The hold is per repository, not per account: a work
+source's repository names the runner kind its CI needs (a setting, default `macos-latest`), and while that kind's queue
+is longer than the threshold (default 5), automatic dispatch (S-37) starts nothing there and logs "remote CI
+saturated". A manual drop (S-34) on a saturated repository asks for an explicit override and logs it, like S-37's tier
+override. A running session is never stopped. Missing data never holds: "no data", or a reading older than three
+intervals, logs "remote CI unknown" and dispatches, because a guard that blocks on its own blindness would stall every
+user without the command. Runner wait is a merged pull request's first required check, from queued to started (S-67's
+check times), stored with its item for metrics to read later.
+
+**Tests** in `RemoteCIHoldTests.swift`, Swift Testing, with `ManualClock`:
+- macOS queue 12 against threshold 5: Dispatch starts nothing in a macOS repository and logs "remote CI saturated";
+- queue 4: the item starts;
+- a repository whose runner kind is `ubuntu-latest` is not held by a saturated macOS queue;
+- saturation beginning mid-session does not stop the session;
+- "no data" and a reading three intervals old each dispatch, logging "remote CI unknown";
+- a manual drop on a saturated repository proceeds only with the override, which is logged;
+- a merged pull request's runner wait is stored with its item.
+
+**Demonstrate** A scenario run of `remote-ci-hold`: the export's decision log shows the hold, the release and the wait.
+
+**Out of scope** The card S-71; figures over runner wait, which are metrics' (S-55) to add.
+
+---
+
+### S-71 — Remote CI sits beside the accounts
+
+**Feature** F-21 — Remote CI capacity.
+
+**Owns** `Sources/CroisquesseinUI/Accounts/AccountsView.swift`, `Accounts/AccountsViewModel.swift`; new
+`Accounts/RemoteCICard.swift`; `Resources/Accounts.xcstrings`; new `Tests/Fixtures/state/accounts-remote-ci.json`;
+`Tests/CroisquesseinUITests/AccountsViewModelTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window), Accounts row: remote CI's running and queued jobs beside the accounts,
+from S-69's `RemoteCIState`. It reads at a glance from across the room like the account cards (S-33) but is not one:
+it has no hue of its own, takes no drops (S-34's drop target excludes it) and has no Pause. Each runner kind shows
+running, queued and the oldest wait; a kind over its threshold is marked saturated with S-04's waiting role, symbol and
+word, never colour alone. Source and age sit beside the figures as S-33 shows a usage source, and "no data" and stale
+readings are shown as such. Times come from the snapshot's "now", so a capture is stable. The fixture state holds one
+saturated kind, one idle kind and one stale reading.
+
+**Tests** in `AccountsViewModelTests.swift`, Swift Testing:
+- a saturated kind gives its symbol, word and role, an idle kind none;
+- "no data" and a stale reading each give their own text, never a zero;
+- the card is not offered as a drop target;
+- strings carry all five locales, with plural job counts.
+The card's layout is covered by the captures, not tests.
+
+**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-remote-ci.json`. *Greg's
+look.*
+
+**Out of scope** The menu bar item; any action on the queue.
+
+---
+
+### S-72 — A push refused by branch protection raises a rules flag
+
+**Feature** F-19 — Continuous improvement.
+
+**Owns** `Sources/CroisquesseinKit/Improve/FrictionFlags.swift`; new `Improve/RefusedPush.swift`;
+`ImprovementSettingsSection.swift` and `ImprovementSettings.xcstrings` (refusal patterns, instruction file names); new
+`Tests/Fixtures/streams/claude-push-refused.jsonl`, `Tests/Fixtures/scenarios/refused-push.json`;
+`Tests/CroisquesseinKitTests/FrictionFlagTests.swift`.
+
+**Context** [Measured friction](SPEC.md#measured-friction) and [Recurrence](SPEC.md#recurrence-and-candidates). On
+2026-12-10 both Signalbox repositories' `CLAUDE.md` still said to push to `master` after the remote began refusing it,
+so every worker following them was refused. Read the session's tool results (S-21's record) where the command is a
+`git push` and the output matches a refusal pattern (a setting; defaults `GH006`, `protected branch hook declined`,
+`Changes must be made through a pull request`). The flag is rules-and-skills, its target the first instruction file
+(a setting; default `CLAUDE.md`, then `AGENTS.md`) present in the worktree, its evidence the command and the matching
+lines. One flag per session however often the worker retries. It counts for recurrence as a note does (S-62's
+distinct items in the window), not by the consecutive rule, because a refusal is a fact rather than spread. A push
+refused for any other reason (behind, rejected non-fast-forward) is not this flag.
+
+**Tests** in `FrictionFlagTests.swift`, Swift Testing, over fixture streams:
+- a refused push gives one rules-and-skills flag targeting `CLAUDE.md`, with the command and message;
+- three refused retries in one session still give one flag;
+- a non-fast-forward rejection gives none;
+- a worktree with only `AGENTS.md` targets `AGENTS.md`;
+- refused-push flags on three items raise a candidate; on two they do not.
+
+**Demonstrate** A scenario run of `refused-push`: the export shows the flag with its evidence and the candidate.
+
+**Out of scope** Editing instruction files, which is the filed improvement's worker's job (S-63).
+
+---
+
+### S-73 — A result that only records tracker state is held
+
+**Feature** F-22 — Held results.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/HeldResults.swift`; `Loop/Outcome.swift` (held); `Dispatch/BriefWriter.swift`
+(the held instruction); new `Store/Migrations/M00xHeld.swift` and its line in `Schema.swift`; new
+`Sources/CroisquesseinUI/Settings/HeldSettingsSection.swift`, `Resources/HeldSettings.xcstrings`, and its line in
+`SettingsView.swift`; new `Tests/Fixtures/receipts/held.md`, `Tests/Fixtures/scenarios/held.json`; new
+`Tests/CroisquesseinKitTests/HeldResultsTests.swift`; `BriefWriterTests.swift`.
+
+**Context** [Held results](SPEC.md#held-results). On 2026-12-10 about ten Signalbox pull requests each landed one line
+recording a blocker, each taking its own CI run and review slot. The brief's instruction (a setting) defaults to: "If
+your only change records tracker state, such as a blocker you found, commit it on your branch, do not open a pull
+request, and end with outcome held." S-41's outcome patterns gain held. Croisquessein then diffs the item's branch
+against `origin/master` in its worktree (S-19): when every path matches the tracker patterns (a setting; defaults
+`ISSUES.md`, `DECISIONS.md`, `SLICES.md`, `ROADMAP.md`, `ROADMAP-LINKS.md`, `LANES.md`, `FIX-BACKLOG.md`), the result is
+stored as held with its branch and commits. Otherwise it is parked naming the first other path, as S-41 parks an
+outcome it cannot trust. A held item's worktree is kept: S-19's clean-up removes only landed ones.
+
+**Tests** Swift Testing, with `TempRepo`:
+- `HeldResultsTests.swift`: a held receipt with a diff touching only `ISSUES.md` is stored held with branch and commits;
+- a held receipt whose diff also touches `Sources/X.swift` is parked naming that path;
+- a held receipt with an empty diff is parked "nothing to hold";
+- a held item's worktree survives S-19's clean-up;
+- `BriefWriterTests.swift`: the brief carries the held instruction, and an empty setting adds nothing.
+
+**Demonstrate** A scenario run of `held`: the export shows one held result and one parked with its path.
+
+**Out of scope** Combining and landing S-74.
+
+---
+
+### S-74 — Held results land together
+
+**Feature** F-22 — Held results.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/HeldBatch.swift`; `Loop/Milestones.swift` (the trigger);
+`HeldSettingsSection.swift` and `HeldSettings.xcstrings` (batch size, the landing class's prompt); new
+`Tests/Fixtures/scenarios/held-batch.json`; new `Tests/CroisquesseinKitTests/HeldBatchTests.swift`.
+
+**Context** [Held results](SPEC.md#held-results). At a milestone (S-44), or once the held count reaches the batch size
+(default 3), make one worktree from `origin/master` through S-19's worktree code and cherry-pick each held branch's
+commits in the order they were held. A conflict aborts that one pick (`git cherry-pick --abort`) and leaves it apart;
+the rest continue. Then queue one tier-1 landing item inside Croisquessein, as S-41 queues a repair item, whose brief
+is the landing class's prompt (a setting, through S-34's templates) naming the combined branch, plus one landing item
+per conflicting result. Croisquessein builds the branch and never pushes it: a worker lands it through the repository's
+own landing, and S-41 or S-67 confirms. Once the combined landing is confirmed, each held record clears and its
+worktree is removed. A held branch that has vanished is reported in the decision log and skipped.
+
+**Tests** in `HeldBatchTests.swift`, Swift Testing, with `TempRepo`:
+- three held tracker-only results give one branch from `origin/master` holding their three commits in order, and one
+  tier-1 landing item;
+- when the second conflicts, the combined branch holds the first and third, and the second gets its own landing item;
+- two held results and no milestone: nothing is combined;
+- the combined landing confirmed: every held record is cleared and its worktree removed;
+- a vanished held branch is logged and skipped while the others combine.
+
+**Demonstrate** A scenario run of `held-batch`: the export shows the combined branch's commits and the landing items.
+
+**Out of scope** Any landing by Croisquessein itself.
+
+---
+
+### S-75 — Every decision records the inputs it was made from
+
+**Feature** F-23 — Replay.
+
+**Owns** `Sources/CroisquesseinKit/Dispatch/DecisionLog.swift` (the inputs); new `Dispatch/DecisionInputs.swift`; new
+`Store/Migrations/M00xDecisionInputs.swift` and its line in `Schema.swift`; new
+`Tests/CroisquesseinKitTests/DecisionInputsTests.swift`.
+
+**Context** [Replay](SPEC.md#metrics-and-config-versioning). Replay needs every decision to carry what it was made
+from, and the decision log (S-34) stores only the choice and its reason. This is the seam S-76 needs, so it comes
+first. Record, per decision, the queue's order with each row's eligibility and skip reason (S-40), each account's
+eligibility answer with every reason and the ledger figures behind it (S-28), and the values of every setting the
+decision read: reserve, pacing, cost order (S-37) and tier rules, not a digest that cannot be replayed. Keep it
+`Codable` and versioned so a later change can still read old records. A decision stored before this slice reads
+"inputs not recorded" rather than failing to load. Nothing about how decisions are made changes.
+
+**Tests** in `DecisionInputsTests.swift`, Swift Testing, with fixture queues and `ManualClock`:
+- an automatic dispatch stores the queue's order with eligibility, each account's eligibility and figures, and the
+  setting values it read;
+- a manual drop stores the same and records "by hand";
+- a departure from the order stores the order and its logged reason;
+- stored inputs read back equal to what was written;
+- a decision row without inputs reads "inputs not recorded";
+- the choices made are the same as before this slice for the same fixture run.
+
+**Demonstrate** A scenario run of `auto-dispatch` (S-37's) with the export showing each decision's recorded inputs.
+
+**Out of scope** Replaying them S-76.
+
+---
+
+### S-76 — A past run replays against changed settings
+
+**Feature** F-23 — Replay.
+
+**Owns** new `Sources/CroisquesseinKit/Dispatch/Replay.swift`; new `Sources/croisquessein-dev/ReplayCommand.swift` and its
+line in `main.swift`; new `Tests/Fixtures/replay/night.json` (a stored run with its decisions and inputs),
+`replay/reserve-70.json`, `replay/tier-rule.json`; new `Tests/CroisquesseinKitTests/ReplayTests.swift`.
+
+**Context** [Replay](SPEC.md#metrics-and-config-versioning). Re-run the same pure decisions, S-28's eligibility, S-37's
+account choice, S-40's order and S-48's tiers, over each recorded decision's inputs (S-75) with the changed settings
+applied. Never read the live queue or ledger and never launch: replay is arithmetic over records. The trap: later
+decisions depend on earlier ones, because a different account choice changes the ledger after it, and replay does not
+simulate that. It judges each decision on its own recorded inputs, and the export says so in its header. Export per
+decision: unchanged, or changed with the old choice, the new one and both reasons. Decisions without inputs are listed
+"not replayable", never guessed. The run comes from S-42's run records.
+
+**Tests** in `ReplayTests.swift`, Swift Testing, with `FakeProcessRunner`:
+- replay with unchanged settings reports no changed decision;
+- with the reserve at 70%, the decision made at 75% Claude usage changes to Codex, with both reasons;
+- a changed tier rule changes the decision it governs and no other;
+- decisions without inputs are listed "not replayable";
+- nothing is launched: the fake process runner records no calls.
+
+**Demonstrate** `swift run croisquessein-dev replay --run Tests/Fixtures/replay/night.json --settings
+Tests/Fixtures/replay/reserve-70.json --export <dir>/out.json`: the export lists the one changed decision. Acceptance note:
+Greg replays a real night against a changed reserve.
+
+**Out of scope** A view for replay; simulating later decisions forward.
 
 ---
 
