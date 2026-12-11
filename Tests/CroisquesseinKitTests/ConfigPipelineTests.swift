@@ -83,9 +83,10 @@ private final class Bench: @unchecked Sendable {
     }
 }
 
-/// Two minutes: a hung settle timer still fails, while the `git`-backed tests no longer run out of
-/// time waiting behind the rest of the package's tests on a three-core CI runner.
-@Suite(.timeLimit(.minutes(2))) struct ConfigPipelineTests {
+/// The limit catches a render or watch that never settles. Three minutes, not one: on CI's runner,
+/// beside every other suite, the git calls of the commit and scenario tests alone have taken over a
+/// minute (B-03), where they take a second on a quiet machine.
+@Suite(.timeLimit(.minutes(3))) struct ConfigPipelineTests {
     // MARK: Settling
 
     @Test func twoEditsTwentySecondsApartGiveOneRenderSixtySecondsAfterTheSecond() async throws {
