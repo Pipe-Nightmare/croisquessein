@@ -178,7 +178,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | METRICS |
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | ACCOUNTS |
-| S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
+| ~~S-58~~ | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | 2026-12-11 | DESIGN |
 | ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
 | S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | IMPROVE |
 | S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | IMPROVE |
@@ -193,7 +193,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
 | ~~S-71~~ | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | 2026-12-11 | ACCOUNTS |
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
-| S-73 | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | | IMPROVE |
+| ~~S-73~~ | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | 2026-12-11 | IMPROVE |
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
@@ -556,31 +556,6 @@ this sheet edit the same stored values.
 sheet open.
 
 **Out of scope** Rules SPEC does not name.
-
-### S-58 — The README shows the real board
-
-**Feature** F-04 — A beautiful README.
-
-**Owns** `README.md` (the hero picture); new `docs/images/board-light.png`, `docs/images/board-dark.png`; removes
-`docs/images/banner-light.png`, `banner-dark.png` and their sources (S-06's scaffolding);
-new `Tests/Fixtures/state/readme-board.json`.
-
-**Context** No Swift needed: run the capture tool. S-06 put a designed banner where the picture of the app belongs; now
-the board is complete (S-32, with S-47's landed state), replace it with the board's capture pair from a fixture
-written to look like a real, busy morning: both accounts working, a landed item, a waiting decision, every tier. The fixture is invented
-data and must look it: no real repository names or people. Keep S-06's `<picture>` pattern, so GitHub shows the dark
-capture to dark readers. Update the README's status badge and preview line to what exists by then.
-
-**Tests** `test/check_brand.py` (from S-02 and S-06) already checks every image path and each picture's light and dark
-sources; extend it so the README's hero picture must name both board captures.
-
-**Demonstrate** `swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
-1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. The
-rendered README, captured in light and dark, is F-04's acceptance.
-
-**Out of scope** Any other README rewrite.
-
----
 
 ### S-60 — Each session's friction is measured against its peers
 
@@ -966,38 +941,6 @@ refused for any other reason (behind, rejected non-fast-forward) is not this fla
 **Demonstrate** A scenario run of `refused-push`: the export shows the flag with its evidence and the candidate.
 
 **Out of scope** Editing instruction files, which is the filed improvement's worker's job (S-63).
-
----
-
-### S-73 — A result that only records tracker state is held
-
-**Feature** F-22 — Held results.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/HeldResults.swift`; `Loop/Outcome.swift` (held); `Dispatch/BriefWriter.swift`
-(the held instruction); new `Store/Migrations/M00xHeld.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Settings/HeldSettingsSection.swift`, `Resources/HeldSettings.xcstrings`, and its line in
-`SettingsView.swift`; new `Tests/Fixtures/receipts/held.md`, `Tests/Fixtures/scenarios/held.json`; new
-`Tests/CroisquesseinKitTests/HeldResultsTests.swift`; `BriefWriterTests.swift`.
-
-**Context** [Held results](SPEC.md#held-results). On 2026-12-10 about ten Signalbox pull requests each landed one line
-recording a blocker, each taking its own CI run and review slot. The brief's instruction (a setting) defaults to: "If
-your only change records tracker state, such as a blocker you found, commit it on your branch, do not open a pull
-request, and end with outcome held." S-41's outcome patterns gain held. Croisquessein then diffs the item's branch
-against `origin/master` in its worktree (S-19): when every path matches the tracker patterns (a setting; defaults
-`ISSUES.md`, `DECISIONS.md`, `SLICES.md`, `ROADMAP.md`, `ROADMAP-LINKS.md`, `LANES.md`, `FIX-BACKLOG.md`), the result is
-stored as held with its branch and commits. Otherwise it is parked naming the first other path, as S-41 parks an
-outcome it cannot trust. A held item's worktree is kept: S-19's clean-up removes only landed ones.
-
-**Tests** Swift Testing, with `TempRepo`:
-- `HeldResultsTests.swift`: a held receipt with a diff touching only `ISSUES.md` is stored held with branch and commits;
-- a held receipt whose diff also touches `Sources/X.swift` is parked naming that path;
-- a held receipt with an empty diff is parked "nothing to hold";
-- a held item's worktree survives S-19's clean-up;
-- `BriefWriterTests.swift`: the brief carries the held instruction, and an empty setting adds nothing.
-
-**Demonstrate** A scenario run of `held`: the export shows one held result and one parked with its path.
-
-**Out of scope** Combining and landing S-74.
 
 ---
 

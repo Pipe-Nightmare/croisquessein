@@ -15,7 +15,7 @@ A native macOS dispatcher for AI coding agents.
 <p>
     <img src="https://img.shields.io/badge/SwiftUI-native-F0206E?style=flat-square&amp;labelColor=221A5A" alt="SwiftUI native">
     <img src="https://img.shields.io/badge/macOS-14%2B-00C2FF?style=flat-square&amp;labelColor=221A5A" alt="macOS 14 and later">
-    <img src="https://img.shields.io/badge/status-in%20development-FF6B35?style=flat-square&amp;labelColor=221A5A" alt="Status: in development">
+    <img src="https://img.shields.io/badge/status-fixture%20preview-FF6B35?style=flat-square&amp;labelColor=221A5A" alt="Status: fixture preview">
     <img src="https://img.shields.io/badge/licence-MIT-3DDC84?style=flat-square&amp;labelColor=221A5A" alt="MIT licence">
 </p>
 
@@ -26,9 +26,9 @@ A native macOS dispatcher for AI coding agents.
 ---
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/banner-light.png">
-  <img src="docs/images/banner-light.png" alt="The Croisquessein mark and its line beside four columns of coloured cards, a hint of the board" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/board-light.png">
+  <img src="docs/images/board-light.png" alt="Croisquessein's board: a queue of invented work in columns by class and lane, each card coloured by tier with its status, two items waiting on decisions, and two landed items in the Landed column" width="100%">
 </picture>
 
 Croisquessein runs your backlog across AI coding accounts. It gives each agent one job, tracks
@@ -46,11 +46,13 @@ Version 1 drives Claude Code and Codex through their own CLIs.
 
 ### Development preview
 
-The first pieces are built and tested against fixtures: the app and its background service, the
-Claude Code and Codex adapters with their clean stop, config rendering with canaries, a worktree
-and snapshots per item, the usage rules (cooldowns, reserve, weekly pacing and resets), and the
-board drawn from a fixture queue. Croisquessein does not yet dispatch real work. The picture above is a designed banner; a capture of the running board
-replaces it once the board shows live sessions.
+Over half of version 1 is built and tested against fake CLIs and fixture queues: the app and its
+background service, the Claude Code and Codex adapters with their clean stop, config rendering with
+canaries, a worktree and snapshots per item, the usage rules (cooldowns, reserve, weekly pacing,
+capacity estimates and resets), dispatch by hand and by Croisquessein's own choice, the decision
+log, live sessions, hand-offs, runaway stops, outcomes confirmed on the remote, and an unattended
+run to a bound. It has not yet dispatched real work. The picture above is the board as the capture
+tool draws it from an invented queue (`Tests/Fixtures/state/readme-board.json`).
 
 ### Contributing
 
