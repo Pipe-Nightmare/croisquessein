@@ -108,11 +108,20 @@ private struct SessionHeader: View {
             Text(verbatim: row.item)
                 .typeStyle(.title)
                 .foregroundStyle(Palette.textPrimary)
-            Text(verbatim: row.name)
-                .typeStyle(.body)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.textSecondary)
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                // S-38: while the item travels, an arrow in the destination's hue leads the words.
+                if let handoff = row.handoff, handoff.state == .travelling {
+                    Image(systemName: "arrow.right.circle.fill")
+                        .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                        .foregroundStyle(AccountCardModel.hue(handoff.to))
+                }
+                Text(row.accountText())
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
             MarkLine(mark: row.status.mark, text: row.status.mark.word)
             MarkLine(mark: row.lease.mark, text: row.lease.text())
             Spacer(minLength: 0)
