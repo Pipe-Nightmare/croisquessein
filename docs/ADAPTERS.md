@@ -946,6 +946,7 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
 | **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
+| **Inputs** | Every decision stores what it was made from (S-75), `DecisionInputs` (`Dispatch/DecisionInputs.swift`), versioned JSON in the `decisions` row's `inputs` column (`M015DecisionInputs`) and under `inputs` in `decisions.jsonl`: `mode` (`automatic` or `by hand`), the item's tier and overrides, the queue's rows in rank order each with `eligible` and its skip reasons, any departure from the order, each account's refusals with its windows' figures, cooldown and next reset, and the settings read (each account's rule, the cost order, each account's tiers). A tier change or park records only the item. A decision stored before S-75 reads `inputs not recorded`. Recording changes no choice |
 | **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
 
 A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
@@ -956,7 +957,7 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatc
 ```
 
 prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
-Codex`, each decision line, and `best account now: Codex`.
+Codex`, each decision line, and `best account now: Codex`; the export's `decisions` carry each decision's `inputs`.
 
 ### Tiers
 
@@ -966,7 +967,7 @@ Codex`, each decision line, and `best account now: Codex`.
 | --- | --- |
 | **Allowed tiers** | `AccountTiers` (`Accounts/Account.swift`), stored under `accounts.tiers` as `{"codex": [1], "claude-code": [1, 2, 3]}`. An account it does not name allows every tier, so in version 1 both allow 1 to 3 (SPEC's table). `Tiers.rule` hands it to `Dispatcher` as `allowsTier`, and the chooser passes over an account that does not allow the tier: `Codex passed over: tier 2 not allowed` |
 | **Untiered** | Tier 2: the chooser judges it so, a failure counts at tier 2, and an unattended run gives Dispatch the row as tier 2, so its brief reads `tier 2` |
-| **Failures** | A `failed` outcome (S-41) in an unattended run is a row of `tier_failures` (`M015TierFailures`) at the tier the item ran at. The second at one tier moves the item up one, stored as its tier override (S-37's `item_overrides`) and logged as a tier change: `escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at tier 1: <reason>; failure 2 at tier 1: <reason>`. At tier 3 it is parked instead, with S-23's parks, reason `failed twice at tier 3`, for the inbox (S-51), and logged as a park |
+| **Failures** | A `failed` outcome (S-41) in an unattended run is a row of `tier_failures` (`M016TierFailures`) at the tier the item ran at. The second at one tier moves the item up one, stored as its tier override (S-37's `item_overrides`) and logged as a tier change: `escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at tier 1: <reason>; failure 2 at tier 1: <reason>`. At tier 3 it is parked instead, with S-23's parks, reason `failed twice at tier 3`, for the inbox (S-51), and logged as a park |
 | **By hand** | `Tiers.dispatchByHand` refuses an account that does not allow the item's tier, `Codex allows tier 1, not tier 2; dispatching it there overrides the tier rule`, starting and logging nothing. With `overridingTierRule` it dispatches, logging `S-14 → Codex, chosen by hand, overriding the tier rule: Codex allows tier 1, not tier 2` |
 
 A scenario's `accountTiers` sets the tiers for its `dispatch` and `unattended` steps:

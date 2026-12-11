@@ -195,7 +195,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
 | ~~S-73~~ | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | 2026-12-11 | IMPROVE |
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
-| S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
+| ~~S-75~~ | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | 2026-12-11 | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
 | S-77 | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | | FOUNDATION |
 | S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
@@ -972,37 +972,6 @@ worktree is removed. A held branch that has vanished is reported in the decision
 **Demonstrate** A scenario run of `held-batch`: the export shows the combined branch's commits and the landing items.
 
 **Out of scope** Any landing by Croisquessein itself.
-
----
-
-### S-75 — Every decision records the inputs it was made from
-
-**Feature** F-23 — Replay.
-
-**Owns** `Sources/CroisquesseinKit/Dispatch/DecisionLog.swift` (the inputs); new `Dispatch/DecisionInputs.swift`; new
-`Store/Migrations/M00xDecisionInputs.swift` and its line in `Schema.swift`; new
-`Tests/CroisquesseinKitTests/DecisionInputsTests.swift`.
-
-**Context** [Replay](SPEC.md#metrics-and-config-versioning). Replay needs every decision to carry what it was made
-from, and the decision log (S-34) stores only the choice and its reason. This is the seam S-76 needs, so it comes
-first. Record, per decision, the queue's order with each row's eligibility and skip reason (S-40), each account's
-eligibility answer with every reason and the ledger figures behind it (S-28), and the values of every setting the
-decision read: reserve, pacing, cost order (S-37) and tier rules, not a digest that cannot be replayed. Keep it
-`Codable` and versioned so a later change can still read old records. A decision stored before this slice reads
-"inputs not recorded" rather than failing to load. Nothing about how decisions are made changes.
-
-**Tests** in `DecisionInputsTests.swift`, Swift Testing, with fixture queues and `ManualClock`:
-- an automatic dispatch stores the queue's order with eligibility, each account's eligibility and figures, and the
-  setting values it read;
-- a manual drop stores the same and records "by hand";
-- a departure from the order stores the order and its logged reason;
-- stored inputs read back equal to what was written;
-- a decision row without inputs reads "inputs not recorded";
-- the choices made are the same as before this slice for the same fixture run.
-
-**Demonstrate** A scenario run of `auto-dispatch` (S-37's) with the export showing each decision's recorded inputs.
-
-**Out of scope** Replaying them S-76.
 
 ---
 
