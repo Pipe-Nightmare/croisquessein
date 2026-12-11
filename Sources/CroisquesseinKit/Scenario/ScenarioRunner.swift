@@ -62,6 +62,13 @@ import Foundation
 /// account's fake CLI launched there with it, replaying the step's stream. The export's `handoffs`
 /// holds the bundle, the worktree's files after the restore, the branch tip before and after, and
 /// the prompt the fake CLI recorded (its `#record-prompt` directive).
+///
+/// A `supervise` step (S-23) launches the scenario's session in its item's worktree, made by an
+/// earlier `worktree` step, under runaway detection with the scenario's `runaway` settings, the
+/// fake `lease-status` in `bin` printing the `runaway.lease` fixture. Once the session's first
+/// message is in, the clock moves to each no-progress check in turn, for the step's seconds. A
+/// session still running then is stopped cleanly, but not parked. The export's `runaways` holds
+/// the checks, the rule that fired, the lease the session held or waited on and the item's parks.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -82,10 +89,13 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var readRemoteCI: String?
         /// Hands the scenario's item to another account (S-22).
         public var handoff: HandoffStep?
+        /// Runs the scenario's session under runaway detection for this many seconds (S-23).
+        public var supervise: Double?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
-            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil
+            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
+            supervise: Double? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -99,6 +109,21 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.exit = exit
             self.readRemoteCI = readRemoteCI
             self.handoff = handoff
+            self.supervise = supervise
+        }
+    }
+
+    /// Runaway detection for `supervise` steps (S-23): Settings → Runaway detection's thresholds,
+    /// SPEC.md's by default, and the lease fixture the fake `lease-status` prints.
+    public struct RunawayScenario: Codable, Equatable, Sendable {
+        /// The lease JSON fixture, relative to the scenario file. Absent: no lease command is set.
+        public var lease: String?
+        public var noProgressMinutes: Double?
+        public var repeatLimit: Int?
+        public init(lease: String? = nil, noProgressMinutes: Double? = nil, repeatLimit: Int? = nil) {
+            self.lease = lease
+            self.noProgressMinutes = noProgressMinutes
+            self.repeatLimit = repeatLimit
         }
     }
 
@@ -176,6 +201,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     /// The config source commit the account's last render recorded, for a captured session to
     /// read (S-14's render rows). Absent: no render.
     public var configCommit: String?
+    /// Runaway detection for `supervise` steps (S-23). Absent: SPEC.md's thresholds, no lease command.
+    public var runaway: RunawayScenario?
     public var steps: [Step]
 }
 
@@ -284,6 +311,30 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var captures: [CaptureStepRecord]? = nil
     /// Each `handoff` step (S-22). Absent when the scenario has none.
     public var handoffs: [HandoffStepRecord]? = nil
+    /// Each `supervise` step (S-23). Absent when the scenario has none.
+    public var runaways: [RunawayStepRecord]? = nil
+
+    /// A `supervise` step's result (S-23).
+    public struct RunawayStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var item: String
+        /// Every no-progress check, in order.
+        public var checks: [RunawayCheck]
+        /// The rule that stopped the session, or nil when none did.
+        public var stopped: RunawayStop?
+        /// True when the session was still running at the step's end, and was stopped then.
+        public var stillRunning: Bool
+        /// The clean stop's steps, when it was stopped.
+        public var stopSteps: [String]?
+        public var exit: ExitClass
+        /// The lease the session held or waited on, as its record keeps it.
+        public var lease: LeaseRecord?
+        /// The item's parks in the store after the step; empty when it was not parked.
+        public var parked: [ParkedItem]
+        /// The order over a queue holding the item and one other row after the step: a parked item
+        /// is skipped, never offered again.
+        public var order: OrderDecision
+    }
 
     /// A `handoff` step's result (S-22).
     public struct HandoffStepRecord: Codable, Equatable, Sendable {
@@ -355,13 +406,15 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case missingForRemoteCI(String)
     /// A `handoff` step needs a captured `run` step for the scenario's item before it.
     case nothingToHandOff(index: Int)
+    /// A `supervise` step needs an earlier `worktree` step for the scenario's item.
+    case nothingToSupervise(index: Int)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI and handoff"
+                + "start, stop, edit, exit, readRemoteCI, handoff and supervise"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -369,6 +422,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
         case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
         case .nothingToHandOff(let index): "step \(index + 1) hands off an item, but no captured run step ran it"
+        case .nothingToSupervise(let index): "step \(index + 1) supervises an item, but no worktree step made its worktree"
         }
     }
 }
@@ -423,12 +477,13 @@ public struct ScenarioRunner: Sendable {
         var captures: [ScenarioExport.CaptureStepRecord] = []
         var captureStore: Store?
         var handoffs: [ScenarioExport.HandoffStepRecord] = []
+        var runaways: [ScenarioExport.RunawayStepRecord] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
-                step.readRemoteCI != nil, step.handoff != nil,
+                step.readRemoteCI != nil, step.handoff != nil, step.supervise != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -476,16 +531,8 @@ public struct ScenarioRunner: Sendable {
                     startedAt: startedAt, endedAt: clock.now))
                 if let settings = scenario.capture, let exit = sessions.last?.exit {
                     if captureStore == nil {
-                        let store = try repository?.manager.store
-                            ?? Store(folder: scratch.appendingPathComponent("capture-store", isDirectory: true))
-                        if let sha = scenario.configCommit {
-                            try await store.recordTargetRender(
-                                TargetState(
-                                    renderedAt: scenario.start, written: true, commit: SourceCommit(sha: sha, dirty: false),
-                                    readsInPlace: false),
-                                source: "scenario", for: adapter.provider)
-                        }
-                        captureStore = store
+                        captureStore = try await Self.captureStore(
+                            scenario, repository: repository, scratch: scratch, provider: adapter.provider)
                     }
                     guard let captureStore else { continue }
                     let capture = ExitCapture(
@@ -602,6 +649,29 @@ public struct ScenarioRunner: Sendable {
                     prompt: try? String(
                         contentsOf: home.appendingPathComponent("\(handoff.account.executableName)-prompt.txt"),
                         encoding: .utf8)))
+            } else if let seconds = step.supervise {
+                let label = "supervise \(Self.format(seconds))s"
+                steps.append(.init(step: label, clock: clock.now))
+                guard let item = scenario.item else { throw ScenarioError.missingForRun("item") }
+                if session == nil {
+                    session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                }
+                guard let (adapter, executable) = session else { continue }
+                guard let repository, let live = try await repository.liveWorktree(item) else {
+                    throw ScenarioError.nothingToSupervise(index: index)
+                }
+                if captureStore == nil {
+                    captureStore = try await Self.captureStore(
+                        scenario, repository: repository, scratch: scratch, provider: adapter.provider)
+                }
+                guard let captureStore else { continue }
+                let record = try await supervise(
+                    item: item, for: seconds, label: label, scenario: scenario, adapter: adapter, executable: executable,
+                    worktree: live, repository: repository, store: captureStore, folder: folder, home: home,
+                    clock: clock, runsRoot: runsRoot)
+                sessions.append(record.session)
+                if scenario.capture != nil { captures.append(record.capture) }
+                runaways.append(record.runaway)
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -667,7 +737,103 @@ public struct ScenarioRunner: Sendable {
             snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
-            captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs)
+            captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
+            runaways: runaways.isEmpty ? nil : runaways)
+    }
+
+    /// The store captures go to: the scratch repository's, when there is one, holding the
+    /// scenario's `configCommit` as the account's last render.
+    private static func captureStore(
+        _ scenario: Scenario, repository: ScratchRepository?, scratch: URL, provider: Provider
+    ) async throws -> Store {
+        let store = try repository?.manager.store
+            ?? Store(folder: scratch.appendingPathComponent("capture-store", isDirectory: true))
+        if let sha = scenario.configCommit {
+            try await store.recordTargetRender(
+                TargetState(
+                    renderedAt: scenario.start, written: true, commit: SourceCommit(sha: sha, dirty: false),
+                    readsInPlace: false),
+                source: "scenario", for: provider)
+        }
+        return store
+    }
+
+    /// A `supervise` step (S-23): launches the session in `worktree` under runaway detection and,
+    /// once its first message is in, moves the clock to each check in turn until `seconds` have
+    /// passed or the session has ended. A session still running then is stopped, not parked.
+    private func supervise(
+        item: String, for seconds: Double, label: String, scenario: Scenario, adapter: any AgentAdapter,
+        executable: URL, worktree live: WorktreeRecord, repository: ScratchRepository, store: Store, folder: URL,
+        home: URL, clock: ScenarioClock, runsRoot: URL
+    ) async throws -> (
+        session: ScenarioExport.SessionRecord, capture: ScenarioExport.CaptureStepRecord,
+        runaway: ScenarioExport.RunawayStepRecord
+    ) {
+        let worktree = URL(fileURLWithPath: live.path, isDirectory: true)
+        var settings = RunawaySettings()
+        if let runaway = scenario.runaway {
+            settings.noProgressMinutes = runaway.noProgressMinutes ?? settings.noProgressMinutes
+            settings.repeatLimit = runaway.repeatLimit ?? settings.repeatLimit
+            if let lease = runaway.lease, let bin = scenario.bin {
+                settings.leaseStatusCommand = [
+                    folder.appendingPathComponent(bin).appendingPathComponent("lease-status"),
+                    folder.appendingPathComponent(lease),
+                ].map { CommandVerificationAdapter.quoted($0.standardizedFileURL.path) }.joined(separator: " ")
+                    + " --repo " + CommandVerificationAdapter.worktreePlaceholder
+            }
+        }
+        let monitor = RunawayMonitor(
+            capture: ExitCapture(
+                git: repository.git, store: store, clock: clock, settings: scenario.capture ?? CaptureSettings(),
+                runFolder: RunFolder(root: runsRoot, startedAt: scenario.start)),
+            settings: settings, lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), log: { _ in })
+        let request = SessionRequest(item: item, prompt: scenario.prompt ?? "", worktree: worktree)
+        let startedAt = clock.now
+        let supervision = monitor.supervise(
+            try adapter.launch(request), adapter: adapter, worktree: worktree, baseCommit: live.baseCommit,
+            startedAt: startedAt)
+        let end = startedAt.addingTimeInterval(seconds)
+        var sawMessage = false
+        var pending: Date?
+        var fired = false
+        var ended = false
+        for await progress in supervision.progress {
+            switch progress {
+            case .message: sawMessage = true
+            case .waiting(let until): pending = until
+            case .check: break
+            case .fired: fired = true
+            case .ended: ended = true
+            }
+            if ended { break }
+            // Every event before the first message has been through the rules, so the clock moves
+            // only once the session has said what it is doing, and never after a rule has fired.
+            if fired || !sawMessage { continue }
+            if let until = pending {
+                if until > end { break }
+                pending = nil
+                clock.advance(by: until.timeIntervalSince(clock.now))
+            }
+        }
+        let stillRunning = !ended && !fired
+        if stillRunning { await supervision.stop() }
+        let outcome = try await supervision.outcome()
+        let order = Order.decide(
+            [item, "S-999"].map {
+                QueueItem(
+                    id: $0, title: $0, repository: "scenario", itemClass: .chore, version: "", lane: "",
+                    landing: "origin/master")
+            },
+            currentVersion: nil, parked: try await store.parkedReasons())
+        return (
+            Self.record(
+                request: request, executable: executable, adapter: adapter, events: outcome.events,
+                startedAt: startedAt, endedAt: outcome.record.endedAt, stopRequested: outcome.stopReport != nil),
+            try await Self.captureRecord(outcome.record, step: label, store: store, runsRoot: runsRoot),
+            ScenarioExport.RunawayStepRecord(
+                step: label, item: item, checks: outcome.checks, stopped: outcome.stop, stillRunning: stillRunning,
+                stopSteps: outcome.stopReport?.steps.map(\.step), exit: outcome.record.exit, lease: outcome.record.lease,
+                parked: try await store.parkedItems(item: item), order: order))
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.

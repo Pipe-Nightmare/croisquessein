@@ -1,0 +1,11 @@
+{
+  "account": "claude-code",
+  "item": "S-931",
+  "prompt": "Run the gate once the build lease is yours.",
+  "stream": "../streams/lease-wait.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "capture": { "tailLines": 3 },
+  "runaway": { "lease": "../leases/waiting.json" },
+  "steps": [{ "worktree": "S-931" }, { "supervise": 1200 }]
+}
