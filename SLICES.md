@@ -1,6 +1,6 @@
 # Croisquessein — Slices
 
-These ninety-three slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
+These ninety-seven slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
 an unattended run works one repository's backlog across Claude Code and Codex, checkpoints and hands work between
 them, stops runaways, keeps its own usage rules, and shows all of it on a designed board, with an inbox, notifications
@@ -26,6 +26,11 @@ command's contract is written down in `docs/ADAPTERS.md`. A check that needs a r
 inside test scenarios: the window drew an empty snapshot and the background agent held no dispatcher, ledger or work
 source, so the built app could not start an item. S-77 to S-93 connect them. S-83 is the first point at which the
 installed app can start real work, and what it waits on comes first in each lane ([LANES.md](LANES.md#the-way-to-a-usable-app)).
+
+**Merge queues through Lockkeeper.** S-94 to S-97 were added on 2026-12-11 for Greg's ruling [D-55](DECISIONS.md):
+Croisquessein follows a queued item only through its repository's Lockkeeper status file, `queue-observation-v2.json`, and
+shows only that item's journey to master; the runners are Signalbox Control's to show. S-94 replaces S-41's merge
+queue command and S-95 removes it. S-94 copies Lockkeeper's fixtures, so it starts only once lockkeeper S-12 has landed.
 
 **A work of art.** [SPEC.md → UI](SPEC.md#ui) asks for it and the cut is ordered for it: the mark (S-02), the capture
 tool (S-03), the palette and type (S-04) and the motion vocabulary (S-05) come before any view, and every view is built
@@ -212,8 +217,12 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-89 | Account cards act through the agent | Setting Codex's reserve to 70% from its card reads back from the running agent, and the next dispatch there at 72% is refused naming the reserve | S-57; S-83 | | ACCOUNTS |
 | S-90 | Notifications and the morning summary come from real runs | With the app's window closed, a fixture run finishing in the agent hands exactly one notification to the notifier, and the morning summary follows at its set time | S-54; S-88 | | REPORTING |
 | S-91 | Metrics and improvements are live | The state read back from the agent over the fixture month gives both accounts' figures and each improvement's verdict, and Accept on a candidate in the window files it through the fixture command | S-56; S-66; S-88 | | METRICS |
-| S-92 | The agent follows landings between runs | With no run going, a fixture pull request and a fixture merge queue entry that land are each closed by the agent's own checks, and one that fails makes a repair item | S-68; S-70; S-86 | | FORGE |
+| S-92 | The agent follows landings between runs | With no run going, a fixture pull request and a fixture merge queue entry that land are each closed by the agent's own checks, and one that fails makes a repair item | S-68; S-70; S-86; S-94 | | FORGE |
 | S-93 | The real service works a queue end to end | `./test/run.sh` drives the real run service with the fake CLIs through three fixture items, one handed off at a limit, to confirmed landings with no client connected, and no part of the state is left unfilled | S-46; S-49; S-74; S-87; S-89; S-90; S-91; S-92 | | FOUNDATION |
+| S-94 | A queued item is followed through its Lockkeeper status file | A scenario run following three queued fixture items through copies of Lockkeeper's status files closes the one whose branch reads `landed`, makes a repair item carrying the rejected one's two failing test ids, records the third at its batch's gating stage, and an expired file changes none of them | lockkeeper S-12; S-41 | | LOOP |
+| S-95 | Each repository's Lockkeeper status folder is set in Settings | A repository given a key and a folder in Settings → Runs → Merge queues reads back from the relaunched agent, a folder whose file names another key reads "identity mismatch", and the Merge queue command field and its stored value are gone | S-94; D-56 | | LOOP |
+| S-96 | Each queued item's card shows its journey to master | The board capture pair of the journey fixture shows one card queued at position 3, one held, one gating in its batch with the stage and minutes, one landed and one rejected naming its two failing tests, each by symbol and word, and nothing of the runner itself | S-47; S-94 | | INTERFACE |
+| S-97 | A rejected item goes back to a worker with its branch, failing tests and log | In a fixture run an item with a repair item is dispatched again in its own worktree and branch, its brief names the branch, the two failing test ids and the log, and an item still following the merge queue is not dispatched | S-42; S-94 | | LOOP |
 
 ### S-43 — An unattended run stops for the right reason
 
@@ -1398,7 +1407,7 @@ metrics` in both appearances; Accept a candidate and show the fixture command's 
 
 ### S-92 — The agent follows landings between runs
 
-**Feature** F-20 — Pull request landings; F-12 — The unattended work loop.
+**Feature** F-20 — Pull request landings; F-12 — The unattended work loop; F-24 — Merge queue landings.
 
 **Owns** new `Sources/CroisquesseinKit/Service/LandingWatch.swift`; `Service/Engine.swift`, `LiveState.swift` (items awaiting
 their merge); new `Tests/CroisquesseinKitTests/LandingWatchTests.swift`.
@@ -1423,6 +1432,10 @@ command must not stop the others' checks, and a forge that cannot be reached is 
 moves to merged, and the next export shows the item closed with no run ever started.
 
 **Out of scope** What counts as merged S-67; updating a stalled branch S-68.
+
+**Amended 2026-12-11 ([D-55](DECISIONS.md)).** The merge queue is read from Lockkeeper's status file (S-94), not a
+command: "a fixture merge queue entry" is a copied Lockkeeper fixture in a status folder, and an unreadable or expired
+file leaves its item waiting as an unreachable forge does. S-92 now also waits on S-94.
 
 ### S-93 — The real service works a queue end to end
 
@@ -1452,6 +1465,142 @@ board, sessions and decision log captured from its export. Acceptance note: one 
 across both accounts (phase 4's exit).
 
 **Out of scope** A soak run; releasing anything.
+
+### S-94 — A queued item is followed through its Lockkeeper status file
+
+**Feature** F-24 — Merge queue landings.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/QueueObservation.swift`; `Loop/Outcome.swift` (`followQueue()` and the landed
+claim read the file); `Loop/LandingCheck.swift` (the `MergeQueue*` types removed); `Scenario/OutcomeScenario.swift`,
+`ScenarioRunner.swift` (status folders instead of `mergeQueue`; journeys exported); new `Tests/Fixtures/lockkeeper/`
+(lockkeeper S-12's `queue-observation-v2/valid/` fixtures copied unchanged, and a `SOURCE.md` naming the commit);
+`scenarios/outcomes.json`; `receipts/merge-queue.json` (removed); new `QueueObservationTests.swift`; `OutcomeTests.swift`; `docs/ADAPTERS.md`.
+
+**Context** [Merge queue landings](SPEC.md#merge-queue-landings), [D-55](DECISIONS.md). Start only once lockkeeper S-12
+has landed: read its SPEC §6.2 and §7 and S-12/S-13 briefs in `~/Projects/Tools/lockkeeper` (private), copy only its
+fixtures (its D-02), never its code; its landed schema wins over the brief. Only `lockkeeper-observation/v2`; unknown
+keys ignored. A file missing, over 1,048,576 bytes, undecodable, of another schema, at or past `expires_at`, observed
+ahead of the clock, or naming another `source.key` leaves the item waiting with that reason. `Outcomes` takes each
+repository's `{key, home}` as a value (S-95 fills it) and matches `items[]` by branch (`WorktreeManager.branch(for:)`).
+`landed` closes; `rejected` or `conflict` makes S-41's repair item: failing tests from `last_red` when it names the
+branch, else the item's `detail`, and the log D-57 settles (empty until then); `needs-intervention` and `withdrawn`
+park with the queue's reason; any other state records a `following the merge queue` row only when state, batch or
+stage changes, never for elapsed time. Journey and repository are new optional `OutcomeAction` fields in its stored
+JSON: no migration. A repository with no entry closes only on S-41's `LandingCheck`, else records nothing. The trap:
+Lockkeeper rebases before landing, so `rev-list` never confirms its landings; for its repositories the file does.
+
+**Tests** in `QueueObservationTests.swift`, `OutcomeTests.swift`, `ManualClock`, `TempRepo`; other states edit a copy:
+- every copied fixture decodes; its gating branch reads batch id, tier and stage;
+- another schema, 1 MiB plus one byte, truncated JSON, another key and a file at `expires_at` each leave the item
+  waiting with that reason; one second earlier it is current;
+- landed closes; rejected makes one repair item with `last_red`'s two ids; conflict one with the item's detail;
+- needs-intervention and withdrawn park with the queue's reason; a read moving only elapsed time records nothing;
+- no entry for the repository: a branch on the remote closes, one not on it records nothing, never a failed landing.
+
+**Demonstrate** A scenario run of `outcomes`: one item closed from the file, a repair item with two test ids, one gating.
+
+**Out of scope** Settings, and removing the now-unread Merge queue command field and value (S-95 removes them); the
+card S-96; dispatching the repair S-97; following between runs S-92.
+
+### S-95 — Each repository's Lockkeeper status folder is set in Settings
+
+**Feature** F-24 — Merge queue landings.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/MergeQueueSettings.swift` (rows of repository, key and home, stored as JSON
+under `runs.mergeQueues`, and the bounded read of `<home>/queue-observation-v2.json`); `Loop/Outcome.swift`
+(`OutcomeSettings.mergeQueueCommand` and `hasMergeQueue` removed); `Loop/RunLoop.swift` (hands the rows to `Outcomes`);
+`Settings/RunSettingsSection.swift` (a Merge queues list replaces the command field); `Resources/RunSettings.xcstrings`
+(the `runSettings.outcomes.mergeQueue` keys removed, new keys in five locales); `ServiceProtocol.swift`, `RunService.swift`,
+`MenuBarModel.swift`; new `MergeQueueSettingsTests.swift`; `RunOutcomeSettingsTests.swift`, `ServiceClientTests.swift`; `docs/ADAPTERS.md`.
+
+**Context** Build [D-56](DECISIONS.md) as ruled. This brief assumes its option A, one row per repository: the name the
+queue gives it (`owner/name`), its Lockkeeper `key` (Lockkeeper D-12, such as `glass-darkly`) and `home`, the absolute
+folder holding the file. If the ruling differs, rewrite this brief first. Open exactly `<home>/queue-observation-v2.json`
+as Signalbox's S-76 does: no symlink, a regular file only, at most 1 MiB plus one byte read; no git, no lock, no write.
+A path starting `~/` resolves against the given home, as S-80's checkouts do. A repository with no row is not on
+Lockkeeper ([D-55](DECISIONS.md)). Control keeps its own list; nothing is shared with Signalbox (D-01). Removing the
+command: the `OutcomeSettings` decoder already ignores unknown keys, so a setting stored with `mergeQueueCommand` still
+loads and the next save drops it. `Tests/Fixtures/bin/queue` stays: the work source's fake uses it. The trap: the agent
+runs as a LaunchAgent, which gets EPERM under `~/BuildDrive` on the Studio, so a home there reads unreadable; real homes
+are git common directories under `~/Projects`.
+
+**Tests** Swift Testing, on temporary folders:
+- `MergeQueueSettingsTests.swift`: a stored row answers for its repository after a reopen; another repository has none;
+- a relative home, a repeated repository, a repeated key and an empty key are each refused with the reason, not stored;
+- a symlink at the file's name and a folder in its place each read unreadable; the folder is unchanged after ten reads;
+- a home whose file names another key reads "identity mismatch" and its item is not followed;
+- settings stored with `mergeQueueCommand` load, and saving them again drops it;
+- `RunOutcomeSettingsTests.swift`: the Merge queues strings in all five locales, and no Merge queue command key;
+- `ServiceClientTests.swift`: the rows reach the agent and read back.
+
+**Demonstrate** `croisquessein-dev service` sets a row whose home is a scratch folder holding a copied fixture with its times
+moved to now, boots the agent out and back, and exports the row; a home holding another key's file reads "identity mismatch".
+
+**Out of scope** The card's journey S-96; following between runs S-92.
+
+### S-96 — Each queued item's card shows its journey to master
+
+**Feature** F-24 — Merge queue landings.
+
+**Owns** new `Sources/CroisquesseinKit/Snapshot/JourneyState.swift` (each followed item's latest journey) and its
+property in `CroisquesseinSnapshot.swift`; `Sources/CroisquesseinUI/Board/BoardViewModel.swift` (`BoardStatus` gains
+queued, gating and rejected; a journey line), `Board/ItemCard.swift`; `Resources/Board.xcstrings`; new
+`Tests/Fixtures/state/board-journey.json`; `Tests/CroisquesseinUITests/BoardViewModelTests.swift`.
+
+**Context** [Merge queue landings](SPEC.md#merge-queue-landings), [D-55](DECISIONS.md): Croisquessein shows only each
+item's journey to master. No runner panel: no batch's other members, lease slot, waiting list or prose lane; those are
+Signalbox Control's (its S-78 to S-82). One line on the card under its status, from S-94's journey: "Queued · position
+3", "Held behind <branch>", "Batch <id> · gating: <stage> · 4 min", "Landing", "Rejected · 2 failing tests" with the
+ids in the card's detail, "Not followed: not on Lockkeeper", or the reader's reason when the file cannot be used
+("Queue status expired"). Landed uses S-47's landed place and motion unchanged. Elapsed time is `gate.started_at`
+against the snapshot's time, so a capture is fixed. S-04's roles with symbol and word, never colour alone; say
+"position 3", not an ordinal, since ordinals differ across the five locales. The live journeys reach the window through
+S-92; this slice reads the snapshot only.
+
+**Tests** in `BoardViewModelTests.swift`, Swift Testing:
+- each journey state gives its status, symbol, word and line;
+- a rejected card counts its failing tests with plural rules (`en` one and other, `ja` none) and lists their ids;
+- the elapsed time comes from the snapshot's time, not the wall clock;
+- an unusable file's reason shows and the card stays in its column;
+- a card with no journey is unchanged: the board fixtures' existing captures match;
+- the new strings carry all five locales (S-01's localisation test).
+
+**Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-journey.json`: one card queued at
+position 3, one held, one gating in its batch with stage and minutes, one landed, one rejected with two failing tests.
+
+**Out of scope** A runner's view (Signalbox Control); the inbox entry for a parked item S-51; live journeys S-92.
+
+### S-97 — A rejected item goes back to a worker with its branch, failing tests and log
+
+**Feature** F-24 — Merge queue landings.
+
+**Owns** `Sources/CroisquesseinKit/Loop/RunLoop.swift` (`pick` takes an item whose latest step is `repair`);
+`Dispatch/BriefWriter.swift` (a repair section; DISPATCH's file, taken when no DISPATCH or IMPROVE slice touching it is
+in flight); `Dispatch/Dispatcher.swift` (hands the item's latest repair item to the brief); new
+`Tests/Fixtures/scenarios/repair.json`; `RunLoopTests.swift`, `BriefWriterTests.swift`; `docs/ADAPTERS.md` (Dispatch).
+
+**Context** [Outcomes](SPEC.md#outcomes): on rejection a repair worker gets the branch, failing tests and log
+([D-55](DECISIONS.md)). S-41 makes repair items and nothing dispatches them: `RunLoop.retries` takes only a failed
+outcome or a failed landing, so a rejected item waits for ever. A repair is the item itself again: its queue row is
+still open, since it never landed; `WorktreeManager.worktree` reuses its recorded worktree on `croisquessein/<item>`;
+the brief is its class's template, then the traps, then a repair section naming the branch, the blocker or failing
+test ids, and the log ("not published by the queue" when empty, [D-57](DECISIONS.md)). The worker fixes the branch,
+enqueues it again and reports `queued`. S-67's failed-check repair items take the same path. A repair is not a
+failure: it counts toward neither S-48's two failures at a tier nor S-43's two failed landings. Lockkeeper's own two
+strikes make `needs-intervention`, which S-94 parks, so no repair limit is added here.
+
+**Tests** Swift Testing, `ManualClock`, `TempRepo` and the fake Codex:
+- `RunLoopTests.swift`: an item whose latest step is `repair` is picked; one following the merge queue is not;
+- its dispatch reuses the item's worktree and branch rather than starting from `origin/master`;
+- a repair counts toward neither a tier move nor a failed landing;
+- `BriefWriterTests.swift`: the repair section follows the template and traps and names the branch, the two failing
+  test ids and the log; an empty log reads "not published by the queue"; no repair item adds nothing;
+- a `repair` scenario: rejected, repaired, reported `queued`, then landed in the file and closed.
+
+**Demonstrate** A scenario run of `repair.json`: the export shows the repair item, the second dispatch with its brief
+file naming the failing tests, and the item closed once the fixture file says landed.
+
+**Out of scope** Following the item between runs S-92; a stalled pull request S-68.
 
 ---
 
