@@ -1455,6 +1455,7 @@ is parked.
 
 **Reconsider** when S-75 has landed, so the hand check can move into `Dispatcher.dispatch` and the board's drop gets it,
 or when Greg wants crashes or escalations counted as failures.
+
 ## D-51 · How does S-24 learn an account's normal rate, find a child agent, count a turn and subtract lease waits, and where are the limits kept? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
@@ -1536,7 +1537,9 @@ S-34 (its drop target is left off in captures); whichever slice first gives the 
 
 **Reconsider** when the window reads the service's state, or when the service protocol gains requests for the limits
 and the canary.
+
 ## D-53 · How does B-02 put an unattended run's hand-offs, outcomes and stop in the decision log, and what inputs do they record? — UNATTENDED AGENT DECISION
+
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** `Decision.Kind` gains `outcome`, `resume` and `stop`. A hand-off is a `resume` to
 > the account handed to, reading `S-901 → Codex, handed off from Claude Code: <the policy's reason>`. Each step taken on
@@ -1546,22 +1549,28 @@ and the canary.
 > name, with no repository and no account: `run-20261210T120000Z: the bound is reached: 2 of 2 items taken`. Every one
 > records inputs (S-75), made automatically: the item as judged with any change by hand, and for the stop the queue it
 > read last, when it read one. The decision log view names the new kinds Outcome, Handed off and Stopped.
+
 **Context.** B-02 asks for `outcome`, `resume` and `stop` kinds logged with their reasons and the stop under the run's
 name, now S-75 has landed ([D-48](#d-48--how-does-s-42s-unattended-run-pick-wait-and-stop-and-where-do-its-outcomes-and-stops-go-while-the-decision-log-is-s-75s--unattended-agent-decision)). It does not say whether an outcome names an
 account, how a hand-off reads, what the policy's wait or park is logged as, what the stop's repository is, or what
 inputs these decisions record; S-75 records inputs on every decision, and one without them reads "inputs not
 recorded", as if stored before S-75.
+
 **Options considered.** For an outcome's account: (1) none, so its line is the ledger's own (chosen); (2) the account
 that ran it, which reads `S-901 → Codex, landed → closed`, like a second dispatch. For the policy's wait or park: (a)
 the existing `wait` and `park` kinds (chosen); (b) an `outcome`, which hides that the item is held. For inputs: (x) the
 item as judged, and the queue for a stop (chosen); (y) none, which mislabels them as older than S-75; (z) the full
 queue and every account for each, which repeats the dispatch's inputs at every step.
+
 **Reasons.** (1) and (a) keep each line reading as what happened, and the account filter still finds the dispatch and
 the hand-off. (x) is the smallest record that is true: these decisions follow from the item and the receipt, not from
 a choice among accounts, and the stop's queue shows why nothing was left.
+
 **Consequences.** The decision log holds a run from its first dispatch to its stop; filtering by the run's name as the
 item shows only its stop. The run's ledger and the store's `runs` and `run_items` are unchanged. Replay (S-76) sees
 the new kinds; only `dispatch` and `wait` are choices it can judge again.
+
 **Affected items.** B-02; S-42 and D-48 (the decision log now holds what the ledger holds); S-36 (shows the new kinds);
 S-75 (their inputs); S-76 (replays the log); S-43 (its stops are logged the same way).
+
 **Reconsider** when Greg wants outcomes filed under the account that ran them, or S-76 needs more inputs on these.
