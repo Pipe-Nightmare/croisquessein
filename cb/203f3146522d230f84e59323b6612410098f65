@@ -1,0 +1,53 @@
+Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-744
+ROADMAP.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 33
+Sources/CroisquesseinUI/MainWindow.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 6-7,10,21,26,28
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 274-294
+Sources/CroisquesseinUI/DecisionLog/DecisionLogView.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-270
+SLICES.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 154
+Sources/croisquessein-dev/CaptureCommand.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 9
+Sources/CroisquesseinKit/Snapshot/DecisionsState.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-87
+Sources/CroisquesseinUI/Capture/ViewCatalog.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 46
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 31-32,38,48,60,76,89
+Sources/CroisquesseinUI/DecisionLog/DecisionLogViewModel.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-165
+Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-230
+Tests/Fixtures/state/decisions-run.json
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-68
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 1623-1657
+LANES.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 63,74
+Sources/CroisquesseinUI/Capture/Capture.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 19,25-28,48,73-75,78-79,85,124,147-148,208-209,219,255-262,270-294
+Sources/CroisquesseinUI/Navigation.swift
+  s_bfb6fda0a9194a::t_60929696e1b06c 1-40
+docs/DEVELOPMENT.md
+  s_bfb6fda0a9194a::t_60929696e1b06c 131-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cb203f3146522d230f84e59323b6612410098f65",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
