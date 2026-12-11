@@ -12,7 +12,7 @@ lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER,
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # any set of lanes may run at once
-hub_contact: allowed       # lanes in flight may both add to a hub file; the lower ID lands first
+hub_contact: allowed       # lanes in flight may both add to a hub file; whichever is ready lands first
 within_lane_order: P1 and P2 issues by ID, then critical-path overrides below (LOOP takes S-48 right after S-42, then S-82; DISPATCH takes S-80 as soon as it is ready), then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
 never_together: two items that drive the real pointer or a real CLI (none in v1.0.0)
 ```
@@ -26,6 +26,9 @@ dependency graph lets the parts run at once.
 ## Ready now
 
 A slice is ready when everything in its `Depends on` has landed. An open issue is ready unless its row says otherwise.
+This section, the notes under it and the lane rows below record what has landed. A slice or issue pull request leaves
+them alone, since every one would edit the same lines; a separate docs pull request brings them up to date after
+landings. Readiness always comes from SLICES.md and ISSUES.md, so a stale line here never holds anything back.
 
 | Item | Lane | State | Needs |
 |---|---|---|---|
@@ -176,8 +179,9 @@ property, a subcommand or an adapter's section. Rules:
 
 - An addition is the smallest change that registers the new thing; anything larger is a change to the hub's owner's
   code and needs that lane's agreement.
-- Two slices in flight may both add to one hub file. The one with the **lower ID lands first**; the other rebases and
-  keeps both additions. Never resolve a hub conflict by dropping the other line.
+- Two slices in flight may both add to one hub file. **Whichever is ready lands first**, whatever its ID; neither waits
+  for the other. The other merges the current `master` and keeps both additions. Never resolve a hub conflict by
+  dropping the other line.
 - **Migrations are numbered when the slice lands, not when it starts.** A slice names its migration `M00x…` while in
   flight and takes the next free number in `Schema.swift` as it rebases onto the current `master`, so two slices never
   both claim the same version.
