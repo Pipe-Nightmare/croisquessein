@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "now": "2026-12-11T10:00:00Z",
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-10T22:04:00Z",
+        "run": "run-20261210T220000Z",
+        "item": "S-31",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order"
+      },
+      {
+        "at": "2026-12-10T22:41:00Z",
+        "run": "run-20261210T220000Z",
+        "item": "S-33",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "claude-code",
+        "reason": "tier 3, cheapest eligible in the cost order; Codex passed over: tier 3 not allowed"
+      },
+      {
+        "at": "2026-12-11T08:30:00Z",
+        "run": "run-20261211T083000Z",
+        "item": "S-35",
+        "repository": "example/alpha",
+        "kind": "tier change",
+        "reason": "tier changed by hand from tier 2 to tier 3"
+      },
+      {
+        "at": "2026-12-11T08:31:00Z",
+        "run": "run-20261211T083000Z",
+        "item": "S-35",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "claude-code",
+        "reason": "chosen by hand"
+      },
+      {
+        "at": "2026-12-11T09:02:00Z",
+        "run": "run-20261211T083000Z",
+        "item": "S-37",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "tier 1, cheapest eligible in the cost order; Claude Code passed over: reserve: five-hour window at 88% is above the 85% reserve"
+      },
+      {
+        "at": "2026-12-11T09:14:00Z",
+        "run": "run-20261211T083000Z",
+        "item": "S-23",
+        "repository": "example/alpha",
+        "kind": "park",
+        "reason": "parked by hand"
+      },
+      {
+        "at": "2026-12-11T09:40:00Z",
+        "run": "run-20261211T083000Z",
+        "item": "S-36",
+        "repository": "example/alpha",
+        "kind": "wait",
+        "reason": "tier 2, no account may take it; Claude Code passed over: reserve: five-hour window at 91% is above the 85% reserve; Codex passed over: cooling until 2026-12-11T11:00:00Z; held until 2026-12-11T11:00:00Z for codex"
+      }
+    ]
+  }
+}

@@ -258,6 +258,27 @@ swift run croisquessein-dev capture --view sessions --state Tests/Fixtures/state
 and the same with `--appearance dark` give the Sessions capture pair and frame strips: S-36 holding the build lease
 and breathing, S-23 waiting for it and still, S-31 parked and S-15 finished.
 
+## The decision log
+The decision log ([`DecisionLog/`](../Sources/CroisquesseinUI/DecisionLog/)) draws the snapshot's `DecisionsState`
+alone: every decision S-34's `DecisionLog` recorded, newest first, each reason exactly as logged, never rewritten.
+Each entry wears its account's role down its leading edge and on a dot beside the account's name, or `textSecondary`
+for a decision that sent the item nowhere ("No account"). The time (`2026-12-11 09:40:00Z`, UTC, the same in every
+locale) and the item are in the monospaced detail style; what was decided (Dispatched, Waiting, Tier changed, Parked,
+Unparked) is body semibold; the reason is body in `textPrimary`. Above the entries, three chips filter by run, item
+and account, each reading "All" on `surface` until set and its value on `raised` once it is; set filters combine, and
+Clear filters turns them all off. The count reads "7 decisions", or "2 of 7 shown" while a filter is set. An empty log
+and a filter matching nothing each have their own empty state. Choosing an entry shows its item on the board through
+the window's `Navigation` (`Navigation.swift`), the selection model later views share. An entry is never drawn
+disabled, so the log reads at full strength in a capture too.
+```sh
+swift run croisquessein-dev capture --view decisions --state Tests/Fixtures/state/decisions-run.json \
+  --appearance light --out /tmp/captures/all
+swift run croisquessein-dev capture --view decisions --state Tests/Fixtures/state/decisions-run.json \
+  --appearance light --out /tmp/captures/codex --filter account=codex
+```
+and the same with `--appearance dark` give the decision log's capture pairs, unfiltered and filtered to Codex. A capture
+has no menus, so `--filter` takes `run=`, `item=` and `account=` (`claude-code` or `codex`), comma-separated.
+
 ## The menu bar
 
 The menu bar item's glyph ([`MenuBar/MenuBarIconState.swift`](../Sources/CroisquesseinUI/MenuBar/MenuBarIconState.swift))
