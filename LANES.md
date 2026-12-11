@@ -32,8 +32,9 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-23 — A stuck or looping session is stopped and parked | SAFETY | ready | Swift, processes and signals |
 | S-35 — Live sessions breathe | INTERFACE | ready | SwiftUI and an eye for detail |
 | S-36 — The decision log | INTERFACE | ready | SwiftUI and an eye for detail |
-| S-37 — Dispatch lets Croisquessein choose the account | DISPATCH | ready | Swift; careful state handling |
+| S-75 — Every decision records the inputs it was made from | DISPATCH | ready | Swift; careful state handling |
 | S-47 — A landing lands on the board | INTERFACE | ready | SwiftUI and an eye for detail |
+| S-42 — An unattended run works the queue to its bound | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 | S-50 — Stopped items resume by policy | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 | S-73 — A result that only records tracker state is held | IMPROVE | ready | Swift; careful state handling |
 
@@ -51,7 +52,8 @@ on S-37 and S-41. S-29 landed on 2026-12-11; it opens nothing yet, since S-49 al
 S-53. S-39 landed on 2026-12-11; it opens nothing yet, since S-45 also waits on S-44. S-34 landed on 2026-12-11,
 opening S-35 and S-36 (INTERFACE) and S-37 (DISPATCH); S-61 also waits on S-60, and S-73 on S-41.
 S-41 landed on 2026-12-11, opening S-47 (INTERFACE) and S-73 (IMPROVE); S-42 still waits on S-37, and S-51 on
-S-23, S-44 and S-50.
+S-23, S-44 and S-50. S-37 landed on 2026-12-11, opening S-42 (LOOP) and S-75 (DISPATCH); S-48 also waits on S-42,
+and S-70 on S-67.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -67,7 +69,7 @@ S-23, S-44 and S-50.
 | AGENTS | — | S-11, S-12, S-13, S-16, S-17, S-19, S-20, S-21, S-22 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | — | S-27, S-28, S-29, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
-| DISPATCH | S-37, S-49, S-75, S-76 | S-34 | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
+| DISPATCH | S-49, S-75, S-76 | S-34, S-37 | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
 | LOOP | S-42, S-48, S-43, S-44, S-46, S-50 | S-26, S-31, S-40, S-41 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
 | METRICS | S-55 | — | Per-account metrics over 7 and 30 days, split by config commit | Swift; SQLite queries |

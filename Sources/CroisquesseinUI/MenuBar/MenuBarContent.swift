@@ -12,6 +12,8 @@ public struct MenuBarContent: View {
     let config: ConfigState
     /// S-39: usage, sessions and the snapshot's "now" for the at-a-glance lines.
     let glance: MenuBarGlance
+    /// S-37: the account Dispatch would pick for the next eligible item, or none.
+    let bestAccount: Provider?
     let setPaused: (Provider, Bool) -> Void
     @Environment(\.openWindow) private var openWindow
 
@@ -25,6 +27,7 @@ public struct MenuBarContent: View {
         self.service = service
         self.config = config
         glance = MenuBarGlance(accounts: accounts, ledger: ledger, config: config, sessions: sessions, now: now)
+        bestAccount = ledger.bestAccount
         self.setPaused = setPaused
     }
 
@@ -45,6 +48,7 @@ public struct MenuBarContent: View {
             Text(Strings.nextReset(line, now: glance.now))
         }
         Text(Strings.sessions(glance.runningSessions))
+        Text(Strings.bestAccount(bestAccount))
         Button(Strings.pauseAll(glance.pauseAll)) {
             glance.pauseAll.press(setPaused: setPaused)
         }
@@ -193,6 +197,13 @@ public struct MenuBarContent: View {
         }
 
         /// "2 sessions running", with each locale's plural forms, or "No sessions running".
+        /// "Best account now: Codex", or "Best account now: none" (S-37).
+        public static func bestAccount(_ provider: Provider?, bundle: Bundle? = nil) -> String {
+            let bundle = bundle ?? .module
+            guard let provider else { return format("menu.bestAccount.none", bundle) }
+            return format("menu.bestAccount", bundle, provider.displayName)
+        }
+
         public static func sessions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
             let bundle = bundle ?? .module
             guard count > 0 else { return format("menu.sessions.none", bundle) }
@@ -301,6 +312,7 @@ extension MenuBarContent {
                     }
                     MenuRule()
                     Text(Strings.sessions(glance.runningSessions))
+                    Text(Strings.bestAccount(snapshot.ledger.bestAccount))
                     Text(Strings.pauseAll(glance.pauseAll))
                 }
                 .typeStyle(.body)

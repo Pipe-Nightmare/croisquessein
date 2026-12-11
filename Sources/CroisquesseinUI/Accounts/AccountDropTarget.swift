@@ -9,6 +9,8 @@ public enum DropOutcome: Equatable, Sendable {
     case refused(reasons: [String])
     /// Starting failed part way (git, the brief's file, the launch); nothing is left running.
     case failed(String)
+    /// Dispatch found no account that may take the item (S-37); the logged decision's line says why.
+    case waiting(decision: String)
 
     /// The reasons to show, or none when the item started.
     public var reasons: [String] {
@@ -16,6 +18,7 @@ public enum DropOutcome: Equatable, Sendable {
         case .started: []
         case .refused(let reasons): reasons
         case .failed(let reason): [reason]
+        case .waiting(let decision): [decision]
         }
     }
 }
@@ -41,6 +44,7 @@ public struct DispatchEngineActions: DispatchActions {
             switch try await dispatcher.dispatch(item: item, account: account, reason: .byHand) {
             case .started(let started): return .started(decision: started.decision.line)
             case .refused(let refusals): return .refused(reasons: refusals.map(\.description))
+            case .waiting(let decision, _): return .waiting(decision: decision.line)
             }
         } catch {
             return .failed(String(describing: error))

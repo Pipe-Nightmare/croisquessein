@@ -42,6 +42,8 @@ public final class MenuBarModel {
     public private(set) var promptSettings = PromptSettings()
     /// Settings → Runs, how an outcome is read (S-41).
     public private(set) var outcomeSettings = OutcomeSettings()
+    /// Settings → Account order (S-37).
+    public private(set) var accountOrder = AccountOrder.standard
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -126,6 +128,7 @@ public final class MenuBarModel {
             captureSettings = answer.captureSettings
             promptSettings = answer.promptSettings
             outcomeSettings = answer.outcomeSettings
+            accountOrder = answer.accountOrder
         }
     }
 
@@ -222,6 +225,13 @@ public final class MenuBarModel {
     public func setOutcomeSettings(_ settings: OutcomeSettings) -> Task<Void, Never> {
         outcomeSettings = settings
         return write(.setOutcomeSettings(settings)) {}
+    }
+
+    /// Takes Settings → Account order at once, then stores it (S-37).
+    @discardableResult
+    public func setAccountOrder(_ order: AccountOrder) -> Task<Void, Never> {
+        accountOrder = order
+        return write(.setAccountOrder(order)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

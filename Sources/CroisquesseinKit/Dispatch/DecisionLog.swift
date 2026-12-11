@@ -4,10 +4,17 @@ import Foundation
 /// reads like SPEC's example, `S-14 → Codex, tier 1, …`: here, for an item dropped on an account,
 /// `S-14 → Codex, chosen by hand`. The reason is kept verbatim; nothing rewrites it.
 public struct Decision: Codable, Equatable, Sendable {
-    /// What was decided. S-34 records dispatches; S-37 and S-42 add their own kinds.
+    /// What was decided. S-34 records dispatches; S-37 adds the rest; S-42 adds its own.
     public enum Kind: String, Codable, Sendable {
         /// The item was sent to `account`.
         case dispatch
+        /// No account may take the item; the reason says what it waits for (S-37).
+        case wait
+        /// The item's tier was changed by hand (S-37).
+        case tierChange = "tier change"
+        /// The item was parked, or unparked, by hand (S-37).
+        case park
+        case unpark
     }
 
     public var at: Date
