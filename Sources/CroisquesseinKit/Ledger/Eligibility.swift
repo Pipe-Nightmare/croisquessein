@@ -1,7 +1,7 @@
 import Foundation
 
 /// One account's rules for taking new work (SPEC.md, Usage ledger and session rules): the
-/// reserve, and whether weekly pacing applies.
+/// reserve, whether weekly pacing applies, and the capacity guesses estimates start from (S-29).
 public struct AccountRule: Codable, Equatable, Sendable {
     /// SPEC's default reserve: no new work above 85% of a window.
     public static let defaultReservePercent = 85
@@ -12,10 +12,37 @@ public struct AccountRule: Codable, Equatable, Sendable {
     /// Whether weekly usage is spread across the week: new work is refused while the weekly
     /// window's share used is ahead of the share of the week gone.
     public var weeklyPacing: Bool
+    /// The tokens the five-hour window is guessed to hold before its limit (S-29), until a limit
+    /// error or a reported figure teaches better. Nil: no guess, and no estimate until then.
+    public var fiveHourCapacityGuess: Int?
+    /// The weekly window's guess, as `fiveHourCapacityGuess`.
+    public var weeklyCapacityGuess: Int?
 
-    public init(reservePercent: Int = AccountRule.defaultReservePercent, weeklyPacing: Bool = true) {
+    public init(
+        reservePercent: Int = AccountRule.defaultReservePercent, weeklyPacing: Bool = true,
+        fiveHourCapacityGuess: Int? = nil, weeklyCapacityGuess: Int? = nil
+    ) {
         self.reservePercent = reservePercent
         self.weeklyPacing = weeklyPacing
+        self.fiveHourCapacityGuess = fiveHourCapacityGuess
+        self.weeklyCapacityGuess = weeklyCapacityGuess
+    }
+
+    /// The capacity guess for `kind`, or nil when none is set.
+    public func capacityGuess(_ kind: UsageWindowKind) -> Int? {
+        switch kind {
+        case .fiveHour: fiveHourCapacityGuess
+        case .weekly: weeklyCapacityGuess
+        }
+    }
+
+    /// Sets the guess for `kind`; nil, 0 or less clears it.
+    public mutating func setCapacityGuess(_ tokens: Int?, for kind: UsageWindowKind) {
+        let tokens = tokens.flatMap { $0 > 0 ? $0 : nil }
+        switch kind {
+        case .fiveHour: fiveHourCapacityGuess = tokens
+        case .weekly: weeklyCapacityGuess = tokens
+        }
     }
 
     /// Rules stored before a field existed read it as its default.
@@ -23,10 +50,12 @@ public struct AccountRule: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         reservePercent = try container.decodeIfPresent(Int.self, forKey: .reservePercent) ?? Self.defaultReservePercent
         weeklyPacing = try container.decodeIfPresent(Bool.self, forKey: .weeklyPacing) ?? true
+        fiveHourCapacityGuess = try container.decodeIfPresent(Int.self, forKey: .fiveHourCapacityGuess)
+        weeklyCapacityGuess = try container.decodeIfPresent(Int.self, forKey: .weeklyCapacityGuess)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case reservePercent, weeklyPacing
+        case reservePercent, weeklyPacing, fiveHourCapacityGuess, weeklyCapacityGuess
     }
 }
 
