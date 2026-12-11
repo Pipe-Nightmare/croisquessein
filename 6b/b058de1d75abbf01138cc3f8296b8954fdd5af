@@ -1,0 +1,21 @@
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_53b4ab15d21ef6 1757,1802
+DECISIONS.md
+  s_bfb6fda0a9194a::t_53b4ab15d21ef6 1458,1540,1542,1552,1558,1564,1568,1572,1575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6bb058de1d75abbf01138cc3f8296b8954fdd5af",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
