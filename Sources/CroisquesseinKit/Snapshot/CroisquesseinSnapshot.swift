@@ -28,12 +28,14 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var remoteCI: RemoteCIState
     /// The sessions Croisquessein has started (S-39, then S-35). Absent: none.
     public var sessions: SessionsState
+    /// The decision log (S-36). Absent: no decision logged.
+    public var decisions: DecisionsState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
         queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState(),
         ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState(),
-        sessions: SessionsState = SessionsState()
+        sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState()
     ) {
         self.version = version
         self.accounts = accounts
@@ -43,6 +45,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.ledger = ledger
         self.remoteCI = remoteCI
         self.sessions = sessions
+        self.decisions = decisions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -54,6 +57,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case ledger
         case remoteCI
         case sessions
+        case decisions
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -69,6 +73,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         ledger = try container.decodeIfPresent(LedgerState.self, forKey: .ledger) ?? LedgerState()
         remoteCI = try container.decodeIfPresent(RemoteCIState.self, forKey: .remoteCI) ?? RemoteCIState()
         sessions = try container.decodeIfPresent(SessionsState.self, forKey: .sessions) ?? SessionsState()
+        decisions = try container.decodeIfPresent(DecisionsState.self, forKey: .decisions) ?? DecisionsState()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -81,6 +86,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(ledger, forKey: .ledger)
         try container.encode(remoteCI, forKey: .remoteCI)
         try container.encode(sessions, forKey: .sessions)
+        try container.encode(decisions, forKey: .decisions)
     }
 
     /// The state before any work source is set: nothing to show yet.
