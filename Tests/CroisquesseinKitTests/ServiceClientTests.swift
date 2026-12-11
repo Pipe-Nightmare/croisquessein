@@ -20,6 +20,7 @@ import Testing
         .setRemoteCISettings(RemoteCISettings(command: "ci-queue --account example", intervalMinutes: 5)),
         .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
         .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
+        .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
     ]
 
     static func sampleState() -> ServiceState {
@@ -71,6 +72,7 @@ import Testing
             case .setRemoteCISettings(let settings): #expect(answer.remoteCISettings == settings)
             case .setAccountRules(let rules): #expect(answer.accountRules == rules)
             case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
+            case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
             }
         }
         #expect(await client.connections == 1)

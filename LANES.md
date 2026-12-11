@@ -33,7 +33,7 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-29 — Capacity profiles turn tokens into estimated usage | LEDGER | ready | Swift; testing with a manual clock |
 | S-34 — An item dropped on an account starts there | DISPATCH | ready | Swift; careful state handling |
 | S-39 — The menu bar item reads at a glance | INTERFACE | ready | SwiftUI and an eye for detail |
-| S-41 — Outcomes are confirmed on the remote | LOOP | ready | Swift; careful state handling |
+| S-47 — A landing lands on the board | INTERFACE | ready | SwiftUI and an eye for detail |
 | S-50 — Stopped items resume by policy | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 
 **Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
@@ -46,7 +46,8 @@ S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed
 S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47. S-21 landed on 2026-12-11, opening S-22
 (AGENTS), S-23 (SAFETY), S-29 (LEDGER) and S-41 (LOOP); S-61 also waits on S-34 and S-60. S-71 landed on
 2026-12-11 and opens nothing. S-22 landed on 2026-12-11, opening S-50 (LOOP); S-38 also waits on S-35, and S-42
-on S-37 and S-41.
+on S-37 and S-41. S-41 landed on 2026-12-11, opening S-47 (INTERFACE); S-42 still waits on S-37, S-73 on S-34, and
+S-51 on S-23, S-44 and S-50.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -63,7 +64,7 @@ on S-37 and S-41.
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | S-29 | S-27, S-28, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
-| LOOP | S-41, S-42, S-48, S-43, S-44, S-46, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
+| LOOP | S-42, S-48, S-43, S-44, S-46, S-50 | S-26, S-31, S-40, S-41 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
 | METRICS | S-55 | — | Per-account metrics over 7 and 30 days, split by config commit | Swift; SQLite queries |
 | IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |

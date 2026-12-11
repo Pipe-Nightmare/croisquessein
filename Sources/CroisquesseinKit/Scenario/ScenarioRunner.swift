@@ -62,6 +62,10 @@ import Foundation
 /// account's fake CLI launched there with it, replaying the step's stream. The export's `handoffs`
 /// holds the bundle, the worktree's files after the restore, the branch tip before and after, and
 /// the prompt the fake CLI recorded (its `#record-prompt` directive).
+///
+/// An `outcomes` step (S-41, `OutcomeScenario.swift`) acts on fixture receipts, each in its own
+/// item's worktree in the scratch repository, then follows the merge queue once. The export's
+/// `outcomes` holds every step taken with its reason, and `repairs` the repair items made.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -82,10 +86,13 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var readRemoteCI: String?
         /// Hands the scenario's item to another account (S-22).
         public var handoff: HandoffStep?
+        /// Acts on fixture receipts' outcomes (S-41).
+        public var outcomes: OutcomesStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
-            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil
+            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
+            outcomes: OutcomesStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -99,6 +106,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.exit = exit
             self.readRemoteCI = readRemoteCI
             self.handoff = handoff
+            self.outcomes = outcomes
         }
     }
 
@@ -284,6 +292,10 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var captures: [CaptureStepRecord]? = nil
     /// Each `handoff` step (S-22). Absent when the scenario has none.
     public var handoffs: [HandoffStepRecord]? = nil
+    /// Every step taken on an `outcomes` step's receipts (S-41). Absent when the scenario has none.
+    public var outcomes: [OutcomeStepRecord]? = nil
+    /// The repair items the merge queue's rejections made (S-41). Absent without an `outcomes` step.
+    public var repairs: [RepairItem]? = nil
 
     /// A `handoff` step's result (S-22).
     public struct HandoffStepRecord: Codable, Equatable, Sendable {
@@ -423,12 +435,14 @@ public struct ScenarioRunner: Sendable {
         var captures: [ScenarioExport.CaptureStepRecord] = []
         var captureStore: Store?
         var handoffs: [ScenarioExport.HandoffStepRecord] = []
+        var outcomes: [ScenarioExport.OutcomeStepRecord]?
+        var repairs: [RepairItem]?
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
-                step.readRemoteCI != nil, step.handoff != nil,
+                step.readRemoteCI != nil, step.handoff != nil, step.outcomes != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -602,6 +616,17 @@ public struct ScenarioRunner: Sendable {
                     prompt: try? String(
                         contentsOf: home.appendingPathComponent("\(handoff.account.executableName)-prompt.txt"),
                         encoding: .utf8)))
+            } else if let outcomesStep = step.outcomes {
+                steps.append(.init(step: "outcomes", clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                let result = try await OutcomeScenario.run(
+                    outcomesStep, bin: scenario.bin, folder: folder, repository: repository, clock: clock, runner: runner,
+                    home: home)
+                outcomes = (outcomes ?? []) + result.records
+                repairs = result.repairs
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -667,7 +692,8 @@ public struct ScenarioRunner: Sendable {
             snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
-            captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs)
+            captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
+            outcomes: outcomes, repairs: repairs)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.
@@ -891,7 +917,7 @@ public struct ScenarioRunner: Sendable {
 /// The repository a scenario's worktree steps run against: a bare `origin` whose `master` holds
 /// one commit, a clone of it, a worktree root and a store, all in the scenario's scratch folder.
 /// Git runs with a home of its own, so the user's git config never reaches it.
-private struct ScratchRepository {
+struct ScratchRepository {
     let git: Git
     let clone: URL
     let manager: WorktreeManager
