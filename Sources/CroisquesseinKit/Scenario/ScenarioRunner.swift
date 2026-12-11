@@ -77,6 +77,10 @@ import Foundation
 /// scenario's `paused` accounts are paused. The export's `drops` holds each drop's outcome, and
 /// `decisions` the run folder's decision log after the last step.
 ///
+/// An `outcomes` step (S-41, `OutcomeScenario.swift`) acts on fixture receipts, each in its own
+/// item's worktree in the scratch repository, then follows the merge queue once. The export's
+/// `outcomes` holds every step taken with its reason, and `repairs` the repair items made.
+///
 /// A `dispatch` step (S-37) is Dispatch on a board card: the same bench, but `AccountChooser` picks
 /// the account under the scenario's `accountOrder`, and the picked account's fake CLI replays its
 /// stream from the step's `streams`. `tier` and `park` steps change a row's tier or park it by
@@ -106,6 +110,8 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var stream: String?
         /// Drops a queue row on an account (S-34).
         public var drop: DropStep?
+        /// Acts on fixture receipts' outcomes (S-41).
+        public var outcomes: OutcomesStep?
         /// Dispatches a queue row, letting Croisquessein choose the account (S-37).
         public var dispatch: DispatchStep?
         /// Changes a queue row's tier by hand (S-37).
@@ -116,8 +122,8 @@ public struct Scenario: Codable, Equatable, Sendable {
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
-            stream: String? = nil, drop: DropStep? = nil, dispatch: DispatchStep? = nil, tier: TierStep? = nil,
-            park: ParkStep? = nil
+            stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
+            tier: TierStep? = nil, park: ParkStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -133,6 +139,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.handoff = handoff
             self.stream = stream
             self.drop = drop
+            self.outcomes = outcomes
             self.dispatch = dispatch
             self.tier = tier
             self.park = park
@@ -394,6 +401,10 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         /// By account.
         public var accounts: [String: Account]
     }
+    /// Every step taken on an `outcomes` step's receipts (S-41). Absent when the scenario has none.
+    public var outcomes: [OutcomeStepRecord]? = nil
+    /// The repair items the merge queue's rejections made (S-41). Absent without an `outcomes` step.
+    public var repairs: [RepairItem]? = nil
 
     /// Each `drop` step (S-34). Absent when the scenario has none.
     public var drops: [DropStepRecord]? = nil
@@ -587,6 +598,8 @@ public struct ScenarioRunner: Sendable {
         var captures: [ScenarioExport.CaptureStepRecord] = []
         var captureStore: Store?
         var handoffs: [ScenarioExport.HandoffStepRecord] = []
+        var outcomes: [ScenarioExport.OutcomeStepRecord]?
+        var repairs: [RepairItem]?
         var capacityLog: [ScenarioExport.CapacityStepRecord] = []
         // The ledger's store, which captured sessions share when there is no scratch repository (S-29).
         var usageStore: Store?
@@ -605,8 +618,8 @@ public struct ScenarioRunner: Sendable {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
-                step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.dispatch != nil,
-                step.tier != nil, step.park != nil,
+                step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
+                step.dispatch != nil, step.tier != nil, step.park != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -848,6 +861,17 @@ public struct ScenarioRunner: Sendable {
                 }
                 record.lease = try await repository.manager.store.liveLease(item: item.id, repository: item.repository)
                 drops.append(record)
+            } else if let outcomesStep = step.outcomes {
+                steps.append(.init(step: "outcomes", clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                let result = try await OutcomeScenario.run(
+                    outcomesStep, bin: scenario.bin, folder: folder, repository: repository, clock: clock, runner: runner,
+                    home: home)
+                outcomes = (outcomes ?? []) + result.records
+                repairs = result.repairs
             } else if let target = step.dispatch.map({ ($0.queue, $0.item, "dispatch \($0.item)") })
                 ?? step.tier.map({ ($0.queue, $0.item, "tier \($0.item) to \($0.tier)") })
                 ?? step.park.map({ ($0.queue, $0.item, "\($0.parked ? "park" : "unpark") \($0.item)") }) {
@@ -991,7 +1015,7 @@ public struct ScenarioRunner: Sendable {
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
-            capacityLog: capacityLog.isEmpty ? nil : capacityLog,
+            capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs,
             drops: drops.isEmpty ? nil : drops,
             decisions: drops.isEmpty && dispatcherUsed == nil
                 ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),
@@ -1255,7 +1279,7 @@ public struct ScenarioRunner: Sendable {
 /// The repository a scenario's worktree steps run against: a bare `origin` whose `master` holds
 /// one commit, a clone of it, a worktree root and a store, all in the scenario's scratch folder.
 /// Git runs with a home of its own, so the user's git config never reaches it.
-private struct ScratchRepository {
+struct ScratchRepository {
     let git: Git
     let clone: URL
     let manager: WorktreeManager

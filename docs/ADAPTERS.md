@@ -635,7 +635,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | Field | Where it comes from |
 | --- | --- |
 | **Exit class** | The adapter's `classifyExit` |
-| **Receipt** | The session's last `message` event, verbatim. Reading an outcome from it is S-41's |
+| **Receipt** | The session's last `message` event, verbatim. Its outcome is read as [Outcomes](#outcomes) says |
 | **Traps** | The receipt's first Markdown heading containing "Traps" (any case) and everything under it, up to the next heading of the same or a higher level, verbatim; empty without one |
 | **Diffstat** | `git diff --stat --no-color <base> <tip>` in the worktree, after an exit snapshot: `<tip>` is the snapshot ref, or `HEAD` when nothing differs from it, so untracked files count and the branch is untouched. Empty outside a git worktree |
 | **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
@@ -824,7 +824,7 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (every tier until S-48; an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
-| **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M010ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
+| **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
 | **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
 
 A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
@@ -836,6 +836,64 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatc
 
 prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
 Codex`, each decision line, and `best account now: Codex`.
+## Outcomes
+
+`Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
+record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-43](../DECISIONS.md)). Each step is
+stored, and an item's latest step is its state.
+
+**Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Settings → Runs →
+Outcomes, stored as JSON under `runs.outcomes` in the `settings` table: one field per outcome, one pattern per line,
+each defaulting to `Outcome: <name>` (`Outcome: landed`), the line the reference setup's receipts carry. The receipt is
+read from the top, and the first line containing any outcome's pattern, in any case, decides. The text after the
+pattern, trimmed of spaces and `:;,.-–—`, is the line's detail: a blocker's name, a reason, a `D-NN`. A line
+containing two outcomes' patterns, a receipt with no matching line, and no receipt at all are an *unknown outcome*:
+parked with that reason, never guessed.
+
+| Outcome | Next step | Recorded as |
+| --- | --- | --- |
+| landed | `git fetch --quiet origin`, then `git rev-list --count origin/master..HEAD` in the worktree (`Loop/LandingCheck.swift`). 0 closes the item; so does the merge queue listing it `landed`. Otherwise it is a failed landing (S-43 counts two). A fetch or count that cannot run leaves it unconfirmed, counted as neither | `closed`, `failed landing`, `landing unconfirmed` |
+| queued | Followed through the merge queue command (`Outcomes.followQueue()`): `landed` closes it, `rejected` makes a repair item with the branch, blocker and log, `waiting` or not listed records nothing | `following the merge queue`, then `closed` or `repair` |
+| built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed | `held for acceptance`; the dependent's `landing refused` |
+| blocked | Waits on the blocker the line names | `waiting on its blocker` |
+| deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
+| escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
+
+**Merge queue command.** Settings → Runs → Outcomes → Merge queue command, in the same JSON as `mergeQueueCommand`.
+Empty means not set: a queued item is then followed by nothing, and a landing is confirmed on the remote only. It
+runs as the work-source commands do (`/bin/sh -c` in the home folder, `PATH` and `HOME` only, 60 seconds) and prints
+every entry the queue holds, so no item id is passed on a command line:
+
+```json
+{
+  "format": 1,
+  "entries": [
+    { "id": "S-903", "branch": "croisquessein/S-903", "state": "rejected", "blocker": "check failed: test", "log": "…" }
+  ]
+}
+```
+
+`id` (the item) and `state` (`waiting`, `landed` or `rejected`) are required; `branch` (default: the worktree's),
+`blocker` and `log` may be absent. A newer format is refused whole, a bad row is refused and the rest kept, and a
+failing command throws `OutcomeError.mergeQueue`, changing nothing.
+
+**Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
+`OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
+time). A repair item lives in Croisquessein's store, never in a tracker.
+
+**Doubles.** [`Tests/Fixtures/receipts/`](../Tests/Fixtures/receipts/) holds one receipt per outcome and one matching
+none (`landed.md` to `failed.md`, `unknown.md`), `merge-queue.json` (S-903 rejected with its blocker and log) for the
+fake `queue` to print, and `queue.json`, whose rows wait on the deferred and built fixtures. A scenario's `outcomes`
+step acts on each receipt in its own worktree of a scratch repository, pushing its commit to the origin's `master`
+when `pushed`, then follows the merge queue once:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/outcomes.json --export <tmp>/out.json
+```
+
+prints one line per step, such as `outcome S-901 (landed.md): landed → closed: origin/master..HEAD counts 0 after a
+fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
+croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
 
 ## Remote CI queue
 

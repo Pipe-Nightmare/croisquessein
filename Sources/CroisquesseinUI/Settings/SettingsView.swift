@@ -26,6 +26,7 @@ public struct SettingsView: View {
             AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
             PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
+            RunOutcomeSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) }) // S-41
             AccountOrderSection(order: binding(\.accountOrder) { _ = model.setAccountOrder($0) }) // S-37
         }
         .formStyle(.grouped)

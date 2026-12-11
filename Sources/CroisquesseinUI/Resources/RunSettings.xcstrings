@@ -325,6 +325,402 @@
         }
       }
     },
+    "runSettings.outcomes.blocked" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as blocked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blockiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocked"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqué"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブロック中"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.built" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as built and awaiting acceptance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebaut"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Construido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Construit"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビルド済み"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.deferred" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as deferred to a decision.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgestellt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deferred"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplazado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reporté"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.escalated" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as escalated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eskaliert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escalated"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escalado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remonté"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エスカレーション"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.failed" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échoué"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失敗"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.footer" : {
+      "comment" : "Explains how a worker's outcome is read and checked, under the outcomes section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text, der jedes Ergebnis in der Quittung eines Workers kennzeichnet, einer pro Zeile. Die erste Zeile, die einen davon enthält, entscheidet; eine Quittung, die keinem oder zweien zugleich entspricht, wird als unbekanntes Ergebnis zurückgestellt. Eine Landung zählt erst, wenn origin/master jeden Commit des Worktrees enthält oder die Merge-Warteschlange sie als gelandet meldet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text that marks each outcome in a worker's receipt, one per line. The first line containing one decides; a receipt matching none, or two at once, is parked as an unknown outcome. A landing counts only once origin/master holds every commit of the worktree, or the merge queue says it landed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto que marca cada resultado en el recibo de un trabajador, uno por línea. Decide la primera línea que contenga uno; un recibo que no coincide con ninguno, o con dos a la vez, se aparta como resultado desconocido. Una integración solo cuenta cuando origin/master contiene todos los commits del worktree, o la cola de fusión dice que se integró."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texte qui marque chaque résultat dans le reçu d’un agent, un par ligne. La première ligne qui en contient un décide ; un reçu qui n’en contient aucun, ou deux à la fois, est mis de côté comme résultat inconnu. Une intégration ne compte que lorsque origin/master contient chaque commit du worktree, ou que la file de fusion la dit intégrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ワーカーのレシートで各結果を示すテキストを1行に1つずつ指定します。いずれかを含む最初の行で決まります。どれにも一致しない、または2つに同時に一致するレシートは、不明な結果として保留されます。取り込みは、origin/master がワークツリーのすべてのコミットを含むか、マージキューが取り込み済みと報告したときにのみ認められます。"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.landed" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as landed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelandet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intégré"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み済み"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.mergeQueue" : {
+      "comment" : "Label of the field holding the command that prints the repository's merge queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl für die Merge-Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge queue command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando de la cola de fusión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande de la file de fusion"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マージキューのコマンド"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.mergeQueue.prompt" : {
+      "comment" : "Placeholder of the merge queue command field when none is set.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keiner"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.queued" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as queued in the merge queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queued"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En file d’attente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キュー待ち"
+          }
+        }
+      }
+    },
+    "runSettings.outcomes.title" : {
+      "comment" : "Title of the section setting how a worker's outcome is read from its receipt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outcomes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "結果"
+          }
+        }
+      }
+    },
     "runSettings.title" : {
       "comment" : "The Settings section's title: how a session is stopped.",
       "extractionState" : "manual",

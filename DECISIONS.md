@@ -1152,6 +1152,50 @@ state (passes `\.dispatchActions` and sets the checkout resolver).
 **Reconsider** when the window reads the service's state, when a checkout setting is wanted, or if Greg wants default
 templates for the reference setup's skills.
 
+## D-43 · How does S-41 read an outcome from a receipt, what follows the merge queue, and where do its states and repair items live? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each outcome's patterns are text, one per line, defaulting to `Outcome: <name>`;
+> the first receipt line containing any outcome's pattern (any case) decides, and a line matching two outcomes, no
+> matching line, or no receipt is an unknown outcome, parked. The merge queue is read through a new Settings → Runs
+> command that prints every entry with its state (`waiting`, `landed`, `rejected`), its branch, blocker and log. A
+> landed claim whose fetch or count cannot run is "landing unconfirmed", neither a landing nor a failed one. Every step
+> is an `outcomes` row and an item's latest row is its state; parks, including a deferral's dependents, are such rows,
+> and repair items are rows of a `repair_items` table.
+
+**Context.** S-41's brief makes the patterns a setting documented in `docs/ADAPTERS.md` but gives no form or default.
+It says *queued* follows the merge queue "through the queue command", while the work-source queue command (S-31) prints
+the ranked backlog with no landing state, and no command for the merge queue exists. It names the `outcomes` migration
+but not where parks and repair items go; S-23, in flight beside it, owns a parked table of its own. It gives two
+landing results, confirmed or failed, but not what a fetch that cannot reach the remote is. The capture's receipts (S-21
+fixtures) already carry an `Outcome: landed` line.
+
+**Options considered.** For the patterns: (1) text a line contains, one per line, as D-37's test commands (chosen);
+(2) regular expressions, more to get wrong in a Settings field. For two outcomes on one line: (a) unknown (chosen);
+(b) the longest match, a guess. For the merge queue: (i) a command listing every entry, run like the work-source
+commands (chosen); (ii) a command given the item and branch as arguments, which puts text into a shell line; (iii) new
+fields in the work-source queue's rows, a change to S-31's contract and the reference setup's queue tool. For an
+unreachable remote: (x) unconfirmed, checked again later (chosen); (y) a failed landing, which lets a network fault
+count toward S-43's two. For storage: (A) one `outcomes` table of steps, the latest per item its state, plus
+`repair_items` (chosen); (B) a parked table now, which would collide with S-23's.
+
+**Reasons.** (1) matches how receipts are written and D-37's precedent. (a) keeps "never guessed" true. (i) passes no
+item text through a shell and leaves S-31's contract alone. (x) keeps a failed landing a fact about the remote, not the
+network. (A) keeps S-41 inside its own migration; S-23 or S-51 can read parks from either table.
+
+**Consequences.** Two tables record parks until a later slice joins them. Nothing in the app acts on outcomes until
+S-42's run loop calls `Outcomes.act(on:queue:)` and `followQueue()`; Settings only stores the patterns and command. A
+dependent's landing is refused only when its queue row lists the built item among its waits. A landed claim counts
+`origin/master..HEAD` only, so a repository landing by pull request needs S-67's forge check. `Outcomes` leaves
+S-34's dispatch lease alone: S-42's run loop releases it once `act` returns.
+
+**Affected items.** S-41; S-42 (calls `act` after each session and `followQueue` at item boundaries, and starts a
+dependent on `stackBase(for:)`); S-43 (counts `failed landing` steps); S-47 (moves a card only on `closed`); S-51 (lists
+parked, unknown-outcome and repair items); S-67 (adds the pull request outcome); S-73 (adds *held*); S-23 (its parks); S-34 (its lease, released by S-42).
+
+**Reconsider** when Greg names the receipt's outcome line, when the reference setup gains a merge queue status tool with
+another shape, or when S-23's parked table lands and the two could be one.
+
 ## D-44 · What does S-37 default the cost order to, how does it judge tiers and ties before S-48 and S-49, and where do overrides and the best account live? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's

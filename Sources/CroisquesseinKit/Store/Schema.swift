@@ -14,7 +14,8 @@ public enum Schema {
         M007Handoffs.migration, // S-22
         M008Capacity.migration, // S-29
         M009Decisions.migration, // S-34
-        M010ItemOverrides.migration, // S-37
+        M010Outcomes.migration, // S-41
+        M011ItemOverrides.migration, // S-37
     ]
 
     /// The version a fully migrated file is at.
