@@ -1,0 +1,56 @@
+Tests/CroisquesseinKitTests/TierTests.swift
+  s_bfb6fda0a9194a::t_f2dc1c249c5b78 1-275
+Sources/CroisquesseinKit/Store/Migrations/M014TierFailures.swift
+  s_bfb6fda0a9194a::t_2cb4a76cc98427 1-18
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 1623-1662
+ROADMAP.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 36
+Tests/Fixtures/streams/codex-failed.jsonl
+  s_bfb6fda0a9194a::t_a6af49b6590007 1-9
+SLICES.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 166
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 918,933-952,1018-1021
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_a6af49b6590007 132-133,166-169,173,177-181,186-190,240-247
+Tests/Fixtures/scenarios/tier-escalation.json
+  s_bfb6fda0a9194a::t_a6af49b6590007 1-19
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_a6af49b6590007 319-320,1020-1021,1073-1074
+Sources/CroisquesseinKit/Dispatch/Tiers.swift
+  s_bfb6fda0a9194a::t_a6af49b6590007 36-37,39,41-42,135
+  s_bfb6fda0a9194a::t_7d7189cddd1c4b 1-35,38,40,43-134,136-182
+LANES.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 42-43,65,83
+Sources/CroisquesseinKit/Accounts/Account.swift
+  s_bfb6fda0a9194a::t_ff81567170570d 29-86
+Tests/Fixtures/streams/claude-failed.jsonl
+  s_bfb6fda0a9194a::t_a6af49b6590007 1-7
+Tests/Fixtures/queues/tier-escalation.json
+  s_bfb6fda0a9194a::t_a6af49b6590007 1-18
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_29aae2872857bb 21
+Tests/CroisquesseinKitTests/RunLoopTests.swift
+  s_bfb6fda0a9194a::t_a6af49b6590007 364-369
+DECISIONS.md
+  s_bfb6fda0a9194a::t_a6af49b6590007 1363-1403
+Sources/CroisquesseinKit/Dispatch/AccountChooser.swift
+  s_bfb6fda0a9194a::t_a6af49b6590007 103-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b67ccba47270a484f1fb179ea5c9475e510e8595",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
