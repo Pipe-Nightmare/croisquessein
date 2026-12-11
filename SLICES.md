@@ -1483,7 +1483,7 @@ keys ignored. A file missing, over 1,048,576 bytes, undecodable, of another sche
 ahead of the clock, or naming another `source.key` leaves the item waiting with that reason. `Outcomes` takes each
 repository's `{key, home}` as a value (S-95 fills it) and matches `items[]` by branch (`WorktreeManager.branch(for:)`).
 `landed` closes; `rejected` or `conflict` makes S-41's repair item: failing tests from `last_red` when it names the
-branch, else the item's `detail`, and the log D-57 settles (empty until then); `needs-intervention` and `withdrawn`
+branch, else the item's `detail`, and the log `last_red` names ([D-57](DECISIONS.md) ruled A); `needs-intervention` and `withdrawn`
 park with the queue's reason; any other state records a `following the merge queue` row only when state, batch or
 stage changes, never for elapsed time. Journey and repository are new optional `OutcomeAction` fields in its stored
 JSON: no migration. A repository with no entry closes only on S-41's `LandingCheck`, else records nothing. The trap:
