@@ -446,6 +446,45 @@ reads Claude Code's 90% five-hour window resetting at 15:00 and its 20% weekly w
 until 15:00 for Claude Code; the weekly reset at 14:00 releases nothing, and at 15:00 the item is `eligible on
 claude-code`.
 
+### Capacity profiles
+
+S-29, `Ledger/CapacityProfile.swift`, [D-40](../DECISIONS.md). Each account's profile says, per window, how many
+tokens Croisquessein's sessions spent in it, which items they completed by tier, and the capacity those tokens are
+measured against. With no better figure the window reads `estimated`: its tokens over its capacity.
+
+- **Tokens.** Every token (input, output, cache writes and cache reads) of the account's sessions in the `sessions`
+  table (S-21) that ended in the window. Usage outside Croisquessein is not counted.
+- **The window.** It starts at the window's last reset that has passed, or its length before the next known reset,
+  and never more than its length ago. Known resets are the reported figure's, the cooldown's and the learned
+  capacity's. An estimate counted from a known reset states the reset one length after it; with none known the
+  window rolls and the estimate states no reset.
+- **Items.** Items with a session that completed in the window are counted once each, by tier (`tier 1`,
+  `untiered`), from the tiers `Ledger.setItemTiers(_:)` was last given.
+- **Capacity.** The newest learned value, else Settings → Account rules' guess for the window (stored in each
+  account's rule as `fiveHourCapacityGuess` and `weeklyCapacityGuess`), else none, and no estimate. A limit error
+  fixes it at the tokens spent in the window up to the error. A new reported figure above 0% with tokens spent in its
+  window calibrates it to those tokens over that share, so a reported 50% after 600,000 tokens gives 1,200,000. A
+  limit or report with no token spent teaches nothing. Every learned value is kept in the `capacities` table with
+  its basis (`limit error` or `reported figure`), evidence in words, time and the window's reset.
+- **Precedence.** Inferred beats reported beats estimated: a cooled window reads its cooldown, and a window with a
+  reported figure whose reset is still ahead reads the report. A reported figure whose reset has passed gives way to
+  the estimate. Estimates are judged at every read, limit error and question, are not stored, and count toward the
+  reserve and pacing like any figure.
+
+`AccountUsage.estimate` holds the estimated windows and `AccountUsage.capacity` each window's profile, exported as
+`estimate` and `capacity` (a window with nothing to show is left out). A `run` step can name its own `stream`, and a
+scenario with `capture` and `usage` keeps its captured sessions in the ledger's store, so the export's `capacityLog`
+shows each account's windows and profiles after every `readUsage` and `run` step:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/capacity-estimate.json --export <tmp>/out.json
+```
+
+starts Claude Code at 0% estimated over its 5,000-token guess. After one fixture session of 1,523 tokens it reads
+30.46% estimated; the limit stream then cools the five-hour window and fixes its capacity at those 1,523 tokens, with
+the limit error as evidence. After the 15:45 reset it reads 0%, and one more session fills the learned capacity:
+100% estimated, above the 85% reserve.
+
 ## Clean stop
 
 `CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`
@@ -487,6 +526,70 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubbor
 ```
 
 prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
+
+## Lease status
+
+The lease status adapter (`Sources/CroisquesseinKit/Adapters/LeaseStatusAdapter.swift`) reads whether a session's
+worktree holds or waits on a build lease or UI gate, read only: it never takes, renews or releases one. Runaway
+detection (`Sources/CroisquesseinKit/Safety/`, [SPEC.md → Safety](../SPEC.md#safety)) asks it at every no-progress
+check, because a lease wait can rightly last hours. The reference setup's `build-lease-status.sh` sits behind a small
+wrapper on the maintainer's machine that prints the JSON below; that wrapper is not this repository's code.
+
+| | |
+| --- | --- |
+| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, stored with the two thresholds as JSON under `runaway.settings` in the `settings` table (no Settings section edits it yet, [D-46](../DECISIONS.md)). `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | At every no-progress check, once a minute on the injected clock, while the session runs |
+| **Output** | `none`, `waited on` or `held`, with the leases read; or `failed: <reason>` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "leases": [
+    { "kind": "build", "state": "holding", "label": "S-931", "since": "2026-12-10T12:05:00Z" },
+    { "kind": "ui-gate", "state": "waiting", "label": "S-931" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `leases` | yes | Every lease the worktree holds or waits on; empty when it is idle |
+| `kind` | yes | What the lease guards, such as `build` or `ui-gate`. Every kind counts alike |
+| `state` | yes | `holding` or `waiting` |
+| `label`, `since` | no | The label the worker gave the lease, and when it was taken or the wait began, ISO 8601 |
+
+- **Held beats waited on, which beats none.** A reading's use is the strongest of its leases. The session record
+  keeps the strongest use any check saw, with that reading's leases and time, or `not read` when no check read one.
+- **A misread lease never stops a session.** A non-zero exit, a signal, the time limit, output that is not this JSON
+  or any lease it cannot read makes the reading `failed`, and no-progress does not fire on that check.
+
+**Runaway detection.** `RunawayMonitor` reads a session's events through the repetition rule (the same tool call,
+name and arguments, more than the repeat limit times in a row, default 5) and, once a
+minute, checks no progress: the worktree's snapshot tree unchanged for the quiet period (default 15 minutes) while
+the session's tokens rise, with no lease held or waited on. A check that finds a lease in use, or changed content,
+starts the quiet period again. When a rule fires, the session is stopped cleanly (above), captured on exit with the
+rule and lease use, snapshotted, logged and parked in the store's `parked` table; the order skips a parked item with
+`parked: <rule>` until a human acts ([D-46](../DECISIONS.md)).
+
+**Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
+and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
+([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#lease-status-command)). The fixtures in
+`Tests/Fixtures/leases/` are `idle.json`, `waiting.json` (a build lease waited on) and `holding.json` (a build lease
+held and a UI gate waited on). A scenario's `supervise` step runs its session under runaway detection, with its
+`runaway.lease` fixture behind the fake command:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-repeat.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/lease-wait.json --export <tmp>/out.json
+```
+
+The first export's `runaways` shows the session stopped at its sixth identical call, `repetition` named, exit
+`killed` and `S-930` parked and skipped; the second shows twenty checks reading `waited on`, nothing fired and the
+session still running at 20 minutes.
 
 ## Environment
 
@@ -596,7 +699,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | Field | Where it comes from |
 | --- | --- |
 | **Exit class** | The adapter's `classifyExit` |
-| **Receipt** | The session's last `message` event, verbatim. Reading an outcome from it is S-41's |
+| **Receipt** | The session's last `message` event, verbatim. Its outcome is read as [Outcomes](#outcomes) says |
 | **Traps** | The receipt's first Markdown heading containing "Traps" (any case) and everything under it, up to the next heading of the same or a higher level, verbatim; empty without one |
 | **Diffstat** | `git diff --stat --no-color <base> <tip>` in the worktree, after an exit snapshot: `<tip>` is the snapshot ref, or `HEAD` when nothing differs from it, so untracked files count and the branch is untouched. Empty outside a git worktree |
 | **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
@@ -747,6 +850,114 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 (every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
+
+## Dispatch by hand
+
+`Dispatcher` (`Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`) starts a queue row on the account it was dropped
+on ([SPEC.md → Manual dispatch](../SPEC.md#work-model-and-dispatcher), [D-42](../DECISIONS.md)). Choosing the account
+is Dispatch's (below); releasing the lease once the session's outcome is acted on is S-41's and S-42's.
+
+| | |
+| --- | --- |
+| **Checks** | All before anything is written, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), a live lease, a known main checkout, an adapter for the account, and a prompt template for the item's class |
+| **Lease** | One `leases` row per dispatch (`M009Decisions`); a partial unique index allows one live lease per repository and item, so an item cannot be dispatched twice while it runs. `Dispatcher.release(_:)` ends it |
+| **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Settings → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
+| **Launch** | The item's worktree (S-19), then the account's adapter `launch` there with the brief as its prompt |
+| **Decision** | `DecisionLog` (`Dispatch/DecisionLog.swift`): one `decisions` row and one line of `<run>/decisions.jsonl`, reading `S-14 → Codex, chosen by hand`. A departure from the order is also logged in the work source's `departures`. A refused drop logs nothing |
+
+In the app, a board card is dragged by its item's id and an account card takes the drop (`BoardDragDrop.swift`,
+`AccountDropTarget.swift`), calling the window's `dispatchActions`; a refused drop shows its reasons beside the card.
+A scenario's `drop` step does the same against the scratch repository:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/manual-drop.json --export <tmp>/out.json
+```
+
+prints `Codex S-14: completed`, `drop S-14 on codex: started in worktrees/repository-S-14 on croisquessein/S-14,
+brief runs/run-20261210T120000Z/S-14/brief-1.md`, the three refused drops with their reasons (its lease is held,
+paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
+
+### Dispatch
+
+`Dispatcher.dispatch(item:)` lets Croisquessein choose the account (S-37, [D-08](../DECISIONS.md),
+[D-44](../DECISIONS.md)); the steps after the choice are the drop's.
+
+| | |
+| --- | --- |
+| **Order** | Settings → Account order (`dispatch.accountOrder`): each account's place, 1 the cheapest; Codex 1 and Claude Code 2 until the user sets one. Two accounts may share a place |
+| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (every tier until S-48; an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
+| **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
+| **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
+| **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
+| **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
+
+A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
+`boardActions`. A scenario's `dispatch`, `tier` and `park` steps do the same:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatch.json --export <tmp>/out.json
+```
+
+prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
+Codex`, each decision line, and `best account now: Codex`.
+## Outcomes
+
+`Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
+record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-43](../DECISIONS.md)). Each step is
+stored, and an item's latest step is its state.
+
+**Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Settings → Runs →
+Outcomes, stored as JSON under `runs.outcomes` in the `settings` table: one field per outcome, one pattern per line,
+each defaulting to `Outcome: <name>` (`Outcome: landed`), the line the reference setup's receipts carry. The receipt is
+read from the top, and the first line containing any outcome's pattern, in any case, decides. The text after the
+pattern, trimmed of spaces and `:;,.-–—`, is the line's detail: a blocker's name, a reason, a `D-NN`. A line
+containing two outcomes' patterns, a receipt with no matching line, and no receipt at all are an *unknown outcome*:
+parked with that reason, never guessed.
+
+| Outcome | Next step | Recorded as |
+| --- | --- | --- |
+| landed | `git fetch --quiet origin`, then `git rev-list --count origin/master..HEAD` in the worktree (`Loop/LandingCheck.swift`). 0 closes the item; so does the merge queue listing it `landed`. Otherwise it is a failed landing (S-43 counts two). A fetch or count that cannot run leaves it unconfirmed, counted as neither | `closed`, `failed landing`, `landing unconfirmed` |
+| queued | Followed through the merge queue command (`Outcomes.followQueue()`): `landed` closes it, `rejected` makes a repair item with the branch, blocker and log, `waiting` or not listed records nothing | `following the merge queue`, then `closed` or `repair` |
+| built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed | `held for acceptance`; the dependent's `landing refused` |
+| blocked | Waits on the blocker the line names | `waiting on its blocker` |
+| deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
+| escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
+
+**Merge queue command.** Settings → Runs → Outcomes → Merge queue command, in the same JSON as `mergeQueueCommand`.
+Empty means not set: a queued item is then followed by nothing, and a landing is confirmed on the remote only. It
+runs as the work-source commands do (`/bin/sh -c` in the home folder, `PATH` and `HOME` only, 60 seconds) and prints
+every entry the queue holds, so no item id is passed on a command line:
+
+```json
+{
+  "format": 1,
+  "entries": [
+    { "id": "S-903", "branch": "croisquessein/S-903", "state": "rejected", "blocker": "check failed: test", "log": "…" }
+  ]
+}
+```
+
+`id` (the item) and `state` (`waiting`, `landed` or `rejected`) are required; `branch` (default: the worktree's),
+`blocker` and `log` may be absent. A newer format is refused whole, a bad row is refused and the rest kept, and a
+failing command throws `OutcomeError.mergeQueue`, changing nothing.
+
+**Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
+`OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
+time). A repair item lives in Croisquessein's store, never in a tracker.
+
+**Doubles.** [`Tests/Fixtures/receipts/`](../Tests/Fixtures/receipts/) holds one receipt per outcome and one matching
+none (`landed.md` to `failed.md`, `unknown.md`), `merge-queue.json` (S-903 rejected with its blocker and log) for the
+fake `queue` to print, and `queue.json`, whose rows wait on the deferred and built fixtures. A scenario's `outcomes`
+step acts on each receipt in its own worktree of a scratch repository, pushing its commit to the origin's `master`
+when `pushed`, then follows the merge queue once:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/outcomes.json --export <tmp>/out.json
+```
+
+prints one line per step, such as `outcome S-901 (landed.md): landed → closed: origin/master..HEAD counts 0 after a
+fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
+croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
 
 ## Remote CI queue
 

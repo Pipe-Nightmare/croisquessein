@@ -1,0 +1,108 @@
+import CroisquesseinTestSupport
+import Foundation
+import Testing
+@testable import CroisquesseinKit
+
+private let noon = try! Date("2026-12-10T12:00:00Z", strategy: .iso8601)
+
+private let item = QueueItem(
+    id: "S-14", title: "The watcher snapshots every few minutes", repository: "example/alpha", itemClass: .slice,
+    version: "v1.0.0", lane: "AGENTS", tier: .tier(1), landing: "origin/master", brief: "SLICES.md#s-14",
+    skill: "do-slice")
+
+private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in a trap is left as written."
+
+@Suite struct BriefWriterTests {
+    @Test func theBriefIsTheClassTemplateFilledWithTheItem() throws {
+        let writer = BriefWriter(settings: PromptSettings(templates: [
+            .slice: "Run /{skill} {id}: {title} ({tier}, {class}, {version}, {lane}) in {repository}; "
+                + "brief {brief}, landing {landing}. {unknown} stays.",
+        ]))
+        #expect(try writer.brief(for: item, traps: "") == "Run /do-slice S-14: The watcher snapshots every few minutes "
+            + "(tier 1, slice, v1.0.0, AGENTS) in example/alpha; brief SLICES.md#s-14, landing origin/master. "
+            + "{unknown} stays.")
+    }
+
+    @Test func aFieldThatLooksLikeAPlaceholderIsNeverFilledAgainAndAMissingOneIsEmpty() throws {
+        var odd = item
+        odd.title = "Mentions {id}"
+        odd.brief = nil
+        odd.tier = .untiered
+        let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "{title} | {brief} | {tier} | {"]))
+        #expect(try writer.brief(for: odd, traps: "") == "Mentions {id} |  | untiered | {")
+    }
+
+    @Test func theBriefCarriesThePreviousTrapsVerbatimAfterTheTemplate() throws {
+        let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}."]))
+        #expect(try writer.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
+        let ending = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.\n"]))
+        #expect(try ending.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
+    }
+
+    @Test func aClassWithNoTemplateIsRefusedWithThatReason() {
+        let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "  \n"]))
+        var chore = item
+        chore.itemClass = .chore
+        #expect(throws: BriefRefusal.noTemplate(.chore)) { try writer.brief(for: chore, traps: traps) }
+        #expect(BriefRefusal.noTemplate(.chore).description == "no prompt template for class chore")
+        var feature = item
+        feature.itemClass = .feature
+        #expect(throws: BriefRefusal.noTemplate(.feature)) { try writer.brief(for: feature, traps: "") }
+    }
+
+    @Test func promptsAreStoredByClassNameAndAnEmptyTemplateIsNone() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("croisquessein-brief-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try Store(folder: folder)
+        #expect(try await store.promptSettings() == PromptSettings())
+        var settings = PromptSettings()
+        settings[.slice] = "Run /do-slice {id}."
+        settings[.urgentDefect] = "Run /fix-issue {id}."
+        settings[.chore] = ""
+        #expect(settings.templates.count == 2)
+        try await store.setPromptSettings(settings)
+        #expect(try await store.promptSettings() == settings)
+        #expect(try await store.setting(PromptSettings.settingKey)
+            == #"{"slice":"Run /do-slice {id}.","urgentDefect":"Run /fix-issue {id}."}"#)
+        // An unknown class name is ignored, the others kept.
+        try await store.setSetting(#"{"slice":"S","someday":"X"}"#, for: PromptSettings.settingKey)
+        #expect(try await store.promptSettings() == PromptSettings(templates: [.slice: "S"]))
+        #expect(QueueItem.ItemClass.allCases.map(\.settingName) == [
+            "decisionOwed", "urgentDefect", "slice", "feature", "standardsViolation", "chore", "coverageGap", "refactor",
+        ])
+    }
+
+    @Test func thePreviousTrapsAreTheNewestReceiptsInTheSameRepository() async throws {
+        let repo = try await TempRepo.make()
+        let other = try await TempRepo.make()
+        let clock = ManualClock(now: noon)
+        let store = try Store(folder: repo.folder.appendingPathComponent("store", isDirectory: true))
+        #expect(try await store.previousTraps(repository: repo.clone.path) == "")
+        let manager = WorktreeManager(git: repo.git, store: store, root: repo.worktreeRoot, clock: clock)
+        let first = try await manager.worktree(for: "S-13", in: repo.clone)
+        let second = try await manager.worktree(for: "S-12", in: repo.clone)
+        let elsewhere = try await WorktreeManager(git: other.git, store: store, root: other.worktreeRoot, clock: clock)
+            .worktree(for: "S-11", in: other.clone)
+        try await store.recordSession(SessionRecord(
+            item: "S-13", account: .codex, startedAt: noon, endedAt: noon + 30, exit: .completed,
+            receipt: "Done.\n\n" + traps, traps: ExitCapture.traps(in: "Done.\n\n" + traps), worktree: first.path))
+        #expect(try await store.previousTraps(repository: repo.clone.path) == traps)
+        // A later session with no receipt (a crash) leaves the last receipt's traps standing.
+        try await store.recordSession(SessionRecord(
+            item: "S-12", account: .claudeCode, startedAt: noon + 60, endedAt: noon + 90,
+            exit: .crashed(reason: "ended by signal 9"), worktree: second.path))
+        #expect(try await store.previousTraps(repository: repo.clone.path) == traps)
+        // Another repository's receipt is not this one's.
+        try await store.recordSession(SessionRecord(
+            item: "S-11", account: .codex, startedAt: noon + 120, endedAt: noon + 150, exit: .completed,
+            receipt: "## Traps\n\n- Beta only.", traps: "## Traps\n\n- Beta only.", worktree: elsewhere.path))
+        #expect(try await store.previousTraps(repository: repo.clone.path) == traps)
+        #expect(try await store.previousTraps(repository: other.clone.path) == "## Traps\n\n- Beta only.")
+        // The newest receipt wins, even with no traps at all.
+        try await store.recordSession(SessionRecord(
+            item: "S-12", account: .codex, startedAt: noon + 180, endedAt: noon + 210, exit: .completed,
+            receipt: "Done, nothing to warn about.", traps: "", worktree: second.path))
+        #expect(try await store.previousTraps(repository: repo.clone.path) == "")
+    }
+}

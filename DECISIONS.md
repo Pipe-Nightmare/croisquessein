@@ -1014,3 +1014,268 @@ each session by its own CLI, since a hand-off runs a second account's.
 
 **Reconsider** when a CLI documents a better way to pass a long hand-off, or if real use shows work made after the last
 snapshot being lost.
+
+## D-40 · What does S-29 count as a window's tokens, where does its count start, and when is an estimate shown? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A window's tokens are every token (input, output, cache writes and cache reads)
+> of the account's stored sessions that ended in it. The window starts at its last reset that has passed, or its
+> length before its next known reset, and never more than its length ago. Each account has an optional guess per
+> window in its account rule, unset by default; with no guess and nothing learned a window has no estimate and still
+> reads "no data". A limit error, or a new reported figure above 0%, teaches the capacity only when tokens were spent
+> in the window; the newest evidence wins and every learned value is stored. An estimate is shown for a window with no
+> cooldown and no reported figure whose reset is still ahead, is judged at every read and question and never stored,
+> and counts toward the reserve and pacing. Items completed are counted once per item with a completed session, by
+> the tier `Ledger.setItemTiers(_:)` names.
+
+**Context.** S-29's brief says estimated usage is "a window's tokens (S-21's records) over the account's learned
+capacity", shown "only when nothing better exists", starting "from a configured guess", but it does not say which
+token kinds count, where a window's count starts, what the guess is before anyone sets one, or whether an estimate
+is stored like a snapshot. It counts items "of each tier completed", while S-21's records name no tier and tiers come
+from the work source. Its Demonstrate needs a completed session before a limit, which the scenario runner could not
+replay from one stream, and captured sessions in the ledger's store. Its Owns names neither `Eligibility.swift`, where
+the account rules live, nor AGENTS' `ScenarioRunner.swift`.
+
+**Options considered.** For tokens: (1) every kind (chosen), the `TokenCounts.total` S-21 already records; (2) input
+and output only, which drops cache writes the providers bill. For the start: (a) the known resets (chosen); (b) a
+rolling window's length before now always, which counts a limit's tokens again after its reset. For the default guess:
+(i) none (chosen); (ii) a built-in number, which would turn every "no data" S-26 shows into a made-up 0%. For
+storing estimates: (x) never (chosen), as they derive from stored sessions and capacities; (y) a row per judgement,
+one at every eligibility question. For tiers: (A) a lookup the loop sets (chosen); (B) a tier column on sessions, an
+AGENTS change for S-48's data. For the scenario: a `stream` on a `run` step and the ledger's store shared with
+capture (chosen), with no AGENTS slice in flight on the runner, as D-32 did.
+
+**Reasons.** (1) uses the one total already recorded, and the capacity learned is in the same unit, so the ratio holds
+whichever kinds a provider weighs. (a) gives the limit's tokens to the window they were spent in. (i) keeps a figure
+from appearing that nothing measured. (x) keeps the usage table to what a source said. (A) leaves sessions as S-21
+wrote them.
+
+**Consequences.** Usage outside Croisquessein is never counted, so an account used by hand learns a smaller capacity
+from a limit or report than it really has and estimates high; that errs toward refusing work. An estimate over the
+reserve refuses new work like a report would. Until the loop calls `setItemTiers(_:)` every item counts as untiered.
+
+**Affected items.** S-29; S-49 (sizes items against the capacity); S-54 (tokens per account); S-57 (may set the guess
+from the card).
+
+**Reconsider** when real use shows estimates far from reported figures, or a provider documents which tokens its
+limits count.
+
+## D-41 · Where does the menu bar read running sessions before S-35, how is Pause all logged, and how does the app name its state glyphs? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-39 creates `Snapshot/SessionsState.swift` with the least the menu needs, each
+> session's item, account and status (running, stopped, parked, finished), and its `sessions` property on
+> `CroisquesseinSnapshot`; S-35 adds the rest of a row to the same `LiveSession`. Needs attention counts any parked
+> session, which today only S-23's runaway stop makes. Pause all asks for every account's pause through the menu's
+> existing `setPaused` and logs the press ("Pause all from the menu: paused Claude Code, Codex") to the unified log,
+> subsystem `com.pipe-nightmare.croisquessein`, category `menu-bar`, through a `log` seam the tests replace. The app
+> names each state's glyph in its own `Label(AppScenes.menuBarTitle, image: "…")` line, in a switch on
+> `MenuBarIconState`, and `MenuBarTests` checks each line against `glyphName`.
+
+**Context.** S-39's Done when needs a capture of the running state, and its tests count running sessions, but the
+snapshot has no sessions yet: S-35 owns `SessionsState.swift` and its snapshot property, and S-35 waits on S-34.
+[D-36](#d-36--where-do-the-accounts-cards-workers-in-use-come-from-before-the-sessions-state-lands-and-what-does-a-card-show-without-a-now--unattended-agent-decision)
+took the same count as an input for the Accounts cards, which left the non-zero look out of the capture; here the
+running state is one of the four captures the slice must show. The brief says Pause all is "logged" without naming a
+log, and S-34's decision log is still in flight. `test/check_brand.py` (DESIGN's file) finds the menu bar glyph by a
+quoted `image:` name in `CroisquesseinApp.swift`.
+
+**Options considered.** For sessions: (1) take them as an input as D-36 did, so `menubar-running.json` cannot show
+running; (2) hold S-39 until S-35, which stalls the lane behind S-34; (3) start S-35's file with the three fields the
+menu reads (chosen). For the log: (a) the decision log, which does not exist on `master` yet; (b) a new service request
+that logs in the engine, a change to FOUNDATION's protocol; (c) the unified log from the menu (chosen). For the glyph:
+(x) one `Label` naming `state.glyphName`, which `check_brand.py` cannot read; (y) a quoted name per state (chosen).
+
+**Reasons.** (3) is the smallest step that lets a state file show running and parked sessions; both slices are in the
+INTERFACE lane, so S-35 extends the type rather than replacing another lane's. (c) records every press where Console
+and `log show` find it without a new protocol message. (y) keeps the brand check's bundle test working unchanged, and
+the test keeps the names in step.
+
+**Consequences.** The running app has no session source yet, and its service state carries no ledger, so its menu reads
+idle or needs attention, "No sessions running" and "no data" for each window until the engine supplies them. A
+`sessions` key now appears in every encoded snapshot. Pause all is not in the decision log until a slice puts it there.
+
+**Affected items.** S-39; S-35 (extends `LiveSession` and owns the rest of the file); S-33 and D-36 (the cards can
+count workers from `snapshot.sessions` once S-35 wires them); S-36 and S-37 (may move Pause all into the decision
+log); S-45 and S-51 (add to the same menu).
+
+**Reconsider** when S-35 lands, or when the decision log exists and Greg wants hand actions such as Pause all in it.
+
+## D-42 · How does S-34 find an item's checkout, where do its leases, briefs and decisions live, and how does a drop reach the engine? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** `Dispatcher` is given a resolver from the repository the work source names
+> (`owner/name`) to its main checkout, and nothing in the app sets one yet. Each dispatch takes one row of a new
+> `leases` table, which a partial unique index holds to one live lease per repository and item, until
+> `Dispatcher.release(_:)` ends it. Settings → Prompts stores a template per class under `dispatch.prompts`, empty by
+> default; its placeholders are the item's fields, filled in one pass, and the traps of the newest receipt left in
+> any worktree of the same main checkout follow after a blank line. The brief is filed as `<run>/<item>/brief-<n>.md`.
+> Each decision is a `decisions` row and a line of `<run>/decisions.jsonl`, reading `<item> → <account>, <reason>`; a
+> refused drop is returned with every reason and logs nothing. A drop reaches the engine through `dispatchActions`
+> in the environment, D-35's pattern, unset in the app until the window reads live state; a board card carries its
+> item's id as plain text.
+
+**Context.** S-34's brief names `Dispatcher.dispatch(item:account:reason:)`, a lease "in Croisquessein's store", a
+brief from "the class's prompt template … plus the previous receipt's traps for the same repository", and decisions
+"stored and written to the run folder", but no shapes. The work source names a repository as `owner/name`, while
+worktrees are made from a local main checkout, and no setting maps one to the other. The window still draws an empty
+snapshot and the run service holds no ledger, adapters or work source (D-35), so a drop in the running app has no
+engine to call. S-40's `WorkSource.dispatch(_:reason:)` already checks a hand dispatch against the order.
+
+**Options considered.** For the checkout: (1) a resolver passed to `Dispatcher` (chosen); (2) a checkout folder in
+Settings → Work source now, a value nothing in the app could use yet; (3) matching each checkout's `origin` URL to the
+name, which guesses at forge URL forms. For the lease: (a) a table with a partial unique index (chosen); (b) a flag on
+the worktree row, which outlives the dispatch and cannot tell two runs apart. For templates: (i) empty by default
+(chosen); (ii) the reference setup's `/do-slice {id}` and `/fix-issue {id}` as defaults, which commit the maintainer's
+skills as everyone's. For the traps: (x) the newest receipt from any worktree of the same main checkout (chosen);
+(y) the same item's previous receipt only, which is S-22's hand-off, not the next worker's. For the drop: (A)
+`DispatchActions` in the environment (chosen); (B) a new `ServiceRequest` and the run service building a dispatcher,
+which needs the adapters, ledger and work source wired into the service first.
+
+**Reasons.** (1), (a) and (A) are each undone by deleting a parameter, a table or a key, and are tested against a real
+repository, store, ledger and fake CLI. (i) keeps SPEC's rule that a class with no template is refused rather than
+guessed, and commits nothing personal. (x) is SPEC's "the previous receipt's traps section goes to the next worker on
+the same repository". The order check reuses S-40's, so a decision owed is refused and a departure from the order is
+logged with `chosen by hand`.
+
+**Consequences.** In the running app the board's cards can be dragged and the account cards take no drop until the
+window is given `DispatchEngineActions`; the capture pairs are unchanged. Nothing releases a lease yet but
+`Dispatcher.release(_:)`: S-41 and S-42 call it once a session's outcome is acted on. A session's exit is not captured
+by the dispatcher; whoever reads its events does that (S-21's `ExitCapture`). Decision times are kept to the second.
+Board and Accounts are separate main views, so the gesture needs both on screen, in two windows of the app.
+
+**Affected items.** S-34; S-36 (reads `Store.decisions(item:)` and `decisions.jsonl`); S-37 (adds the Dispatch path
+and its reason, and new decision kinds); S-41 and S-42 (release leases, capture exits); S-61 and S-73 (append to the
+brief after the traps); S-75 (adds the inputs beside each decision); whichever slice first gives the window live
+state (passes `\.dispatchActions` and sets the checkout resolver).
+
+**Reconsider** when the window reads the service's state, when a checkout setting is wanted, or if Greg wants default
+templates for the reference setup's skills.
+
+## D-43 · How does S-41 read an outcome from a receipt, what follows the merge queue, and where do its states and repair items live? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each outcome's patterns are text, one per line, defaulting to `Outcome: <name>`;
+> the first receipt line containing any outcome's pattern (any case) decides, and a line matching two outcomes, no
+> matching line, or no receipt is an unknown outcome, parked. The merge queue is read through a new Settings → Runs
+> command that prints every entry with its state (`waiting`, `landed`, `rejected`), its branch, blocker and log. A
+> landed claim whose fetch or count cannot run is "landing unconfirmed", neither a landing nor a failed one. Every step
+> is an `outcomes` row and an item's latest row is its state; parks, including a deferral's dependents, are such rows,
+> and repair items are rows of a `repair_items` table.
+
+**Context.** S-41's brief makes the patterns a setting documented in `docs/ADAPTERS.md` but gives no form or default.
+It says *queued* follows the merge queue "through the queue command", while the work-source queue command (S-31) prints
+the ranked backlog with no landing state, and no command for the merge queue exists. It names the `outcomes` migration
+but not where parks and repair items go; S-23, in flight beside it, owns a parked table of its own. It gives two
+landing results, confirmed or failed, but not what a fetch that cannot reach the remote is. The capture's receipts (S-21
+fixtures) already carry an `Outcome: landed` line.
+
+**Options considered.** For the patterns: (1) text a line contains, one per line, as D-37's test commands (chosen);
+(2) regular expressions, more to get wrong in a Settings field. For two outcomes on one line: (a) unknown (chosen);
+(b) the longest match, a guess. For the merge queue: (i) a command listing every entry, run like the work-source
+commands (chosen); (ii) a command given the item and branch as arguments, which puts text into a shell line; (iii) new
+fields in the work-source queue's rows, a change to S-31's contract and the reference setup's queue tool. For an
+unreachable remote: (x) unconfirmed, checked again later (chosen); (y) a failed landing, which lets a network fault
+count toward S-43's two. For storage: (A) one `outcomes` table of steps, the latest per item its state, plus
+`repair_items` (chosen); (B) a parked table now, which would collide with S-23's.
+
+**Reasons.** (1) matches how receipts are written and D-37's precedent. (a) keeps "never guessed" true. (i) passes no
+item text through a shell and leaves S-31's contract alone. (x) keeps a failed landing a fact about the remote, not the
+network. (A) keeps S-41 inside its own migration; S-23 or S-51 can read parks from either table.
+
+**Consequences.** Two tables record parks until a later slice joins them. Nothing in the app acts on outcomes until
+S-42's run loop calls `Outcomes.act(on:queue:)` and `followQueue()`; Settings only stores the patterns and command. A
+dependent's landing is refused only when its queue row lists the built item among its waits. A landed claim counts
+`origin/master..HEAD` only, so a repository landing by pull request needs S-67's forge check. `Outcomes` leaves
+S-34's dispatch lease alone: S-42's run loop releases it once `act` returns.
+
+**Affected items.** S-41; S-42 (calls `act` after each session and `followQueue` at item boundaries, and starts a
+dependent on `stackBase(for:)`); S-43 (counts `failed landing` steps); S-47 (moves a card only on `closed`); S-51 (lists
+parked, unknown-outcome and repair items); S-67 (adds the pull request outcome); S-73 (adds *held*); S-23 (its parks); S-34 (its lease, released by S-42).
+
+**Reconsider** when Greg names the receipt's outcome line, when the reference setup gains a merge queue status tool with
+another shape, or when S-23's parked table lands and the two could be one.
+
+## D-44 · What does S-37 default the cost order to, how does it judge tiers and ties before S-48 and S-49, and where do overrides and the best account live? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Settings → Account order stores each account's place, 1 the cheapest, under
+> `dispatch.accountOrder`; until the user sets one, Codex is 1 and Claude Code 2, and two accounts may share a place.
+> A tie goes to the account with the larger share of its tightest window left, counting only figures whose reset is
+> still ahead, and 100% when none is. `Dispatcher` takes a tier rule from its caller, every tier on every account by
+> default, and judges an untiered item at tier 2. A tier changed by hand and a park are rows of a new `item_overrides`
+> table, each logged as a decision of its own kind; a parked item is refused by Dispatch and by a drop. No eligible
+> account logs a `wait` decision naming S-30's wait and starts nothing. The best account now is
+> `Dispatcher.bestAccount(next:)`, carried by an optional `LedgerState.bestAccount` and shown in the menu; nothing in
+> the app sets it yet. The board's Dispatch, Change tier and Park are a card's context menu through `boardActions`,
+> D-35's pattern, and name the item by its id.
+
+**Context.** [D-08](#d-08--what-makes-one-eligible-account-cheaper-than-another--resolved) rules the cost order is
+the user's, but names no default. SPEC's pick also asks "tier allowed" and "budget fits", which are S-48's tier rules
+(it owns `Account.swift`'s allowed tiers) and S-49's sizing. S-37's brief asks for the tie to go to "more of its
+tightest window left" without saying how a missing or stale figure counts, and for "the best account now" on the menu,
+while the menu's state comes from the snapshot and the window has no engine yet (D-35, D-42).
+
+**Options considered.** For the default: (1) Codex first (chosen), as SPEC's example sends tier-1 work to Codex and
+keeps Claude for tier 3; (2) both on one place, which makes the tie-break pick every time; (3) no default, refusing
+Dispatch until set, which leaves a fresh install unable to dispatch. For tiers: (a) a rule passed in, defaulting to all
+(chosen); (b) allowed tiers on `Account` now, S-48's file. For a missing figure: (i) 100% left (chosen), as S-28's
+eligibility treats no figure as refusing nothing; (ii) 0%, which sends work away from an account merely because its
+source is unread. For overrides: (x) a table keyed by repository and item (chosen); (y) settings JSON, which grows
+without bound. For the menu: (A) an optional field beside the accounts in `LedgerState` (chosen, the file S-37 owns);
+(B) a part of its own in the snapshot, a hub change.
+
+**Reasons.** (1) follows SPEC's own example and is one Settings change away from either other order. (a) keeps S-48's
+files with S-48 and lets the test show a tier change changing the choice. (i) matches how S-28 reads the same windows.
+(x) and (A) are each undone by dropping a table or a field, and an older state file still decodes.
+
+**Consequences.** Until Greg sets an order, Dispatch spends Codex first. Until S-48 lands, no account refuses a tier,
+so a tier change changes nothing in the running app; until S-49, a large item may go to an account whose budget it
+does not fit. Until the window reads the service's state, the menu reads `Best account now: none` and the cards have
+no menu.
+
+**Affected items.** S-37; S-42 (dispatches through `dispatch(item:)` and sets the best account in the snapshot);
+S-48 (passes the allowed-tier rule; escalation stores its tier in `item_overrides`); S-49 (adds the budget to the
+choice); S-75 (records the order and overrides each decision read); S-76 (replays them).
+
+**Reconsider** when Greg sets the order he wants as the default, or when S-48 or S-49 land.
+
+## D-46 · How does S-23 tell a stuck session from one waiting on a lease, how often does it check, and where is a park kept? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** No progress is checked once a minute on the injected clock. "Tokens being spent"
+> means the session's running total has risen since the quiet period began, read from the stream as it comes
+> (`StreamParser.tokensSoFar`). A check that finds a lease held or waited on, or changed content, starts the quiet
+> period again. With no lease status command set there is no lease to wait on, so no progress may fire; a command
+> that fails, or content that cannot be read, never fires on that check. Thresholds and the command are stored as JSON
+> under `runaway.settings`, SPEC's 15 minutes and five repeats by default, with no Settings section yet. A runaway park
+> is a row of a new `parked` table holding the rule, what it saw, the account, the snapshot and the run folder; every
+> park is kept, and `Order.decide(_:currentVersion:parked:)` skips a parked item with `parked: <rule>`. A scenario's
+> `supervise` step runs its session under the monitor with the fake `lease-status` behind the command.
+
+**Context.** SPEC's no-progress rule names the quiet period and the lease exemption but not how often to look, what
+counts as tokens "being spent", or what a missing or failing lease command means. S-37 already parks by hand in
+`item_overrides`, a flag with no reason. The pickers that would read a park, `Dispatcher` and the unattended loop, are
+DISPATCH's (S-75 in flight in `Dispatch/**`) and S-42's, and S-23's **Owns** names no Settings section.
+
+**Options considered.** For no command: (1) no lease to wait on, so the rule can fire (chosen); (2) never fire without
+a command, which leaves a fresh install with no no-progress rule. For a failed reading: (a) skip that check (chosen);
+(b) treat it as no lease, which could stop a session that is waiting. For the park: (x) a table of its own (chosen);
+(y) S-37's `parked` flag, which keeps no rule, snapshot or history. For the pickers: (A) `Order.decide` takes the parks
+and S-42 passes `Store.parkedReasons()` (chosen); (B) edit `Dispatcher` now, a file another lane holds in flight.
+
+**Reasons.** (1) keeps SPEC's rule working where no lease exists, and setting a command restores the exemption. (a)
+never stops a session on a reading Croisquessein could not make. (x) keeps everything S-51's inbox entry and S-52's
+Requeue need, and is undone by dropping a table. (A) keeps the change in S-23's files and the order, which is where
+eligibility is decided.
+
+**Consequences.** Until a lease status command is set, a session quiet for 15 minutes while spending tokens is stopped
+even if it is waiting on a lease outside Croisquessein's view. Until S-42 supervises the sessions it starts and passes
+the parks to the order, a session started by a drop or Dispatch is not watched, and S-37's Dispatch does not read a
+runaway park. The thresholds and command are changed only through the store until a Settings section is added.
+
+**Affected items.** S-23; S-24 (adds its rules to `RunawayMonitor` and parks through the same path); S-42 (supervises
+each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limit park can use the same table); S-51
+(lists parks in the inbox); S-52 (Requeue clears a park); S-57 (where the thresholds could be set).
+
+**Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.

@@ -92,3 +92,53 @@ public struct RunCaptureSettingsSection: View {
         }
     }
 }
+
+/// Settings → Runs, how an outcome is read (`docs/ADAPTERS.md#outcomes`, S-41): the text that
+/// marks each outcome in a worker's receipt, one pattern per line, and the command that prints
+/// the repository's merge queue. It edits an `OutcomeSettings` value and stores nothing itself;
+/// `SettingsView` binds it to the store.
+public struct RunOutcomeSettingsSection: View {
+    @Binding private var settings: OutcomeSettings
+
+    public init(settings: Binding<OutcomeSettings>) {
+        _settings = settings
+    }
+
+    /// Strings in the `RunSettings` table, `Resources/RunSettings.xcstrings`.
+    public enum Strings {
+        public static let table = RunSettingsSection.Strings.table
+        public static let titleKey = "runSettings.outcomes.title"
+        public static let mergeQueueKey = "runSettings.outcomes.mergeQueue"
+        public static let mergeQueuePromptKey = "runSettings.outcomes.mergeQueue.prompt"
+        public static let footerKey = "runSettings.outcomes.footer"
+
+        /// The label of `outcome`'s patterns field: `runSettings.outcomes.landed`.
+        public static func patternKey(_ outcome: Outcome) -> String { "runSettings.outcomes.\(outcome.rawValue)" }
+
+        public static let keys = [titleKey] + Outcome.allCases.map(patternKey) + [mergeQueueKey, mergeQueuePromptKey, footerKey]
+
+        /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
+        public static func string(_ key: String, bundle: Bundle? = nil) -> String {
+            RunSettingsSection.Strings.string(key, bundle: bundle)
+        }
+    }
+
+    public var body: some View {
+        Section {
+            ForEach(Outcome.allCases, id: \.self) { outcome in
+                TextField(
+                    Strings.string(Strings.patternKey(outcome)),
+                    text: $settings[dynamicMember: OutcomeSettings.keyPath(outcome)],
+                    prompt: Text(OutcomeSettings.defaultPatterns(outcome)), axis: .vertical)
+                    .lineLimit(1...3)
+            }
+            TextField(
+                Strings.string(Strings.mergeQueueKey), text: $settings.mergeQueueCommand,
+                prompt: Text(Strings.string(Strings.mergeQueuePromptKey)))
+        } header: {
+            Text(Strings.string(Strings.titleKey))
+        } footer: {
+            Text(Strings.string(Strings.footerKey))
+        }
+    }
+}

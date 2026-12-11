@@ -138,25 +138,25 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
-| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
+| ~~S-23~~ | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | 2026-12-11 | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
 | ~~S-28~~ | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | 2026-12-10 | LEDGER |
-| S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
+| ~~S-29~~ | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | 2026-12-11 | LEDGER |
 | ~~S-30~~ | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | 2026-12-10 | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
-| S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | DISPATCH |
+| ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
-| S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | DISPATCH |
+| ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
-| S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
+| ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
-| S-41 | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | | LOOP |
+| ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
 | S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
@@ -193,39 +193,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
 
-### S-23 — A stuck or looping session is stopped and parked
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
-`Safety/RepetitionRule.swift`, `Adapters/LeaseStatusAdapter.swift` (protocol and command adapter, read only);
-`ExitCapture.swift` (lease held or waited on); new `Store/Migrations/M00xParked.swift` and its line in `Schema.swift`;
-new `Tests/Fixtures/bin/lease-status`, `Tests/Fixtures/leases/idle.json`, `waiting.json`, `holding.json`,
-`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/CroisquesseinKitTests/RunawayTests.swift`;
-`docs/ADAPTERS.md` (the lease status contract).
-
-**Context** [Safety → Runaway detection](SPEC.md#safety). No progress: the worktree's content (the snapshot tree from
-S-20) unchanged for 15 minutes while tokens are being spent *and* no build lease or UI gate held or awaited; lease waits
-can rightly last hours. Repetition: the same tool call (name and arguments) more than five times in a row. A stopped
-session is cleanly stopped (S-18), snapshotted, logged with the rule that fired, and parked, never requeued. The lease
-status adapter runs a user-set command that prints Croisquessein's own lease JSON (documented in `docs/ADAPTERS.md`); the
-reference setup's `build-lease-status.sh` would sit behind a small wrapper on the maintainer's machine, which is not
-this repository's code. Thresholds are settings with SPEC's defaults.
-
-**Tests** in `RunawayTests.swift`, Swift Testing, with fake CLIs, the fixture lease command and `ManualClock`:
-- six identical tool calls stop the session at the sixth; five do not; a different argument resets the count;
-- 15 minutes of unchanged content with tokens rising and an idle lease stops the session;
-- the same with the lease `waiting.json` for 20 minutes does not;
-- unchanged content with no tokens spent does not;
-- a stopped session is parked with its rule named, and is not offered again as eligible;
-- the session record holds the lease state it held or waited on.
-
-**Demonstrate** Scenario runs of `runaway-repeat` (stopped, parked, rule named) and `lease-wait` (still running).
-Acceptance note: a deliberately looping real session is stopped and parked with no lease or simulator left held
-(F-08's acceptance).
-
-**Out of scope** Burn rate, child agents and session length S-24; the inbox entry S-51.
-
 ### S-24 — Burn rate, child agents and maximum length stop a session
 
 **Feature** F-08 — Runaway detection and environment; F-09 — Usage ledger and session rules.
@@ -256,69 +223,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Out of scope** Setting these per account from the card S-57.
 
 
-### S-29 — Capacity profiles turn tokens into estimated usage
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/CapacityProfile.swift`; `Ledger.swift` (the estimated source); new
-`Store/Migrations/M00xCapacity.swift` and its line in `Schema.swift`; `AccountRulesSettingsSection.swift` (the
-capacity guess); new `Tests/Fixtures/scenarios/capacity-estimate.json`; new
-`Tests/CroisquesseinKitTests/CapacityProfileTests.swift`.
-
-**Context** [Capacity profiles](SPEC.md#usage-ledger-and-session-rules): per account, how much work fits in a window
-(tokens before a limit, items of each tier completed), starting from a configured guess. *Estimated* usage is a
-window's tokens (S-21's records) over the account's learned capacity, and is shown only when nothing better exists
-(inferred beats reported beats estimated). Learn from evidence only: a limit error (S-27) fixes the capacity at the
-tokens spent in that window; a reported percentage with known tokens also calibrates it. Keep each learned value with
-its evidence and time, so the UI can say where an estimate came from.
-
-**Tests** in `CapacityProfileTests.swift`, Swift Testing:
-- with no reported figure, a window shows tokens over the configured guess, tagged estimated;
-- after a limit at 1.2 million tokens in a window, capacity becomes 1.2 million and the estimate uses it;
-- when a reported figure exists, the reported one is shown and the estimate is not;
-- items completed per tier are counted per window;
-- a reported 50% with 600,000 tokens spent calibrates capacity to 1.2 million.
-
-**Demonstrate** A scenario run of `capacity-estimate`: the export shows estimated percentages before and after a limit
-error, with the capacity's evidence.
-
-**Out of scope** Sizing items against capacity S-49.
-
-### S-34 — An item dropped on an account starts there
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`, `Dispatch/BriefWriter.swift`, `Dispatch/DecisionLog.swift`;
-new `Store/Migrations/M00xDecisions.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Sources/CroisquesseinUI/Accounts/AccountDropTarget.swift`; new
-`Sources/CroisquesseinUI/Settings/PromptSettingsSection.swift` (a prompt template per class) and its line in
-`SettingsView.swift`; new `Tests/Fixtures/scenarios/manual-drop.json`; new
-`Tests/CroisquesseinKitTests/DispatcherTests.swift`, `BriefWriterTests.swift`.
-
-**Context** [Manual dispatch](SPEC.md#work-model-and-dispatcher), with the account chosen by hand ([Phasing](SPEC.md#phasing)
-phase 2). Dispatching is: check the account's eligibility (S-28), create the worktree (S-19), write the brief, launch
-(S-16, S-17), take the lease in Croisquessein's store, and log the decision. The brief is the class's prompt template filled
-with the item (a setting; the reference setup's slice template would run `/do-slice <id>`), plus the previous receipt's
-traps for the same repository, unedited (S-21). A class with no template is refused, never guessed. Decision log
-entries read like SPEC's example ("S-14 → Codex, tier 1, …"); here the reason is "chosen by hand". Dropping on an
-account that may not take work shows its reasons and starts nothing. Every decision is stored and written to the run
-folder.
-
-**Tests** Swift Testing, with fake CLIs and `TempRepo`:
-- `DispatcherTests.swift`: dropping an item on Codex creates its worktree, launches the fake Codex there and logs
-  "→ Codex, chosen by hand";
-- a drop on a paused, unconfigured or cooling account starts nothing and returns its reasons;
-- the same item cannot be dispatched twice while its lease is held;
-- `BriefWriterTests.swift`: the brief is the class's template filled with the item, and carries the previous traps
-  verbatim; a class with no template is refused with that reason.
-The drag gesture itself cannot be unit-tested; the drop maps to `Dispatcher.dispatch(item:account:reason:)`, which
-is tested, and the demonstration covers the gesture.
-
-**Demonstrate** A scenario run of `manual-drop`: the export shows the worktree, the brief, the launch and the log line.
-In the running app with fixtures configured, drag a card onto Codex's. Acceptance note: Greg dispatches a real item by
-hand to each account (F-11's acceptance, with S-37).
-
-**Out of scope** Croisquessein choosing the account S-37; the decision log view S-36.
 
 ### S-35 — Live sessions breathe
 
@@ -376,39 +280,6 @@ filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
 
-### S-37 — Dispatch lets Croisquessein choose the account
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/Dispatch/AccountChooser.swift`; `Dispatcher.swift` (the Dispatch path, tier change,
-park); new `Sources/CroisquesseinUI/Board/BoardActions.swift` (Dispatch, change tier, park); `LedgerState.swift` (best
-account now); `MenuBarContent.swift` (the best account line); new `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift` (the cost order) and its row in `SettingsView.swift`; new `Store/Migrations/M00xItemOverrides.swift` and its
-line in `Schema.swift`; new `Tests/Fixtures/scenarios/auto-dispatch.json`; new
-`Tests/CroisquesseinKitTests/AccountChooserTests.swift`.
-
-**Context** SPEC says Croisquessein picks "the cheapest eligible account" (tier allowed, configured, not cooling, budget
-fits, under the worker limit). [D-08](DECISIONS.md) rules what cheapest means: a cost order the user sets in Settings,
-cheapest first; among eligible accounts the first in that order wins, and a tie goes to the account with the larger
-share of its tightest window remaining. Build that ranking and its Settings row, and nothing else. Eligibility is S-28's; waiting for a reset when none is eligible is
-S-30's. The decision log entry names the chosen account, the tier, and why each other account was passed over, like
-SPEC's example. Changing an item's tier and parking it by hand are stored as overrides in Croisquessein (claims and overrides
-stay in Croisquessein, never in tracked files) and logged. The best account now is the chooser's pick for the next eligible
-item, and none when nothing is eligible.
-
-**Tests** in `AccountChooserTests.swift`, Swift Testing, with fixture ledgers:
-- with both accounts eligible, Dispatch picks the first in the user's order, and reordering them changes the pick;
-- a tie in the order goes to the account with more of its tightest window left;
-- an ineligible first choice is skipped and the log names its reasons;
-- with no eligible account the item waits for S-30's reset and the log says why;
-- a tier change by hand is logged with old and new tier and changes the next choice when tiers differ in eligibility;
-- a parked item is skipped by Dispatch until unparked, and both are logged;
-- the best account now equals the chooser's pick, and reads none with nothing eligible.
-
-**Demonstrate** A scenario run of `auto-dispatch`: the export shows the choice and its logged reasons. In the running
-app, Dispatch on a card. Acceptance note: with F-11's acceptance, Greg dispatches real items from the board.
-
-**Out of scope** Tier escalation S-48; sizing S-49; the unattended loop S-42.
-
 ### S-38 — A hand-off travels between account cards
 
 **Feature** F-10 — Board, accounts and sessions.
@@ -437,65 +308,6 @@ so frames are reproducible.
 
 **Out of scope** The resume policy S-50.
 
-### S-39 — The menu bar item reads at a glance
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift`; new `MenuBar/MenuBarIconState.swift`;
-`App/Croisquessein/CroisquesseinApp.swift` (the state glyphs); `App/Croisquessein/Assets.xcassets` (state variants of S-07's glyph);
-`MenuBar.xcstrings`; its line in `ViewCatalog.swift` (the menu's content, for capture); new
-`Tests/Fixtures/state/menubar-running.json`, `menubar-attention.json`, `menubar-cooling.json`, `menubar-idle.json`;
-new `Tests/CroisquesseinUITests/MenuBarTests.swift`.
-
-**Context** [Menu bar item](SPEC.md#menu-bar-item): an icon whose state reads at a glance (running, idle, needs
-attention, all accounts cooling); a compact list of accounts with usage and next reset; the best account now (S-37
-adds that line); inbox count (S-51 adds it); active sessions; pause everything and start an unattended run (S-45 adds
-that control). This cut reads the states' precedence as needs attention, then all cooling, then running, then idle,
-because a problem must not hide behind activity. Needs attention means an unconfigured tool (S-13) or a runaway park
-(S-23) for now. The glyph is a template image, so state is told by shape (a mark or badge drawn from S-02's glyph),
-never by colour alone in the bar; the open menu may use the palette.
-
-**Tests** in `MenuBarTests.swift`, Swift Testing:
-- each fixture gives its state, and the precedence holds when several apply;
-- each account line shows usage with its source and next reset from the snapshot's "now";
-- the session count counts running sessions;
-- Pause all pauses every account, logged, and a second press resumes them;
-- every state has a distinct glyph asset; strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view menubar` for each of the four fixtures; in the running app, the glyph in a
-light and a dark menu bar.
-
-**Out of scope** Inbox count S-51; starting a run S-45.
-
-### S-41 — Outcomes are confirmed on the remote
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/Outcome.swift`, `Loop/LandingCheck.swift`; new
-`Store/Migrations/M00xOutcomes.swift` and its line in `Schema.swift`; `RunSettingsSection.swift` (outcome patterns);
-new `Tests/Fixtures/receipts/` (one per outcome), `Tests/Fixtures/scenarios/outcomes.json`; new
-`Tests/CroisquesseinKitTests/OutcomeTests.swift`; `docs/ADAPTERS.md` (outcome patterns).
-
-**Context** [Outcomes](SPEC.md#outcomes). The worker states its outcome in its receipt (S-21); which words mean which
-outcome is a setting of patterns, documented in `docs/ADAPTERS.md`, because the receipt format belongs to the worker's
-skill. Croisquessein then checks mechanically: *landed* closes only when `git rev-list --count origin/master..HEAD` prints 0
-after a fetch, or the queue says landed; a landed claim that does not check out is a failed landing (S-43 counts two).
-*Queued* follows the repository's merge queue through the queue command; on rejection a repair item is created in
-Croisquessein with the branch, blocker and log. *Built* holds for acceptance; dependents may build stacked on its branch
-(S-19) but never land first. *Blocked* waits on its blocker; *deferred* parks the item and its dependents; *escalated*
-and *failed* mark the row and move on.
-
-**Tests** in `OutcomeTests.swift`, Swift Testing, with `TempRepo`:
-- a landed receipt with the branch pushed to the bare origin is confirmed and closed;
-- a landed receipt with the branch not pushed is a failed landing, not a landing;
-- a queued item that the queue later reports rejected becomes a repair item carrying branch, blocker and log;
-- a built item's dependent may start from its branch and is refused landing before it;
-- a deferred receipt parks the item and every dependent;
-- a receipt matching no pattern is "unknown outcome", parked, never guessed.
-
-**Demonstrate** A scenario run of `outcomes`: the export shows each fixture receipt's outcome and next step.
-
-**Out of scope** Stop conditions S-43; the landing motion S-47.
 
 ### S-42 — An unattended run works the queue to its bound
 

@@ -1,0 +1,25 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "outcomes": {
+        "queue": "../receipts/queue.json",
+        "mergeQueue": "../receipts/merge-queue.json",
+        "receipts": [
+          { "item": "S-901", "receipt": "../receipts/landed.md", "pushed": true },
+          { "item": "S-902", "receipt": "../receipts/landed.md" },
+          { "item": "S-903", "receipt": "../receipts/queued.md" },
+          { "item": "S-904", "receipt": "../receipts/built.md" },
+          { "item": "S-913", "receipt": "../receipts/landed.md" },
+          { "item": "S-905", "receipt": "../receipts/blocked.md" },
+          { "item": "S-906", "receipt": "../receipts/deferred.md" },
+          { "item": "S-908", "receipt": "../receipts/escalated.md" },
+          { "item": "S-909", "receipt": "../receipts/failed.md" },
+          { "item": "S-910", "receipt": "../receipts/unknown.md" }
+        ]
+      }
+    }
+  ]
+}

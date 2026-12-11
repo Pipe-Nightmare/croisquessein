@@ -1,0 +1,164 @@
+import Foundation
+
+/// Settings → Prompts: the prompt template for each class of item (SPEC.md, Work model → Order).
+/// A template is the worker brief with placeholders the item fills; the reference setup's slice
+/// template would run `/do-slice {id}`. Stored as JSON under `dispatch.prompts` in the `settings`
+/// table. A class with no template, or a blank one, gets no brief, so its items are never
+/// dispatched on a guessed prompt.
+public struct PromptSettings: Codable, Equatable, Sendable {
+    /// The `settings` key the templates are stored under.
+    public static let settingKey = "dispatch.prompts"
+
+    /// The placeholders a template may hold, each replaced by the item's field; an unset optional
+    /// field (`{brief}`, `{skill}`) becomes empty, and `{tier}` reads `tier 2` or `untiered`.
+    public static let placeholders = [
+        "{id}", "{title}", "{repository}", "{class}", "{version}", "{lane}", "{tier}", "{landing}", "{brief}",
+        "{skill}",
+    ]
+
+    /// The template for each class, by class. A class absent here has none.
+    public var templates: [QueueItem.ItemClass: String]
+
+    public init(templates: [QueueItem.ItemClass: String] = [:]) {
+        self.templates = templates
+    }
+
+    /// `itemClass`'s template, or nil when it has none or only white space.
+    public func template(for itemClass: QueueItem.ItemClass) -> String? {
+        guard let template = templates[itemClass], !template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return template
+    }
+
+    public subscript(itemClass: QueueItem.ItemClass) -> String {
+        get { templates[itemClass] ?? "" }
+        set { templates[itemClass] = newValue.isEmpty ? nil : newValue }
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ itemClass: QueueItem.ItemClass) { stringValue = itemClass.settingName }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    /// Keyed by class name, `{"slice": "...", "chore": "..."}`; an unknown name is ignored.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: Key.self)
+        var templates: [QueueItem.ItemClass: String] = [:]
+        for itemClass in QueueItem.ItemClass.allCases {
+            if let template = try container.decodeIfPresent(String.self, forKey: Key(itemClass)) {
+                templates[itemClass] = template
+            }
+        }
+        self.templates = templates
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: Key.self)
+        for itemClass in QueueItem.ItemClass.allCases {
+            if let template = templates[itemClass] { try container.encode(template, forKey: Key(itemClass)) }
+        }
+    }
+}
+
+extension QueueItem.ItemClass {
+    /// The class's name in settings and the decision log: `decisionOwed`, `urgentDefect`, `slice`,
+    /// `feature`, `standardsViolation`, `chore`, `coverageGap`, `refactor`.
+    public var settingName: String {
+        switch self {
+        case .decisionOwed: "decisionOwed"
+        case .urgentDefect: "urgentDefect"
+        case .slice: "slice"
+        case .feature: "feature"
+        case .standardsViolation: "standardsViolation"
+        case .chore: "chore"
+        case .coverageGap: "coverageGap"
+        case .refactor: "refactor"
+        }
+    }
+}
+
+/// Why no brief could be written for an item.
+public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
+    /// The item's class has no prompt template in Settings → Prompts.
+    case noTemplate(QueueItem.ItemClass)
+
+    public var description: String {
+        switch self {
+        case .noTemplate(let itemClass): "no prompt template for class \(itemClass.settingName)"
+        }
+    }
+}
+
+/// Writes an item's worker brief (SPEC.md, Work model → Unattended dispatch): its class's prompt
+/// template filled with the item, then the previous receipt's traps for the same repository,
+/// unedited (S-21 keeps them). Croisquessein writes every word; nothing here asks a model.
+public struct BriefWriter: Sendable {
+    public let settings: PromptSettings
+
+    public init(settings: PromptSettings) {
+        self.settings = settings
+    }
+
+    /// The brief for `item`: its class's template with every placeholder filled, then, when
+    /// `traps` holds any, a blank line and the traps exactly as the receipt had them. A class with
+    /// no template is refused, never guessed.
+    public func brief(for item: QueueItem, traps: String) throws(BriefRefusal) -> String {
+        guard let template = settings.template(for: item.itemClass) else { throw .noTemplate(item.itemClass) }
+        let filled = Self.fill(template, with: item)
+        guard !traps.isEmpty else { return filled }
+        return (filled.hasSuffix("\n") ? filled : filled + "\n") + "\n" + traps
+    }
+
+    /// `template` with each placeholder replaced by `item`'s field, in one pass, so a field whose
+    /// text looks like a placeholder is never filled again.
+    static func fill(_ template: String, with item: QueueItem) -> String {
+        let values: [String: String] = [
+            "{id}": item.id, "{title}": item.title, "{repository}": item.repository,
+            "{class}": item.itemClass.settingName, "{version}": item.version, "{lane}": item.lane,
+            "{tier}": item.tier.description, "{landing}": item.landing, "{brief}": item.brief ?? "",
+            "{skill}": item.skill ?? "",
+        ]
+        var result = ""
+        var rest = template[...]
+        while let open = rest.firstIndex(of: "{") {
+            result += rest[..<open]
+            let tail = rest[open...]
+            if let close = tail.firstIndex(of: "}"), let value = values[String(tail[...close])] {
+                result += value
+                rest = tail[tail.index(after: close)...]
+            } else {
+                result.append("{")
+                rest = tail.dropFirst()
+            }
+        }
+        return result + rest
+    }
+}
+
+// MARK: - Store
+
+extension Store {
+    /// Settings → Prompts, or no template at all until the user sets one.
+    public func promptSettings() throws -> PromptSettings {
+        guard let text = try setting(PromptSettings.settingKey) else { return PromptSettings() }
+        return try JSONDecoder().decode(PromptSettings.self, from: Data(text.utf8))
+    }
+
+    public func setPromptSettings(_ settings: PromptSettings) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try setSetting(String(decoding: try encoder.encode(settings), as: UTF8.self), for: PromptSettings.settingKey)
+    }
+
+    /// The traps of the newest receipt left by a session in one of `repository`'s worktrees (its
+    /// main checkout's path, as `WorktreeRecord.repository` holds it), verbatim; empty when no
+    /// session there left a receipt, or its receipt had no traps.
+    public func previousTraps(repository: String) throws -> String {
+        let folders = Set(try worktrees().filter { $0.repository == repository }.map(\.path))
+        guard !folders.isEmpty else { return "" }
+        return try sessions().last { folders.contains($0.worktree) && $0.receipt != nil }?.traps ?? ""
+    }
+}

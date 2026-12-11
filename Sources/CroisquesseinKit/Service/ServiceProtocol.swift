@@ -44,6 +44,12 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setAccountRules(AccountRules)
     /// Settings → Runs: the runs folder, tail length and test command patterns (S-21).
     case setCaptureSettings(CaptureSettings)
+    /// Settings → Prompts: the prompt template for each class (S-34).
+    case setPromptSettings(PromptSettings)
+    /// Settings → Runs: the outcome patterns and the merge queue command (S-41).
+    case setOutcomeSettings(OutcomeSettings)
+    /// Settings → Account order: each account's place in the cost order (S-37).
+    case setAccountOrder(AccountOrder)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -87,6 +93,12 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var accountRules: AccountRules
     /// Settings → Runs, what a session's exit keeps (S-21).
     public var captureSettings: CaptureSettings
+    /// Settings → Prompts (S-34).
+    public var promptSettings: PromptSettings
+    /// Settings → Runs, how an outcome is read (S-41).
+    public var outcomeSettings: OutcomeSettings
+    /// Settings → Account order (S-37).
+    public var accountOrder: AccountOrder
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -95,7 +107,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
-        captureSettings: CaptureSettings = CaptureSettings()
+        captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
+        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -112,6 +125,9 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.remoteCISettings = remoteCISettings
         self.accountRules = accountRules
         self.captureSettings = captureSettings
+        self.promptSettings = promptSettings
+        self.outcomeSettings = outcomeSettings
+        self.accountOrder = accountOrder
     }
 }
 

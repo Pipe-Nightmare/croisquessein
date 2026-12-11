@@ -1,0 +1,114 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "accountOrderSettings.footer" : {
+      "comment" : "Explains the cost order.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platz 1 ist das Konto, das Sie lieber verbrauchen. Vergeben schickt einen Eintrag an das erste geeignete Konto in dieser Reihenfolge; zwei Konten auf demselben Platz unterscheidet, wie viel von ihrem knappsten Zeitfenster bleibt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place 1 is the account you would rather spend. Dispatch sends an item to the first eligible account in this order; two accounts on the same place are told apart by how much of their tightest window is left."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El puesto 1 es la cuenta que prefiere gastar. Despachar envía un elemento a la primera cuenta elegible en este orden; dos cuentas en el mismo puesto se distinguen por cuánto les queda de su ventana más ajustada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rang 1 est le compte que vous préférez dépenser. Répartir envoie un élément au premier compte admissible dans cet ordre ; deux comptes au même rang sont départagés par ce qu’il leur reste de leur fenêtre la plus serrée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 番目は優先して使いたいアカウントです。割り当ては、この順序で最初に対象となるアカウントに項目を送ります。同じ順位の 2 つのアカウントは、最も厳しいウィンドウの残りが多い方が選ばれます。"
+          }
+        }
+      }
+    },
+    "accountOrderSettings.place" : {
+      "comment" : "A place in the cost order, in a picker. %lld is the place, 1 being the cheapest.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platz %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puesto %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rang %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 番目"
+          }
+        }
+      }
+    },
+    "accountOrderSettings.title" : {
+      "comment" : "The Account order section's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reihenfolge der Konten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account order"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orden de cuentas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordre des comptes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントの順序"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -92,6 +92,9 @@ public actor RunService {
                 case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
                 case .setAccountRules(let rules): try await store.setAccountRules(rules)
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
+                case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
+                case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
+                case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -145,6 +148,9 @@ public actor RunService {
         var remoteCI = RemoteCISettings()
         var rules = AccountRules()
         var capture = CaptureSettings()
+        var prompts = PromptSettings()
+        var outcomes = OutcomeSettings()
+        var order = AccountOrder.standard
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -159,6 +165,9 @@ public actor RunService {
                 remoteCI = try await store.remoteCISettings()
                 rules = try await store.accountRules()
                 capture = try await store.captureSettings()
+                prompts = try await store.promptSettings()
+                outcomes = try await store.outcomeSettings()
+                order = try await store.accountOrder()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -169,6 +178,7 @@ public actor RunService {
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
-            accountRules: rules, captureSettings: capture)
+            accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
+            accountOrder: order)
     }
 }

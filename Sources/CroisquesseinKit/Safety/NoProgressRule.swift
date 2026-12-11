@@ -43,7 +43,7 @@ public struct NoProgressRule: Sendable {
             return nil
         }
         // Content that cannot be read, or a lease command that failed, is never taken as no
-        // progress. With no command set there is no lease to wait on (D-40).
+        // progress. With no command set there is no lease to wait on (D-46).
         if case .failed = lease { return nil }
         guard content != nil, quietFor(at: now) >= quiet else { return nil }
         let spent = tokens - tokensAtSince

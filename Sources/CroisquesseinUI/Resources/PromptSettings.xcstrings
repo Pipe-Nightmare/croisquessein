@@ -1,0 +1,114 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "promptSettings.footer" : {
+      "comment" : "Explains the templates. %@ is the list of placeholders, such as {id} {title}, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Vorlage jeder Klasse ist der Auftrag, den die Bearbeiter ihrer Einträge erhalten, mit diesen Platzhaltern aus dem Eintrag gefüllt: %@. Danach folgen unverändert die Fallstricke der letzten Quittung desselben Repositorys. Eine Klasse ohne Vorlage wird nie vergeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each class’s template is the brief its items’ workers are given, with these placeholders filled from the item: %@. The last receipt’s traps for the same repository follow it unedited. A class with no template is never dispatched."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La plantilla de cada clase es el encargo que reciben los trabajadores de sus elementos, con estos marcadores rellenados a partir del elemento: %@. Le siguen, sin editar, las trampas del último recibo del mismo repositorio. Una clase sin plantilla nunca se envía."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle de chaque classe est la consigne remise aux agents de ses éléments, avec ces marqueurs remplis à partir de l’élément : %@. Les pièges du dernier reçu du même dépôt suivent sans modification. Une classe sans modèle n’est jamais confiée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各クラスのテンプレートは、その項目の作業者に渡される指示です。次のプレースホルダーは項目の内容で置き換えられます：%@。同じリポジトリの直前のレシートにある注意点が、編集されずにその後に続きます。テンプレートのないクラスは割り当てられません。"
+          }
+        }
+      }
+    },
+    "promptSettings.notSet" : {
+      "comment" : "Placeholder in an empty template field: items of this class are not dispatched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Vorlage: wird nie vergeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No template: never dispatched"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin plantilla: nunca se envía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun modèle : jamais confié"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テンプレートなし：割り当てません"
+          }
+        }
+      }
+    },
+    "promptSettings.title" : {
+      "comment" : "The Prompts section's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitsanweisungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instrucciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consignes"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプト"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

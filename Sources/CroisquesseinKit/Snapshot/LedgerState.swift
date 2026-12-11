@@ -5,9 +5,15 @@ import Foundation
 public struct LedgerState: Codable, Equatable, Sendable {
     /// One per provider, in `Provider.allCases` order.
     public var accounts: [AccountUsage]
+    /// The best account now (S-37): the account Dispatch would pick for the next eligible item, or
+    /// nil when nothing is eligible or no account may take it.
+    public var bestAccount: Provider?
 
-    public init(accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }) {
+    public init(
+        accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }, bestAccount: Provider? = nil
+    ) {
         self.accounts = accounts
+        self.bestAccount = bestAccount
     }
 
     public func account(_ provider: Provider) -> AccountUsage? {
@@ -15,20 +21,24 @@ public struct LedgerState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case accounts
+        case accounts, bestAccount
     }
 
     /// Absent `accounts`: every provider with no data, so a state file names only what it shows.
+    /// Absent `bestAccount`: none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
-            ?? Provider.allCases.map { AccountUsage(provider: $0) })
+        self.init(
+            accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
+                ?? Provider.allCases.map { AccountUsage(provider: $0) },
+            bestAccount: try container.decodeIfPresent(Provider.self, forKey: .bestAccount))
     }
 }
 
 /// One account's usage: the newest good snapshot, how the last read went, any cooldown after a
 /// limit error (S-27), each window's reading (the cooldown's full inferred window over the
-/// snapshot's figure for it), and whether its usage lets it take new work (S-28).
+/// snapshot's figure for it, or the estimate where nothing better exists), whether its usage lets
+/// it take new work (S-28), and its capacity profile (S-29).
 public struct AccountUsage: Codable, Equatable, Sendable {
     public var provider: Provider
     /// The newest good snapshot. A failed read never clears it.
@@ -49,12 +59,19 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     /// The earliest reset still ahead among the windows, the cooled one's included, when the ledger
     /// last judged the account (S-30); nil when none is known.
     public var nextReset: Date?
+    /// The estimated figures (S-29): tokens over capacity, for only the windows with no cooldown and
+    /// no reported figure whose reset is still ahead, as the ledger last judged them. Never stored.
+    public var estimate: UsageSnapshot?
+    /// Each window's capacity profile, as the ledger last judged it: its tokens, items completed by
+    /// tier, capacity with its evidence, and estimate (S-29). Empty windows are left out.
+    public var capacity: [CapacityWindow]
 
     /// `eligibility` defaults to what the cooldown alone gives: cooling while there is one.
     public init(
         provider: Provider, snapshot: UsageSnapshot? = nil, readAt: Date? = nil, note: String? = nil,
         failure: UsageFailure? = nil, cooldown: Cooldown? = nil, cooldownLog: [CooldownEvent] = [],
-        eligibility: Eligibility? = nil, nextReset: Date? = nil
+        eligibility: Eligibility? = nil, nextReset: Date? = nil, estimate: UsageSnapshot? = nil,
+        capacity: [CapacityWindow] = []
     ) {
         self.provider = provider
         self.snapshot = snapshot
@@ -65,13 +82,20 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         self.cooldownLog = cooldownLog
         self.eligibility = eligibility ?? cooldown.map { .cooling(until: $0.until) } ?? .eligible
         self.nextReset = nextReset
+        self.estimate = estimate
+        self.capacity = capacity
     }
 
-    /// Every window, in `UsageWindowKind` order, each with its figure or "no data".
+    /// Every window, in `UsageWindowKind` order, each with its figure or "no data": the cooldown's,
+    /// then the estimate's (which the ledger gives only where nothing better exists), then the
+    /// snapshot's.
     public var windows: [UsageWindowReading] {
         UsageWindowKind.allCases.map { kind in
             if let cooldown, cooldown.window == kind {
                 return UsageWindowReading(kind: kind, figure: cooldown.figure, source: .inferred, observedAt: cooldown.since)
+            }
+            if let estimate, let figure = estimate.window(kind) {
+                return UsageWindowReading(kind: kind, figure: figure, source: .estimated, observedAt: estimate.observedAt)
             }
             return UsageWindowReading(
                 kind: kind, figure: snapshot?.window(kind),
@@ -85,6 +109,7 @@ public struct AccountUsage: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case provider, snapshot, readAt, note, failure, windows, cooldown, cooldownLog, eligibility, refusals, nextReset
+        case estimate, capacity
     }
 
     /// `windows` and `eligibility` are written for a reader of the file and never read: the
@@ -106,6 +131,8 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         nextReset = try container.decodeIfPresent(String.self, forKey: .nextReset).map {
             try ISO8601Text.date($0, key: CodingKeys.nextReset, in: container)
         }
+        estimate = try container.decodeIfPresent(UsageSnapshot.self, forKey: .estimate)
+        capacity = try container.decodeIfPresent([CapacityWindow].self, forKey: .capacity) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -121,6 +148,8 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         try container.encodeIfPresent(failure, forKey: .failure)
         try container.encodeIfPresent(cooldown, forKey: .cooldown)
         if !cooldownLog.isEmpty { try container.encode(cooldownLog, forKey: .cooldownLog) }
+        try container.encodeIfPresent(estimate, forKey: .estimate)
+        if !capacity.isEmpty { try container.encode(capacity, forKey: .capacity) }
     }
 }
 
