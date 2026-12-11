@@ -1086,6 +1086,42 @@ tightest window left, against 80%` and `S-902 → Codex, …`, then one line per
 Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
 items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
 
+## Metrics
+
+`MetricsQuery` (`Sources/CroisquesseinKit/Metrics/`) works out each account's figures over 7 and 30 days, and the same
+figures split by the config commit each session ran under (S-55, [SPEC.md → Metrics and config
+versioning](../SPEC.md#metrics-and-config-versioning), [D-54](../DECISIONS.md)). It reads only stored records, never a
+model, and the snapshot's `metrics` carries the result (`MetricsState`).
+
+| Record | Read from |
+| --- | --- |
+| Sessions, their tokens, commit and runaway stop | `sessions` (S-21, S-23) |
+| Completions | each item's `closed` outcome step (S-41) |
+| Hand-offs | `handoffs`, with the account left (S-22) |
+| Escalations | `tier_failures`: the failure that makes an item's second at one tier (S-48) |
+| Tiers | the latest `dispatch` decision's inputs (S-75); untiered, or never dispatched, as tier 2 |
+| Cooldowns | each `inferred` usage figure at 100%, from its time to its reset (S-27) |
+
+A period is the time after now minus its days, up to and including now; a session is in it when it ended in it. Each
+event is put down to the item's latest session that ended at or before it, so to that session's account and commit: a
+completion to the session that closed the item, a hand-off to the session that stopped, an escalation to the second
+failing session. A first attempt is an item's first session, a success when the item closed with no other session.
+Escalation and hand-off rates count items out of the items the account's sessions worked on. A cooldown goes to the
+account's latest session before it began, and only its time inside the period counts, an overlap once. A set of
+figures with fewer than `MetricsQuery.minimumCount` (3) items shows "too few items" for every rate and for tokens per
+completed item; its counts still show. `MetricsQuery.median` is the median later figures share (S-60).
+
+**Doubles.** [`metrics/month.json`](../Tests/Fixtures/metrics/month.json) is a month of records, 29 sessions across
+both accounts and two commits, with the figures worked out by hand in its `notes`. A scenario's `metrics` step stores a
+month file in a fresh store and works out the figures at its `now`:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/metrics.json --export <tmp>/out.json
+```
+
+The export's `metrics` lists both accounts over both periods and per commit; Codex's `b2b2b2b`, with two items, reads
+"too few items".
+
 ## Remote CI queue
 
 The remote CI adapter runs a command the user sets that prints the account's remote CI queue: per runner kind, the

@@ -1,0 +1,393 @@
+{
+  "notes": [
+    "now is 2026-12-31T00:00:00Z: the 7-day period is after 2026-12-24T00:00:00Z, the 30-day one after 2026-12-01T00:00:00Z; O-01 and O-02 (November) are in neither.",
+    "Minimum 3 items. Claude Code ran commit a1a1a1a to 17 December and b2b2b2b from 20 December; Codex ran a1a1a1a to 26 December and b2b2b2b from 27 December.",
+    "E-01 failed twice on Codex at tier 1 (escalated at 22 Dec 11:00, put down to Codex), then closed on Claude Code at tier 2. H-01 stopped at a limit on Claude Code and was handed off to Codex, which closed it. L-01 stopped at a limit on Claude Code, waited, and closed on its second Claude Code session. R-01 was stopped by the no-progress rule on Codex.",
+    "Claude Code cooled 23 Dec 22:00 to 24 Dec 03:00 (5 h, 3 h of it in the 7 days) and 26 Dec 11:00 to 15:00 (4 h).",
+    "Claude Code, 30 days: 16 sessions, 15 items; completed tier 1: 5 (M-01, M-06, M-07, M-10, L-01), tier 2: 7 (M-02, M-03, M-05, M-08, M-09, M-11, E-01), tier 3: 2 (M-04, M-12); first attempt 12 of 14 (L-01 and H-01 not); escalation 0 of 15; hand-off 1 of 15 (H-01); tokens 1,670,000, per completed item 119,286; cooldown 32,400 s; runaway stops 0.",
+    "Claude Code, 7 days: 5 sessions, 5 items; completed tier 1: 2 (L-01, M-10), tier 2: 1 (M-11), tier 3: 1 (M-12); first attempt 3 of 4 (H-01 not); escalation 0 of 5; hand-off 1 of 5; tokens 530,000, per completed item 132,500; cooldown 25,200 s; runaway stops 0.",
+    "Claude Code by commit, 30 days: a1a1a1a 6 sessions, 6 items, completed 2/3/1, first attempt 6 of 6, hand-off 0 of 6, tokens 600,000, 100,000 per item, cooldown 0; b2b2b2b 10 sessions, 9 items, completed 3/4/1, first attempt 6 of 8, hand-off 1 of 9, tokens 1,070,000, 133,750 per item, cooldown 32,400 s. 7 days: b2b2b2b only.",
+    "Codex, 30 days: 11 sessions, 10 items; completed tier 1: 7 (N-01 to N-07), tier 2: 1 (H-01); first attempt 7 of 9 (E-01 and R-01 not); escalation 1 of 10 (E-01); hand-off 0 of 10; tokens 820,000, per completed item 102,500; cooldown 0; runaway stops 1.",
+    "Codex, 7 days: 4 sessions, 4 items; completed tier 1: 2 (N-06, N-07), tier 2: 1 (H-01); first attempt 2 of 3; escalation 0 of 4; hand-off 0 of 4; tokens 400,000, per completed item 133,333; runaway stops 1.",
+    "Codex by commit, 30 days: a1a1a1a 9 sessions, 8 items, completed 6/1/0, first attempt 6 of 7, escalation 1 of 8, tokens 560,000, 80,000 per item; b2b2b2b 2 sessions, 2 items: too few items, completed 1/0/0, tokens 260,000, runaway stops 1. 7 days: a1a1a1a 2 items and b2b2b2b 2 items, both too few."
+  ],
+  "now": "2026-12-31T00:00:00Z",
+  "sessions": [
+    {
+      "item": "O-01",
+      "account": "claude-code",
+      "start": "2026-11-20T10:00:00Z",
+      "end": "2026-11-20T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "O-02",
+      "account": "codex",
+      "start": "2026-11-28T10:00:00Z",
+      "end": "2026-11-28T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-01",
+      "account": "claude-code",
+      "start": "2026-12-03T10:00:00Z",
+      "end": "2026-12-03T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-02",
+      "account": "claude-code",
+      "start": "2026-12-05T10:00:00Z",
+      "end": "2026-12-05T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 2,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-03",
+      "account": "claude-code",
+      "start": "2026-12-08T10:00:00Z",
+      "end": "2026-12-08T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 2,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-04",
+      "account": "claude-code",
+      "start": "2026-12-11T10:00:00Z",
+      "end": "2026-12-11T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 3,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-05",
+      "account": "claude-code",
+      "start": "2026-12-14T10:00:00Z",
+      "end": "2026-12-14T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "outcome": "closed"
+    },
+    {
+      "item": "M-06",
+      "account": "claude-code",
+      "start": "2026-12-17T10:00:00Z",
+      "end": "2026-12-17T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-01",
+      "account": "codex",
+      "start": "2026-12-04T10:00:00Z",
+      "end": "2026-12-04T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-02",
+      "account": "codex",
+      "start": "2026-12-07T10:00:00Z",
+      "end": "2026-12-07T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-03",
+      "account": "codex",
+      "start": "2026-12-10T10:00:00Z",
+      "end": "2026-12-10T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-04",
+      "account": "codex",
+      "start": "2026-12-13T10:00:00Z",
+      "end": "2026-12-13T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-05",
+      "account": "codex",
+      "start": "2026-12-16T10:00:00Z",
+      "end": "2026-12-16T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-07",
+      "account": "claude-code",
+      "start": "2026-12-20T10:00:00Z",
+      "end": "2026-12-20T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-08",
+      "account": "claude-code",
+      "start": "2026-12-21T10:00:00Z",
+      "end": "2026-12-21T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "tier": 2,
+      "outcome": "closed"
+    },
+    {
+      "item": "E-01",
+      "account": "codex",
+      "start": "2026-12-22T09:00:00Z",
+      "end": "2026-12-22T10:00:00Z",
+      "exit": "failed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "failed"
+    },
+    {
+      "item": "E-01",
+      "account": "codex",
+      "start": "2026-12-22T10:00:00Z",
+      "end": "2026-12-22T11:00:00Z",
+      "exit": "failed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "failed"
+    },
+    {
+      "item": "M-09",
+      "account": "claude-code",
+      "start": "2026-12-22T10:00:00Z",
+      "end": "2026-12-22T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "outcome": "closed"
+    },
+    {
+      "item": "E-01",
+      "account": "claude-code",
+      "start": "2026-12-22T12:00:00Z",
+      "end": "2026-12-22T13:00:00Z",
+      "exit": "completed",
+      "input": 120000,
+      "output": 30000,
+      "commit": "b2b2b2b",
+      "tier": 2,
+      "outcome": "closed"
+    },
+    {
+      "item": "L-01",
+      "account": "claude-code",
+      "start": "2026-12-23T21:00:00Z",
+      "end": "2026-12-23T22:00:00Z",
+      "exit": "limit reached",
+      "input": 72000,
+      "output": 18000,
+      "commit": "b2b2b2b",
+      "tier": 1
+    },
+    {
+      "item": "L-01",
+      "account": "claude-code",
+      "start": "2026-12-24T04:00:00Z",
+      "end": "2026-12-24T05:00:00Z",
+      "exit": "completed",
+      "input": 88000,
+      "output": 22000,
+      "commit": "b2b2b2b",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-06",
+      "account": "codex",
+      "start": "2026-12-24T10:00:00Z",
+      "end": "2026-12-24T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "a1a1a1a",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-10",
+      "account": "claude-code",
+      "start": "2026-12-25T10:00:00Z",
+      "end": "2026-12-25T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "H-01",
+      "account": "claude-code",
+      "start": "2026-12-26T10:00:00Z",
+      "end": "2026-12-26T11:00:00Z",
+      "exit": "limit reached",
+      "input": 96000,
+      "output": 24000,
+      "commit": "b2b2b2b",
+      "tier": 2
+    },
+    {
+      "item": "H-01",
+      "account": "codex",
+      "start": "2026-12-26T11:00:00Z",
+      "end": "2026-12-26T12:00:00Z",
+      "exit": "completed",
+      "input": 64000,
+      "output": 16000,
+      "commit": "a1a1a1a",
+      "dispatched": false,
+      "outcome": "closed"
+    },
+    {
+      "item": "R-01",
+      "account": "codex",
+      "start": "2026-12-27T10:00:00Z",
+      "end": "2026-12-27T10:40:00Z",
+      "exit": "failed",
+      "input": 160000,
+      "output": 40000,
+      "commit": "b2b2b2b",
+      "tier": 1,
+      "runaway": "no progress"
+    },
+    {
+      "item": "M-11",
+      "account": "claude-code",
+      "start": "2026-12-27T10:00:00Z",
+      "end": "2026-12-27T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "tier": 2,
+      "outcome": "closed"
+    },
+    {
+      "item": "N-07",
+      "account": "codex",
+      "start": "2026-12-28T10:00:00Z",
+      "end": "2026-12-28T11:00:00Z",
+      "exit": "completed",
+      "input": 48000,
+      "output": 12000,
+      "commit": "b2b2b2b",
+      "tier": 1,
+      "outcome": "closed"
+    },
+    {
+      "item": "M-12",
+      "account": "claude-code",
+      "start": "2026-12-29T10:00:00Z",
+      "end": "2026-12-29T11:00:00Z",
+      "exit": "completed",
+      "input": 80000,
+      "output": 20000,
+      "commit": "b2b2b2b",
+      "tier": 3,
+      "outcome": "closed"
+    }
+  ],
+  "handoffs": [
+    {
+      "item": "H-01",
+      "from": "claude-code",
+      "to": "codex",
+      "at": "2026-12-26T11:00:00Z"
+    }
+  ],
+  "failures": [
+    {
+      "item": "E-01",
+      "tier": 1,
+      "at": "2026-12-22T10:00:00Z"
+    },
+    {
+      "item": "E-01",
+      "tier": 1,
+      "at": "2026-12-22T11:00:00Z"
+    }
+  ],
+  "cooldowns": [
+    {
+      "account": "claude-code",
+      "since": "2026-12-23T22:00:00Z",
+      "until": "2026-12-24T03:00:00Z"
+    },
+    {
+      "account": "claude-code",
+      "since": "2026-12-26T11:00:00Z",
+      "until": "2026-12-26T15:00:00Z"
+    }
+  ]
+}

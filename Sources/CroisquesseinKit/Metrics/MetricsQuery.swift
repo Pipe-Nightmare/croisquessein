@@ -1,0 +1,99 @@
+import Foundation
+
+/// Reads the records the figures come from out of the store and works them out (S-55): sessions
+/// (S-21), outcomes (S-41), hand-offs (S-22), tier failures (S-48), dispatch decisions with the tier
+/// their inputs read (S-75), and each cooldown's inferred usage figure (S-27). Later slices take
+/// their median and their minimum count from here too, so two views never disagree (S-60).
+public struct MetricsQuery: Sendable {
+    /// The fewest items a set of figures needs before it shows a rate ([D-54](../../../DECISIONS.md)).
+    public static let minimumCount = 3
+
+    public let store: Store
+    public let clock: any CroisquesseinClock
+    public let minimumItems: Int
+
+    public init(store: Store, clock: any CroisquesseinClock, minimumItems: Int = MetricsQuery.minimumCount) {
+        self.store = store
+        self.clock = clock
+        self.minimumItems = minimumItems
+    }
+
+    /// Every account's figures now.
+    public func state() async throws -> MetricsState {
+        Metrics(records: try await records(), now: clock.now, minimumItems: minimumItems).state
+    }
+
+    /// The stored records the figures are worked out from.
+    public func records() async throws -> MetricsRecords {
+        let stored = try await store.sessions()
+        var records = MetricsRecords()
+        records.sessions = stored.map { session in
+            MetricsRecords.Session(
+                item: session.item, account: session.account, startedAt: session.startedAt, endedAt: session.endedAt,
+                tokens: session.tokens.total, commit: Self.commitName(session.configCommit),
+                runaway: session.runaway != nil)
+        }
+        var items: [String] = []
+        for session in stored where !items.contains(session.item) { items.append(session.item) }
+        for item in items {
+            for action in try await store.outcomes(item: item) where action.step == .closed {
+                records.closes.append(.init(item: item, at: action.at))
+            }
+            for handoff in try await store.handoffs(item: item) {
+                records.handoffs.append(.init(item: item, at: handoff.createdAt, account: handoff.from))
+            }
+            for decision in try await store.decisions(item: item) where decision.kind == .dispatch {
+                records.dispatches.append(.init(item: item, at: decision.at, tier: decision.inputs?.item.tier))
+            }
+        }
+        records.escalations = Self.escalations(try await store.allTierFailures())
+        for account in Provider.allCases {
+            for snapshot in try await store.usageHistory(for: account, sources: [.inferred]) {
+                for window in snapshot.windows where window.usedPercent >= 100 {
+                    guard let until = window.resetsAt, until > snapshot.observedAt else { continue }
+                    records.cooldowns.append(.init(account: account, since: snapshot.observedAt, until: until))
+                }
+            }
+        }
+        return records
+    }
+
+    /// The name a session's commit is split under: its sha, with ` (dirty)`, or `no commit`.
+    public static func commitName(_ commit: SourceCommit?) -> String {
+        commit?.description ?? "no commit"
+    }
+
+    /// Each failure that made an item's second at one tier (`Tiers.failuresToMoveUp`): the move up,
+    /// or the park at tier 3.
+    static func escalations(_ failures: [(item: String, tier: Int, at: Date)]) -> [MetricsRecords.Event] {
+        var counts: [String: Int] = [:]
+        var escalations: [MetricsRecords.Event] = []
+        for failure in failures {
+            let key = "\(failure.item)\u{0}\(failure.tier)"
+            counts[key, default: 0] += 1
+            if counts[key] == Tiers.failuresToMoveUp { escalations.append(.init(item: failure.item, at: failure.at)) }
+        }
+        return escalations
+    }
+
+    /// The middle of `values`, or the mean of the middle two; nil when there are none.
+    public static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let middle = sorted.count / 2
+        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+    }
+}
+
+// MARK: - Store
+
+extension Store {
+    /// Every tier failure (S-48) in every repository, oldest first.
+    func allTierFailures() throws -> [(item: String, tier: Int, at: Date)] {
+        try open().query("SELECT item, tier, at FROM tier_failures ORDER BY at, id").compactMap { row in
+            guard row.count == 3, case .text(let item) = row[0], case .integer(let tier) = row[1],
+                  case .integer(let at) = row[2] else { return nil }
+            return (item, Int(tier), Date(timeIntervalSince1970: TimeInterval(at)))
+        }
+    }
+}

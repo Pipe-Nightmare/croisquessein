@@ -1,0 +1,7 @@
+{
+  "start": "2026-12-31T00:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    { "metrics": { "month": "../metrics/month.json" } }
+  ]
+}

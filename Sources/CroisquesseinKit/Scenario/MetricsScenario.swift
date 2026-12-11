@@ -1,0 +1,164 @@
+import Foundation
+
+/// A month of stored records for the figures (S-55), as a fixture writes them: each session with
+/// the tier its dispatch read and the outcome it ended in, each hand-off, each tier failure and
+/// each cooldown. `seed(into:)` stores them as the engine would, so `MetricsQuery` reads them back
+/// from the store like any other records.
+public struct MetricsMonth: Codable, Equatable, Sendable {
+    public struct Session: Codable, Equatable, Sendable {
+        public var item: String
+        public var account: Provider
+        public var start: Date
+        public var end: Date
+        /// `completed`, `failed` or `limit reached`.
+        public var exit: String
+        public var input: Int
+        public var output: Int
+        /// The config commit's sha. Absent: before the first render.
+        public var commit: String?
+        /// Whether a dispatch started it, logged with `tier`. Absent: true. A resumed session after a
+        /// hand-off has none.
+        public var dispatched: Bool?
+        /// The tier the dispatch read. Absent: untiered.
+        public var tier: Int?
+        /// `closed` (landed and confirmed) or `failed` (marked). Absent: no outcome acted on.
+        public var outcome: String?
+        /// The runaway rule that stopped it. Absent: none.
+        public var runaway: String?
+    }
+
+    public struct Handoff: Codable, Equatable, Sendable {
+        public var item: String
+        public var from: Provider
+        public var to: Provider
+        public var at: Date
+    }
+
+    public struct Failure: Codable, Equatable, Sendable {
+        public var item: String
+        public var tier: Int
+        public var at: Date
+    }
+
+    public struct Cooldown: Codable, Equatable, Sendable {
+        public var account: Provider
+        public var since: Date
+        public var until: Date
+    }
+
+    /// The figures worked out by hand, one line each, for a reader checking the tests.
+    public var notes: [String]?
+    /// The moment the figures are worked out at.
+    public var now: Date
+    public var sessions: [Session]
+    public var handoffs: [Handoff]?
+    public var failures: [Failure]?
+    public var cooldowns: [Cooldown]?
+
+    /// The repository every record is in.
+    public static let repository = "example/metrics"
+
+    /// Reads a month file: ISO 8601 times.
+    public static func read(_ url: URL) throws -> MetricsMonth {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(MetricsMonth.self, from: Data(contentsOf: url))
+    }
+
+    /// Stores every record: a dispatch decision with its tier, the session, its outcome, then each
+    /// hand-off, tier failure and cooldown (as the inferred full window S-27 writes).
+    public func seed(into store: Store) async throws {
+        for session in sessions {
+            if session.dispatched ?? true {
+                try await store.recordDecision(Decision(
+                    at: session.start, run: "run-month", item: session.item, repository: Self.repository,
+                    account: session.account, reason: session.tier.map { "tier \($0), from the month" } ?? "untiered",
+                    inputs: DecisionInputs(mode: .automatic, item: ItemInputs(id: session.item, tier: session.tier))))
+            }
+            let exit: ExitClass = switch session.exit {
+            case "failed": .failed(reason: "the tests still fail")
+            case "limit reached": .limitReached(resetsAt: nil)
+            default: .completed
+            }
+            try await store.recordSession(SessionRecord(
+                item: session.item, account: session.account, startedAt: session.start, endedAt: session.end,
+                exit: exit, worktree: "", tokens: TokenCounts(input: session.input, output: session.output),
+                configCommit: session.commit.map { SourceCommit(sha: $0, dirty: false) },
+                runaway: session.runaway.map { RunawayStop(rule: $0, at: session.end, detail: "") }))
+            switch session.outcome {
+            case "closed":
+                try await store.recordOutcomes([OutcomeAction(
+                    item: session.item, outcome: .landed, step: .closed, reason: "confirmed on the remote",
+                    at: session.end)])
+            case "failed":
+                try await store.recordOutcomes([OutcomeAction(
+                    item: session.item, outcome: .failed, step: .marked, reason: "the tests still fail",
+                    at: session.end)])
+            default: break
+            }
+        }
+        for handoff in handoffs ?? [] {
+            try await store.recordMonthHandoff(handoff)
+        }
+        for failure in failures ?? [] {
+            try await store.recordTierFailure(TierFailure(
+                item: failure.item, repository: Self.repository, tier: failure.tier, reason: "the tests still fail",
+                at: failure.at))
+        }
+        for cooldown in cooldowns ?? [] {
+            try await store.recordUsage(UsageSnapshot(
+                provider: cooldown.account, source: .inferred, observedAt: cooldown.since,
+                windows: [UsageWindow(kind: .fiveHour, usedPercent: 100, resetsAt: cooldown.until)]))
+        }
+    }
+}
+
+extension Scenario {
+    /// A `metrics` step (S-55): stores the month file's records in a fresh store and works out
+    /// every account's figures at the month's `now`.
+    public struct MetricsStep: Codable, Equatable, Sendable {
+        /// The month file, relative to the scenario file.
+        public var month: String
+
+        public init(month: String) {
+            self.month = month
+        }
+    }
+}
+
+extension ScenarioExport {
+    /// A `metrics` step's figures (S-55).
+    public struct MetricsStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var now: Date
+        public var metrics: MetricsState
+    }
+}
+
+enum MetricsScenario {
+    /// Seeds a store in `scratch` from the step's month and works out the figures.
+    static func run(_ step: Scenario.MetricsStep, folder: URL, scratch: URL, label: String) async throws
+        -> ScenarioExport.MetricsStepRecord {
+        let month = try MetricsMonth.read(folder.appendingPathComponent(step.month))
+        let store = try Store(folder: scratch.appendingPathComponent("metrics-store", isDirectory: true))
+        try await month.seed(into: store)
+        let metrics = try await MetricsQuery(store: store, clock: ScenarioClock(now: month.now)).state()
+        return ScenarioExport.MetricsStepRecord(step: label, now: month.now, metrics: metrics)
+    }
+}
+
+extension Store {
+    /// Stores one of a month file's hand-offs, numbered after the item's earlier ones.
+    fileprivate func recordMonthHandoff(_ handoff: MetricsMonth.Handoff) throws {
+        let number = try handoffCount(item: handoff.item) + 1
+        try open().query(
+            """
+            INSERT INTO handoffs (item, number, from_provider, to_provider, exit_class, snapshot, bundle, created_at)
+            VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
+            """,
+            [
+                .text(handoff.item), .integer(Int64(number)), .text(handoff.from.rawValue), .text(handoff.to.rawValue),
+                .text("limit reached"), .text(""), .integer(Int64(handoff.at.timeIntervalSince1970.rounded(.down))),
+            ])
+    }
+}
