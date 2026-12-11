@@ -1,0 +1,86 @@
+Sources/croisquessein-dev/RunCommand.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 16-18,118-124
+Sources/CroisquesseinUI/Settings/RunSettingsSection.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 95-144
+LANES.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 36-37,39,53-56,73
+Tests/Fixtures/receipts/failed.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Tests/Fixtures/receipts/escalated.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 328-723
+DECISIONS.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1155-1198
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1384-1425
+Tests/Fixtures/scenarios/outcomes.json
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-25
+Sources/CroisquesseinKit/Scenario/OutcomeScenario.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-116
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 80-83,113-114,125-126,142,404-407,601-602,621-622,864-874,1018,1282
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 29
+Sources/CroisquesseinKit/Store/Migrations/M010Outcomes.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-27
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 49-50,98-99,111,129
+ROADMAP.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 35
+Tests/Fixtures/receipts/deferred.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 24,78
+Tests/Fixtures/receipts/landed.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Sources/CroisquesseinKit/Store/Migrations/M011ItemOverrides.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-17
+Tests/Fixtures/receipts/queue.json
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-10
+Tests/CroisquesseinKitTests/OutcomeTests.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-374
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 43-44,130,223-227
+  s_bfb6fda0a9194a::t_06f3d6f4baaee2 228-229
+Tests/Fixtures/receipts/queued.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 96,152,169,181
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 638,827,839-896
+Sources/CroisquesseinKit/Loop/Outcome.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-547
+Tests/Fixtures/receipts/merge-queue.json
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-13
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 17-18
+Tests/Fixtures/receipts/blocked.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+Tests/Fixtures/receipts/built.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-9
+SLICES.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 159
+Sources/CroisquesseinKit/Loop/LandingCheck.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-139
+Tests/CroisquesseinUITests/RunOutcomeSettingsTests.swift
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-32
+Tests/Fixtures/receipts/unknown.md
+  s_bfb6fda0a9194a::t_3b2b7e82d247ca 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9253b935031ca5cd5bd0ede9f55a423f499ac4f0",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
