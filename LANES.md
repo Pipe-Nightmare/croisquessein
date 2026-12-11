@@ -34,7 +34,11 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-75 — Every decision records the inputs it was made from | DISPATCH | ready | Swift; careful state handling |
 | S-47 — A landing lands on the board | INTERFACE | ready | SwiftUI and an eye for detail |
 | S-38 — A hand-off travels between account cards | ACCOUNTS | ready | SwiftUI and an eye for detail |
-| S-42 — An unattended run works the queue to its bound | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-48 — Tiers decide eligibility and failures escalate | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-43 — An unattended run stops for the right reason | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-44 — The up-front gate and milestone digests | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-46 — Two workers side by side only when they cannot collide | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| B-02 — An unattended run's outcomes, hand-offs and stops are not in the decision log | LOOP | waits on S-75 | Swift; careful state handling |
 
 **Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
 landed on 2026-12-10, opening S-30 (LEDGER); S-57 also waits on S-24 and S-33. S-30 landed on 2026-12-10; it opens
@@ -55,6 +59,8 @@ and S-70 on S-67. S-50 landed on 2026-12-11; it opens nothing yet, since S-51 al
 S-35 landed on 2026-12-11, opening S-38 (ACCOUNTS).
 S-23 landed on 2026-12-11, opening S-24 (SAFETY); S-51 also waits on S-44, S-55 on S-48, and S-60 on S-48 and
 S-55.
+S-42 landed on 2026-12-11, opening S-43, S-44, S-46 and S-48 (LOOP); S-76 also waits on S-48 and S-75, and B-02
+on S-75.
 S-73 landed on 2026-12-11; it opens nothing yet, since S-74 also waits on S-44.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
@@ -72,7 +78,7 @@ S-73 landed on 2026-12-11; it opens nothing yet, since S-74 also waits on S-44.
 | SAFETY | S-24 | S-18, S-23, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | — | S-27, S-28, S-29, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-49, S-75, S-76 | S-34, S-37 | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
-| LOOP | S-42, S-48, S-43, S-44, S-46 | S-26, S-31, S-40, S-41, S-50 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
+| LOOP | B-02, S-48, S-43, S-44, S-46 | S-26, S-31, S-40, S-41, S-50, S-42 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
 | METRICS | S-55 | — | Per-account metrics over 7 and 30 days, split by config commit | Swift; SQLite queries |
 | IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-74 | S-73 | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
@@ -87,6 +93,7 @@ cell in ISSUES.md starts `Lane <NAME>.`
 
 | Issue | Lane | Paths it fixes |
 |---|---|---|
+| B-02 | LOOP | `Sources/CroisquesseinKit/Loop/RunLoop.swift`; `Dispatch/DecisionLog.swift` (DISPATCH's, taken once S-75 has landed) |
 
 ### For design contributors
 
