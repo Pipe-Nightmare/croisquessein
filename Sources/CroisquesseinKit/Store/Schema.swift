@@ -12,7 +12,8 @@ public enum Schema {
         M005ConfigRenders.migration, // S-14
         M006Sessions.migration, // S-21
         M007Handoffs.migration, // S-22
-        M008Outcomes.migration, // S-41
+        M008Capacity.migration, // S-29
+        M009Outcomes.migration, // S-41
     ]
 
     /// The version a fully migrated file is at.

@@ -63,6 +63,12 @@ import Foundation
 /// holds the bundle, the worktree's files after the restore, the branch tip before and after, and
 /// the prompt the fake CLI recorded (its `#record-prompt` directive).
 ///
+/// A `run` step's own `stream` replays that stream instead of the scenario's, for that run only.
+/// With `capture` and `usage` both set (S-29), and no `worktree` step, captured sessions go to the
+/// ledger's store, so their tokens count toward its capacity profiles, and the export's
+/// `capacityLog` records each account's windows and capacity profile after every `readUsage` and
+/// `run` step.
+///
 /// An `outcomes` step (S-41, `OutcomeScenario.swift`) acts on fixture receipts, each in its own
 /// item's worktree in the scratch repository, then follows the merge queue once. The export's
 /// `outcomes` holds every step taken with its reason, and `repairs` the repair items made.
@@ -86,13 +92,15 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var readRemoteCI: String?
         /// Hands the scenario's item to another account (S-22).
         public var handoff: HandoffStep?
+        /// The stream a `run` step replays instead of the scenario's (S-29). Not a step of its own.
+        public var stream: String?
         /// Acts on fixture receipts' outcomes (S-41).
         public var outcomes: OutcomesStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
-            outcomes: OutcomesStep? = nil
+            stream: String? = nil, outcomes: OutcomesStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -106,6 +114,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.exit = exit
             self.readRemoteCI = readRemoteCI
             self.handoff = handoff
+            self.stream = stream
             self.outcomes = outcomes
         }
     }
@@ -292,6 +301,23 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var captures: [CaptureStepRecord]? = nil
     /// Each `handoff` step (S-22). Absent when the scenario has none.
     public var handoffs: [HandoffStepRecord]? = nil
+    /// Each account's windows and capacity profile after every `readUsage` and `run` step (S-29).
+    /// Absent until an account has a capacity profile to show.
+    public var capacityLog: [CapacityStepRecord]? = nil
+
+    /// The ledger's windows and capacity profiles after one step (S-29).
+    public struct CapacityStepRecord: Codable, Equatable, Sendable {
+        public struct Account: Codable, Equatable, Sendable {
+            /// Each window as a view shows it, with its source.
+            public var windows: [UsageWindowReading]
+            /// Each window's tokens, items completed by tier, capacity with its evidence, and estimate.
+            public var capacity: [CapacityWindow]
+        }
+        public var step: String
+        public var clock: Date
+        /// By account.
+        public var accounts: [String: Account]
+    }
     /// Every step taken on an `outcomes` step's receipts (S-41). Absent when the scenario has none.
     public var outcomes: [OutcomeStepRecord]? = nil
     /// The repair items the merge queue's rejections made (S-41). Absent without an `outcomes` step.
@@ -437,6 +463,15 @@ public struct ScenarioRunner: Sendable {
         var handoffs: [ScenarioExport.HandoffStepRecord] = []
         var outcomes: [ScenarioExport.OutcomeStepRecord]?
         var repairs: [RepairItem]?
+        var capacityLog: [ScenarioExport.CapacityStepRecord] = []
+        // The ledger's store, which captured sessions share when there is no scratch repository (S-29).
+        var usageStore: Store?
+        func ledgerStore() throws -> Store {
+            if let usageStore { return usageStore }
+            let store = try Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true))
+            usageStore = store
+            return store
+        }
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
@@ -477,7 +512,13 @@ public struct ScenarioRunner: Sendable {
                 if session == nil {
                     session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
                 }
-                guard let (adapter, executable) = session else { continue }
+                guard var (adapter, executable) = session else { continue }
+                if let stream = step.stream {
+                    var other = scenario
+                    other.stream = stream
+                    (adapter, executable) = try self.adapter(
+                        for: other, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                }
                 // With `capture`, the session runs in its item's worktree when one was made (S-21).
                 let live = scenario.capture != nil ? try await repository?.liveWorktree(item) : nil
                 let folder = live.map { URL(fileURLWithPath: $0.path, isDirectory: true) } ?? worktree
@@ -491,7 +532,9 @@ public struct ScenarioRunner: Sendable {
                 if let settings = scenario.capture, let exit = sessions.last?.exit {
                     if captureStore == nil {
                         let store = try repository?.manager.store
-                            ?? Store(folder: scratch.appendingPathComponent("capture-store", isDirectory: true))
+                            ?? (scenario.usage != nil
+                                ? ledgerStore()
+                                : Store(folder: scratch.appendingPathComponent("capture-store", isDirectory: true)))
                         if let sha = scenario.configCommit {
                             try await store.recordTargetRender(
                                 TargetState(
@@ -514,7 +557,9 @@ public struct ScenarioRunner: Sendable {
                 if scenario.usage != nil, let exit = sessions.last?.exit,
                    let limit = LimitError(provider: adapter.provider, at: clock.now, exit: exit, events: events) {
                     if ledger == nil {
-                        ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
+                        ledger = try await Self.usageLedger(
+                            scenario, store: ledgerStore(), folder: file.deletingLastPathComponent(), home: home,
+                            clock: clock)
                     }
                     await ledger?.recordLimit(limit)
                     usage = await ledger?.state
@@ -530,7 +575,8 @@ public struct ScenarioRunner: Sendable {
             } else if step.readUsage == true {
                 steps.append(.init(step: "read usage", clock: clock.now))
                 if ledger == nil {
-                    ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
+                    ledger = try await Self.usageLedger(
+                        scenario, store: ledgerStore(), folder: folder, home: home, clock: clock)
                 }
                 usage = await ledger?.refresh()
             } else if let canary = step.canary {
@@ -648,7 +694,8 @@ public struct ScenarioRunner: Sendable {
             }
             if scenario.usage != nil, scenario.rules != nil {
                 if ledger == nil {
-                    ledger = try await Self.usageLedger(scenario, folder: folder, home: home, scratch: scratch, clock: clock)
+                    ledger = try await Self.usageLedger(
+                        scenario, store: ledgerStore(), folder: folder, home: home, clock: clock)
                 }
                 guard let ledger else { continue }
                 var accounts: [String: String] = [:]
@@ -668,6 +715,16 @@ public struct ScenarioRunner: Sendable {
                     step: steps.last?.step ?? "", clock: clock.now, accounts: accounts, nextResets: nextResets,
                     itemWait: ResetSchedule.wait(judged, at: clock.now).description))
                 usage = await ledger.state
+            }
+            if step.readUsage == true || step.run == true, let ledger {
+                let state = await ledger.state
+                if state.accounts.contains(where: { !$0.capacity.isEmpty }) {
+                    var accounts: [String: ScenarioExport.CapacityStepRecord.Account] = [:]
+                    for account in state.accounts {
+                        accounts[account.provider.rawValue] = .init(windows: account.windows, capacity: account.capacity)
+                    }
+                    capacityLog.append(.init(step: steps.last?.step ?? "", clock: clock.now, accounts: accounts))
+                }
             }
         }
         var snapshotLogs: [String: [String]] = [:]
@@ -693,7 +750,7 @@ public struct ScenarioRunner: Sendable {
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
-            outcomes: outcomes, repairs: repairs)
+            capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.
@@ -851,9 +908,8 @@ public struct ScenarioRunner: Sendable {
     /// The ledger `readUsage` steps and limit errors go to, over a scratch store holding the
     /// scenario's `rules` (S-28), reading the scenario's `usage` paths from its folder.
     private static func usageLedger(
-        _ scenario: Scenario, folder: URL, home: URL, scratch: URL, clock: ScenarioClock
+        _ scenario: Scenario, store: Store, folder: URL, home: URL, clock: ScenarioClock
     ) async throws -> Ledger {
-        let store = try Store(folder: scratch.appendingPathComponent("usage-store", isDirectory: true))
         if let rules = scenario.rules { try await store.setAccountRules(rules) }
         return try await Ledger(
             store: store,

@@ -144,7 +144,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
 | ~~S-28~~ | Reserve and weekly pacing decide whether an account takes new work | At 86% of a window an account refuses new work naming the reserve; ahead of its weekly pace it refuses naming pacing; paused, unconfigured and cooling accounts refuse with their reasons | S-13; S-27 | 2026-12-10 | LEDGER |
-| S-29 | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | | LEDGER |
+| ~~S-29~~ | Capacity profiles turn tokens into estimated usage | With no reported figure an account's window shows an estimated percentage from tokens over its capacity, starting from the configured guess and relearned after a limit error | S-21; S-27 | 2026-12-11 | LEDGER |
 | ~~S-30~~ | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | 2026-12-10 | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
@@ -255,34 +255,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 
 **Out of scope** Setting these per account from the card S-57.
 
-
-### S-29 — Capacity profiles turn tokens into estimated usage
-
-**Feature** F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Ledger/CapacityProfile.swift`; `Ledger.swift` (the estimated source); new
-`Store/Migrations/M00xCapacity.swift` and its line in `Schema.swift`; `AccountRulesSettingsSection.swift` (the
-capacity guess); new `Tests/Fixtures/scenarios/capacity-estimate.json`; new
-`Tests/CroisquesseinKitTests/CapacityProfileTests.swift`.
-
-**Context** [Capacity profiles](SPEC.md#usage-ledger-and-session-rules): per account, how much work fits in a window
-(tokens before a limit, items of each tier completed), starting from a configured guess. *Estimated* usage is a
-window's tokens (S-21's records) over the account's learned capacity, and is shown only when nothing better exists
-(inferred beats reported beats estimated). Learn from evidence only: a limit error (S-27) fixes the capacity at the
-tokens spent in that window; a reported percentage with known tokens also calibrates it. Keep each learned value with
-its evidence and time, so the UI can say where an estimate came from.
-
-**Tests** in `CapacityProfileTests.swift`, Swift Testing:
-- with no reported figure, a window shows tokens over the configured guess, tagged estimated;
-- after a limit at 1.2 million tokens in a window, capacity becomes 1.2 million and the estimate uses it;
-- when a reported figure exists, the reported one is shown and the estimate is not;
-- items completed per tier are counted per window;
-- a reported 50% with 600,000 tokens spent calibrates capacity to 1.2 million.
-
-**Demonstrate** A scenario run of `capacity-estimate`: the export shows estimated percentages before and after a limit
-error, with the capacity's evidence.
-
-**Out of scope** Sizing items against capacity S-49.
 
 ### S-34 — An item dropped on an account starts there
 

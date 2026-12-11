@@ -2,7 +2,7 @@
 /// (`unknown outcome` when none matched), the step and the whole `OutcomeAction` as JSON. An
 /// item's latest row is its state. `repair_items` holds each repair item a merge queue rejection
 /// created, with the branch, blocker and log. Times are Unix seconds.
-enum M008Outcomes {
+enum M009Outcomes {
     static let migration = Migration("outcomes") { connection in
         try connection.execute("""
             CREATE TABLE outcomes (
