@@ -154,7 +154,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
 | S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
-| S-39 | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | | INTERFACE |
+| ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | S-41 | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | | LOOP |
 | S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
@@ -408,36 +408,6 @@ so frames are reproducible.
 0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's.
 
 **Out of scope** The resume policy S-50.
-
-### S-39 — The menu bar item reads at a glance
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** `Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift`; new `MenuBar/MenuBarIconState.swift`;
-`App/Croisquessein/CroisquesseinApp.swift` (the state glyphs); `App/Croisquessein/Assets.xcassets` (state variants of S-07's glyph);
-`MenuBar.xcstrings`; its line in `ViewCatalog.swift` (the menu's content, for capture); new
-`Tests/Fixtures/state/menubar-running.json`, `menubar-attention.json`, `menubar-cooling.json`, `menubar-idle.json`;
-new `Tests/CroisquesseinUITests/MenuBarTests.swift`.
-
-**Context** [Menu bar item](SPEC.md#menu-bar-item): an icon whose state reads at a glance (running, idle, needs
-attention, all accounts cooling); a compact list of accounts with usage and next reset; the best account now (S-37
-adds that line); inbox count (S-51 adds it); active sessions; pause everything and start an unattended run (S-45 adds
-that control). This cut reads the states' precedence as needs attention, then all cooling, then running, then idle,
-because a problem must not hide behind activity. Needs attention means an unconfigured tool (S-13) or a runaway park
-(S-23) for now. The glyph is a template image, so state is told by shape (a mark or badge drawn from S-02's glyph),
-never by colour alone in the bar; the open menu may use the palette.
-
-**Tests** in `MenuBarTests.swift`, Swift Testing:
-- each fixture gives its state, and the precedence holds when several apply;
-- each account line shows usage with its source and next reset from the snapshot's "now";
-- the session count counts running sessions;
-- Pause all pauses every account, logged, and a second press resumes them;
-- every state has a distinct glyph asset; strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view menubar` for each of the four fixtures; in the running app, the glyph in a
-light and a dark menu bar.
-
-**Out of scope** Inbox count S-51; starting a run S-45.
 
 ### S-41 — Outcomes are confirmed on the remote
 

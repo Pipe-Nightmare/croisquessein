@@ -20,9 +20,18 @@ struct CroisquesseinApp: App {
             }
         } label: {
             // Labelled explicitly: otherwise the item's accessible name is the image's name.
-            // MenuBarGlyph is a template image in Assets.xcassets, so macOS tints it for each bar.
-            Label(AppScenes.menuBarTitle, image: "MenuBarGlyph")
-                .accessibilityLabel(AppScenes.menuBarTitle)
+            // Each glyph is a template image in Assets.xcassets, so macOS tints it for each bar;
+            // S-39: its shape tells the state, named here as MenuBarIconState.glyphName names it.
+            let state = MenuBarIconState(config: menuBar.config)
+            Group {
+                switch state {
+                case .idle: Label(AppScenes.menuBarTitle, image: "MenuBarGlyph")
+                case .running: Label(AppScenes.menuBarTitle, image: "MenuBarGlyphRunning")
+                case .needsAttention: Label(AppScenes.menuBarTitle, image: "MenuBarGlyphAttention")
+                case .allCooling: Label(AppScenes.menuBarTitle, image: "MenuBarGlyphCooling")
+                }
+            }
+            .accessibilityLabel(MenuBarContent.Strings.glyphLabel(state))
         }
         Settings {
             SettingsView(model: menuBar)
