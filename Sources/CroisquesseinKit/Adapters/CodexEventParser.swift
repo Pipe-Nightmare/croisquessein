@@ -80,6 +80,9 @@ public struct CodexEventParser: StreamParser {
     public mutating func finish() -> [SessionEvent] {
         lastTokens.map { [.tokens($0)] } ?? []
     }
+    /// The thread's running totals from the last `turn.completed` so far; Codex reports none
+    /// between turns (S-23).
+    public var tokensSoFar: TokenCounts { lastTokens ?? .zero }
 
     // MARK: - Items
 

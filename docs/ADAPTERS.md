@@ -527,6 +527,70 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubbor
 
 prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
 
+## Lease status
+
+The lease status adapter (`Sources/CroisquesseinKit/Adapters/LeaseStatusAdapter.swift`) reads whether a session's
+worktree holds or waits on a build lease or UI gate, read only: it never takes, renews or releases one. Runaway
+detection (`Sources/CroisquesseinKit/Safety/`, [SPEC.md → Safety](../SPEC.md#safety)) asks it at every no-progress
+check, because a lease wait can rightly last hours. The reference setup's `build-lease-status.sh` sits behind a small
+wrapper on the maintainer's machine that prints the JSON below; that wrapper is not this repository's code.
+
+| | |
+| --- | --- |
+| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, stored with the two thresholds as JSON under `runaway.settings` in the `settings` table (no Settings section edits it yet, [D-46](../DECISIONS.md)). `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | At every no-progress check, once a minute on the injected clock, while the session runs |
+| **Output** | `none`, `waited on` or `held`, with the leases read; or `failed: <reason>` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "leases": [
+    { "kind": "build", "state": "holding", "label": "S-931", "since": "2026-12-10T12:05:00Z" },
+    { "kind": "ui-gate", "state": "waiting", "label": "S-931" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `leases` | yes | Every lease the worktree holds or waits on; empty when it is idle |
+| `kind` | yes | What the lease guards, such as `build` or `ui-gate`. Every kind counts alike |
+| `state` | yes | `holding` or `waiting` |
+| `label`, `since` | no | The label the worker gave the lease, and when it was taken or the wait began, ISO 8601 |
+
+- **Held beats waited on, which beats none.** A reading's use is the strongest of its leases. The session record
+  keeps the strongest use any check saw, with that reading's leases and time, or `not read` when no check read one.
+- **A misread lease never stops a session.** A non-zero exit, a signal, the time limit, output that is not this JSON
+  or any lease it cannot read makes the reading `failed`, and no-progress does not fire on that check.
+
+**Runaway detection.** `RunawayMonitor` reads a session's events through the repetition rule (the same tool call,
+name and arguments, more than the repeat limit times in a row, default 5) and, once a
+minute, checks no progress: the worktree's snapshot tree unchanged for the quiet period (default 15 minutes) while
+the session's tokens rise, with no lease held or waited on. A check that finds a lease in use, or changed content,
+starts the quiet period again. When a rule fires, the session is stopped cleanly (above), captured on exit with the
+rule and lease use, snapshotted, logged and parked in the store's `parked` table; the order skips a parked item with
+`parked: <rule>` until a human acts ([D-46](../DECISIONS.md)).
+
+**Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
+and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
+([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#lease-status-command)). The fixtures in
+`Tests/Fixtures/leases/` are `idle.json`, `waiting.json` (a build lease waited on) and `holding.json` (a build lease
+held and a UI gate waited on). A scenario's `supervise` step runs its session under runaway detection, with its
+`runaway.lease` fixture behind the fake command:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-repeat.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/lease-wait.json --export <tmp>/out.json
+```
+
+The first export's `runaways` shows the session stopped at its sixth identical call, `repetition` named, exit
+`killed` and `S-930` parked and skipped; the second shows twenty checks reading `waited on`, nothing fired and the
+session still running at 20 minutes.
+
 ## Environment
 
 `EnvironmentPolicy` (`Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`) is what a session's CLI may see
@@ -931,8 +995,9 @@ croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `r
 it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()`), then checks the bound
 (`Loop/RunBound.swift`): `{"items": n}` counts items started, `{"until": "<ISO 8601>"}` is a wall-clock time. The bound
 is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
-eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand, and
-whose latest outcome step is none or `failed landing`, and gives it to Dispatch (S-37).
+eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand (S-37)
+or by a runaway rule (S-23), and whose latest outcome step is none or `failed landing`, and gives it to Dispatch
+(S-37).
 
 | Dispatch gives | The run |
 |---|---|
@@ -951,7 +1016,7 @@ one JSON object per line, with paths relative to the run folder:
 ```
 
 A refused row's line has `step` `refused`, and a wait's `waiting`. The store keeps each run in `runs` (bound, start,
-stop kind and reason, items taken) and each item in `run_items` (`M012Runs`).
+stop kind and reason, items taken) and each item in `run_items` (`M013Runs`).
 
 **Doubles.** [`queues/unattended.json`](../Tests/Fixtures/queues/unattended.json) holds three tier-1 rows, and
 `streams/claude-landed.jsonl` and `codex-landed.jsonl` end with an `Outcome: landed` receipt. A scenario's

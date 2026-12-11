@@ -138,7 +138,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
-| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
+| ~~S-23~~ | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | 2026-12-11 | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
@@ -192,39 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-23 — A stuck or looping session is stopped and parked
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
-`Safety/RepetitionRule.swift`, `Adapters/LeaseStatusAdapter.swift` (protocol and command adapter, read only);
-`ExitCapture.swift` (lease held or waited on); new `Store/Migrations/M00xParked.swift` and its line in `Schema.swift`;
-new `Tests/Fixtures/bin/lease-status`, `Tests/Fixtures/leases/idle.json`, `waiting.json`, `holding.json`,
-`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/CroisquesseinKitTests/RunawayTests.swift`;
-`docs/ADAPTERS.md` (the lease status contract).
-
-**Context** [Safety → Runaway detection](SPEC.md#safety). No progress: the worktree's content (the snapshot tree from
-S-20) unchanged for 15 minutes while tokens are being spent *and* no build lease or UI gate held or awaited; lease waits
-can rightly last hours. Repetition: the same tool call (name and arguments) more than five times in a row. A stopped
-session is cleanly stopped (S-18), snapshotted, logged with the rule that fired, and parked, never requeued. The lease
-status adapter runs a user-set command that prints Croisquessein's own lease JSON (documented in `docs/ADAPTERS.md`); the
-reference setup's `build-lease-status.sh` would sit behind a small wrapper on the maintainer's machine, which is not
-this repository's code. Thresholds are settings with SPEC's defaults.
-
-**Tests** in `RunawayTests.swift`, Swift Testing, with fake CLIs, the fixture lease command and `ManualClock`:
-- six identical tool calls stop the session at the sixth; five do not; a different argument resets the count;
-- 15 minutes of unchanged content with tokens rising and an idle lease stops the session;
-- the same with the lease `waiting.json` for 20 minutes does not;
-- unchanged content with no tokens spent does not;
-- a stopped session is parked with its rule named, and is not offered again as eligible;
-- the session record holds the lease state it held or waited on.
-
-**Demonstrate** Scenario runs of `runaway-repeat` (stopped, parked, rule named) and `lease-wait` (still running).
-Acceptance note: a deliberately looping real session is stopped and parked with no lease or simulator left held
-(F-08's acceptance).
-
-**Out of scope** Burn rate, child agents and session length S-24; the inbox entry S-51.
 
 ### S-24 — Burn rate, child agents and maximum length stop a session
 

@@ -2,7 +2,7 @@
 /// stopped, what stopped it and why and how many items it took. `run_items` holds one row per item a run
 /// took, in order, with the accounts it ran on, the step taken on its outcome and why. A run with no
 /// stop is one still going, or one that crashed. Times are Unix seconds.
-enum M012Runs {
+enum M013Runs {
     static let migration = Migration("runs") { connection in
         try connection.execute("""
             CREATE TABLE runs (

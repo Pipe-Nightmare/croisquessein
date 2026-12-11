@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// What a headless session is started with: the item it works, the worker brief it is given, the
 /// worktree it runs in and, when it resumes another session's work, that session's hand-off
@@ -47,6 +48,9 @@ public struct AgentSession: Sendable {
     /// The last lines the CLI printed, exactly as printed: the stream tail S-21 captures on exit.
     /// Nil for a session built from events alone.
     public let transcript: SessionTranscript?
+    /// The tokens the session has reported so far, as its CLI streams them: what runaway
+    /// detection reads while it runs (S-23). Nil for a session built from events alone.
+    public let usage: TokenMeter?
     private let sendSignal: @Sendable (Int32) -> Void
     private let waitForExit: @Sendable () async -> SessionExit
 
@@ -54,7 +58,7 @@ public struct AgentSession: Sendable {
     /// its process to end, and may be awaited any number of times.
     public init(
         item: String, processGroup: Int32, events: AsyncStream<SessionEvent>, worktree: URL? = nil,
-        transcript: SessionTranscript? = nil,
+        transcript: SessionTranscript? = nil, usage: TokenMeter? = nil,
         signal: @escaping @Sendable (Int32) -> Void = { _ in },
         exit: @escaping @Sendable () async -> SessionExit = { SessionExit() }
     ) {
@@ -63,21 +67,26 @@ public struct AgentSession: Sendable {
         self.events = events
         self.worktree = worktree
         self.transcript = transcript
+        self.usage = usage
         self.sendSignal = signal
         self.waitForExit = exit
     }
 
     /// A session reading `process`'s output line by line through `parser`, then the parser's
-    /// closing events once the output has ended, then `.exit`. Each line reaches the transcript
-    /// before its events are passed on, so a reader that sees `.exit` has every line.
+    /// closing events once the output has ended, then `.exit`. Each line reaches the transcript,
+    /// and its tokens the meter, before its events are passed on, so a reader that sees `.exit`
+    /// has every line.
     public init(item: String, process: RunningProcess, parser: some StreamParser, worktree: URL? = nil) {
         let (events, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
         let transcript = SessionTranscript()
+        let usage = TokenMeter()
         Task {
             var parser = parser
             for await line in process.lines {
                 transcript.append(line)
-                parser.parse(line).forEach { continuation.yield($0) }
+                let events = parser.parse(line)
+                usage.set(parser.tokensSoFar)
+                events.forEach { continuation.yield($0) }
             }
             parser.finish().forEach { continuation.yield($0) }
             continuation.yield(.exit(SessionExit(await process.exit())))
@@ -85,7 +94,7 @@ public struct AgentSession: Sendable {
         }
         self.init(
             item: item, processGroup: process.processGroup, events: events, worktree: worktree, transcript: transcript,
-            signal: { process.signal($0) }, exit: { SessionExit(await process.exit()) })
+            usage: usage, signal: { process.signal($0) }, exit: { SessionExit(await process.exit()) })
     }
 
     /// Sends `signal` to the session's own process group, never to a process found by name, and
@@ -109,6 +118,22 @@ public protocol StreamParser: Sendable {
     mutating func parse(_ line: String) -> [SessionEvent]
     /// The events due once the output has ended, such as the session's token totals.
     mutating func finish() -> [SessionEvent]
+    /// The tokens the lines so far report, summed as `finish()` will sum them (S-23).
+    var tokensSoFar: TokenCounts { get }
+}
+
+extension StreamParser {
+    /// A parser that reads no tokens until its output ends reports none so far.
+    public var tokensSoFar: TokenCounts { .zero }
+}
+
+/// A running session's token total so far, written by the reader of its output and read by
+/// runaway detection (S-23).
+public final class TokenMeter: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: TokenCounts.zero)
+    public init() {}
+    public func set(_ counts: TokenCounts) { state.withLock { $0 = counts } }
+    public var counts: TokenCounts { state.withLock { $0 } }
 }
 
 /// The strings, structured error values and exit statuses by which a CLI says the account is out

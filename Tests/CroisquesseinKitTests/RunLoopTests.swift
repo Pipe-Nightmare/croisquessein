@@ -284,17 +284,17 @@ private struct Bench {
 
     @Test func aRefusedRowIsPassedOverAndAParkedOneIsNotTaken() async throws {
         let bench = try await Bench.make()
+        // S-901 is parked by hand (S-37) and S-903 by a runaway rule (S-23); S-902 has no template.
         try await bench.store.setItemOverride(ItemOverride(parked: true), item: "S-901", repository: "example/alpha", at: noon)
+        try await bench.store.park(ParkedItem(item: "S-903", reason: "no progress", detail: "", parkedAt: noon))
         try await bench.store.setPromptSettings(PromptSettings(templates: [:]))
         let loop = try await bench.loop(.items(2))
         guard case .passed(let item, let reason) = try await loop.next() else { Issue.record("not passed"); return }
         #expect(item == "S-902")
         #expect(reason.contains("template"))
-        guard case .passed(let next, _) = try await loop.next() else { Issue.record("not passed"); return }
-        #expect(next == "S-903")
         guard case .stopped(let stop) = try await loop.next() else { Issue.record("not stopped"); return }
         #expect(stop.kind == .nothingEligible)
-        #expect(try RunFolder.ledger(runFolder: bench.runFolder.url).map(\.step) == ["refused", "refused", "stopped"])
+        #expect(try RunFolder.ledger(runFolder: bench.runFolder.url).map(\.step) == ["refused", "stopped"])
     }
 
     @Test func aRowNoAccountMayTakeWaitsForTheEarliestResetOrStopsWithNoneKnown() async throws {

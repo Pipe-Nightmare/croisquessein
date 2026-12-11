@@ -93,7 +93,8 @@ public final class SessionTranscript: Sendable {
 /// exit): exit class, receipt and its traps, diffstat, the stream's tail, the last test and build
 /// output, tokens, duration, account and config commit. It stores the record and writes the same
 /// values to the run folder. A session that crashed is captured the same way, with whatever it
-/// printed before it ended. Lease held or waited on is S-23's.
+/// printed before it ended. A session a runaway monitor watched (S-23) also keeps the lease use
+/// its checks saw and the rule that stopped it.
 public struct ExitCapture: Sendable {
     public let git: Git
     public let store: Store
@@ -113,10 +114,11 @@ public struct ExitCapture: Sendable {
     /// `lines` what it printed (its transcript); `exit` its class as its adapter read it. The
     /// worktree is snapshotted first (a no-op when S-20's exit snapshot already holds it), so the
     /// diffstat runs from `baseCommit` to exactly what the session left, untracked files included.
-    /// The record's end is the clock's time now.
+    /// The record's end is the clock's time now. `lease` and `runaway` are what a runaway monitor
+    /// saw (S-23): the strongest lease use and the rule that stopped the session.
     public func capture(
         item: String, account: Provider, worktree: URL, baseCommit: String?, events: [SessionEvent], lines: [String],
-        exit: ExitClass, startedAt: Date
+        exit: ExitClass, startedAt: Date, lease: LeaseRecord? = nil, runaway: RunawayStop? = nil
     ) async throws -> SessionRecord {
         let endedAt = clock.now
         let summary = Self.summarize(events: events, lines: lines, settings: settings)
@@ -127,7 +129,8 @@ public struct ExitCapture: Sendable {
             exit: exit, receipt: summary.receipt, traps: summary.receipt.map(Self.traps) ?? "",
             worktree: worktree.path, baseCommit: baseCommit, diffstat: diffstat, tail: summary.tail,
             lastOutput: summary.lastOutput, tokens: summary.tokens,
-            configCommit: config.tool(account)?.target?.commit ?? config.render?.commit)
+            configCommit: config.tool(account)?.target?.commit ?? config.render?.commit, lease: lease,
+            runaway: runaway)
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
         try await store.recordSession(written)

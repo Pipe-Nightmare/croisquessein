@@ -163,7 +163,8 @@ public actor UnattendedRun {
     }
 
     /// The first row the order makes eligible that the run has not taken or passed over, holds no
-    /// live lease, is not parked by hand and has no outcome that settles it.
+    /// live lease, is not parked by hand (S-37) or by a runaway rule (S-23), and has no outcome that
+    /// settles it.
     private func pick(from queue: QueueState) async throws -> QueueItem? {
         let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
         for id in order.eligible {
@@ -171,6 +172,7 @@ public actor UnattendedRun {
                   let row = queue.items.first(where: { $0.id == id }) else { continue }
             if try await store.liveLease(item: row.id, repository: row.repository) != nil { continue }
             if try await store.itemOverride(item: row.id, repository: row.repository).parked { continue }
+            if try await !store.parkedItems(item: row.id).isEmpty { continue }
             if let latest = try await store.latestOutcome(item: row.id), Self.settles(latest.step) { continue }
             return row
         }
