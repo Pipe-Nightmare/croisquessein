@@ -469,6 +469,42 @@
         }
       }
     },
+    "sessions.handoff.to" : {
+      "comment" : "A session row's account while its item is handed off. %@ is the account it goes to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übergabe an %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handing off to %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasando a %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transmission à %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ へ引き継ぎ中"
+          }
+        }
+      }
+    },
     "sessions.label.changes" : {
       "comment" : "Label: the session's diffstat.",
       "extractionState" : "manual",

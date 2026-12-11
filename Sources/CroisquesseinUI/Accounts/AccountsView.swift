@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The Accounts view: one card per account, side by side, built from the snapshot's ledger and
 /// config state, and the remote CI card beside them from its remote CI state (S-71). Each card publishes its anchor's centre through `AccountAnchorKey`, so a view
-/// above this one can drop items on a card (S-34) or travel between two (S-38).
+/// above this one can drop items on a card (S-34), and a hand-off's token travels between two
+/// (S-38, `HandoffTravel`).
 public struct AccountsView: View {
     public let snapshot: CroisquesseinSnapshot
     public let sessions: [AccountSession]
@@ -24,9 +25,14 @@ public struct AccountsView: View {
                     AccountCard(card: card, now: model.now)
                         .accountDropTarget(card.provider, items: snapshot.queue.items) // S-34
                         .anchorPreference(key: AccountAnchorKey.self, value: .center) { [card.anchor: $0] }
+                        .anchorPreference(key: HandoffAnchorKey.self, value: .bottom) { [card.anchor: $0] } // S-38
                 }
                 // Beside the accounts, and publishing no anchor: nothing is dropped on it.
                 RemoteCICard(card: model.remoteCI, now: model.now)
+            }
+            // S-38: a hand-off's token travels between the cards, above them.
+            .overlayPreferenceValue(HandoffAnchorKey.self) { anchors in
+                HandoffTravelOverlay(travels: HandoffTravel.travels(in: snapshot), anchors: anchors, now: snapshot.now)
             }
         }
         .padding(AccountsLayout.margin)

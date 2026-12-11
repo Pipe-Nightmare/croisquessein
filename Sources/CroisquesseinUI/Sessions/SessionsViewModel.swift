@@ -113,8 +113,18 @@ public struct SessionRowModel: Identifiable, Equatable, Sendable {
     /// The tail's last lines, at most the model's `tailLines`, oldest first.
     public let tail: [String]
     public let worktree: URL?
+    /// The hand-off this session is part of (S-38), or nil.
+    public let handoff: SessionHandoff?
 
     public var name: String { provider.displayName }
+
+    /// The account as the row names it: "Handing off to Codex" while the item travels, else the
+    /// account it runs on, which is the new one once a hand-off has arrived (S-38).
+    public func accountText(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let handoff, handoff.state == .travelling else { return name }
+        return String(format: SessionsStrings.string("sessions.handoff.to", bundle: bundle), locale: locale,
+                      handoff.to.displayName)
+    }
 
     /// The account's hue, which the row wears down its edge and on its mark.
     public var hue: PaletteRole {
@@ -178,12 +188,15 @@ public struct SessionsViewModel: Equatable, Sendable {
         self.tailLines = lines
         rows = sessions.sessions.enumerated().map { index, session in
             let end = session.status == .running ? reference : (session.endedAt ?? reference)
+            // S-38: an arrived hand-off names the new account; a failed one parks the item.
+            let handoff = session.handoff
             return SessionRowModel(
-                id: "\(index)-\(session.item)", item: session.item, provider: session.provider,
-                status: session.status, elapsed: session.startedAt.map { max(0, end.timeIntervalSince($0)) },
+                id: "\(index)-\(session.item)", item: session.item,
+                provider: handoff?.state == .arrived ? handoff?.to ?? session.provider : session.provider,
+                status: handoff?.state == .failed ? .parked : session.status, elapsed: session.startedAt.map { max(0, end.timeIntervalSince($0)) },
                 tokens: session.tokens, diffstat: session.diffstat, lease: session.lease,
                 tail: Array(session.tail.suffix(lines)),
-                worktree: session.worktree.map { URL(fileURLWithPath: $0, isDirectory: true) })
+                worktree: session.worktree.map { URL(fileURLWithPath: $0, isDirectory: true) }, handoff: handoff)
         }
     }
 

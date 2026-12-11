@@ -1360,3 +1360,21 @@ does not start a run yet: the run control is S-45's.
 nothing eligible); S-46 (a second worker); S-36 (shows the log); S-45 (starts a run).
 
 **Reconsider** when S-75 lands (B-02), or when Greg wants a refused row to stop a run.
+## D-49 · Where does S-38's hand-off token leave and arrive on an account card? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The token travels between the middle of each card's bottom edge, published under
+> a new `HandoffAnchorKey`. `AccountAnchorKey` keeps S-33's centre, which S-34's drops and the anchor tests read.
+**Context.** S-38's brief has the token leave "the source card's anchor (S-33)", which S-33 published at each card's
+centre. Drawn there, the token at rest sits on the card's weekly figure and hides its digits in the first and last
+frames of the strip, the two a reader looks at longest. The brief does not say the anchor must stay the centre.
+**Options considered.** (1) Travel between the centres, as published: the token covers a figure at both ends. (2) Move
+`AccountAnchorKey` itself to the bottom edge: changes S-33's documented contract for every reader. (3) A second
+anchor per card, at its bottom edge, for the hand-off alone (chosen). (4) The top edge: the curve, bowed upwards by
+S-05's 22%, leaves the window above the cards.
+**Reasons.** (3) keeps every figure readable at rest, keeps the curve inside the window, and leaves S-33's anchor as
+it was. Below each card is empty ground, so the token straddling the edge reads as on the card without covering it.
+**Consequences.** Two anchors per account card: the centre for drops, the bottom edge for hand-offs. A view that
+draws another motion between cards picks the one that suits it.
+**Affected items.** S-38; S-33 (its anchor is unchanged); S-34 (unchanged).
+**Reconsider** when Greg wants the token to arrive somewhere else on the card, or the cards' layout changes so the
+bottom edge is no longer clear.
