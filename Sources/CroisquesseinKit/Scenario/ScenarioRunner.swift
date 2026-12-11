@@ -87,6 +87,10 @@ import Foundation
 /// hand. The export's `dispatches` holds each Dispatch's outcome, and `bestAccount` the best
 /// account now after the last step.
 ///
+/// An `unattended` step (S-42, `UnattendedScenario.swift`) runs `UnattendedRun` over a queue file
+/// in the scratch repository to its bound, on the same bench as `dispatch` steps, with scripted
+/// usage at each boundary. The export's `unattended` holds each run's items, stop, ledger and files.
+///
 /// A `resume` step (S-50, `ResumeScenario.swift`), after a captured `run` or `handoff` step, asks
 /// the resume policy where and when the item resumes, given the step's account states. A resume
 /// then hands the item off as a `handoff` step does; a wait or a park launches nothing. The
@@ -98,6 +102,8 @@ import Foundation
 /// message is in, the clock moves to each no-progress check in turn, for the step's seconds. A
 /// session still running then is stopped cleanly, but not parked. The export's `runaways` holds
 /// the checks, the rule that fired, the lease the session held or waited on and the item's parks.
+/// S-24's `runaway.history` gives the account completed sessions first, `runaway.limits` its session
+/// limits, and the export's `rules` how every rule read.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -134,13 +140,15 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var resume: ResumeStep?
         /// Runs the scenario's session under runaway detection for this many seconds (S-23).
         public var supervise: Double?
+        /// Runs an unattended run to its bound (S-42).
+        public var unattended: UnattendedStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
             tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil,
-            supervise: Double? = nil
+            supervise: Double? = nil, unattended: UnattendedStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -162,6 +170,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.tier = tier
             self.park = park
             self.resume = resume
+            self.unattended = unattended
         }
     }
 
@@ -218,16 +227,39 @@ public struct Scenario: Codable, Equatable, Sendable {
     }
 
     /// Runaway detection for `supervise` steps (S-23): Settings → Runaway detection's thresholds,
-    /// SPEC.md's by default, and the lease fixture the fake `lease-status` prints.
+    /// SPEC.md's by default, and the lease fixture the fake `lease-status` prints. S-24 adds the
+    /// burn-rate multiple, the scenario account's session limits and its completed sessions so far.
     public struct RunawayScenario: Codable, Equatable, Sendable {
         /// The lease JSON fixture, relative to the scenario file. Absent: no lease command is set.
         public var lease: String?
         public var noProgressMinutes: Double?
         public var repeatLimit: Int?
-        public init(lease: String? = nil, noProgressMinutes: Double? = nil, repeatLimit: Int? = nil) {
+        public var burnMultiple: Double?
+        /// The scenario account's session limits. Absent: none set.
+        public var limits: SessionLimits?
+        /// Completed sessions the account ran before the scenario, stored before the first
+        /// `supervise` step so the burn rule has a normal rate. Absent: none, so it is learning.
+        public var history: [HistorySession]?
+        public init(
+            lease: String? = nil, noProgressMinutes: Double? = nil, repeatLimit: Int? = nil,
+            burnMultiple: Double? = nil, limits: SessionLimits? = nil, history: [HistorySession]? = nil
+        ) {
             self.lease = lease
             self.noProgressMinutes = noProgressMinutes
             self.repeatLimit = repeatLimit
+            self.burnMultiple = burnMultiple
+            self.limits = limits
+            self.history = history
+        }
+    }
+
+    /// One completed session from before the scenario (S-24): its tokens and minutes.
+    public struct HistorySession: Codable, Equatable, Sendable {
+        public var tokens: Int
+        public var minutes: Double
+        public init(tokens: Int, minutes: Double) {
+            self.tokens = tokens
+            self.minutes = minutes
         }
     }
 
@@ -453,6 +485,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// The best account now after the last step (S-37): Dispatch's pick for the queue's next
     /// eligible row that is not parked. Absent with no `dispatch` step, or when it is none.
     public var bestAccount: Provider? = nil
+    /// Each `unattended` step's run (S-42). Absent when the scenario has none.
+    public var unattended: [UnattendedStepRecord]? = nil
 
     /// A `dispatch` step's result (S-37).
     public struct DispatchStepRecord: Codable, Equatable, Sendable {
@@ -516,6 +550,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         /// The order over a queue holding the item and one other row after the step: a parked item
         /// is skipped, never offered again.
         public var order: OrderDecision
+        /// Every rule as it read for the scenario's account (S-24).
+        public var rules: [RunawayRuleStatus]? = nil
     }
 
     /// A `handoff` step's result (S-22).
@@ -598,7 +634,8 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park and supervise"
+                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise and "
+                + "unattended"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -679,6 +716,7 @@ public struct ScenarioRunner: Sendable {
         var dispatches: [ScenarioExport.DispatchStepRecord] = []
         var dispatcherUsed: Dispatcher?
         var runaways: [ScenarioExport.RunawayStepRecord] = []
+        var unattended: [ScenarioExport.UnattendedStepRecord] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
@@ -686,7 +724,7 @@ public struct ScenarioRunner: Sendable {
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
-                step.resume != nil, step.supervise != nil,
+                step.resume != nil, step.supervise != nil, step.unattended != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -968,6 +1006,47 @@ public struct ScenarioRunner: Sendable {
                 drops.append(record)
             } else if step.resume != nil {
                 // A wait or a park: decided above, nothing launched.
+            } else if let run = step.unattended {
+                let label = "unattended \(run.bound)"
+                steps.append(.init(step: label, clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                if dropBench == nil {
+                    dropBench = try await Self.dropBench(scenario, store: repository.manager.store, runner: runner,
+                                                         clock: clock, home: home)
+                }
+                guard let (_, source) = dropBench else { continue }
+                let command = [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent("queue"),
+                               folder.appendingPathComponent(run.queue)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                await source.update(WorkSourceSettings(queueCommand: command))
+                var adapters: [any AgentAdapter] = []
+                for (name, stream) in run.streams.sorted(by: { $0.key < $1.key }) {
+                    guard let provider = Provider(rawValue: name) else { continue }
+                    var next = scenario
+                    next.account = provider
+                    next.stream = stream
+                    next.prompt = scenario.prompt ?? ""
+                    let (adapter, _) = try self.adapter(
+                        for: next, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                    adapters.append(TimedAdapter(base: adapter, clock: clock, seconds: run.sessionSeconds ?? 0))
+                }
+                let ledger = try await Ledger(
+                    store: repository.manager.store,
+                    sources: UnattendedScenario.usageSources(run.usage, clock: clock, start: scenario.start), probes: [],
+                    clock: clock)
+                let clone = repository.clone
+                let dispatcher = Dispatcher(
+                    store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
+                    adapters: adapters, checkout: { _ in clone },
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                dispatcherUsed = dispatcher
+                unattended.append(try await UnattendedScenario.run(
+                    run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
+                    home: home))
             } else if let outcomesStep = step.outcomes {
                 steps.append(.init(step: "outcomes", clock: clock.now))
                 if repository == nil {
@@ -1129,6 +1208,7 @@ public struct ScenarioRunner: Sendable {
                 ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),
             dispatches: dispatches.isEmpty ? nil : dispatches,
             bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed),
+            unattended: unattended.isEmpty ? nil : unattended,
             runaways: runaways.isEmpty ? nil : runaways)
     }
 
@@ -1201,6 +1281,17 @@ public struct ScenarioRunner: Sendable {
         if let runaway = scenario.runaway {
             settings.noProgressMinutes = runaway.noProgressMinutes ?? settings.noProgressMinutes
             settings.repeatLimit = runaway.repeatLimit ?? settings.repeatLimit
+            settings.burnMultiple = runaway.burnMultiple ?? settings.burnMultiple
+            if let limits = runaway.limits { settings.setLimits(limits, for: adapter.provider) }
+            if try await store.sessions(of: adapter.provider, endedAfter: .distantPast).isEmpty {
+                for (index, past) in (runaway.history ?? []).enumerated() {
+                    let ended = scenario.start.addingTimeInterval(-3600 * Double(index + 1))
+                    _ = try await store.recordSession(SessionRecord(
+                        item: "history-\(index + 1)", account: adapter.provider,
+                        startedAt: ended.addingTimeInterval(-past.minutes * 60), endedAt: ended, exit: .completed,
+                        worktree: worktree.path, tokens: TokenCounts(input: past.tokens)))
+                }
+            }
             if let lease = runaway.lease, let bin = scenario.bin {
                 settings.leaseStatusCommand = [
                     folder.appendingPathComponent(bin).appendingPathComponent("lease-status"),
@@ -1260,7 +1351,7 @@ public struct ScenarioRunner: Sendable {
             ScenarioExport.RunawayStepRecord(
                 step: label, item: item, checks: outcome.checks, stopped: outcome.stop, stillRunning: stillRunning,
                 stopSteps: outcome.stopReport?.steps.map(\.step), exit: outcome.record.exit, lease: outcome.record.lease,
-                parked: try await store.parkedItems(item: item), order: order))
+                parked: try await store.parkedItems(item: item), order: order, rules: outcome.rules))
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.

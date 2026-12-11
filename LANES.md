@@ -29,11 +29,13 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 
 | Item | Lane | State | Needs |
 |---|---|---|---|
-| S-24 — Burn rate, child agents and maximum length stop a session | SAFETY | ready | Swift, processes and signals |
-| S-36 — The decision log | INTERFACE | ready | SwiftUI and an eye for detail |
-| S-47 — A landing lands on the board | INTERFACE | ready | SwiftUI and an eye for detail |
-| S-38 — A hand-off travels between account cards | ACCOUNTS | ready | SwiftUI and an eye for detail |
-| S-42 — An unattended run works the queue to its bound | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-57 — Account rules are set from the card | ACCOUNTS | ready | SwiftUI; each slice ends in its capture pairs |
+| S-58 — The README shows the real board | DESIGN | ready | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
+| S-48 — Tiers decide eligibility and failures escalate | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-43 — An unattended run stops for the right reason | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-44 — The up-front gate and milestone digests | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| S-46 — Two workers side by side only when they cannot collide | LOOP | ready | Swift; careful state handling; testing with a manual clock |
+| B-02 — An unattended run's outcomes, hand-offs and stops are not in the decision log | LOOP | ready | Swift; careful state handling |
 | S-73 — A result that only records tracker state is held | IMPROVE | ready | Swift; careful state handling |
 
 **Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
@@ -55,7 +57,13 @@ and S-70 on S-67. S-50 landed on 2026-12-11; it opens nothing yet, since S-51 al
 S-35 landed on 2026-12-11, opening S-38 (ACCOUNTS).
 S-23 landed on 2026-12-11, opening S-24 (SAFETY); S-51 also waits on S-44, S-55 on S-48, and S-60 on S-48 and
 S-55.
-S-75 landed on 2026-12-11; it opens nothing yet, since S-76 also waits on S-42 and S-48.
+S-42 landed on 2026-12-11, opening S-43, S-44, S-46 and S-48 (LOOP); S-76 also waits on S-48 and S-75, and B-02
+on S-75.
+S-36 landed on 2026-12-11; it opens nothing yet, since S-53 also waits on S-51.
+S-47 landed on 2026-12-11, opening S-58 (DESIGN).
+S-38 landed on 2026-12-11 and opens nothing.
+S-24 landed on 2026-12-11, opening S-57 (ACCOUNTS).
+S-75 landed on 2026-12-11, opening B-02 (LOOP); S-76 also waits on S-48.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -65,14 +73,14 @@ S-75 landed on 2026-12-11; it opens nothing yet, since S-76 also waits on S-42 a
 |---|---|---|---|---|
 | FOUNDATION | — | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
 | DESIGN | S-58 | S-02, S-06, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
-| INTERFACE | S-36, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-15, S-32, S-35, S-39 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
-| ACCOUNTS | S-38, S-57 | S-33, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
+| INTERFACE | S-45, S-51, S-56, S-66 | S-03, S-04, S-05, S-15, S-32, S-35, S-36, S-39, S-47 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
+| ACCOUNTS | S-57 | S-33, S-38, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
 | AGENTS | — | S-11, S-12, S-13, S-16, S-17, S-19, S-20, S-21, S-22 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
-| SAFETY | S-24 | S-18, S-23, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
+| SAFETY | — | S-18, S-23, S-24, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | — | S-27, S-28, S-29, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-49, S-76 | S-34, S-37, S-75 | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
-| LOOP | S-42, S-48, S-43, S-44, S-46 | S-26, S-31, S-40, S-41, S-50 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
+| LOOP | B-02, S-48, S-43, S-44, S-46 | S-26, S-31, S-40, S-41, S-50, S-42 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
 | REPORTING | S-52, S-53, S-54 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
 | METRICS | S-55 | — | Per-account metrics over 7 and 30 days, split by config commit | Swift; SQLite queries |
 | IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
@@ -87,6 +95,7 @@ cell in ISSUES.md starts `Lane <NAME>.`
 
 | Issue | Lane | Paths it fixes |
 |---|---|---|
+| B-02 | LOOP | `Sources/CroisquesseinKit/Loop/RunLoop.swift`; `Dispatch/DecisionLog.swift` (DISPATCH's, taken once S-75 has landed) |
 
 ### For design contributors
 

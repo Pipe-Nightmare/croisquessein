@@ -575,6 +575,33 @@ starts the quiet period again. When a rule fires, the session is stopped cleanly
 rule and lease use, snapshotted, logged and parked in the store's `parked` table; the order skips a parked item with
 `parked: <rule>` until a human acts ([D-46](../DECISIONS.md)).
 
+S-24 adds four rules to the same checks, each stopping through the same park path ([D-51](../DECISIONS.md)):
+
+- **Burn rate.** The session's tokens a minute since it started, above three times its account's normal rate (the
+  runaway settings' `burnMultiple`). Normal is the median rate of the account's last 20 completed sessions that ran a
+  minute or more and spent tokens; with fewer than 5 the rule reads `learning: n of 5 completed sessions` and never
+  fires.
+- **Child agents.** The agent CLIs below the session's process group, against the account's `maxChildAgents`. A
+  descendant is any process in the group, or any process whose parent is one; it is an agent when its first or second
+  argument's last path component is `claude` or `codex`. They are read with `/bin/ps -axww -o pid=,ppid=,pgid=,args=`
+  (`PATH` and `LC_ALL` only), read only, and only while a maximum is set; a listing that fails skips that check.
+- **Maximum length and maximum turns.** The account's `maxMinutes` of wall clock, less every check interval whose
+  reading showed a lease waited on, and its `maxTurns`, a turn being one tool call.
+
+Each limit lives in the runaway settings' `accounts`, by provider, and starts unset: an unset limit never fires and
+reads `not set`. A scenario's `runaway` takes `burnMultiple`, the scenario account's `limits` and a `history` of
+completed sessions (`tokens`, `minutes`), and the export's `runaways` lists every rule's reading as `rules`:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-burn.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-spawn.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/ceiling.json --export <tmp>/out.json
+```
+
+The exports show `burn rate` at the first check (3100 tokens a minute against a normal 1000), `child agents` at the
+first check (three `claude` children against a maximum of 2), and `maximum length` at the eleventh (11 minutes against
+10). The fake CLIs' `#spawn N` directive starts the children.
+
 **Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
 and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
 ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#lease-status-command)). The fixtures in
@@ -919,7 +946,7 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
 | **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
-| **Inputs** | Every decision stores what it was made from (S-75), `DecisionInputs` (`Dispatch/DecisionInputs.swift`), versioned JSON in the `decisions` row's `inputs` column (`M013DecisionInputs`) and under `inputs` in `decisions.jsonl`: `mode` (`automatic` or `by hand`), the item's tier and overrides, the queue's rows in rank order each with `eligible` and its skip reasons, any departure from the order, each account's refusals with its windows' figures, cooldown and next reset, and the settings read (each account's rule, the cost order, each account's tiers). A tier change or park records only the item. A decision stored before S-75 reads `inputs not recorded`. Recording changes no choice |
+| **Inputs** | Every decision stores what it was made from (S-75), `DecisionInputs` (`Dispatch/DecisionInputs.swift`), versioned JSON in the `decisions` row's `inputs` column (`M014DecisionInputs`) and under `inputs` in `decisions.jsonl`: `mode` (`automatic` or `by hand`), the item's tier and overrides, the queue's rows in rank order each with `eligible` and its skip reasons, any departure from the order, each account's refusals with its windows' figures, cooldown and next reset, and the settings read (each account's rule, the cost order, each account's tiers). A tier change or park records only the item. A decision stored before S-75 reads `inputs not recorded`. Recording changes no choice |
 | **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
 
 A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
@@ -989,6 +1016,49 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/outcomes.jso
 prints one line per step, such as `outcome S-901 (landed.md): landed → closed: origin/master..HEAD counts 0 after a
 fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
 croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
+
+### Unattended run
+
+`UnattendedRun` (`Loop/RunLoop.swift`, S-42) works the queue to a bound, one worker at a time. At each item boundary
+it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()`), then checks the bound
+(`Loop/RunBound.swift`): `{"items": n}` counts items started, `{"until": "<ISO 8601>"}` is a wall-clock time. The bound
+is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
+eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand (S-37)
+or by a runaway rule (S-23), and whose latest outcome step is none or `failed landing`, and gives it to Dispatch
+(S-37).
+
+| Dispatch gives | The run |
+|---|---|
+| started | Captures each session on exit (S-21). A `limit reached` cools the account (S-27) and asks the resume policy; a resume hands off to the account it names (S-22) and captures again. Otherwise acts on the outcome (S-41), releases the lease and records the item |
+| refused | Passes over the row for the rest of the run |
+| waiting, with a known reset | Waits until the reset, or the wall-clock bound when that comes first, then goes on |
+| waiting, no known reset | Stops: `no account` |
+
+With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Dispatches and waits are in the
+decision log (`decisions.jsonl`); every item, hand-off, outcome and the stop are in the run folder's `ledger.jsonl`,
+one JSON object per line, with paths relative to the run folder:
+
+```json
+{"accounts":["claude-code","codex"],"at":"2026-12-10T12:20:00Z","brief":"S-901/brief-1.md","exit":"completed","item":"S-901","number":1,"outcomes":["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"],"reason":"origin/master..HEAD counts 0 after a fetch","resumes":["S-901: resume on codex (blocks S-902; …)"],"sessions":["S-901/20261210T120000Z-claude-code","S-901/20261210T120000Z-codex"],"step":"closed"}
+{"accounts":[],"at":"2026-12-10T12:40:00Z","outcomes":[],"reason":"the bound is reached: 2 of 2 items taken","resumes":[],"sessions":[],"step":"stopped"}
+```
+
+A refused row's line has `step` `refused`, and a wait's `waiting`. The store keeps each run in `runs` (bound, start,
+stop kind and reason, items taken) and each item in `run_items` (`M013Runs`).
+
+**Doubles.** [`queues/unattended.json`](../Tests/Fixtures/queues/unattended.json) holds three tier-1 rows, and
+`streams/claude-landed.jsonl` and `codex-landed.jsonl` end with an `Outcome: landed` receipt. A scenario's
+`unattended` step runs the loop over a queue file, each account replaying its stream, each session taking
+`sessionSeconds` on the clock, and each account's five-hour figure read from `usage` in turn at each boundary:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/unattended-bound.json --export <tmp>/out.json
+```
+
+prints the two dispatch decisions, `S-901 → Claude Code, …; Codex passed over: tied in the cost order with 40% of its
+tightest window left, against 80%` and `S-902 → Codex, …`, then one line per item, `unattended 2 items item 1 S-901 on
+Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
+items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
 
 ## Remote CI queue
 

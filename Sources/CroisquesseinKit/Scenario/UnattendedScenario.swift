@@ -1,0 +1,143 @@
+import Foundation
+
+extension Scenario {
+    /// An `unattended` step (S-42): an unattended run over a queue fixture, in the scratch
+    /// repository, to its bound. Each account's fake CLI replays its stream from `streams`; each
+    /// session takes `sessionSeconds` on the scenario's clock; at each boundary each account's usage
+    /// is read from `usage`, one five-hour figure per read, so the accounts can change places.
+    public struct UnattendedStep: Codable, Equatable, Sendable {
+        public var queue: String
+        public var bound: RunBound
+        /// The stream each account's fake CLI replays, by account id (`claude-code`, `codex`).
+        public var streams: [String: String]
+        /// Each account's five-hour window's used percent at its first, second, … read, by account
+        /// id; the last figure holds once they run out. Absent: no usage source.
+        public var usage: [String: [Double]]?
+        /// How long each session takes on the scenario's clock. Absent: no time.
+        public var sessionSeconds: Double?
+
+        public init(
+            queue: String, bound: RunBound, streams: [String: String], usage: [String: [Double]]? = nil,
+            sessionSeconds: Double? = nil
+        ) {
+            self.queue = queue
+            self.bound = bound
+            self.streams = streams
+            self.usage = usage
+            self.sessionSeconds = sessionSeconds
+        }
+    }
+}
+
+extension ScenarioExport {
+    /// An `unattended` step's run (S-42): every item it took, why it stopped, its ledger and the
+    /// files its run folder holds.
+    public struct UnattendedStepRecord: Codable, Equatable, Sendable {
+        public struct Item: Codable, Equatable, Sendable {
+            public var item: String
+            public var number: Int
+            public var accounts: [Provider]
+            /// When the item's outcome was acted on.
+            public var at: Date
+            public var exits: [String]
+            /// The step taken on its outcome, and why.
+            public var step: String
+            public var reason: String
+            /// The brief's file, relative to the run folder.
+            public var brief: String
+        }
+
+        public var step: String
+        public var bound: RunBound
+        public var items: [Item]
+        public var stop: RunStop
+        /// The run folder's `ledger.jsonl`.
+        public var ledger: [RunLedgerEntry]
+        /// Every file in the run folder, relative to it, sorted.
+        public var files: [String]
+    }
+}
+
+enum UnattendedScenario {
+    /// Runs `step`'s unattended run through `dispatcher`, waiting for a reset by moving the
+    /// scenario's clock, and returns its record.
+    static func run(
+        _ step: Scenario.UnattendedStep, label: String, dispatcher: Dispatcher, git: Git, clock: ScenarioClock,
+        runner: any ProcessRunner, home: URL
+    ) async throws -> ScenarioExport.UnattendedStepRecord {
+        let run = UnattendedRun(
+            dispatcher: dispatcher, git: git, bound: step.bound, runner: runner, home: home,
+            sleep: { date in clock.advance(by: max(0, date.timeIntervalSince(clock.now))) })
+        let stop = try await run.run()
+        let items = await run.items.map { taken in
+            ScenarioExport.UnattendedStepRecord.Item(
+                item: taken.item, number: taken.number, accounts: taken.accounts, at: taken.at,
+                exits: taken.sessions.map(\.exit.name), step: taken.step, reason: taken.reason, brief: taken.briefFile)
+        }
+        let folder = dispatcher.runFolder.url
+        let root = folder.standardizedFileURL.path + "/"
+        let files = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey])?
+            .compactMap { $0 as? URL } ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+            .map { $0.standardizedFileURL.path }
+            .map { $0.hasPrefix(root) ? String($0.dropFirst(root.count)) : $0 }
+            .sorted()
+        return ScenarioExport.UnattendedStepRecord(
+            step: label, bound: step.bound, items: items, stop: stop, ledger: try RunFolder.ledger(runFolder: folder),
+            files: files)
+    }
+
+    /// Usage sources that read `usage`'s figures in turn, observed at the clock's now.
+    static func usageSources(_ usage: [String: [Double]]?, clock: ScenarioClock, start: Date) -> [any UsageSource] {
+        (usage ?? [:]).sorted { $0.key < $1.key }.compactMap { name, percents in
+            guard let provider = Provider(rawValue: name), !percents.isEmpty else { return nil }
+            return ScriptedUsageSource(provider: provider, percents: percents, clock: clock, resetsAt: start + 5 * 3600)
+        }
+    }
+}
+
+/// A usage source giving a scenario's figures for one account in turn (S-42).
+actor ScriptedUsageSource: UsageSource {
+    nonisolated let provider: Provider
+    private let percents: [Double]
+    private let clock: any CroisquesseinClock
+    private let resetsAt: Date
+    private var reads = 0
+
+    init(provider: Provider, percents: [Double], clock: any CroisquesseinClock, resetsAt: Date) {
+        self.provider = provider
+        self.percents = percents
+        self.clock = clock
+        self.resetsAt = resetsAt
+    }
+
+    func read() async -> UsageRead {
+        let used = percents[min(reads, percents.count - 1)]
+        reads += 1
+        return .snapshot(UsageSnapshot(
+            provider: provider, source: .reported, observedAt: clock.now,
+            windows: [UsageWindow(kind: .fiveHour, usedPercent: used, resetsAt: resetsAt)]))
+    }
+}
+
+/// An adapter whose every session takes `seconds` on a scenario's clock before it starts (S-42).
+struct TimedAdapter: AgentAdapter {
+    let base: any AgentAdapter
+    let clock: ScenarioClock
+    let seconds: TimeInterval
+
+    var provider: Provider { base.provider }
+    var limitPatterns: LimitPatterns { base.limitPatterns }
+    func arguments(for request: SessionRequest) -> [String] { base.arguments(for: request) }
+    func launch(_ request: SessionRequest) throws -> AgentSession {
+        if seconds > 0 { clock.advance(by: seconds) }
+        return try base.launch(request)
+    }
+    func canaryArguments() -> [String] { base.canaryArguments() }
+    func canary(in folder: URL) throws -> AgentSession { try base.canary(in: folder) }
+    func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
+        base.classifyExit(events, stopRequested: stopRequested)
+    }
+    func stop(_ session: AgentSession) async -> StopReport { await base.stop(session) }
+    func readUsage() async -> UsageSnapshot? { await base.readUsage() }
+}

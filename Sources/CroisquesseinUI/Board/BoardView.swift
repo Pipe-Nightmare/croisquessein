@@ -103,31 +103,31 @@ private struct StaleBanner: View {
 }
 
 /// The columns, and the focused item's lines beneath them, so a line that crosses a column
-/// passes behind its cards instead of across their text.
+/// passes behind its cards instead of across their text. The landed place is the last column: a
+/// confirmed landing's card travels into it from its own column and settles once, on S-05's
+/// landing curve at the environment's `motionPhase` (S-47).
 private struct BoardColumns: View {
     let model: BoardViewModel
     @Binding var hovered: String?
+    @Environment(\.motionPhase) private var phase
 
     var body: some View {
         HStack(alignment: .top, spacing: BoardLayout.columnGap) {
             ForEach(model.columns) { column in
                 VStack(alignment: .leading, spacing: BoardLayout.cardGap) {
                     ColumnHeader(column: column)
-                    ForEach(column.cards) { card in
-                        ItemCard(card: card, emphasis: model.emphasis(of: card.id))
-                            .draggableItem(card.id) // S-34
-                            .boardActions(card.id) // S-37
-                            .anchorPreference(key: CardBoundsKey.self, value: .bounds) { [card.id: $0] }
-                            .onHover { inside in
-                                if inside {
-                                    hovered = card.id
-                                } else if hovered == card.id {
-                                    hovered = nil
-                                }
-                            }
+                    ForEach(cards(in: column), id: \.slot) { entry in
+                        if entry.isOpen {
+                            // The slot a landing card left, held open until it rests.
+                            ItemCard(card: entry.card, emphasis: .none).hidden()
+                        } else {
+                            card(entry.card)
+                        }
                     }
                 }
                 .frame(width: BoardLayout.columnWidth, alignment: .topLeading)
+                // A card on its way to the landed place passes over the columns before it.
+                .zIndex(column.isLanded ? 1 : 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -139,6 +139,38 @@ private struct BoardColumns: View {
             }
         }
     }
+
+    /// A column's cards, with the open slot of each landing still on its way out of it.
+    private func cards(in column: BoardColumn) -> [(slot: String, card: BoardCard, isOpen: Bool)] {
+        var entries = column.cards.map { (slot: $0.id, card: $0, isOpen: false) }
+        guard phase < 1 else { return entries }
+        for move in model.landings {
+            guard let origin = move.origin, origin.column == column.id, let card = model.card(move.item) else { continue }
+            entries.insert((slot: "open-\(move.item)", card: card, isOpen: true), at: min(origin.index, entries.count))
+        }
+        return entries
+    }
+
+    private func card(_ card: BoardCard) -> some View {
+        ItemCard(card: card, emphasis: model.emphasis(of: card.id))
+            .offset(x: offset(card.id))
+            .draggableItem(card.id) // S-34
+            .boardActions(card.id) // S-37
+            .anchorPreference(key: CardBoundsKey.self, value: .bounds) { [card.id: $0] }
+            .onHover { inside in
+                if inside {
+                    hovered = card.id
+                } else if hovered == card.id {
+                    hovered = nil
+                }
+            }
+    }
+
+    /// The card's offset from its place: only a confirmed landing's card moves.
+    private func offset(_ id: String) -> CGFloat {
+        guard let move = model.landing(id) else { return 0 }
+        return CGFloat(move.offset(at: phase, pitch: Double(BoardLayout.columnWidth + BoardLayout.columnGap)))
+    }
 }
 
 private struct ColumnHeader: View {
@@ -147,7 +179,7 @@ private struct ColumnHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(BoardStrings.className(column.itemClass))
+                Text(column.isLanded ? BoardStrings.landedColumn() : BoardStrings.className(column.itemClass))
                     .typeStyle(.body)
                     .fontWeight(.bold)
                     .foregroundStyle(Palette.textPrimary)
