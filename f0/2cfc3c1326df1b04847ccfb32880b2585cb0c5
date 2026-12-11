@@ -1,0 +1,46 @@
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 270-289
+Sources/CroisquesseinUI/Accounts/AccountRulesSheet.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1-237
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 33-34,40-41,52,65,82,96
+Sources/CroisquesseinUI/Accounts/AccountsView.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 7-10,14-16,31-36,51-92,110-119
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1828-1862
+ROADMAP.md
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 33
+Sources/CroisquesseinKit/Snapshot/AccountRulesState.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1-45
+Tests/CroisquesseinUITests/AccountActionsTests.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1-355
+SLICES.md
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 180
+Sources/CroisquesseinUI/Accounts/AccountCard.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 7-11,15-19,28-30,41-42,46-49,156-158,183,185-187,218-220,225-228,239-242,264-362
+Sources/CroisquesseinUI/Accounts/AccountsViewModel.swift
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 3,131-138,141-143,159-307,317-318,326-327,332-333,336,348,352-356,551-595
+  s_bfb6fda0a9194a::t_dcfdc495b490f1 596
+Tests/Fixtures/state/accounts-rules.json
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1-62
+DECISIONS.md
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 1418-1462
+Sources/CroisquesseinUI/Resources/Accounts.xcstrings
+  s_bfb6fda0a9194a::t_1cfda40c68cccc 4-219,508-579,1192-1193,1199,1205,1211,1217,1223,1228-1229,1235,1241,1247,1253,1259,1264-1302,1336-2145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f02cfc3c1326df1b04847ccfb32880b2585cb0c5",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
