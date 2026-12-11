@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": false
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-10T14:58:00Z",
+        "nextReset": "2026-12-10T17:00:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:58:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 62,
+              "resetsAt": "2026-12-10T17:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 41,
+              "resetsAt": "2026-12-14T09:00:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-10T14:50:00Z",
+          "until": "2026-12-10T17:00:00Z",
+          "basis": "stated"
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-10T14:30:00Z",
+        "nextReset": "2026-12-10T16:30:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:30:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 40,
+              "resetsAt": "2026-12-10T16:30:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-10T14:40:00Z",
+          "until": "2026-12-10T16:30:00Z",
+          "basis": "stated"
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-10T09:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-10T09:02:00Z"
+      }
+    ]
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "S-14",
+        "provider": "codex",
+        "status": "stopped"
+      }
+    ]
+  }
+}
