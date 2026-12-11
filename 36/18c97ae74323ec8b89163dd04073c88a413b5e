@@ -1,0 +1,51 @@
+Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift
+  s_bfb6fda0a9194a::t_ee0ad48e843830 159
+Tests/CroisquesseinKitTests/TierTests.swift
+  s_bfb6fda0a9194a::t_c9a6c878fa1729 170
+  s_bfb6fda0a9194a::t_c32968cd70d30e 262
+Sources/CroisquesseinKit/Dispatch/DecisionLog.swift
+  s_bfb6fda0a9194a::t_c32968cd70d30e 20-25
+  s_bfb6fda0a9194a::t_5806883ea11f14 8-9
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_a127e5fe361ffe 1058-1065
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_e0b982d3d847cb 317
+DECISIONS.md
+  s_bfb6fda0a9194a::t_c32968cd70d30e 1539-1567
+Sources/CroisquesseinUI/DecisionLog/DecisionLogViewModel.swift
+  s_bfb6fda0a9194a::t_c32968cd70d30e 57-58
+  s_bfb6fda0a9194a::t_6ad05bc9e62d1b 76-78
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_0c6995cc24ed66 293-295,299-302,307-320
+  s_bfb6fda0a9194a::t_82480208853e30 225,227
+  s_bfb6fda0a9194a::t_4e4d1093dc3c9a 70-75
+  s_bfb6fda0a9194a::t_86456a9089278c 251-254
+  s_bfb6fda0a9194a::t_b89a54d15b5722 138,143
+  s_bfb6fda0a9194a::t_5fbb347c84ebab 226
+  s_bfb6fda0a9194a::t_da8c9dc7496d35 249-250
+  s_bfb6fda0a9194a::t_cc7e43b864d919 255
+  s_bfb6fda0a9194a::t_f33aff51c29c5e 321-322
+Tests/CroisquesseinKitTests/RunLoopTests.swift
+  s_bfb6fda0a9194a::t_84081386dbf8e0 300-314
+  s_bfb6fda0a9194a::t_18d3f8c6aba013 191,195,197-199,202-207
+  s_bfb6fda0a9194a::t_b5b69955703add 289-293
+  s_bfb6fda0a9194a::t_11ae2f79390a4f 363-364
+Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings
+  s_bfb6fda0a9194a::t_c32968cd70d30e 490-525,562-633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3618c97ae74323ec8b89163dd04073c88a413b5e",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
