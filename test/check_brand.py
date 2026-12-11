@@ -2,8 +2,8 @@
 """Brand checks for docs/brand/: the files the brand README links, the PNG and SVG masters, the glyph
 and the palette; that the app's AppIcon.icon and MenuBarGlyph asset draw those masters unchanged;
 and that the repository README's images exist, each of its pictures has a dark source, a light
-source and a described fallback, and its badges and the banners in docs/images/ use only the
-palette. With `--app <path>`, also the built bundle: its Info.plist names the icon, its compiled asset catalog
+source and a described fallback, its badges use only the palette, and its hero picture is the
+board's capture pair. With `--app <path>`, also the built bundle: its Info.plist names the icon, its compiled asset catalog
 holds the icon (complete for macOS 14, and in dark) and the menu bar glyph as a template image. A
 missing app is reported as "skipped: no app" and does not fail. Plain Python, no third-party
 packages; the bundle check uses Apple's `assetutil`. Exit 0 when every check passes, 1 when any
@@ -319,16 +319,14 @@ def check_app_bundle(app):
     elif any(e.get("Template Mode") != "template" for e in renditions):
         fail(f"the menu bar glyph {glyph} is not compiled as a template image")
 # 8. The repository README (S-06): its images exist, each picture offers both appearances with a
-# described fallback, and its badges and banners use only the palette.
+# described fallback, its badges use only the palette, and (S-58) its hero picture is the board.
 ROOT_README = ROOT / "README.md"
 IMAGES = ROOT / "docs" / "images"
-BANNER_SCALE = 2  # docs/images/render.py exports each banner at twice its SVG size
 IMG_SRC = re.compile(r"""\b(src|srcset)\s*=\s*["']([^"']+)["']""")
 PICTURE = re.compile(r"<picture\b[^>]*>(.*?)</picture>", re.S)
 SOURCE = re.compile(r"<source\b[^>]*>", re.S)
 IMG = re.compile(r"<img\b[^>]*>", re.S)
 SHIELD = re.compile(r"https://img\.shields\.io/badge/([^\"'?\s]+)(?:\?([^\"'\s]*))?")
-SVG_SIZE = re.compile(r"""<svg\b[^>]*\bwidth\s*=\s*["'](\d+)["'][^>]*\bheight\s*=\s*["'](\d+)["']""")
 
 
 def attribute(tag, name):
@@ -391,38 +389,31 @@ def check_readme(palette):
                 fail(f"README.md's badge {path} uses {colour}, which is not in the brand palette")
 
 
-def check_banners(palette):
-    """Each banner SVG in docs/images/ paints only palette colours and has its PNG export beside it,
-    at twice the SVG's size."""
-    svgs = sorted(IMAGES.glob("*.svg"))
-    if not svgs:
-        fail("docs/images/ holds no banner SVG sources")
-    for svg in svgs:
-        name = svg.relative_to(ROOT)
-        text = svg.read_text(encoding="utf-8")
-        for colour in sorted(svg_colours(text)):
-            if not HEX.match(colour):
-                fail(f"{name} uses {colour}; write colours as #RRGGBB from the palette")
-            elif colour not in palette:
-                fail(f"{name} uses {colour}, which is not in the brand palette")
-            elif forbidden_match(colour):
-                fail(f"{name} uses {colour}, which reads as {forbidden_match(colour)}")
-        size = SVG_SIZE.search(text)
-        png = svg.with_suffix(".png")
-        if not size:
-            fail(f"{name} has no width and height on its <svg> element")
-        elif not png.exists():
-            fail(f"{name} has no PNG export {png.relative_to(ROOT)}; run python3 docs/images/render.py")
-        else:
-            want = (int(size.group(1)) * BANNER_SCALE, int(size.group(2)) * BANNER_SCALE)
-            got = png_size(png)
-            if got != want:
-                fail(f"{png.relative_to(ROOT)} is {got}, not {want[0]} × {want[1]}; re-export it")
+HERO = {"dark": "docs/images/board-dark.png", "light": "docs/images/board-light.png"}
+HERO_SIZE = (3200, 2000)  # capture --size 1600x1000 at the renderer's 2x
+
+
+def check_hero():
+    """The README's hero picture, the one after the mark, is the board's capture pair (S-58): its dark
+    and light sources name both board captures, each a PNG at the capture's size."""
+    if not ROOT_README.exists():
+        return
+    pictures = PICTURE.findall(ROOT_README.read_text(encoding="utf-8"))
+    if len(pictures) < 2:
+        fail("README.md has no hero picture after the mark")
+        return
+    media = {attribute(tag, "media") or "": attribute(tag, "srcset") for tag in SOURCE.findall(pictures[1])}
+    for appearance, path in HERO.items():
+        named = [s for m, s in media.items() if f"prefers-color-scheme: {appearance}" in m]
+        if named != [path]:
+            fail(f"README.md's hero picture's {appearance} source is {named}, not the board capture {path}")
+        elif (ROOT / path).exists() and png_size(ROOT / path) != HERO_SIZE:
+            fail(f"{path} is {png_size(ROOT / path)}, not {HERO_SIZE[0]} × {HERO_SIZE[1]}; capture it at --size 1600x1000")
 
 
 check_app_sources()
 check_readme(palette)
-check_banners(palette)
+check_hero()
 if "--app" in sys.argv[1:]:
     index = sys.argv.index("--app")
     if index + 1 >= len(sys.argv):
