@@ -26,6 +26,13 @@ public struct SessionRequest: Equatable, Sendable {
         guard let handoff else { return prompt }
         return prompt + "\n\nResume from the hand-off bundle at \(handoff.path)."
     }
+
+    /// `--add-dir <folder>` for the hand-off bundle's own folder, so the CLI may read it from
+    /// outside the worktree (S-22); empty for a fresh start. Both CLIs take the option.
+    public var handoffDirectoryArguments: [String] {
+        guard let handoff else { return [] }
+        return ["--add-dir", handoff.deletingLastPathComponent().path]
+    }
 }
 
 /// A started session. `events` streams what it does, ending with `.exit` once its process has

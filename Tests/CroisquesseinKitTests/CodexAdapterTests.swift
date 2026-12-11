@@ -30,7 +30,9 @@ private let fixtureBin = Repository.fixture("bin").standardizedFileURL
             clock: ManualClock(), environment: [:])
         let request = SessionRequest(
             item: "S-17", prompt: "Carry on.", worktree: worktree, handoff: URL(fileURLWithPath: "/tmp/handoff.md"))
-        #expect(adapter.arguments(for: request) == ["exec", "--json", "Carry on.\n\nResume from the hand-off bundle at /tmp/handoff.md."])
+        #expect(adapter.arguments(for: request) == [
+            "exec", "--json", "--add-dir", "/tmp", "Carry on.\n\nResume from the hand-off bundle at /tmp/handoff.md.",
+        ])
     }
 
     @Test func stoppingAFinishedSessionKillsNothingAndUsageWithoutASourceIsNil() async throws {

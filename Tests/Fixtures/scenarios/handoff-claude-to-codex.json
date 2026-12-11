@@ -1,0 +1,18 @@
+{
+  "account": "claude-code",
+  "item": "S-900",
+  "prompt": "Add a greeting to README.md.",
+  "stream": "../streams/claude-limit.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "capture": { "tailLines": 4 },
+  "steps": [
+    { "worktree": "S-900" },
+    { "edit": { "item": "S-900", "file": "NOTES.md", "contents": "Greeting planned for README.md.\n" } },
+    { "advance": 30 },
+    { "run": true },
+    { "advance": 60 },
+    { "handoff": { "account": "codex", "stream": "../streams/codex-resume.jsonl" } }
+  ]
+}

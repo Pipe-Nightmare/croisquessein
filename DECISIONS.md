@@ -972,3 +972,45 @@ queue; (b) "Saturated", SPEC's own word for the state (chosen).
 **Affected items.** S-71; S-70 (passes its threshold to `AccountsViewModel(remoteCIThreshold:)`, and may move the
 default into `RemoteCISettings`); S-34 (drops only on `AccountsViewModel.dropTargets`, which excludes the card).
 **Reconsider** when S-70 lands, or if Greg wants the waiting role's own word on the mark.
+
+## D-39 · How does S-22 restore a snapshot, what is the "last failing output", and how does the next CLI read the bundle? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The snapshot is read into a temporary index and checked out from there, then every
+> file git does not ignore that the snapshot lacks is removed; `HEAD`, the branch and the real index are never
+> written. The "last failing output" is S-21's last test or build output when that tool call failed, and nothing
+> otherwise. The bundle is `handoff.md` and `handoff.json` in a folder of its own, `<run>/<item>/handoff-<n>/`; the
+> prompt names `handoff.md` as before, and both adapters open that folder with `--add-dir`. Each hand-off is a row of
+> a new `handoffs` table, and the count is its rows for the item. The fake CLIs gain `#record-prompt`, and scenarios a
+> `handoff` step.
+
+**Context.** S-22's brief asks for the snapshot's files in the worktree, files it lacks removed, and the branch and
+commits untouched, but names no git commands. It lists "the last failing output" among S-21's fields, while S-21
+records the last test output with whether it failed. It leaves how each CLI receives the bundle to the adapter. The
+run folder sits outside the worktree, which Claude Code reads only with permission (`--add-dir`, as S-25 uses for
+Settings → Environment). Its test needs the fake Codex to record its prompt, which neither fake could, and its
+Demonstrate needs a scenario step S-21's runner did not have.
+
+**Options considered.** For the restore: (1) a temporary index and `checkout-index`, then removing what the snapshot
+lacks (chosen); (2) `git restore --source=<snapshot> --worktree`, which removes only files the real index tracks, so
+an untracked file made after the snapshot survives; (3) `git checkout <snapshot> -- .`, which writes the real index.
+For the failing output: (a) the last test output only when it failed (chosen); (b) the last test output always,
+labelled, which hands a passing run to the next account as if it were a failure. For the bundle: (x) a file in its own
+folder, named in the prompt, that folder opened with `--add-dir` (chosen); (y) the bundle's text inside the prompt,
+which with a 200-line tail can pass the command line's size limit; (z) the file in the worktree, where the agent could
+commit it. For the count: one row per hand-off (chosen), so S-50 can also read where each one went.
+
+**Reasons.** (1) is what the brief asks, using the same temporary-index technique S-20's snapshots already use, and it
+treats untracked files the way the snapshot does. (a) keeps the bundle's "failing" truthful. (x) works for both CLIs
+without relying on how either sandbox treats reads, and opens nothing of the run except the bundle's own folder.
+
+**Consequences.** A file made after the last snapshot is lost from the worktree on resume, as the snapshot never held
+it; its branch keeps whatever the agent committed. An item without a snapshot resumes with its worktree untouched,
+uncommitted changes and all. The fake CLIs' `#record-prompt` writes `$HOME/<cli>-prompt.txt`. The dev tool now names
+each session by its own CLI, since a hand-off runs a second account's.
+
+**Affected items.** S-22; S-38 (animates the hand-off this records); S-42 (calls `Resume` in its run loop); S-50
+(reads `handoffCount(item:)` and parks at its limit).
+
+**Reconsider** when a CLI documents a better way to pass a long hand-off, or if real use shows work made after the last
+snapshot being lost.

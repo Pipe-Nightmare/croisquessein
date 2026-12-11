@@ -183,7 +183,7 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
 
 | | |
 | --- | --- |
-| **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt |
+| **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt, and its folder opened with one more `--add-dir` ([Hand-off](#hand-off)) |
 | **Working directory** | The item's worktree |
 | **Environment** | Only the names the [environment policy](#environment) allows from what the caller passes, nothing else of the app's own. The adapter never reads, copies or stores a provider token |
 | **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result` (id, error, the `tool_result` content's text), `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
@@ -227,7 +227,7 @@ the same event kinds and totals.
 
 | | |
 | --- | --- |
-| **Command** | `<codex> exec --json [--add-dir <path>]… <prompt>`, `<codex>` as `CLILocator` found it, with each path the [environment policy](#environment) lists. Sandbox and approval settings are the user's Codex config; the adapter adds none |
+| **Command** | `<codex> exec --json [--add-dir <path>]… <prompt>`, `<codex>` as `CLILocator` found it, with each path the [environment policy](#environment) lists, and a hand-off bundle's folder the same way ([Hand-off](#hand-off)), the bundle named at the end of the prompt. Sandbox and approval settings are the user's Codex config; the adapter adds none |
 | **Working directory** | The item's worktree (Codex refuses to run outside a git repository) |
 | **Environment** | As for Claude Code: only the names the [environment policy](#environment) allows; never a token |
 | **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero; a command's `aggregated_output` as its output). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
@@ -622,6 +622,31 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/claude-recei
 prints `capture S-900: completed, 4 tail lines, last output of ./test/run.sh, 2048 tokens, run folder
 runs/run-20261210T120000Z/S-900/20261210T120030Z-claude-code`, and the export's `captures` holds the stored record and
 each file's contents.
+
+### Hand-off
+
+`Resume` (`Sources/CroisquesseinKit/Handoff/Resume.swift`) moves a stopped item to another account in the same
+worktree ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off), [D-39](../DECISIONS.md)). When and to
+which account is S-50's.
+
+| | |
+| --- | --- |
+| **Restore** | When the item has a snapshot, `git read-tree <snapshot>` into a temporary index and `git checkout-index --all --force` from it, then every file git does not ignore that the snapshot lacks is removed, with folders left empty. `HEAD`, the branch, the real index and the agent's commits are not written. With no snapshot the worktree stays as its branch has it |
+| **Bundle** | `HandoffBundle` (`Handoff/HandoffBundle.swift`), from the previous session's record (S-21): the original brief; the continuation, naming the previous account and its exit reason (`limit reached`, `failed: <reason>`); `git diff --stat` and `--name-status` from the base to the snapshot (or `HEAD`); the tail; the last test output when it failed; the receipt's traps. Croisquessein writes every word |
+| **Files** | `<run>/<item>/handoff-<n>/handoff.md`, what the CLI reads, and `handoff.json`, the same values |
+| **Launch** | The next adapter's `launch` with `SessionRequest.handoff`: the prompt ends `Resume from the hand-off bundle at <path>.`, and both CLIs get `--add-dir <bundle folder>`, so the bundle can be read from outside the worktree and nothing else of the run is opened |
+| **Count** | One `handoffs` row per hand-off (`M007Handoffs`); `Store.handoffCount(item:)` is the item's count, which S-50 parks at |
+
+A scenario's `handoff` step, after a captured `run` step, hands the item to its account with its stream:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/handoff-claude-to-codex.json --export <tmp>/out.json
+```
+
+prints `Claude Code S-900: limit reached`, then `handoff codex S-900: hand-off 1, Claude Code (limit reached) to Codex
+from snapshot <commit>, bundle runs/run-20261210T120000Z/S-900/handoff-1/handoff.md`. The export's `handoffs` holds
+the bundle, the worktree's files after the restore (`NOTES.md`, the snapshot's file, among them), the branch tip before
+and after, and the prompt the fake Codex recorded with its working directory: the same worktree.
 
 ## Work source
 

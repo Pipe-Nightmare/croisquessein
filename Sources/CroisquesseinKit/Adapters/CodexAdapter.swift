@@ -75,9 +75,10 @@ public struct CodexAdapter: AgentAdapter {
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
     /// The command line after the executable: `exec --json`, each path `policy` opens as
-    /// `--add-dir <path>`, then the prompt with any hand-off bundle named at its end.
+    /// `--add-dir <path>`, and a hand-off bundle's folder the same way, then the prompt with the
+    /// bundle named at its end (S-22).
     public func arguments(for request: SessionRequest) -> [String] {
-        ["exec", "--json"] + policy.directoryArguments() + [request.fullPrompt]
+        ["exec", "--json"] + policy.directoryArguments() + request.handoffDirectoryArguments + [request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {

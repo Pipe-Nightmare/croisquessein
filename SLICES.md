@@ -137,7 +137,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
-| S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
+| ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
@@ -192,36 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-22 — A stopped item resumes on the other account
-
-**Feature** F-07 — Worktrees, snapshots and hand-off.
-
-**Owns** new `Sources/CroisquesseinKit/Handoff/HandoffBundle.swift`, `Handoff/Resume.swift`; `ClaudeAdapter.swift`,
-`CodexAdapter.swift` (`launch(item, worktree, handoff:)`); new `Store/Migrations/M00xHandoffs.swift` and its line in
-`Schema.swift`; new `Tests/Fixtures/scenarios/handoff-claude-to-codex.json`; new
-`Tests/CroisquesseinKitTests/HandoffTests.swift`.
-
-**Context** [Hand-off bundle](SPEC.md#execution-checkpoints-and-hand-off): the original brief; a statement that this is a
-continuation, naming the previous account and its exit reason; the diffstat and changed files; the captured tail; the
-last failing output; the previous receipt's traps (all from S-21). Check the snapshot out first: put the snapshot's
-files into the worktree without moving the branch or rewriting the agent's commits, and remove files the snapshot does
-not have. Write the bundle to the run folder and hand it to the next adapter's `launch`, which decides how its CLI
-receives it. Count hand-offs per item; S-50 parks an item after three. No model writes any of this.
-
-**Tests** in `HandoffTests.swift`, Swift Testing, with fake CLIs, `TempRepo` and `ManualClock`:
-- the bundle holds every field above, the continuation naming Claude Code and "limit reached";
-- after resuming, the worktree's files equal the snapshot's tree and the branch tip is unchanged;
-- a file deleted in the snapshot is absent from the worktree after resuming;
-- the fake Codex receives the bundle (it records its prompt to a file) and runs in the same worktree;
-- the item's hand-off count rises by one per hand-off;
-- an item with no snapshot resumes from its branch, and the bundle says so.
-
-**Demonstrate** A scenario run of `handoff-claude-to-codex`: the export shows Claude Code's session ending at its
-limit, Codex launched in the same worktree with the bundle, and the snapshot's file present. Acceptance note: a real
-session stopped mid-item resumes on the other account from its snapshot with nothing lost (F-07's acceptance).
-
-**Out of scope** When to resume and on which account S-50; the travelling animation S-38.
 
 ### S-23 — A stuck or looping session is stopped and parked
 
