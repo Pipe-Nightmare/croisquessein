@@ -594,7 +594,8 @@ end its turn.
 or the README is done when its slice's checks pass, with its light and dark capture pair (or
 screenshots) in the pull request that lands it. Greg does not review each change; anything he
 later wants changed is a new issue or slice. Feature acceptance in ROADMAP.md stays a real use on
-a real Mac, recorded apart from slices landing.
+a real Mac, recorded apart from slices landing (later superseded by
+[D-34](#d-34--does-a-roadmap-feature-wait-for-gregs-real-mac-acceptance-before-closing--resolved)).
 **Rejected:** the maintainer's own look as each slice's acceptance, which [SPEC.md](SPEC.md#ui)
 asked for until this ruling and [D-09](#d-09--does-a-slice-that-awaits-gregs-look-land-before-he-has-looked--superseded)
 worked around by landing code with its row left open. Twenty slices waited on one person.
@@ -833,3 +834,18 @@ the item is then held to the new end.
 reset); S-45 (starts a run at a chosen reset); S-50 (waits for a reset on resume).
 **Reconsider** when phase 3 tunes pacing, or if real use shows items released to accounts that are refused again at
 once.
+
+## D-34 · Does a roadmap feature wait for Greg's real-Mac acceptance before closing? — RESOLVED
+
+**RESOLVED 2026-12-11 by Greg:** no. Agents close slices when their checks pass ([D-25](#d-25--who-accepts-a-designed-view--resolved))
+and close a roadmap feature as soon as its required slices land, without holding it open for a separate real-Mac
+acceptance sign-off (`acceptance.state: "not-required"` in [ROADMAP-LINKS.md](ROADMAP-LINKS.md)). Greg's feedback
+will come naturally once he starts using the product, and findings will be filed as new issues or slices.
+
+**Rejected:** keeping every feature's acceptance `pending` until Greg runs a real-Mac check, which held finished
+features (F-01, F-02, F-03 and F-06) open on [ROADMAP.md](ROADMAP.md) after all their slices had landed.
+
+**Affected items.** [ROADMAP.md](ROADMAP.md) and [ROADMAP-LINKS.md](ROADMAP-LINKS.md) (all twenty v1.0.0 features set
+to `not-required`, closing F-01, F-02, F-03 and F-06 immediately, and v1.1.0's unsliced rows aligned), [LANES.md](LANES.md),
+[CLAUDE.md](CLAUDE.md), [docs/README.md](docs/README.md), and [D-25](#d-25--who-accepts-a-designed-view--resolved) (its
+clause keeping feature acceptance separate is superseded here).

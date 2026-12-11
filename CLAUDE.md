@@ -32,13 +32,14 @@ run no build gate; CI agrees, running only `./test/run.sh --docs-only` on Linux 
 opt-in flag.
 
 Interface work is done when its checks pass: capture each designed state in light and dark and
-put the pairs in the pull request. Greg does not review each change ([D-25](DECISIONS.md)). Bright colour,
-its own palette (never Signalbox's yellow and near-black), and motion that means something:
-[SPEC.md](SPEC.md#ui).
+put the pairs in the pull request. Agents close slices when their checks pass ([D-25](DECISIONS.md))
+and close roadmap features once their required slices land ([D-34](DECISIONS.md)); Greg does not
+review each change. Bright colour, its own palette (never Signalbox's yellow and near-black), and
+motion that means something: [SPEC.md](SPEC.md#ui).
 
 ## Safety and evidence
 
-Never conflate passed tests, a whole gate, a verified remote landing and Greg's acceptance. A
+Never conflate passed tests, a whole gate and a verified remote landing. A
 skipped, timed-out or inconclusive check stays inconclusive. Adapters never read, copy or store
 provider tokens, and nothing here calls a model API directly.
 
