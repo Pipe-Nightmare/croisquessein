@@ -1,0 +1,87 @@
+Sources/CroisquesseinKit/Loop/Order.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 8-13,18-19,132-133,153
+DECISIONS.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1280-1323,1329-1336
+SLICES.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 141
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 166-167
+  s_bfb6fda0a9194a::t_6d82ec8b3ead7c 175
+Sources/CroisquesseinKit/Worktrees/Snapshotter.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 150
+Tests/Fixtures/leases/idle.json
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1
+Tests/Fixtures/bin/lease-status
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-28
+Sources/CroisquesseinKit/Sessions/SessionRecord.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 54-58,64-65,83-84,92,115-116,137-138
+Sources/CroisquesseinKit/Safety/RunawayMonitor.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-372
+Sources/CroisquesseinKit/Store/Migrations/M012Parked.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-20
+Sources/CroisquesseinKit/Store/Migrations/M013Runs.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-30
+ROADMAP.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 31
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1537-1579
+Sources/CroisquesseinKit/Sessions/ExitCapture.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 96-97,117-118,121,132-133
+Tests/Fixtures/streams/lease-wait.jsonl
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-3
+Tests/CroisquesseinKitTests/RunawayTests.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-494
+Sources/CroisquesseinKit/Safety/NoProgressRule.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-69
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 19-20
+Tests/Fixtures/scenarios/runaway-repeat.json
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-11
+Tests/Fixtures/leases/waiting.json
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-4
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 530-593,998-1000,1019
+Sources/CroisquesseinKit/Safety/ParkedItems.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-80
+Sources/CroisquesseinKit/Safety/RepetitionRule.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-37
+Sources/CroisquesseinKit/Adapters/CodexEventParser.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 83-85
+Sources/CroisquesseinKit/Adapters/LeaseStatusAdapter.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-166
+Tests/Fixtures/bin/README.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 84-91
+Tests/CroisquesseinKitTests/RunLoopTests.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 287,289,297
+LANES.md
+  s_bfb6fda0a9194a::t_5a10a0e580d780 32,60-64,78
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 98-104,139-140,148-149,163,227-240,319-320,505-528,602-603,610-611,620,691,700,900-922,1184-1185,1224-1317
+  s_bfb6fda0a9194a::t_ce45c460853db0 1318
+Sources/CroisquesseinKit/Adapters/ClaudeStreamParser.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 73-75
+Tests/Fixtures/scenarios/lease-wait.json
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-11
+Tests/Fixtures/streams/runaway-repeat.jsonl
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-15
+Tests/Fixtures/leases/holding.json
+  s_bfb6fda0a9194a::t_5a10a0e580d780 1-7
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_bfb6fda0a9194a::t_5a10a0e580d780 2,51-53,61,70,76-78,82,87-89,97,121-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3499d32d2ee80caed8289ef2411660132f873260",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
