@@ -1,0 +1,66 @@
+ROADMAP.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 30
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 29-35
+Sources/CroisquesseinKit/Adapters/ClaudeAdapter.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 79-81,85-86
+Tests/Fixtures/bin/claude
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 37-42
+Sources/CroisquesseinKit/Adapters/CodexAdapter.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 78-79,81
+Tests/Fixtures/bin/README.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 33
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 186,230,626-649
+  s_bfb6fda0a9194a::t_86f587b5263652 650
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 1191-1227
+Sources/CroisquesseinKit/Handoff/HandoffBundle.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 1-127
+Tests/Fixtures/scenarios/handoff-claude-to-codex.json
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 1-18
+Tests/Fixtures/streams/codex-resume.jsonl
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 1-10
+DECISIONS.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 953-994
+Tests/CroisquesseinKitTests/ClaudeAdapterTests.swift
+  s_bfb6fda0a9194a::t_3b8394cd7851d8 37-38
+Sources/croisquessein-dev/RunCommand.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 15,56-59,89-94
+  s_bfb6fda0a9194a::t_abca7328a5aaa6 95
+LANES.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 37,48-49,62
+Sources/CroisquesseinKit/Handoff/Resume.swift
+  s_bfb6fda0a9194a::t_efcea9e9f17c26 1-162
+Tests/CroisquesseinKitTests/HandoffTests.swift
+  s_bfb6fda0a9194a::t_e307d19cfd8e4b 1-148,150-179,181-224,227-279
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 149,180,225-226
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_c12f4b9259469b 14
+SLICES.md
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 140
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_8c4e4e701e8459 562-604
+Tests/CroisquesseinKitTests/CodexAdapterTests.swift
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 33-35
+Tests/Fixtures/bin/codex
+  s_bfb6fda0a9194a::t_31977fcf0b36f0 37-42
+Sources/CroisquesseinKit/Store/Migrations/M007Handoffs.swift
+  s_bfb6fda0a9194a::t_a6562f3939d431 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8de4e3157edba7fef0c97874c039f75944e1fd53",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
