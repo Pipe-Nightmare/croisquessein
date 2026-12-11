@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "now": "2026-12-10T14:12:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": true },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-10T14:10:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:10:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 62, "resetsAt": "2026-12-10T17:00:00Z" },
+            { "window": "weekly", "usedPercent": 41, "resetsAt": "2026-12-14T09:00:00Z" }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-10T14:05:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:05:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 72, "resetsAt": "2026-12-10T16:30:00Z" },
+            { "window": "weekly", "usedPercent": 20, "resetsAt": "2026-12-15T12:00:00Z" }
+          ]
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code", "status": "configured",
+        "lastRun": "2026-12-10T09:00:00Z", "nextAllowed": "2026-12-10T09:30:00Z"
+      },
+      {
+        "provider": "codex", "status": "configured",
+        "lastRun": "2026-12-10T14:00:00Z", "nextAllowed": "2026-12-10T14:30:00Z"
+      }
+    ]
+  },
+  "rules": {
+    "usage": {
+      "codex": { "reservePercent": 70, "weeklyPacing": true, "fiveHourCapacityGuess": 1200000 }
+    },
+    "limits": {
+      "codex": { "maxMinutes": 90, "maxTurns": 200 }
+    },
+    "sheet": "codex"
+  }
+}

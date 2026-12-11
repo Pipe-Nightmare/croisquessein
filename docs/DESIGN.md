@@ -267,6 +267,26 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
   --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
 ```
 and the same with `--appearance dark` give the hand-off's frame strips; `handoff-failed.json` draws no token.
+
+Each card also carries its **rules** (S-57, `AccountRulesSheet.swift`). Every window's bar has the reserve's mark across
+it in `textPrimary`, and under the workers a list names the reserve, the maximum length, the maximum turns and the
+child-agent limit; an unset limit reads "not set" in `textSecondary`, never a made-up default. A paused account shows a
+banner on `raised` with the `statusWaiting` pause symbol, "Paused" and "No new work; running sessions carry on". Pause
+or Resume, Set rules and Run canary close the card as calm capsules on `raised`, stacked where a locale's words do not
+fit side by side. Inside S-13's 30-minute limit Run canary is dimmed and the line under it reads "Next canary at 14:30,
+in 18 minutes". Set rules opens a sheet on `surface` with the reserve, weekly pacing, both capacity guesses, the
+maximum length in minutes (lease waits not counted), the maximum turns and the child-agent limit, and a note that
+changes apply from the next eligibility decision and never stop a running session. It edits the same stored values as
+Settings → Account rules, and the session limits S-24 keeps in `runaway.settings`
+([D-52](../DECISIONS.md)). The buttons call the window's `accountActions`; without them they are dimmed. A state file
+names the rules in its `rules` part, and `rules.sheet` draws that account's sheet open over the dimmed cards, since a
+capture cannot press a button.
+```sh
+swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state/accounts-rules.json \
+  --appearance light --out /tmp/captures
+```
+and the same with `--appearance dark` give the rules capture pair: Claude Code paused, Codex's sheet open at a 70%
+reserve, 90 minutes and 200 turns.
 ## The sessions
 The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/)) draws the snapshot's `SessionsState` alone, one
 row per session in the engine's order, newest first. Each row wears its account's role down its leading edge and on
