@@ -1,0 +1,91 @@
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 39-40,122,200-204
+  s_bfb6fda0a9194a::t_4f092cdb0c6958 205-206
+DECISIONS.md
+  s_bfb6fda0a9194a::t_1b913d55901807 852-900
+Tests/Fixtures/scenarios/claude-receipt.json
+  s_bfb6fda0a9194a::t_1b913d55901807 1-18
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 27
+Tests/CroisquesseinKitTests/ExitCaptureTests.swift
+  s_bfb6fda0a9194a::t_94b1958ce1e943 1-43,45-52,54,57-59,61-248,251-292,294-318
+  s_bfb6fda0a9194a::t_1b913d55901807 44,53,55-56,60,249-250,293
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_29080958381842 590-625
+  s_bfb6fda0a9194a::t_1b913d55901807 189,233
+Sources/CroisquesseinKit/Adapters/CodexEventParser.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 13-14,110-111
+Tests/CroisquesseinKitTests/CodexEventParserTests.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 48,122
+Sources/CroisquesseinKit/Sessions/SessionRecord.swift
+  s_bfb6fda0a9194a::t_e49f33e9e51006 1-186
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_bfb6fda0a9194a::t_1b913d55901807 4-255
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_1b913d55901807 1080-1124
+Sources/CroisquesseinKit/Sessions/ExitCapture.swift
+  s_bfb6fda0a9194a::t_3ea3afd2629403 236-237
+  s_bfb6fda0a9194a::t_9f0ab03baf1d8f 1-12,16-21,25-27,29-31,33-35,37-43,45-59,67-68,70-235,238-260
+  s_bfb6fda0a9194a::t_1b913d55901807 13-15,22-24,28,32,36,44,60-66,69
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 45-46,88-89,97-98,114
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 94,147,161,172
+Sources/CroisquesseinKit/Sessions/SessionEvent.swift
+  s_bfb6fda0a9194a::t_44dd1df8b1d7a7 179-180
+Sources/CroisquesseinUI/Settings/RunSettingsSection.swift
+  s_bfb6fda0a9194a::t_62e3abab4d54fd 46-94
+Sources/CroisquesseinKit/Runs/RunFolder.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 1-96
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 54-58
+  s_bfb6fda0a9194a::t_299216f8b4b908 264-277,770,891
+  s_bfb6fda0a9194a::t_da12d7d07ec230 152-159
+  s_bfb6fda0a9194a::t_ae00bc8b7b533d 345-347
+  s_bfb6fda0a9194a::t_2f73f340d0e903 426-429,431-432,436-458
+  s_bfb6fda0a9194a::t_63cd141d01e252 767-769
+  s_bfb6fda0a9194a::t_8afd415458c855 771
+  s_bfb6fda0a9194a::t_6398e0cf233627 888-890
+  s_bfb6fda0a9194a::t_bf376f783411d7 892
+Sources/CroisquesseinKit/Adapters/AgentAdapter.swift
+  s_bfb6fda0a9194a::t_f7609a4e298fed 40-42,50,58,64-65,68,72,80
+Sources/croisquessein-dev/RunCommand.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 15-16,38-39,79-84
+  s_bfb6fda0a9194a::t_5852e62a1011ec 85
+Sources/CroisquesseinKit/Worktrees/Snapshotter.swift
+  s_bfb6fda0a9194a::t_5518f4d9c0016b 148-150
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_db32b711d9a479 13
+Sources/CroisquesseinKit/Adapters/ClaudeStreamParser.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 18-19
+  s_bfb6fda0a9194a::t_b70c93039c8c10 117,121-127
+  s_bfb6fda0a9194a::t_f403a72a3ef540 128-129
+LANES.md
+  s_bfb6fda0a9194a::t_1b913d55901807 33-35,37,45-46,59
+ROADMAP.md
+  s_bfb6fda0a9194a::t_1b913d55901807 30
+SLICES.md
+  s_bfb6fda0a9194a::t_1b913d55901807 139
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_1b913d55901807 22,73
+Tests/Fixtures/streams/claude-with-receipt.jsonl
+  s_bfb6fda0a9194a::t_1b913d55901807 1-9
+Sources/CroisquesseinKit/Store/Migrations/M006Sessions.swift
+  s_bfb6fda0a9194a::t_7a1d20628a7d89 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f34ca40c7041547accfe7e95ac00287a0328a192",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
