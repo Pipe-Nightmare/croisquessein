@@ -12,11 +12,15 @@ extension Scenario {
             public var receipt: String
             /// Whether the worker pushed its commit to the origin's `master`. Default false.
             public var pushed: Bool?
+            /// The paths, from the repository's root, the worker's one commit changes (S-73's held
+            /// results). Absent: `<item>.md`. Empty: the worker commits nothing.
+            public var files: [String]?
 
-            public init(item: String, receipt: String, pushed: Bool? = nil) {
+            public init(item: String, receipt: String, pushed: Bool? = nil, files: [String]? = nil) {
                 self.item = item
                 self.receipt = receipt
                 self.pushed = pushed
+                self.files = files
             }
         }
 
@@ -87,9 +91,18 @@ enum OutcomeScenario {
             let base = try await queue.first { $0.id == worker.item }.asyncMap(outcomes.stackBase(for:)) ?? .originMaster
             let record = try await repository.manager.worktree(for: worker.item, in: repository.clone, base: base)
             let worktree = URL(fileURLWithPath: record.path, isDirectory: true)
-            try Data("Work for \(worker.item).\n".utf8).write(to: worktree.appendingPathComponent("\(worker.item).md"))
-            try await repository.git.run(["add", "\(worker.item).md"], in: worktree)
-            try await repository.git.run(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "Do \(worker.item)"], in: worktree)
+            let files = worker.files ?? ["\(worker.item).md"]
+            for path in files {
+                let file = worktree.appendingPathComponent(path)
+                try FileManager.default.createDirectory(
+                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data("Work for \(worker.item).\n".utf8).write(to: file)
+            }
+            if !files.isEmpty {
+                try await repository.git.run(["add", "--"] + files, in: worktree)
+                try await repository.git.run(
+                    ["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "Do \(worker.item)"], in: worktree)
+            }
             if worker.pushed == true {
                 try await repository.git.run(["push", "--quiet", "origin", "HEAD:master"], in: worktree)
             }
