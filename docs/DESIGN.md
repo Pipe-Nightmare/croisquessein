@@ -179,6 +179,27 @@ swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/bo
 and the same with `--appearance dark`, and with `board-empty.json` and no `--focus`, give the
 board's capture pairs.
 
+## The Config view
+
+The Config view ([`Config/`](../Sources/CroisquesseinUI/Config/)) draws `ConfigState` alone and
+sets the pattern later views follow: one calm ground, panels on `surface`, every state a symbol in
+a status role and a word. The source panel shows the folder the latest render read, its commit
+and whether it was clean (`statusLanded`), dirty or outside git (`statusWaiting`). Each tool has
+a card with its account hue beside its name, its status, its render line (written, refused with
+the reason and path in `statusAttention`, failed in `statusFailed`) and its canary (passed,
+failed, due or not run, when it last ran and when the next may start, all from the snapshot's
+`now`). An unconfigured tool sorts first and is the only card in `statusAttention`, down its
+edge and round it; nothing else on the view is loud, and there is no modal. Re-render and
+Re-run canaries are capsules on `raised`, which cannot be pressed until the window passes the
+engine's actions ([D-35](../DECISIONS.md)).
+
+```sh
+swift run croisquessein-dev capture --view config --state Tests/Fixtures/state/config-mixed.json \
+  --appearance light --out /tmp/captures
+```
+
+and the same with `--appearance dark` give the Config view's capture pair.
+
 ## The accounts
 
 The Accounts view ([`Accounts/`](../Sources/CroisquesseinUI/Accounts/)) draws one card per account, side by side,
@@ -191,7 +212,7 @@ the account's role on a `raised` track, and "Resets in 2 hours"; a window with n
 the track alone. A cooling account carries a banner on `raised` with the `statusCooling` snowflake, the word and
 "Back at 16:30, in 1 hour, 30 minutes", a ring in `statusCooling`, and its cooled window's bar in that role. Every
 countdown comes from the snapshot's `now`; without one a card shows the moment instead
-([D-35](../DECISIONS.md)). Workers in use count the running sessions S-35 will pass in. Each card publishes its
+([D-36](../DECISIONS.md)). Workers in use count the running sessions S-35 will pass in. Each card publishes its
 centre under `AccountAnchorKey`, keyed by `AccountAnchor` (`account.claude-code`, `account.codex`, also its
 accessibility identifier), for S-34's drops and S-38's hand-off.
 

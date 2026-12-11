@@ -850,7 +850,34 @@ to `not-required`, closing F-01, F-02, F-03 and F-06 immediately, and v1.1.0's u
 [CLAUDE.md](CLAUDE.md), [docs/README.md](docs/README.md), and [D-25](#d-25--who-accepts-a-designed-view--resolved) (its
 clause keeping feature acceptance separate is superseded here).
 
-## D-35 · Where do the Accounts cards' workers in use come from before the sessions state lands, and what does a card show without a "now"? — UNATTENDED AGENT DECISION
+## D-35 · How do the Config view's buttons reach the engine, and how does it read a refused target? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Re-render and Re-run canaries call a `ConfigActions` value the window puts in the
+> environment; `ConfigEngineActions` calls S-14's `ConfigPipeline.render()` and S-13's `CanaryChecker.check(_:)` for
+> each tool, which keeps the 30-minute limit. Until the window is given the engine's actions the buttons cannot be
+> pressed, and a capture draws them as they look with an engine behind them. The view reads a refused target's path and
+> refusal from S-14's reason text, `not rendered: <path> is <refusal>`, instead of a new field on `ConfigState`.
+**Context.** S-15's brief asks for Re-render and Re-run canaries "acting on S-14's pipeline and S-13's canary", tested
+with fakes, and for a refused target to show "not written by Croisquessein" with the target path. Its Owns lists only
+the Config view's own files and its catalog line. The app's window still draws `MainWindow()` from an empty snapshot,
+as it has since the board landed, and the service protocol has no request for a render or a canary; both are
+FOUNDATION's files. `TargetState` (CONFIG's) carries the refusal only inside its `reason` string.
+**Options considered.** For the buttons: (1) an actions protocol in the environment, unset in the app until the window
+reads live state (chosen); (2) new `ServiceRequest` cases and `RunService` handlers now, which change FOUNDATION's
+protocol outside this slice's Owns; (3) buttons that do nothing when pressed, which hides that nothing happened. For
+captures: (a) draw the buttons enabled (chosen), as `--focus` stands in for the pointer; (b) draw them dimmed, which
+pictures a window with no engine rather than the view. For the refusal: (i) parse S-14's fixed reason format
+(chosen); (ii) add a path and refusal to `TargetState`, a change to CONFIG's state file outside this slice.
+**Reasons.** (1) and (i) touch only INTERFACE's files and are undone by deleting them; the engine actions are tested
+against a real pipeline and checker. A dimmed button with help text says plainly that the window cannot act yet.
+**Consequences.** In the running app the Config view shows "No render yet" and both tools "Not rendered yet", with the
+buttons dimmed, until the window reads the service's state and passes `ConfigEngineActions`. A change to S-14's reason
+wording shows a refusal as a failure with the whole reason, never hides it.
+**Affected items.** S-15; S-56 (adds commit history to this view); whichever slice first gives the window live state
+(passes `\.configActions`).
+**Reconsider** when the window reads the service's state, or when `TargetState` gains a structured refusal.
+
+## D-36 · Where do the Accounts cards' workers in use come from before the sessions state lands, and what does a card show without a "now"? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** `AccountsViewModel` counts workers in use from an optional list of
 > `AccountSession` values (an account and whether the session is running) that the caller passes, and nothing passes

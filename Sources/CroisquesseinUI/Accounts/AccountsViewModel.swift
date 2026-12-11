@@ -3,7 +3,7 @@ import Foundation
 
 /// A session Croisquessein has on an account, as the Accounts cards count it. The sessions state
 /// arrives with S-35, which passes its sessions in; until then the cards are given none
-/// ([D-35](DECISIONS.md)).
+/// ([D-36](DECISIONS.md)).
 public struct AccountSession: Equatable, Sendable {
     public let provider: Provider
     /// True while the session's process is live: not stopped, parked or finished.
