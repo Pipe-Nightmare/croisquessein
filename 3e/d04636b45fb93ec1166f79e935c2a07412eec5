@@ -1,0 +1,41 @@
+Sources/CroisquesseinKit/Dispatch/DecisionLog.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 5-6,31-32,36,45-51,61,73-78,82,93-97,121-122,127,162,164,166-169,173,177-178,180,187,192-193,196
+Sources/CroisquesseinKit/Dispatch/DecisionInputs.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 1-309
+ROADMAP.md
+  s_bfb6fda0a9194a::t_cd28e40e82af15 43
+Sources/CroisquesseinKit/Store/Migrations/M015DecisionInputs.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 1-7
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 22
+DECISIONS.md
+  s_bfb6fda0a9194a::t_cd28e40e82af15 1324-1359
+Tests/CroisquesseinKitTests/DecisionInputsTests.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 1-272
+SLICES.md
+  s_bfb6fda0a9194a::t_cd28e40e82af15 198
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_cd28e40e82af15 949,960
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_cd28e40e82af15 1863-1897
+Sources/CroisquesseinKit/Dispatch/Dispatcher.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 99,135-137,139-149,153-154,157,159,163-164,180-192,211,229,231-234,237,240-241,246-250,258,261-272,297-298,310-311
+Tests/CroisquesseinKitTests/DispatcherTests.swift
+  s_bfb6fda0a9194a::t_cd28e40e82af15 133-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3ed04636b45fb93ec1166f79e935c2a07412eec5",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
