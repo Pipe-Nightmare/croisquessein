@@ -1,0 +1,43 @@
+Sources/CroisquesseinUI/Sessions/SessionsView.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-125
+Tests/CroisquesseinUITests/SessionsViewModelTests.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-354
+Tests/Fixtures/state/sessions-live.json
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-89
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_cc13b419362e55 240-259
+LANES.md
+  s_bfb6fda0a9194a::t_cc13b419362e55 36,56,68
+Sources/CroisquesseinUI/Sessions/SessionRow.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-211
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_cc13b419362e55 1508-1536
+Sources/CroisquesseinUI/Resources/Sessions.xcstrings
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-1050
+Sources/CroisquesseinUI/Sessions/SessionsViewModel.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 1-223
+Sources/CroisquesseinKit/Snapshot/SessionsState.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 5-6,53-67,69-73,77-83,85-169
+Sources/CroisquesseinUI/Capture/ViewCatalog.swift
+  s_bfb6fda0a9194a::t_cc13b419362e55 45
+SLICES.md
+  s_bfb6fda0a9194a::t_cc13b419362e55 153
+ROADMAP.md
+  s_bfb6fda0a9194a::t_cc13b419362e55 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3348b35468ed49060fd65f3540b9e2a4393e5703",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
