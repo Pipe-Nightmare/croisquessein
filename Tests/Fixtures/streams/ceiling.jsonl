@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","session_id":"fixture-ceiling-1","model":"claude-fixture-1","cwd":"/fixture/worktree","tools":["Bash"],"uuid":"c-01"}
+{"type":"assistant","session_id":"fixture-ceiling-1","parent_tool_use_id":null,"uuid":"c-02","message":{"id":"msg_c1","type":"message","role":"assistant","content":[{"type":"text","text":"Working through the migration file by file."}],"usage":{"input_tokens":200,"output_tokens":30,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+#hang

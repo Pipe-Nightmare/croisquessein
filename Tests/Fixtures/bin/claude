@@ -25,6 +25,13 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
     '#ignore-sigint') trap '' INT ;;
     '#hang') exec /bin/sleep 86400 ;;
+    '#spawn '*)
+      # Starts N child processes named like this CLI in its own process group, each sleeping until
+      # signalled; SIGINT still ends them, as bash would otherwise ignore it in a background job (S-24).
+      for ((child = 0; child < ${line#'#spawn '}; child++)); do
+        (exec -a "$name" /usr/bin/perl -e '$SIG{INT} = "DEFAULT"; sleep 600') > /dev/null 2>&1 &
+      done
+      ;;
     '#env '*)
       for variable in ${line#'#env '}; do
         if [[ -n "${!variable+set}" ]]; then

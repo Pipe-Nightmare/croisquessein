@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","session_id":"fixture-runaway-spawn-1","model":"claude-fixture-1","cwd":"/fixture/worktree","tools":["Bash","Task"],"uuid":"p-01"}
+#spawn 3
+{"type":"assistant","session_id":"fixture-runaway-spawn-1","parent_tool_use_id":null,"uuid":"p-02","message":{"id":"msg_p1","type":"message","role":"assistant","content":[{"type":"text","text":"Starting three helper agents to split the work."}],"usage":{"input_tokens":200,"output_tokens":30,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+#hang

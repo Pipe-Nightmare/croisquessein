@@ -575,6 +575,33 @@ starts the quiet period again. When a rule fires, the session is stopped cleanly
 rule and lease use, snapshotted, logged and parked in the store's `parked` table; the order skips a parked item with
 `parked: <rule>` until a human acts ([D-46](../DECISIONS.md)).
 
+S-24 adds four rules to the same checks, each stopping through the same park path ([D-51](../DECISIONS.md)):
+
+- **Burn rate.** The session's tokens a minute since it started, above three times its account's normal rate (the
+  runaway settings' `burnMultiple`). Normal is the median rate of the account's last 20 completed sessions that ran a
+  minute or more and spent tokens; with fewer than 5 the rule reads `learning: n of 5 completed sessions` and never
+  fires.
+- **Child agents.** The agent CLIs below the session's process group, against the account's `maxChildAgents`. A
+  descendant is any process in the group, or any process whose parent is one; it is an agent when its first or second
+  argument's last path component is `claude` or `codex`. They are read with `/bin/ps -axww -o pid=,ppid=,pgid=,args=`
+  (`PATH` and `LC_ALL` only), read only, and only while a maximum is set; a listing that fails skips that check.
+- **Maximum length and maximum turns.** The account's `maxMinutes` of wall clock, less every check interval whose
+  reading showed a lease waited on, and its `maxTurns`, a turn being one tool call.
+
+Each limit lives in the runaway settings' `accounts`, by provider, and starts unset: an unset limit never fires and
+reads `not set`. A scenario's `runaway` takes `burnMultiple`, the scenario account's `limits` and a `history` of
+completed sessions (`tokens`, `minutes`), and the export's `runaways` lists every rule's reading as `rules`:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-burn.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-spawn.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/ceiling.json --export <tmp>/out.json
+```
+
+The exports show `burn rate` at the first check (3100 tokens a minute against a normal 1000), `child agents` at the
+first check (three `claude` children against a maximum of 2), and `maximum length` at the eleventh (11 minutes against
+10). The fake CLIs' `#spawn N` directive starts the children.
+
 **Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
 and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
 ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#lease-status-command)). The fixtures in
