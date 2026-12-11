@@ -69,6 +69,14 @@ import Foundation
 /// `capacityLog` records each account's windows and capacity profile after every `readUsage` and
 /// `run` step.
 ///
+/// A `drop` step (S-34) drops a queue row on an account, as the board's drag does: the fixture
+/// `queue` in `bin` prints the step's queue file as the work source, and `Dispatcher` checks the
+/// order and the account, takes the lease, makes the item's worktree in the scratch repository,
+/// writes the brief from the scenario's `prompts` and launches the account's fake CLI there,
+/// replaying the step's stream to its exit. Both accounts have passed their canary, and the
+/// scenario's `paused` accounts are paused. The export's `drops` holds each drop's outcome, and
+/// `decisions` the run folder's decision log after the last step.
+///
 /// An `outcomes` step (S-41, `OutcomeScenario.swift`) acts on fixture receipts, each in its own
 /// item's worktree in the scratch repository, then follows the merge queue once. The export's
 /// `outcomes` holds every step taken with its reason, and `repairs` the repair items made.
@@ -94,13 +102,15 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var handoff: HandoffStep?
         /// The stream a `run` step replays instead of the scenario's (S-29). Not a step of its own.
         public var stream: String?
+        /// Drops a queue row on an account (S-34).
+        public var drop: DropStep?
         /// Acts on fixture receipts' outcomes (S-41).
         public var outcomes: OutcomesStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
-            stream: String? = nil, outcomes: OutcomesStep? = nil
+            stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -115,7 +125,23 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.readRemoteCI = readRemoteCI
             self.handoff = handoff
             self.stream = stream
+            self.drop = drop
             self.outcomes = outcomes
+        }
+    }
+
+    /// A `drop` step (S-34): the queue file the fixture `queue` command prints, the row dropped,
+    /// the account it is dropped on and the stream that account's fake CLI replays.
+    public struct DropStep: Codable, Equatable, Sendable {
+        public var queue: String
+        public var item: String
+        public var account: Provider
+        public var stream: String
+        public init(queue: String, item: String, account: Provider, stream: String) {
+            self.queue = queue
+            self.item = item
+            self.account = account
+            self.stream = stream
         }
     }
 
@@ -193,6 +219,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     /// The config source commit the account's last render recorded, for a captured session to
     /// read (S-14's render rows). Absent: no render.
     public var configCommit: String?
+    /// Settings → Prompts for `drop` steps (S-34). Absent: no template, so every drop is refused.
+    public var prompts: PromptSettings?
     public var steps: [Step]
 }
 
@@ -323,6 +351,37 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// The repair items the merge queue's rejections made (S-41). Absent without an `outcomes` step.
     public var repairs: [RepairItem]? = nil
 
+    /// Each `drop` step (S-34). Absent when the scenario has none.
+    public var drops: [DropStepRecord]? = nil
+    /// The run folder's decision log after the last step (S-34). Absent without `drop` steps.
+    public var decisions: [Decision]? = nil
+
+    /// A `drop` step's result (S-34).
+    public struct DropStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var item: String
+        public var account: Provider
+        /// `started` or `refused`.
+        public var outcome: String
+        /// Every reason a refused drop started nothing; empty when it started.
+        public var refusals: [String]
+        /// The item's worktree, relative to the scratch folder, and its branch and base.
+        public var worktree: String?
+        public var branch: String?
+        public var baseCommit: String?
+        /// The brief's file, relative to the runs folder, and its text.
+        public var briefFile: String?
+        public var brief: String?
+        /// What the account's fake CLI recorded: `cwd: <folder>`, then its prompt.
+        public var prompt: String?
+        /// The logged decision's line, such as `S-14 → Codex, chosen by hand`.
+        public var decision: String?
+        /// The departure from the order the work source logged, when the row was not its next.
+        public var departure: String?
+        /// The item's live lease after the step, or nil when it holds none.
+        public var lease: ItemLease?
+    }
+
     /// A `handoff` step's result (S-22).
     public struct HandoffStepRecord: Codable, Equatable, Sendable {
         public var step: String
@@ -393,13 +452,15 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case missingForRemoteCI(String)
     /// A `handoff` step needs a captured `run` step for the scenario's item before it.
     case nothingToHandOff(index: Int)
+    /// A `drop` step names a row its queue file does not hold.
+    case badDrop(index: Int)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI and handoff"
+                + "start, stop, edit, exit, readRemoteCI, handoff and drop"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -407,6 +468,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
         case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
         case .nothingToHandOff(let index): "step \(index + 1) hands off an item, but no captured run step ran it"
+        case .badDrop(let index): "step \(index + 1) drops an item its queue file does not hold"
         }
     }
 }
@@ -472,12 +534,14 @@ public struct ScenarioRunner: Sendable {
             usageStore = store
             return store
         }
+        var drops: [ScenarioExport.DropStepRecord] = []
+        var dropBench: (ledger: Ledger, source: WorkSource)?
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
-                step.readRemoteCI != nil, step.handoff != nil, step.outcomes != nil,
+                step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -662,6 +726,63 @@ public struct ScenarioRunner: Sendable {
                     prompt: try? String(
                         contentsOf: home.appendingPathComponent("\(handoff.account.executableName)-prompt.txt"),
                         encoding: .utf8)))
+            } else if let drop = step.drop {
+                let label = "drop \(drop.item) on \(drop.account.rawValue)"
+                steps.append(.init(step: label, clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                if dropBench == nil {
+                    dropBench = try await Self.dropBench(scenario, store: repository.manager.store, runner: runner,
+                                                         clock: clock, home: home)
+                }
+                guard let (ledger, source) = dropBench else { continue }
+                let command = [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent("queue"),
+                               folder.appendingPathComponent(drop.queue)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                await source.update(WorkSourceSettings(queueCommand: command))
+                guard let item = await source.refresh().items.first(where: { $0.id == drop.item }) else {
+                    throw ScenarioError.badDrop(index: index)
+                }
+                var next = scenario
+                next.account = drop.account
+                next.stream = drop.stream
+                next.prompt = scenario.prompt ?? ""
+                let (adapter, executable) = try self.adapter(
+                    for: next, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                let clone = repository.clone
+                let dispatcher = Dispatcher(
+                    store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
+                    adapters: [adapter], checkout: { _ in clone },
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                let startedAt = clock.now
+                let result = try await dispatcher.dispatch(item: item, account: drop.account, reason: .byHand)
+                var record = ScenarioExport.DropStepRecord(
+                    step: label, item: item.id, account: drop.account, outcome: "refused",
+                    refusals: result.refusals.map(\.description))
+                if let started = result.dispatched {
+                    let events = await started.session.allEvents()
+                    sessions.append(Self.record(
+                        request: started.request, executable: executable, adapter: adapter, events: events,
+                        startedAt: startedAt, endedAt: clock.now))
+                    let root = runsRoot.standardizedFileURL.path + "/"
+                    let briefPath = started.briefFile.standardizedFileURL.path
+                    record.outcome = "started"
+                    record.worktree = started.worktree.path.replacingOccurrences(of: scratch.path + "/", with: "")
+                    record.branch = started.worktree.branch
+                    record.baseCommit = started.worktree.baseCommit
+                    record.briefFile = briefPath.hasPrefix(root) ? String(briefPath.dropFirst(root.count)) : briefPath
+                    record.brief = started.brief
+                    record.prompt = try? String(
+                        contentsOf: home.appendingPathComponent("\(drop.account.executableName)-prompt.txt"),
+                        encoding: .utf8)
+                    record.decision = started.decision.line
+                    record.departure = started.departure?.description
+                }
+                record.lease = try await repository.manager.store.liveLease(item: item.id, repository: item.repository)
+                drops.append(record)
             } else if let outcomesStep = step.outcomes {
                 steps.append(.init(step: "outcomes", clock: clock.now))
                 if repository == nil {
@@ -750,7 +871,35 @@ public struct ScenarioRunner: Sendable {
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
-            capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs)
+            capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs,
+            drops: drops.isEmpty ? nil : drops,
+            decisions: drops.isEmpty ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)))
+    }
+
+    /// The ledger and work source `drop` steps dispatch through (S-34), over the scratch
+    /// repository's store: both accounts have passed their canary at the scenario's start, the
+    /// scenario's `paused` accounts are paused, and its `prompts` are Settings → Prompts.
+    private static func dropBench(
+        _ scenario: Scenario, store: Store, runner: any ProcessRunner, clock: ScenarioClock, home: URL
+    ) async throws -> (Ledger, WorkSource) {
+        let value = CanaryValue("cq-scenario")
+        for provider in Provider.allCases {
+            try await store.recordCanaryRender(value, for: provider, at: scenario.start)
+            try await store.recordCanaryResult(
+                CanaryResult(ranAt: scenario.start, asked: value.value, answer: value.value, passed: true, reason: nil),
+                for: provider)
+            try await store.setPaused(scenario.paused?.contains(provider) ?? false, for: provider)
+        }
+        try await store.setPromptSettings(scenario.prompts ?? PromptSettings())
+        let ledger = try await Ledger(store: store, sources: [], clock: clock)
+        return (ledger, WorkSource(settings: WorkSourceSettings(), runner: runner, clock: clock, home: home))
+    }
+
+    /// The decisions a run folder's log holds, or none when it has no log.
+    private static func decisions(in runFolder: RunFolder) throws -> [Decision] {
+        guard FileManager.default.fileExists(atPath: runFolder.url.appendingPathComponent(DecisionLog.fileName).path)
+        else { return [] }
+        return try DecisionLog.read(runFolder: runFolder.url)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.

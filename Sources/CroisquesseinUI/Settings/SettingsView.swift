@@ -25,6 +25,7 @@ public struct SettingsView: View {
             RemoteCISettingsSection(settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) }) // S-69
             AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
+            PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
             RunOutcomeSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) }) // S-41
         }
         .formStyle(.grouped)

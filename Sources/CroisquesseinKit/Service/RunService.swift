@@ -92,6 +92,7 @@ public actor RunService {
                 case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
                 case .setAccountRules(let rules): try await store.setAccountRules(rules)
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
+                case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
                 case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
                 }
             } catch {
@@ -146,6 +147,7 @@ public actor RunService {
         var remoteCI = RemoteCISettings()
         var rules = AccountRules()
         var capture = CaptureSettings()
+        var prompts = PromptSettings()
         var outcomes = OutcomeSettings()
         if let store, storeStatus == .open {
             do {
@@ -161,6 +163,7 @@ public actor RunService {
                 remoteCI = try await store.remoteCISettings()
                 rules = try await store.accountRules()
                 capture = try await store.captureSettings()
+                prompts = try await store.promptSettings()
                 outcomes = try await store.outcomeSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -172,6 +175,6 @@ public actor RunService {
             cliSearchPath: searchPath, configSettings: config, workSourceSettings: workSource,
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
-            accountRules: rules, captureSettings: capture, outcomeSettings: outcomes)
+            accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes)
     }
 }

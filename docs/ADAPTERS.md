@@ -787,10 +787,36 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
 
+## Dispatch by hand
+
+`Dispatcher` (`Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`) starts a queue row on the account it was dropped
+on ([SPEC.md → Manual dispatch](../SPEC.md#work-model-and-dispatcher), [D-42](../DECISIONS.md)). Choosing the account
+is S-37's; releasing the lease once the session's outcome is acted on is S-41's and S-42's.
+
+| | |
+| --- | --- |
+| **Checks** | All before anything is written, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), a live lease, a known main checkout, an adapter for the account, and a prompt template for the item's class |
+| **Lease** | One `leases` row per dispatch (`M009Decisions`); a partial unique index allows one live lease per repository and item, so an item cannot be dispatched twice while it runs. `Dispatcher.release(_:)` ends it |
+| **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Settings → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
+| **Launch** | The item's worktree (S-19), then the account's adapter `launch` there with the brief as its prompt |
+| **Decision** | `DecisionLog` (`Dispatch/DecisionLog.swift`): one `decisions` row and one line of `<run>/decisions.jsonl`, reading `S-14 → Codex, chosen by hand`. A departure from the order is also logged in the work source's `departures`. A refused drop logs nothing |
+
+In the app, a board card is dragged by its item's id and an account card takes the drop (`BoardDragDrop.swift`,
+`AccountDropTarget.swift`), calling the window's `dispatchActions`; a refused drop shows its reasons beside the card.
+A scenario's `drop` step does the same against the scratch repository:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/manual-drop.json --export <tmp>/out.json
+```
+
+prints `Codex S-14: completed`, `drop S-14 on codex: started in worktrees/repository-S-14 on croisquessein/S-14,
+brief runs/run-20261210T120000Z/S-14/brief-1.md`, the three refused drops with their reasons (its lease is held,
+paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
+
 ## Outcomes
 
 `Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
-record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-42](../DECISIONS.md)). Each step is
+record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-43](../DECISIONS.md)). Each step is
 stored, and an item's latest step is its state.
 
 **Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Settings → Runs →
@@ -828,7 +854,7 @@ every entry the queue holds, so no item id is passed on a command line:
 `blocker` and `log` may be absent. A newer format is refused whole, a bad row is refused and the rest kept, and a
 failing command throws `OutcomeError.mergeQueue`, changing nothing.
 
-**Store.** `M009Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
+**Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
 `OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
 time). A repair item lives in Croisquessein's store, never in a tracker.
 

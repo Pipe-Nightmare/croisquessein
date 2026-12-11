@@ -38,6 +38,8 @@ public final class MenuBarModel {
     public private(set) var environmentSettings = EnvironmentSettings()
     /// Settings → Runs, what a session's exit keeps (S-21).
     public private(set) var captureSettings = CaptureSettings()
+    /// Settings → Prompts (S-34).
+    public private(set) var promptSettings = PromptSettings()
     /// Settings → Runs, how an outcome is read (S-41).
     public private(set) var outcomeSettings = OutcomeSettings()
     /// Settings → Background service: starting the agent at login (S-59).
@@ -122,6 +124,7 @@ public final class MenuBarModel {
             remoteCISettings = answer.remoteCISettings
             accountRules = answer.accountRules
             captureSettings = answer.captureSettings
+            promptSettings = answer.promptSettings
             outcomeSettings = answer.outcomeSettings
         }
     }
@@ -205,6 +208,13 @@ public final class MenuBarModel {
     public func setCaptureSettings(_ settings: CaptureSettings) -> Task<Void, Never> {
         captureSettings = settings
         return write(.setCaptureSettings(settings)) {}
+    }
+
+    /// Takes Settings → Prompts at once, then stores it (S-34).
+    @discardableResult
+    public func setPromptSettings(_ settings: PromptSettings) -> Task<Void, Never> {
+        promptSettings = settings
+        return write(.setPromptSettings(settings)) {}
     }
 
     /// Takes Settings → Runs' outcome settings at once, then stores them (S-41).
