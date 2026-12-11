@@ -150,14 +150,25 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
 /// no countdown and the cards show the reset's time instead.
 public struct AccountsViewModel: Equatable, Sendable {
     public let cards: [AccountCardModel]
+    /// The remote CI card beside the accounts (S-71). It is not an account: no hue, no drops.
+    public let remoteCI: RemoteCICardModel
     public let now: Date?
 
-    public init(snapshot: CroisquesseinSnapshot, sessions: [AccountSession] = []) {
-        self.init(ledger: snapshot.ledger, config: snapshot.config, now: snapshot.now, sessions: sessions)
+    public init(
+        snapshot: CroisquesseinSnapshot, sessions: [AccountSession] = [],
+        remoteCIThreshold: Int = RemoteCICardModel.defaultThreshold
+    ) {
+        self.init(
+            ledger: snapshot.ledger, config: snapshot.config, now: snapshot.now, sessions: sessions,
+            remoteCI: snapshot.remoteCI, remoteCIThreshold: remoteCIThreshold)
     }
 
-    public init(ledger: LedgerState, config: ConfigState, now: Date?, sessions: [AccountSession] = []) {
+    public init(
+        ledger: LedgerState, config: ConfigState, now: Date?, sessions: [AccountSession] = [],
+        remoteCI: RemoteCIState = RemoteCIState(), remoteCIThreshold: Int = RemoteCICardModel.defaultThreshold
+    ) {
         self.now = now
+        self.remoteCI = RemoteCICardModel(state: remoteCI, now: now, threshold: remoteCIThreshold)
         cards = Provider.allCases.map { provider in
             let usage = ledger.account(provider) ?? AccountUsage(provider: provider)
             let windows = usage.windows.map { reading in
@@ -179,10 +190,104 @@ public struct AccountsViewModel: Equatable, Sendable {
         cards.first { $0.provider == provider }
     }
 
+    /// What an item may be dropped on (S-34): every account card's anchor, and never the remote
+    /// CI card, which has none.
+    public var dropTargets: [AccountAnchor] { cards.map(\.anchor) }
+
     static func remaining(until date: Date?, now: Date?) -> TimeInterval? {
         guard let date, let now else { return nil }
         // The ledger keeps times to the millisecond; so does the countdown, so it is exact.
         return max(0, (date.timeIntervalSince(now) * 1000).rounded() / 1000)
+    }
+}
+
+/// A runner kind whose queue is over the threshold: S-04's waiting role and symbol, and the word
+/// "Saturated". Never colour alone.
+public struct RemoteCISaturation: Equatable, Sendable {
+    public let status: StatusRole = .waiting
+    public let wordKey = "accounts.remoteCI.saturated"
+    public var role: PaletteRole { status.role }
+    public var symbol: String { status.symbol }
+}
+
+/// One runner kind as the remote CI card draws it.
+public struct RemoteCIKindModel: Identifiable, Equatable, Sendable {
+    public let name: String
+    public let running: Int
+    public let queued: Int
+    /// The oldest queued job's wait when the reading was taken; nil with nothing queued.
+    public let oldestWait: TimeInterval?
+    /// Set while more jobs are queued than the threshold; nil for a kind under it, idle included.
+    public let saturation: RemoteCISaturation?
+
+    public var id: String { name }
+}
+
+/// Remote CI's running and queued jobs per runner kind, from S-69's `RemoteCIState`, with where
+/// they came from and how old they are, or "no data". It reads like an account card but is not
+/// one: it has no hue, no anchor and no actions.
+public struct RemoteCICardModel: Equatable, Sendable {
+    /// SPEC's "longer than a threshold": S-70's default of 5 queued jobs, until S-70 makes it a
+    /// setting and passes it in ([D-37](DECISIONS.md)).
+    public static let defaultThreshold = 5
+
+    /// How current the figures are.
+    public enum Freshness: Equatable, Sendable {
+        /// The last read succeeded; its age at the snapshot's "now", nil without one.
+        case fresh(age: TimeInterval?)
+        /// The command has failed since the kept reading: its age and the failure.
+        case stale(age: TimeInterval?, failure: String)
+        /// There are no figures at all, and why. Never zero.
+        case noData(NoData)
+    }
+
+    public enum NoData: Equatable, Sendable {
+        /// No remote CI command is set.
+        case notSet
+        /// Set, and not read yet.
+        case notRead
+        /// The command has never given a good answer.
+        case failed(String)
+    }
+
+    public let freshness: Freshness
+    /// When the kept reading was taken; nil with no data.
+    public let observedAt: Date?
+    /// In the command's order; empty with no data.
+    public let kinds: [RemoteCIKindModel]
+    public let threshold: Int
+
+    public init(state: RemoteCIState, now: Date?, threshold: Int = RemoteCICardModel.defaultThreshold) {
+        self.threshold = threshold
+        let readings = state.runnerKinds(at: now)
+        kinds = readings.compactMap { reading in
+            guard let queued = reading.queued else { return nil }
+            return RemoteCIKindModel(
+                name: reading.name, running: reading.running ?? 0, queued: queued, oldestWait: reading.oldestWait,
+                saturation: queued > threshold ? RemoteCISaturation() : nil)
+        }
+        observedAt = state.reading?.observedAt
+        let age = now.flatMap { state.age(at: $0) }
+        let failure = state.read.failure?.description ?? ""
+        if state.reading != nil {
+            freshness = state.read.status == .stale ? .stale(age: age, failure: failure) : .fresh(age: age)
+        } else {
+            switch state.read.status {
+            case .notSet: freshness = .noData(.notSet)
+            case .failed, .stale: freshness = .noData(.failed(failure))
+            case .notRead, .fresh: freshness = .noData(.notRead)
+            }
+        }
+    }
+
+    public var hasData: Bool {
+        if case .noData = freshness { return false }
+        return true
+    }
+
+    /// The kind called `name`, if the reading lists it.
+    public func kind(_ name: String) -> RemoteCIKindModel? {
+        kinds.first { $0.name == name }
     }
 }
 
@@ -270,5 +375,70 @@ public enum AccountsStrings {
     /// "Configured", "Unconfigured", "Canary due", "No canary yet".
     public static func config(_ status: AccountConfigStatus, bundle: Bundle? = nil) -> String {
         string(status.wordKey, bundle: bundle)
+    }
+
+    // MARK: Remote CI (S-71)
+
+    /// "12 jobs queued", with each locale's plural forms.
+    public static func jobsQueued(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: string("accounts.remoteCI.queued", bundle: bundle), locale: locale, count)
+    }
+
+    /// "1 job running", with each locale's plural forms.
+    public static func jobsRunning(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: string("accounts.remoteCI.running", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Oldest wait 25 minutes", or "Nothing waiting".
+    public static func oldestWait(_ kind: RemoteCIKindModel, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let wait = kind.oldestWait else { return string("accounts.remoteCI.nothingWaiting", bundle: bundle) }
+        return String(format: string("accounts.remoteCI.oldestWait", bundle: bundle), locale: locale,
+                      age(wait, locale: locale))
+    }
+
+    /// "Saturated".
+    public static func saturated(_ saturation: RemoteCISaturation, bundle: Bundle? = nil) -> String {
+        string(saturation.wordKey, bundle: bundle)
+    }
+
+    /// The source tag: "reported", "stale" or "no data".
+    public static func remoteCISource(_ card: RemoteCICardModel, bundle: Bundle? = nil) -> String {
+        switch card.freshness {
+        case .fresh: string("accounts.source.reported", bundle: bundle)
+        case .stale: string("accounts.remoteCI.stale", bundle: bundle)
+        case .noData: string("accounts.source.none", bundle: bundle)
+        }
+    }
+
+    /// The line under the title: "Read 2 minutes ago", "Stale: read 2 hours, 48 minutes ago",
+    /// "No remote CI command set", "Not read yet" or "The command has never answered". Without a
+    /// "now", a reading's moment: "Read at 14:12".
+    public static func remoteCIStatus(
+        _ card: RemoteCICardModel, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        func read(_ key: String, _ age: TimeInterval?) -> String {
+            if let age {
+                return String(format: string(key, bundle: bundle), locale: locale, self.age(age, locale: locale))
+            }
+            let at = card.observedAt.map { moment($0, now: now, locale: locale, timeZone: timeZone) } ?? ""
+            return String(format: string(key + "At", bundle: bundle), locale: locale, at)
+        }
+        switch card.freshness {
+        case .fresh(let age): return read("accounts.remoteCI.read", age)
+        case .stale(let age, _): return read("accounts.remoteCI.staleRead", age)
+        case .noData(.notSet): return string("accounts.remoteCI.notSet", bundle: bundle)
+        case .noData(.notRead): return string("accounts.remoteCI.notRead", bundle: bundle)
+        case .noData(.failed): return string("accounts.remoteCI.failed", bundle: bundle)
+        }
+    }
+
+    /// An age in whole minutes, at most two units: "2 hours, 48 minutes"; under a minute, "0 minutes".
+    public static func age(_ seconds: TimeInterval, locale: Locale = .current) -> String {
+        let minutes = Int64(max(0, seconds) / 60)
+        let allowed: Set<Duration.UnitsFormatStyle.Unit> = minutes == 0 ? [.minutes] : [.days, .hours, .minutes]
+        return Duration.seconds(minutes * 60).formatted(
+            .units(allowed: allowed, width: .wide, maximumUnitCount: 2, zeroValueUnits: minutes == 0 ? .show(length: 1) : .hide)
+                .locale(locale))
     }
 }

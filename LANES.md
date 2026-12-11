@@ -32,7 +32,6 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 | S-21 — Everything a session leaves is captured on exit | AGENTS | ready | Swift concurrency, processes, `git` |
 | S-34 — An item dropped on an account starts there | DISPATCH | ready | Swift; careful state handling |
 | S-39 — The menu bar item reads at a glance | INTERFACE | ready | SwiftUI and an eye for detail |
-| S-71 — Remote CI sits beside the accounts | ACCOUNTS | ready | SwiftUI; ends in its capture pairs |
 
 **Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
 landed on 2026-12-10, opening S-30 (LEDGER); S-57 also waits on S-24 and S-33. S-30 landed on 2026-12-10; it opens
@@ -41,7 +40,7 @@ nothing yet, since S-37 also waits on S-34, S-39 on S-33 and S-50 on S-22. S-33 
 S-20 landed on 2026-12-10, opening S-15 (INTERFACE) and S-21 (AGENTS). S-15 landed on 2026-12-11; it opens nothing
 yet, since S-56 also waits on S-55. S-18 landed on 2026-12-10; it opens nothing alone: S-22 and S-23 also wait on
 S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed on 2026-12-10; S-70 also waits on
-S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47.
+S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47. S-71 landed on 2026-12-11 and opens nothing.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -52,7 +51,7 @@ S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47.
 | FOUNDATION | — | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files | Swift, Xcode project settings |
 | DESIGN | S-58 | S-02, S-06, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
 | INTERFACE | S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-15, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
-| ACCOUNTS | S-38, S-57, S-71 | S-33 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
+| ACCOUNTS | S-38, S-57 | S-33, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
 | AGENTS | S-21, S-22 | S-11, S-12, S-13, S-16, S-17, S-19, S-20 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |

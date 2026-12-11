@@ -901,3 +901,25 @@ look is checked by `AccountsViewModelTests` alone, not in a picture.
 **Affected items.** S-33; S-35 (passes its sessions to `AccountsView(snapshot:sessions:)`); S-38, S-57 and S-71 (build on
 the cards).
 **Reconsider** when S-35 lands, or if Greg wants a non-zero worker count in the Accounts capture pair before then.
+
+## D-37 · Which threshold marks a runner kind saturated before S-70 sets one, and which word does the mark use? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The remote CI card marks a runner kind saturated while more jobs are queued than
+> a threshold it is given, `RemoteCICardModel.defaultThreshold` (5, S-70's stated default) until S-70 adds the
+> threshold setting and passes it in. The mark is S-04's waiting role and clock symbol with the word "Saturated" from
+> the `Accounts` table, not the role's own word "Waiting". A stale reading's source tag reads "stale" in place of
+> "reported", and "no data" gives the reason (no command set, not read yet, never answered) and no figures.
+**Context.** S-71's brief marks "a kind over its threshold" and its Done when asks for "a saturated queue marked by
+symbol and word", but the threshold is a setting S-70 owns in `RemoteCISettings` and `RemoteCISettingsSection.swift`,
+and S-70 has not landed (it waits on S-37 and S-67). The brief also says the mark uses "S-04's waiting role, symbol
+and word", while the word S-04 gives that role is "Waiting".
+**Options considered.** For the threshold: (1) add it to `RemoteCISettings` now, a FORGE file whose section and
+default S-70 owns; (2) hold S-71 until S-70, which leaves the card's look untested for several waves; (3) take it as an
+input with S-70's default (chosen). For the word: (a) "Waiting", which a reader takes for a queued job, not a full
+queue; (b) "Saturated", SPEC's own word for the state (chosen).
+**Reasons.** (3) keeps the setting with its owner and fixes the mark's rule and look now; S-70 only passes its value.
+(b) says what the mark means; the role and symbol still come from S-04, so the mark is never colour alone.
+**Consequences.** Until S-70 lands, the card judges every kind against 5, whatever S-70's setting later says.
+**Affected items.** S-71; S-70 (passes its threshold to `AccountsViewModel(remoteCIThreshold:)`, and may move the
+default into `RemoteCISettings`); S-34 (drops only on `AccountsViewModel.dropTargets`, which excludes the card).
+**Reconsider** when S-70 lands, or if Greg wants the waiting role's own word on the mark.
