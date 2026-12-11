@@ -268,8 +268,8 @@ account whose remaining budget fits.
 
 | Outcome | Next step |
 | --- | --- |
-| landed | confirm on the remote (`rev-list --count origin/master..HEAD` is 0, or the repository's queue says landed), then close |
-| queued | follow the repository's merge queue; on rejection, a repair worker gets the branch, blocker and log |
+| landed | confirm on the remote (`rev-list --count origin/master..HEAD` is 0, or the repository's Lockkeeper status file says landed), then close |
+| queued | follow the item through its repository's Lockkeeper status file ([Merge queue landings](#merge-queue-landings)); on rejection, a repair worker gets the branch, failing tests and log |
 | pull request | follow it on the forge until merged ([Pull request landings](#pull-request-landings)) |
 | held | the result only records tracker state; kept for one combined landing ([Held results](#held-results)) |
 | built | hold for acceptance; dependents may build stacked on it but never land first |
@@ -278,6 +278,33 @@ account whose remaining budget fits.
 | escalated, failed | mark the row and move on |
 
 The previous receipt's traps section goes to the next worker on the same repository unedited.
+
+### Merge queue landings
+
+A repository that lands through a merge queue runs Lockkeeper, the shared merge-queue runner, which writes
+`queue-observation-v2.json` (schema `lockkeeper-observation/v2`) every cycle. Croisquessein reads that file and
+nothing else of a queue: no older runner's status file and no queue command ([D-55](DECISIONS.md)). It reads the
+file; it never calls Lockkeeper. Where each repository's file is, is a setting ([D-56](DECISIONS.md)).
+
+Croisquessein shows only **each item's journey to master**, matched by its branch: queued (with its place), held
+behind another branch, in which batch, gating with the gate's stage and elapsed time, landing, landed, or rejected
+with the failing test ids and the log ([D-57](DECISIONS.md)). It acts on it:
+
+- **landed:** closed, as a confirmed landing;
+- **rejected, or a conflict:** a repair item with the branch, the failing tests and the log, which goes back to a
+  worker on the item's own branch;
+- **needs a person, or withdrawn:** parked with the queue's reason, for the inbox;
+- **anything else:** followed, its journey shown on the item's card.
+
+A file that is missing, unreadable, over 1 MiB, of another schema, past its `expires_at`, or naming another queue's
+`source.key` leaves the item waiting with that reason, never landed or rejected. The runners themselves (batches,
+lease slots, waiting and held members, the last red, the prose lane) are Signalbox Control's to show; Croisquessein
+draws no runner panel.
+
+A repository not on Lockkeeper is not followed through a file. A queued item there closes only when a fetch and
+`rev-list --count origin/master..HEAD` print 0 in its worktree, which a branch rebased onto a moved master before landing
+never gives, and otherwise waits, marked "not followed: not on Lockkeeper", until a person requeues or drops it. It is never
+a failed landing or a repair item.
 
 ### Pull request landings
 
@@ -524,6 +551,7 @@ Croisquessein adds accounts and a mechanical parent; everything else it calls. I
 | Builds, tests, simulators | `build-lease.sh`, `verify-app.sh`, used by workers as today |
 | Lease state for runaway detection | `build-lease-status.sh`, read only |
 | Pull request state and updating its branch | wrappers over `gh pr view` and `gh pr update-branch` |
+| Merge queue state | each Lockkeeper runner's `queue-observation-v2.json`, read only |
 | Remote CI queue | a wrapper over the GitHub Actions runs of the account's repositories |
 | Stopping a session's verification | `verify-app.sh --stop --repo <worktree>` |
 | Delivery figures per app | `scoreboard.py` |
@@ -533,7 +561,8 @@ These scripts are private to the maintainer's machines. Every one sits behind an
 a fixture double, so Croisquessein builds and tests from a fresh public clone.
 
 **Landing:** each repository lands as its own instructions say (a merge queue, a pull request
-merged by the forge, a gate, tagged versions, or fetch, rebase and push). The worker lands; Croisquessein confirms on the remote.
+merged by the forge, a gate, tagged versions, or fetch, rebase and push). The worker lands; Croisquessein confirms on the remote,
+or through Lockkeeper's status file for a merge queue.
 
 **Signalbox** is separate and not a dependency. Workers label their build leases with the item,
 so Signalbox can title the jobs Croisquessein started; any closer link is optional.
@@ -552,7 +581,7 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
    accounts, sessions and decision log; menu bar item; automatic account choice. Exit: a limit
    error puts the account into cooldown and the board shows the correct reset.
 4. **Unattended work loop** — work source, order, gates, outcomes, landing confirmation, stop
-   conditions, pull request landings, held results, remote CI, replay, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
+   conditions, merge queue and pull request landings, held results, remote CI, replay, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
    notifications, morning summary, metrics, continuous improvement. Exit: an overnight run on one repository across both
    accounts finishes with every decision logged, every landing confirmed, nothing lost.
 5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work

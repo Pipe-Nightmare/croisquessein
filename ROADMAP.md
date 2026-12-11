@@ -41,6 +41,7 @@ the views that use them.
 | Remote CI capacity | F-21; The account's running and queued CI jobs read per runner kind, new work held while the queue is saturated, each pull request's runner wait recorded, and remote CI shown beside the accounts. | F-21: 2/4 slices; open: S-70, S-78; acceptance: not-required |
 | Held results | F-22; Tracker-only results held instead of landed one by one, combined onto one branch at a milestone, and landed by one tier-1 item. | F-22: 1/2 slices; open: S-74; acceptance: not-required |
 | Replay | F-23; Every decision records its inputs, and a past run replays against changed settings, listing each decision that would differ. | F-23: 1/2 slices; open: S-76; acceptance: not-required |
+| Merge queue landings | F-24; A queued item followed through its repository's Lockkeeper status file (`queue-observation-v2.json`) and nothing else ([D-55](DECISIONS.md)): its journey to master (queued, which batch, gating with the stage, landed, or rejected with the failing tests and log) on its card, a rejection sent back to a worker with its branch, failing tests and log, and the merge queue command of [D-43](DECISIONS.md) removed. A repository not on Lockkeeper is confirmed by the remote check alone. No runner panel: that is Signalbox Control's. | F-24: 0/5 slices; open: S-92, S-94, S-95, S-96, S-97; acceptance: not-required |
 
 ## v1.1.0 — More providers
 

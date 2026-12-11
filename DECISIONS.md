@@ -1154,6 +1154,12 @@ templates for the reference setup's skills.
 
 ## D-43 · How does S-41 read an outcome from a receipt, what follows the merge queue, and where do its states and repair items live? — UNATTENDED AGENT DECISION
 
+> **Superseded in part 2026-12-11 by Greg's ruling [D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved):**
+> the merge queue is no longer read through a Settings → Runs command printing every entry. Croisquessein reads only
+> Lockkeeper's `queue-observation-v2.json`; S-94 replaces the command's reading and S-95 removes the command. The rest
+> of this decision (the receipt patterns, an unreachable remote, the `outcomes` and `repair_items` tables) stands as an
+> agent decision.
+
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Each outcome's patterns are text, one per line, defaulting to `Outcome: <name>`;
 > the first receipt line containing any outcome's pattern (any case) decides, and a line matching two outcomes, no
@@ -1617,3 +1623,90 @@ improvements against these figures); S-91 (computes them live).
 
 **Reconsider** when Greg names a minimum, or wants a hand-off or an escalation counted against the account that
 closed the item.
+
+## D-55 · Which merge-queue status does Croisquessein read, and what does it show of a queue? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: only Lockkeeper's status file, `queue-observation-v2.json` (schema
+> `lockkeeper-observation/v2`), which each Lockkeeper runner writes. No backwards compatibility:** Croisquessein reads
+> neither the old runners' `queue-owner-observation/v1` files nor any queue command, so a queue still on its old runner
+> is not followed through the file until it moves to Lockkeeper. In his words: "we haven't started using either of
+> these tools yet so let's not put too much work into making them backwards compatible." **The split between the
+> apps:** Signalbox Control shows the runners (state, batch, gate stage, lease slot, waiting and held members, last
+> red, prose lane; its S-75 to S-82). **Croisquessein shows only each item's journey to master**: queued, which batch,
+> gating with the stage, landed, or rejected with the failing test ids and log, and uses it to act: a rejected item
+> goes back to a worker with its branch, failing tests and log. It builds no runner panel.
+>
+> **What was rejected and why.** [D-43](#d-43--how-does-s-41-read-an-outcome-from-a-receipt-what-follows-the-merge-queue-and-where-do-its-states-and-repair-items-live--unattended-agent-decision)'s
+> Settings → Runs → Merge queue command printing every entry (an unattended agent decision by Kiro for S-41): a
+> second contract for a status Lockkeeper already publishes as a file, with no command anywhere to fill it. Reading
+> v1 from the old runners beside v2 from Lockkeeper until the last queue moves: two readers and two fixture sets kept
+> for tools nobody uses yet. Croisquessein drawing a runner (its batch, lease slot or prose lane): that is Control's
+> view (Signalbox D-39), and two apps drawing it would give two answers to one question.
+
+**Planned under this ruling** by the session that recorded it, not Greg's words. A repository whose queue is not on
+Lockkeeper (no status folder set for it) keeps only the check S-41 already makes: a queued item there is confirmed by
+a fetch and `git rev-list --count origin/master..HEAD` printing 0 in its worktree, and is otherwise left waiting,
+named "not followed: not on Lockkeeper". It is never a failed landing and never a repair item, since nothing reports
+a rejection. A queue that rebases a branch before landing it gives new commits, so this check confirms only a landing
+the runner fast-forwarded; such an item waits for a person (S-52 requeues or drops it). That is the cost of no
+backwards compatibility, accepted here. An item is matched to Lockkeeper's `items[]` by its branch
+(`croisquessein/<item>`, S-19), the key Lockkeeper's queue uses (`refs/queue/<branch>`).
+
+**What it supersedes.** D-43's merge queue clause; [SPEC.md](SPEC.md#outcomes)'s `queued` and `landed` rows and its
+Integration line on landing, rewritten the same day with a new [Merge queue landings](SPEC.md#merge-queue-landings)
+section. S-41 stays landed and unreworded while S-94 replaces its reading of the command and S-95 removes the command.
+
+**What it blocks:** nothing. It adds F-24 and S-94 to S-97, and S-92 now also waits on S-94. How each repository's
+status file is found is [D-56](#d-56--how-does-croisquessein-find-each-repositorys-lockkeeper-status-file--open); where
+a rejection's log comes from is [D-57](#d-57--where-does-a-rejected-items-log-come-from--open).
+
+**Affected items.** S-41 and D-43 (their command removed by S-94 and S-95); S-92 (follows a Lockkeeper status file,
+not a merge queue entry); S-67 (its failed-check repair items go back to a worker through S-97 too); S-85 (a landing
+the file confirms lets the worktree go, as any confirmed landing does).
+
+## D-56 · How does Croisquessein find each repository's Lockkeeper status file? — OPEN
+
+**What it blocks:** `S-95`, setting each repository's status file. S-94 takes the folder as a value and does not wait.
+
+Croisquessein follows one item at a time, and knows its repository as the queue names it (`owner/name`) and its
+worktree, but not where that repository's runner writes `queue-observation-v2.json`. Lockkeeper's SPEC §7 places the
+file under the git common directory without fixing the folder (its §6.2 puts the event journal under
+`<common>/lockkeeper/`), and each publication names its queue in `source.key` (Lockkeeper D-12), a name like
+`glass-darkly`, not `owner/name`. Signalbox Control has the same question as its D-40, still open; the two answers
+should agree.
+
+- **A (recommended): one row per repository in Settings → Runs → Merge queues: the queue's repository name, its
+  Lockkeeper `key`, and `home`, the absolute folder holding `queue-observation-v2.json`.** The `{key, home}` pair is
+  the one Signalbox D-40 recommends, so one line of setup describes a queue to both apps. Croisquessein opens exactly
+  `<home>/queue-observation-v2.json`, read-only (no symlink, a regular file, at most 1 MiB plus one byte read), and a
+  publication whose `source.key` is not the row's key is an identity mismatch, never followed. A repository with no
+  row is not on Lockkeeper ([D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved)).
+  Cost: a row per queue as it moves. If Greg rules Signalbox D-40 another way, S-95 follows that ruling's shape.
+- **B: read Signalbox's runner configuration file**, named in Settings, plus a key per repository. One list for both
+  apps, but Croisquessein then depends on a Signalbox file and its format, which [D-01](#d-01--is-croisquessein-part-of-signalbox--resolved)
+  keeps apart.
+- **C: derive it from the repository's checkout** (S-80): its git common directory plus Lockkeeper's folder. Nothing
+  to set beyond the key, but it depends on an in-directory path Lockkeeper's spec has not fixed, the reason Signalbox
+  D-40 does not recommend it either.
+
+## D-57 · Where does a rejected item's log come from? — OPEN
+
+**What it blocks:** no slice. S-94 copies whatever log the file names and S-97 passes the repair item on as it is;
+this decides whether a repair worker gets a log at all.
+
+Greg's ruling ([D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved))
+sends a rejected item back to a worker with its branch, failing tests and log. Lockkeeper's SPEC §6.5 rejects a member
+"with the test ids and the log", but the v2 document its S-12 defines (not built yet) carries the failing test ids on
+`last_red` and a free-text `detail` per item, and no log or log path. Croisquessein reads only the status file; it
+never calls Lockkeeper.
+
+- **A (recommended): Lockkeeper's v2 names the red gate run's log with the rejection, as an absolute path on
+  `last_red` (for example `log`), before its S-12 lands.** Croisquessein copies it into the repair item. Cost: one
+  field on a schema nobody publishes yet, raised as a Lockkeeper item, since this repository cannot change it.
+- **B: Croisquessein reads the rejection event from Lockkeeper's event journal** under the git common directory. No
+  Lockkeeper change, but a second file whose format Lockkeeper has not fixed, against its SPEC §7 ("Croisquessein reads
+  the file").
+- **C: no log.** The repair worker gets the branch, the failing test ids and the item's `detail`, and reruns those
+  tests itself (the gate contract's `--only` makes that cheap). Nothing to change anywhere, but short of the ruling.
+
+Until this is answered, S-94 records an empty log, shown as "not published by the queue".
