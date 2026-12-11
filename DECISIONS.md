@@ -1378,3 +1378,40 @@ draws another motion between cards picks the one that suits it.
 **Affected items.** S-38; S-33 (its anchor is unchanged); S-34 (unchanged).
 **Reconsider** when Greg wants the token to arrive somewhere else on the card, or the cards' layout changes so the
 bottom edge is no longer clear.
+
+## D-51 · How does S-24 learn an account's normal rate, find a child agent, count a turn and subtract lease waits, and where are the limits kept? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** An account's normal rate is the median tokens a minute of its last 20 completed
+> sessions that ran at least a minute and spent tokens; below 5 such sessions the burn rule reads "learning" and never
+> fires. A session's rate is its running total over the minutes since it started, checked once a minute, so the rule
+> compares a session's average with whole sessions' averages. A child agent is a descendant of the session's process
+> group, by group or by parent, whose first or second argument is named `claude` or `codex`, read with `/bin/ps` only
+> while a maximum is set. A turn is one tool call. A check interval counts as lease waiting when its reading shows any
+> lease waited on. The multiple (3) and each account's `maxMinutes`, `maxTurns` and `maxChildAgents` live in the runaway
+> settings under `runaway.settings`; the limits start unset, never fire and read "not set".
+
+**Context.** SPEC names the burn multiple and says "normal" is the account's, but not how much history makes it
+known, how a running session's rate is measured, what counts as a child agent or a turn, or how lease waiting is timed.
+S-24's brief forbids inventing default limits. Neither CLI's stream marks a turn the same way, and `Ledger/**`, where
+S-28's account rules live, is not in S-24's **Owns**.
+
+**Options considered.** For history: (1) the median of the last 20, at least 5 (chosen); (2) a mean, which one long
+runaway in the history would drag up; (3) at least 1, which makes one odd session the norm. For a session's rate: (a)
+since its start (chosen); (b) over the last minute, which a single large read of the repository would trip. For a turn:
+(x) a tool call (chosen), which both parsers report; (y) an assistant message, which Codex does not stream between
+turns. For limits: (i) the runaway settings, keyed by provider (chosen); (ii) S-28's `AccountRules`, a LEDGER file.
+
+**Reasons.** (1) and (a) make the 3.1-against-2.9 line stable, and a median resists outliers. (x) needs no parser
+change. (i) keeps the change inside the SAFETY lane, and S-57 can move the limits onto the account card later.
+
+**Consequences.** A new account is learning until it has completed five sessions of a minute or more. A session that
+spends heavily early and then idles can be stopped at its first checks and not later. Lease waiting is counted by the
+minute, so a wait that starts between checks is counted from the next one. Until S-57 adds them to the card, the limits
+are set only through the store. S-42's unattended run reads S-23's parks but does not yet run its sessions under
+`RunawayMonitor`, so no rule runs in the app until a loop slice wires it in.
+
+**Affected items.** S-24; S-43 and S-46 (`RunLoop.swift`, where sessions could be supervised); S-51 (lists these stops); S-55 and S-60 (read the same
+session records); S-57 (sets the limits from the card).
+
+**Reconsider when** Greg names default limits, or when S-57 lands.

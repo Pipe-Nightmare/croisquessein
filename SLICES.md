@@ -139,7 +139,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
 | ~~S-23~~ | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | 2026-12-11 | SAFETY |
-| S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
+| ~~S-24~~ | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | 2026-12-11 | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
 | ~~S-27~~ | A limit error cools the account until its reset | A fixture limit error marks the window full as "inferred" over a reported 40%, cools the account until the stated reset, and a usage probe after it returns the account to work | S-26 | 2026-12-10 | LEDGER |
@@ -192,39 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-24 — Burn rate, child agents and maximum length stop a session
-
-**Feature** F-08 — Runaway detection and environment; F-09 — Usage ledger and session rules.
-
-**Owns** new `Sources/CroisquesseinKit/Safety/BurnRateRule.swift`, `Safety/ChildAgentRule.swift`,
-`Safety/SessionCeilingRule.swift`, `Process/ProcessTree.swift` (descendants of a process group); `RunawayMonitor.swift`;
-`Tests/Fixtures/bin/README.md` (`#spawn N`); new `Tests/Fixtures/scenarios/runaway-burn.json`, `runaway-spawn.json`,
-`ceiling.json`; new `Tests/CroisquesseinKitTests/CeilingRulesTests.swift`.
-
-**Context** [Safety](SPEC.md#safety) and [session rules](SPEC.md#usage-ledger-and-session-rules). Burn rate: tokens per
-minute above three times the account's normal rate, where normal is the median rate of its recent completed sessions
-(S-21's records); with too little history the rule shows "learning" and does not fire. Child agents: descendants of the
-session's process group that are agent CLIs the adapters know, against a per-account maximum. Maximum session length:
-per account, wall clock and turns, with time waiting on a build lease or UI gate (S-23's lease adapter) not counted.
-SPEC gives no default for maximum length or child agents and defers tuning, so these start unset, never fire while
-unset, and read "not set" wherever rules are shown; do not invent numbers. Every stop goes through S-23's park path.
-
-**Tests** in `CeilingRulesTests.swift`, Swift Testing, with fake CLIs and `ManualClock`:
-- a session at 3.1 times its account's normal rate is stopped; at 2.9 times it is not;
-- with too little history the burn rule reads "learning" and does not fire;
-- spawning one more child agent than allowed stops the session; exactly the maximum does not;
-- a session past its wall-clock maximum is stopped only once lease waiting is subtracted;
-- a session past its turn maximum is stopped;
-- unset limits never fire and read "not set".
-
-**Demonstrate** Scenario runs of `runaway-burn`, `runaway-spawn` and `ceiling`: each export shows the stop and its rule.
-
-**Out of scope** Setting these per account from the card S-57.
-
-
-
-
 
 ### S-43 — An unattended run stops for the right reason
 
