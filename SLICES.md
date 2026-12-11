@@ -178,7 +178,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | METRICS |
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | ACCOUNTS |
-| S-58 | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | | DESIGN |
+| ~~S-58~~ | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | 2026-12-11 | DESIGN |
 | ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
 | S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | IMPROVE |
 | S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | IMPROVE |
@@ -584,31 +584,6 @@ this sheet edit the same stored values.
 sheet open.
 
 **Out of scope** Rules SPEC does not name.
-
-### S-58 — The README shows the real board
-
-**Feature** F-04 — A beautiful README.
-
-**Owns** `README.md` (the hero picture); new `docs/images/board-light.png`, `docs/images/board-dark.png`; removes
-`docs/images/banner-light.png`, `banner-dark.png` and their sources (S-06's scaffolding);
-new `Tests/Fixtures/state/readme-board.json`.
-
-**Context** No Swift needed: run the capture tool. S-06 put a designed banner where the picture of the app belongs; now
-the board is complete (S-32, with S-47's landed state), replace it with the board's capture pair from a fixture
-written to look like a real, busy morning: both accounts working, a landed item, a waiting decision, every tier. The fixture is invented
-data and must look it: no real repository names or people. Keep S-06's `<picture>` pattern, so GitHub shows the dark
-capture to dark readers. Update the README's status badge and preview line to what exists by then.
-
-**Tests** `test/check_brand.py` (from S-02 and S-06) already checks every image path and each picture's light and dark
-sources; extend it so the README's hero picture must name both board captures.
-
-**Demonstrate** `swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json --size
-1600x1000` in light and dark into `docs/images/`, then the README on GitHub in light and dark. The
-rendered README, captured in light and dark, is F-04's acceptance.
-
-**Out of scope** Any other README rewrite.
-
----
 
 ### S-60 — Each session's friction is measured against its peers
 

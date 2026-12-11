@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "now": "2026-12-11T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "B-03",
+        "title": "Checkout drops the last line of a long order",
+        "repository": "example/orchard",
+        "class": 1,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "tier": 3,
+        "landing": "origin/main",
+        "placement": "first",
+        "brief": "SLICES.md#b-03",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "D-07",
+        "title": "Which currency does a receipt print in?",
+        "repository": "example/orchard",
+        "class": 0,
+        "version": "v2.0.0",
+        "lane": "PLATFORM",
+        "landing": "origin/main",
+        "brief": "DECISIONS.md#d-07"
+      },
+      {
+        "id": "S-21",
+        "title": "Orders export as a spreadsheet",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "tier": 1,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-21",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-22",
+        "title": "Refunds go back to the card that paid",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "tier": 2,
+        "waitsOnItems": [
+          "S-21"
+        ],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-22",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-23",
+        "title": "Stock counts agree across every shop",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "tier": 3,
+        "waitsOnDecisions": [
+          "D-07"
+        ],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-23",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-30",
+        "title": "The menu shows today's specials",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 1,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-30",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-31",
+        "title": "Each shop lists its opening hours",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-31",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-32",
+        "title": "Customers follow an order to the door",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 2,
+        "waitsOnItems": [
+          "S-31"
+        ],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-32",
+        "skill": "do-slice"
+      },
+      {
+        "id": "CH-04",
+        "title": "Renew the staging certificates",
+        "repository": "example/orchard",
+        "class": 5,
+        "version": "v2.0.0",
+        "lane": "OPS",
+        "tier": 1,
+        "landing": "origin/main",
+        "brief": "SLICES.md#ch-04",
+        "skill": "do-chore"
+      },
+      {
+        "id": "D-08",
+        "title": "Do the shops share one stock pool?",
+        "repository": "example/orchard",
+        "class": 0,
+        "version": "v2.0.0",
+        "lane": "PLATFORM",
+        "landing": "origin/main",
+        "brief": "DECISIONS.md#d-08"
+      },
+      {
+        "id": "S-24",
+        "title": "Gift cards pay for part of an order",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "tier": 2,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-24",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-25",
+        "title": "Tips are shared between the staff",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "CHECKOUT",
+        "waitsOnDecisions": [
+          "D-08"
+        ],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-25",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-29",
+        "title": "Prices show in each shop's currency",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 2,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-29",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-33",
+        "title": "Photos load before the prices",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 3,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-33",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-34",
+        "title": "Allergens are marked on every dish",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 1,
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-34",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-35",
+        "title": "Shops close early on holidays",
+        "repository": "example/orchard",
+        "class": 2,
+        "version": "v2.0.0",
+        "lane": "STOREFRONT",
+        "tier": 2,
+        "waitsOnItems": [
+          "S-31"
+        ],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-35",
+        "skill": "do-slice"
+      },
+      {
+        "id": "CH-05",
+        "title": "Back up the order database nightly",
+        "repository": "example/orchard",
+        "class": 5,
+        "version": "v2.0.0",
+        "lane": "OPS",
+        "tier": 2,
+        "landing": "origin/main",
+        "brief": "SLICES.md#ch-05",
+        "skill": "do-chore"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-11T09:29:00Z"
+    },
+    "decisions": [
+      {
+        "id": "D-07",
+        "title": "Which currency does a receipt print in?",
+        "repository": "example/orchard",
+        "citedBy": [
+          "S-23"
+        ]
+      },
+      {
+        "id": "D-08",
+        "title": "Do the shops share one stock pool?",
+        "repository": "example/orchard",
+        "citedBy": [
+          "S-25"
+        ]
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-11T09:29:00Z"
+    },
+    "currentVersion": "v2.0.0",
+    "landings": [
+      {
+        "item": "S-30",
+        "state": "confirmed"
+      },
+      {
+        "item": "S-29",
+        "state": "confirmed"
+      }
+    ]
+  }
+}

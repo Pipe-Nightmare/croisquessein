@@ -36,7 +36,6 @@ landings. Readiness always comes from SLICES.md and ISSUES.md, so a stale line h
 | S-82 — The run loop watches every session it starts | LOOP | ready; after S-48, before S-43 | Swift; careful state handling; testing with a manual clock |
 | S-57 — Account rules are set from the card | ACCOUNTS | ready | SwiftUI; each slice ends in its capture pairs |
 | S-75 — Every decision records the inputs it was made from | DISPATCH | ready | Swift; careful state handling |
-| S-58 — The README shows the real board | DESIGN | ready | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
 | S-48 — Tiers decide eligibility and failures escalate | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 | S-43 — An unattended run stops for the right reason | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 | S-44 — The up-front gate and milestone digests | LOOP | ready | Swift; careful state handling; testing with a manual clock |
@@ -69,6 +68,7 @@ S-36 landed on 2026-12-11; it opens nothing yet, since S-53 also waits on S-51.
 S-47 landed on 2026-12-11, opening S-58 (DESIGN).
 S-38 landed on 2026-12-11 and opens nothing.
 S-24 landed on 2026-12-11, opening S-57 (ACCOUNTS).
+S-58 landed on 2026-12-11 and opens nothing.
 S-77 to S-93 were added on 2026-12-11. S-77 and S-82 are ready at once; S-77 opens S-78 and S-79 (FOUNDATION), S-80
 (DISPATCH) and S-81 (SAFETY), and S-83 (FOUNDATION) waits on all five and S-82.
 
@@ -90,7 +90,7 @@ Unattended runs in the agent follow at S-87, once LOOP's S-43 and S-44 and INTER
 | Lane | Pending | Landed | Responsibility | Skills a contributor needs |
 |---|---|---|---|---|
 | FOUNDATION | S-77, S-78, S-79, S-83, S-84, S-87, S-88, S-93 | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files; the run service that holds the engine, and what the window and menu read from it | Swift, Xcode project settings |
-| DESIGN | S-58 | S-02, S-06, S-07 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
+| DESIGN | — | S-02, S-06, S-07, S-58 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
 | INTERFACE | S-45, S-51, S-56, S-66 | S-03, S-04, S-05, S-15, S-32, S-35, S-36, S-39, S-47 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
 | ACCOUNTS | S-57, S-89 | S-33, S-38, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
@@ -117,8 +117,8 @@ cell in ISSUES.md starts `Lane <NAME>.`
 
 ### For design contributors
 
-The DESIGN lane is open to people who do not write Swift. S-06 is Markdown and HTML with a designed banner image.
-S-58 runs the capture command once the board's landing exists and swaps the README's picture. INTERFACE and ACCOUNTS
+The DESIGN lane is open to people who do not write Swift. S-06 was Markdown and HTML with a designed banner image.
+S-58 ran the capture command once the board's landing existed and swapped the README's picture. INTERFACE and ACCOUNTS
 slices also welcome designers who pair with a Swift contributor: the captures, the palette roles and the capture pairs
 are the heart of each one.
 

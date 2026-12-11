@@ -132,28 +132,30 @@ the track pink has 3:1 contrast on each ground.
 
 Preserve this geometry when preparing platform icon assets.
 
-## The README's banner
+## The README's board
 
-The repository [README](../../README.md) shows the light or dark mark above its name, and below it a
-designed banner, light and dark, each chosen by a `prefers-color-scheme` picture source with the
-light image as the fallback (S-06). The banner is the mark, the line and four columns of cards in
-the palette's hues, a hint of the board. It is scaffolding: S-58 replaces it with captures of the
-real board.
+The repository [README](../../README.md) shows the light or dark mark above its name, and below it
+the board as the capture tool draws it, light and dark, each chosen by a `prefers-color-scheme`
+picture source with the light image as the fallback (S-58, replacing S-06's designed banner). The
+queue is invented (`Tests/Fixtures/state/readme-board.json`, a bakery's ordering app): no real
+repository or person appears. It shows every tier and the untiered mark, items waiting on items and
+on decisions, a defect placed first, and two landings confirmed and at rest in the Landed column.
 
-| Banner | Source | Export |
-| --- | --- | --- |
-| Light | [banner-light.svg](../images/banner-light.svg) | [banner-light.png](../images/banner-light.png) |
-| Dark | [banner-dark.svg](../images/banner-dark.svg) | [banner-dark.png](../images/banner-dark.png) |
+| Board | Capture |
+| --- | --- |
+| Light | [board-light.png](../images/board-light.png) |
+| Dark | [board-dark.png](../images/board-dark.png) |
 
-The SVG is the source; the dark one is the light one with the grounds, the ink and the car colour
-swapped. [render.py](../images/render.py) exports each at twice its size with headless Chrome,
-which draws the text in the system font, so export on a Mac:
+Redraw both after the board's look changes:
 
 ```sh
-python3 docs/images/render.py                    # every docs/images/banner-*.svg to the PNG beside it
+swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json \
+  --size 1600x1000 --appearance light --out docs/images
+swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/readme-board.json \
+  --size 1600x1000 --appearance dark --out docs/images
 ```
 
 `python3 test/check_brand.py` checks that every `src` and `srcset` in the README exists, that each
 picture has a dark source, a light source and one `<img>` fallback, with alt text, that is the light
-source, that every badge colour (message and `labelColor`) is in the palette above, and that each
-banner SVG paints only palette colours and has its PNG at twice its size.
+source, that every badge colour (message and `labelColor`) is in the palette above, and that the
+README's hero picture is the board's capture pair, each a PNG at 3200 × 2000.
