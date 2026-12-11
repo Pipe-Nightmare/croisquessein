@@ -1,0 +1,366 @@
+import CroisquesseinTestSupport
+import Foundation
+import Testing
+@testable import CroisquesseinKit
+
+/// The fake CLIs' folder: the only place a test may run a CLI from.
+private let fixtureBin = Repository.fixture("bin").standardizedFileURL
+private let noon = try! Date("2026-12-10T12:00:00Z", strategy: .iso8601)
+
+/// `text` quoted for `/bin/sh`.
+private func quoted(_ text: String) -> String {
+    "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+}
+
+/// A usage source that gives, at its `n`th read, the `n`th of `percents` for its five-hour window
+/// (the last one once they run out), observed at the clock's now.
+private actor ScriptedUsage: UsageSource {
+    nonisolated let provider: Provider
+    private let percents: [Double]
+    private let clock: ManualClock
+    private var reads = 0
+
+    init(_ provider: Provider, _ percents: [Double], clock: ManualClock) {
+        self.provider = provider
+        self.percents = percents
+        self.clock = clock
+    }
+
+    func read() async -> UsageRead {
+        let used = percents[min(reads, percents.count - 1)]
+        reads += 1
+        return .snapshot(UsageSnapshot(provider: provider, source: .reported, observedAt: clock.now, windows: [
+            UsageWindow(kind: .fiveHour, usedPercent: used, resetsAt: noon.addingTimeInterval(5 * 3600)),
+        ]))
+    }
+}
+
+/// An adapter whose every session takes `duration` on the clock before it starts streaming.
+private struct TimedAdapter: AgentAdapter {
+    let base: any AgentAdapter
+    let clock: ManualClock
+    let duration: Duration
+
+    var provider: Provider { base.provider }
+    var limitPatterns: LimitPatterns { base.limitPatterns }
+    func arguments(for request: SessionRequest) -> [String] { base.arguments(for: request) }
+    func launch(_ request: SessionRequest) throws -> AgentSession {
+        clock.advance(by: duration)
+        return try base.launch(request)
+    }
+    func canaryArguments() -> [String] { base.canaryArguments() }
+    func canary(in folder: URL) throws -> AgentSession { try base.canary(in: folder) }
+    func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
+        base.classifyExit(events, stopRequested: stopRequested)
+    }
+    func stop(_ session: AgentSession) async -> StopReport { await base.stop(session) }
+    func readUsage() async -> UsageSnapshot? { await base.readUsage() }
+}
+
+/// A repository, a store whose accounts have both passed their canary, both fake CLIs, a work
+/// source over a queue file the test may rewrite, and a run folder, on one `ManualClock` at noon.
+private struct Bench {
+    let repo: TempRepo
+    let clock: ManualClock
+    let store: Store
+    let runFolder: RunFolder
+    /// The queue file the work source's command prints.
+    let queueFile: URL
+
+    var home: URL { repo.folder.appendingPathComponent("home", isDirectory: true) }
+
+    static func make(
+        queue: String = "queues/unattended.json", order: AccountOrder = .standard
+    ) async throws -> Bench {
+        let repo = try await TempRepo.make()
+        let store = try Store(folder: repo.folder.appendingPathComponent("store", isDirectory: true))
+        let value = CanaryValue("cq-current")
+        for provider in Provider.allCases {
+            try await store.recordCanaryRender(value, for: provider, at: noon - 600)
+            try await store.recordCanaryResult(
+                CanaryResult(ranAt: noon - 300, asked: value.value, answer: value.value, passed: true, reason: nil),
+                for: provider)
+        }
+        try await store.setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id} ({title})."]))
+        try await store.setAccountOrder(order)
+        let queueFile = repo.folder.appendingPathComponent("queue.json")
+        try FileManager.default.copyItem(at: Repository.fixture(queue), to: queueFile)
+        return Bench(
+            repo: repo, clock: ManualClock(now: noon), store: store,
+            runFolder: RunFolder(root: repo.folder.appendingPathComponent("runs", isDirectory: true), startedAt: noon),
+            queueFile: queueFile)
+    }
+
+    func environment(_ stream: String) -> [String: String] {
+        [
+            "PATH": "\(fixtureBin.path):/usr/bin:/bin", "HOME": home.path,
+            "CROISQUESSEIN_FIXTURE": Repository.fixture("streams/\(stream)").path,
+        ]
+    }
+
+    /// The fake Claude Code and Codex, replaying `claude` and `codex`; each session takes `duration`.
+    func adapters(
+        claude: String = "claude-landed.jsonl", codex: String = "codex-landed.jsonl", duration: Duration = .zero
+    ) -> [any AgentAdapter] {
+        let real: [any AgentAdapter] = [
+            ClaudeAdapter(
+                executable: fixtureBin.appendingPathComponent("claude"), runner: SystemProcessRunner(), clock: clock,
+                environment: environment(claude), policy: .fixture(.claudeCode)),
+            CodexAdapter(
+                executable: fixtureBin.appendingPathComponent("codex"), runner: SystemProcessRunner(), clock: clock,
+                environment: environment(codex), policy: .fixture(.codex)),
+        ]
+        return real.map { TimedAdapter(base: $0, clock: clock, duration: duration) }
+    }
+
+    /// A run whose waits move the clock straight to the time waited for.
+    func loop(
+        _ bound: RunBound, adapters: [any AgentAdapter]? = nil, usage: [any UsageSource] = []
+    ) async throws -> UnattendedRun {
+        let source = WorkSource(
+            settings: WorkSourceSettings(queueCommand: "\(quoted(fixtureBin.appendingPathComponent("queue").path)) "
+                + quoted(queueFile.path)),
+            runner: SystemProcessRunner(), clock: clock, home: home)
+        let clone = repo.clone
+        let dispatcher = Dispatcher(
+            store: store, ledger: try await Ledger(store: store, sources: usage, probes: [], clock: clock),
+            workSource: source,
+            worktrees: WorktreeManager(git: repo.git, store: store, root: repo.worktreeRoot, clock: clock),
+            adapters: adapters ?? self.adapters(), checkout: { _ in clone }, runFolder: runFolder, clock: clock)
+        let clock = clock
+        return UnattendedRun(
+            dispatcher: dispatcher, git: repo.git, bound: bound, home: home, sleep: { clock.advance(to: $0) })
+    }
+
+    /// Rewrites the queue file with the rows of `fixture` whose ids are in `ids`, in that order.
+    func writeQueue(_ ids: [String], from fixture: String = "queues/unattended.json", waits: [String: [String]] = [:]) throws {
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: Repository.fixture(fixture))) as? [String: Any])
+        let rows = try #require(object["items"] as? [[String: Any]])
+        object["items"] = ids.compactMap { id -> [String: Any]? in
+            guard var row = rows.first(where: { $0["id"] as? String == id }) else { return nil }
+            if let waiting = waits[id] { row["waitsOnItems"] = waiting }
+            return row
+        }
+        try JSONSerialization.data(withJSONObject: object).write(to: queueFile)
+    }
+}
+
+@Suite struct RunLoopTests {
+    @Test func aThreeItemQueueWithBoundTwoTakesExactlyTwoItemsThenStopsNamingTheBound() async throws {
+        let bench = try await Bench.make()
+        let loop = try await bench.loop(.items(2))
+        let stop = try await loop.run()
+        #expect(stop.kind == .bound)
+        #expect(stop.reason == "the bound is reached: 2 of 2 items taken")
+        #expect(stop.taken == 2)
+        let items = await loop.items
+        #expect(items.map(\.item) == ["S-901", "S-902"])
+        #expect(items.map(\.step) == ["closed", "closed"])
+        #expect(try await bench.store.liveLease(item: "S-901", repository: "example/alpha") == nil)
+        #expect(try await bench.store.decisions(item: "S-903").isEmpty)
+        // Once stopped, a run stays stopped.
+        #expect(try await loop.next() == .stopped(stop))
+        let runs = try await bench.store.runs()
+        #expect(runs.count == 1)
+        #expect(runs.first?.run == bench.runFolder.url.lastPathComponent)
+        #expect(runs.first?.bound == .items(2))
+        #expect(runs.first?.stop == stop)
+        #expect(try await bench.store.runItems(run: await loop.run).map(\.item) == ["S-901", "S-902"])
+    }
+
+    @Test func withFixtureUsageMakingEachAccountCheaperInTurnTheTwoItemsRunOnDifferentAccounts() async throws {
+        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
+        let usage: [any UsageSource] = [
+            ScriptedUsage(.claudeCode, [20, 60], clock: bench.clock), ScriptedUsage(.codex, [60, 20], clock: bench.clock),
+        ]
+        let loop = try await bench.loop(.items(2), usage: usage)
+        guard case .took(let first) = try await loop.next() else { Issue.record("no first item"); return }
+        bench.clock.advance(by: .seconds(60))
+        guard case .took(let second) = try await loop.next() else { Issue.record("no second item"); return }
+        #expect(first.accounts == [.claudeCode])
+        #expect(second.accounts == [.codex])
+        let dispatches = try await bench.store.decisions().filter { $0.kind == .dispatch }
+        #expect(dispatches.map(\.account) == [.claudeCode, .codex])
+        #expect(dispatches[0].reason.contains("Codex passed over: tied in the cost order with 40% of its tightest window left, against 80%"))
+        #expect(dispatches[1].reason.contains("Claude Code passed over: tied in the cost order with 40% of its tightest window left, against 80%"))
+    }
+
+    @Test func everyDispatchIsInTheDecisionLogAndEveryOutcomeAndStopInTheRunsLedgerWithItsReason() async throws {
+        let bench = try await Bench.make()
+        let loop = try await bench.loop(.items(2))
+        try await loop.run()
+        let decisions = try await bench.store.decisions()
+        #expect(decisions.map(\.kind) == [.dispatch, .dispatch])
+        #expect(decisions.map(\.item) == ["S-901", "S-902"])
+        #expect(decisions[0].line
+            == "S-901 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order")
+        // The run folder's log holds the same decisions, in the same order.
+        #expect(try DecisionLog.read(runFolder: bench.runFolder.url) == decisions)
+        let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
+        #expect(ledger.allSatisfy { !$0.reason.isEmpty })
+        #expect(ledger[0].outcomes == ["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
+        #expect(ledger[1].outcomes == ["S-902: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
+        #expect(ledger[2].item == nil)
+        #expect(ledger[2].reason == "the bound is reached: 2 of 2 items taken")
+        #expect(try await bench.store.latestOutcome(item: "S-901")?.step == .closed)
+        let items = try await bench.store.runItems(run: await loop.run)
+        #expect(items.map(\.reason) == Array(repeating: "origin/master..HEAD counts 0 after a fetch", count: 2))
+    }
+
+    @Test func theRunFolderHoldsTheLedgerAndEachItemsBriefAndReceipt() async throws {
+        let bench = try await Bench.make()
+        let loop = try await bench.loop(.items(2))
+        try await loop.run()
+        let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
+        #expect(ledger.map(\.item) == ["S-901", "S-902", nil])
+        #expect(ledger.map(\.step) == ["closed", "closed", "stopped"])
+        #expect(ledger.last?.reason == "the bound is reached: 2 of 2 items taken")
+        for entry in ledger.dropLast() {
+            let item = try #require(entry.item)
+            #expect(entry.accounts == [.codex])
+            #expect(entry.brief == "\(item)/brief-1.md")
+            let brief = try String(
+                contentsOf: bench.runFolder.url.appendingPathComponent(try #require(entry.brief)), encoding: .utf8)
+            #expect(brief.hasPrefix("Run /do-slice \(item) ("))
+            #expect(entry.sessions.count == 1)
+            let receipt = try String(
+                contentsOf: bench.runFolder.url.appendingPathComponent(entry.sessions[0])
+                    .appendingPathComponent(RunFolder.receiptFile),
+                encoding: .utf8)
+            #expect(receipt.contains("Outcome: landed"))
+            #expect(entry.exit == "completed")
+        }
+    }
+
+    @Test func aQueueChangedBetweenItemsIsHonouredAtTheNextBoundary() async throws {
+        let bench = try await Bench.make()
+        let loop = try await bench.loop(.items(3))
+        guard case .took(let first) = try await loop.next() else { Issue.record("no first item"); return }
+        #expect(first.item == "S-901")
+        // Between items the work source drops S-902 and ranks S-903 first.
+        try bench.writeQueue(["S-903", "S-901"])
+        guard case .took(let second) = try await loop.next() else { Issue.record("no second item"); return }
+        #expect(second.item == "S-903")
+        guard case .stopped(let stop) = try await loop.next() else { Issue.record("not stopped"); return }
+        #expect(stop.kind == .nothingEligible)
+        #expect(stop.reason == "nothing eligible: no row of the queue is left to take")
+        #expect(try await bench.store.decisions(item: "S-902").isEmpty)
+    }
+
+    @Test func aWallClockBoundStopsTheRunAtTheBoundaryAfterItPassesNeverMidItem() async throws {
+        let bench = try await Bench.make()
+        let deadline = noon.addingTimeInterval(30 * 60)
+        // Each session takes 40 minutes, so the bound passes while the first item runs.
+        let loop = try await bench.loop(.until(deadline), adapters: bench.adapters(duration: .seconds(40 * 60)))
+        let stop = try await loop.run()
+        let items = await loop.items
+        #expect(items.map(\.item) == ["S-901"])
+        #expect(items.first?.step == "closed")
+        #expect(items.first?.sessions.first?.exit == .completed)
+        #expect(stop.kind == .bound)
+        #expect(stop.at == noon.addingTimeInterval(40 * 60))
+        #expect(stop.reason == "the bound is reached: 2026-12-10T12:40:00Z is past 2026-12-10T12:30:00Z after 1 item")
+    }
+
+    @Test func aStopAtALimitIsHandedOffWhereTheResumePolicySays() async throws {
+        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
+        // S-902 waits on S-901, so S-901 blocks others and resumes at once on Codex.
+        try bench.writeQueue(["S-901", "S-902"], waits: ["S-902": ["S-901"]])
+        let loop = try await bench.loop(.items(1), adapters: bench.adapters(claude: "claude-limit.jsonl"))
+        try await loop.run()
+        let item = try #require(await loop.items.first)
+        #expect(item.accounts == [.claudeCode, .codex])
+        #expect(item.sessions.map(\.exit.name) == ["limit reached", "completed"])
+        #expect(item.step == "closed")
+        #expect(try await bench.store.handoffCount(item: "S-901") == 1)
+        #expect(item.resumes.count == 1)
+        #expect(item.resumes.first?.hasPrefix("S-901: resume on codex (blocks S-902") == true)
+        let entry = try #require(try RunFolder.ledger(runFolder: bench.runFolder.url).first)
+        #expect(entry.accounts == [.claudeCode, .codex])
+        #expect(entry.resumes == item.resumes)
+        #expect(entry.sessions.count == 2)
+    }
+
+    @Test func aRefusedRowIsPassedOverAndAParkedOneIsNotTaken() async throws {
+        let bench = try await Bench.make()
+        // S-901 is parked by hand (S-37) and S-903 by a runaway rule (S-23); S-902 has no template.
+        try await bench.store.setItemOverride(ItemOverride(parked: true), item: "S-901", repository: "example/alpha", at: noon)
+        try await bench.store.park(ParkedItem(item: "S-903", reason: "no progress", detail: "", parkedAt: noon))
+        try await bench.store.setPromptSettings(PromptSettings(templates: [:]))
+        let loop = try await bench.loop(.items(2))
+        guard case .passed(let item, let reason) = try await loop.next() else { Issue.record("not passed"); return }
+        #expect(item == "S-902")
+        #expect(reason.contains("template"))
+        guard case .stopped(let stop) = try await loop.next() else { Issue.record("not stopped"); return }
+        #expect(stop.kind == .nothingEligible)
+        #expect(try RunFolder.ledger(runFolder: bench.runFolder.url).map(\.step) == ["refused", "stopped"])
+    }
+
+    @Test func aRowNoAccountMayTakeWaitsForTheEarliestResetOrStopsWithNoneKnown() async throws {
+        let bench = try await Bench.make()
+        try await bench.store.setCooldowns([
+            .claudeCode: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(3600), basis: .stated),
+            .codex: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(1800), basis: .stated),
+        ])
+        // Codex resets first, at half past; the run waits for it, then takes the row there.
+        let loop = try await bench.loop(.items(1))
+        #expect(try await loop.next() == .waited(item: "S-901", until: noon.addingTimeInterval(1800)))
+        #expect(bench.clock.now == noon.addingTimeInterval(1800))
+        guard case .took(let item) = try await loop.next() else { Issue.record("not taken"); return }
+        #expect(item.accounts == [.codex])
+        #expect(try await bench.store.decisions().map(\.kind) == [.wait, .dispatch])
+
+        // A wall-clock bound before the reset: the run wakes at the bound, and stops there.
+        let bounded = try await Bench.make()
+        try await bounded.store.setCooldowns([
+            .claudeCode: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(3600), basis: .stated),
+            .codex: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(1800), basis: .stated),
+        ])
+        let early = try await bounded.loop(.until(noon.addingTimeInterval(900)))
+        #expect(try await early.next() == .waited(item: "S-901", until: noon.addingTimeInterval(900)))
+        guard case .stopped(let stop) = try await early.next() else { Issue.record("not stopped"); return }
+        #expect(stop.kind == .bound)
+        #expect(try await bounded.store.decisions().map(\.kind) == [.wait])
+        #expect(try RunFolder.ledger(runFolder: bounded.runFolder.url).map(\.step) == ["waiting", "stopped"])
+
+        let paused = try await Bench.make()
+        for provider in Provider.allCases { try await paused.store.setPaused(true, for: provider) }
+        let stopped = try await paused.loop(.items(1)).run()
+        #expect(stopped.kind == .noAccount)
+        #expect(stopped.taken == 0)
+    }
+
+    @Test func theUnattendedBoundScenarioShowsTwoItemsAcrossBothAccountsTheLogAndTheRunFolder() async throws {
+        let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/unattended-bound.json"))
+        let run = try #require(export.unattended?.first)
+        #expect(run.items.map(\.item) == ["S-901", "S-902"])
+        #expect(run.items.map(\.accounts) == [[.claudeCode], [.codex]])
+        #expect(run.items.map(\.step) == ["closed", "closed"])
+        #expect(run.stop.reason == "the bound is reached: 2 of 2 items taken")
+        #expect(run.ledger.map(\.step) == ["closed", "closed", "stopped"])
+        #expect(run.files.contains("ledger.jsonl") && run.files.contains("decisions.jsonl"))
+        #expect(run.files.contains("S-901/brief-1.md") && run.files.contains("S-902/brief-1.md"))
+        #expect(run.files.contains("S-901/20261210T120000Z-claude-code/receipt.md"))
+        #expect(run.files.contains("S-902/20261210T122000Z-codex/receipt.md"))
+        #expect(export.decisions?.map(\.kind) == [.dispatch, .dispatch])
+        #expect(run.ledger.first?.outcomes == ["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
+    }
+
+    @Test func aBoundReadsAndWritesAsOneFieldAndOnlyOne() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(try decoder.decode(RunBound.self, from: Data(#"{"items":2}"#.utf8)) == .items(2))
+        #expect(try decoder.decode(RunBound.self, from: Data(#"{"until":"2026-12-10T20:00:00Z"}"#.utf8))
+            == .until(try Date("2026-12-10T20:00:00Z", strategy: .iso8601)))
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(RunBound.self, from: Data(#"{"items":2,"until":"2026-12-10T20:00:00Z"}"#.utf8))
+        }
+        #expect(throws: DecodingError.self) { try decoder.decode(RunBound.self, from: Data("{}".utf8)) }
+        #expect(RunBound.items(1).description == "1 item")
+        #expect(RunBound.items(1).reached(taken: 0, at: noon) == nil)
+        #expect(RunBound.items(1).reached(taken: 1, at: noon) == "the bound is reached: 1 of 1 item taken")
+        #expect(RunBound.until(noon).description == "until 2026-12-10T12:00:00Z")
+        #expect(UnattendedRun.settles(.closed) && !UnattendedRun.settles(.failedLanding))
+    }
+}

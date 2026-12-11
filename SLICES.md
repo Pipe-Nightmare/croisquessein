@@ -157,7 +157,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
-| S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
+| ~~S-42~~ | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | 2026-12-11 | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
@@ -252,35 +252,6 @@ so frames are reproducible.
 
 **Out of scope** The resume policy S-50.
 
-
-### S-42 — An unattended run works the queue to its bound
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/RunLoop.swift`, `Loop/RunBound.swift`; `RunFolder.swift` (the run's ledger,
-briefs and receipts); new `Store/Migrations/M00xRuns.swift` and its line in `Schema.swift`; new
-`Tests/Fixtures/scenarios/unattended-bound.json`; new `Tests/CroisquesseinKitTests/RunLoopTests.swift`.
-
-**Context** [Unattended dispatch](SPEC.md#work-model-and-dispatcher): re-derive the queue (S-31) and take the first
-eligible item (S-40); choose the account (S-37); create the worktree, write the brief, launch and take the lease (S-34);
-on return act on the outcome (S-41), resuming a stopped item by hand-off where S-22 applies; repeat. The bound is a
-count or wall clock. Every decision goes to the log, and the run's ledger, briefs and receipts are also plain files in
-its run folder, so a crashed run can be resumed by hand. One worker at a time in this slice; two are S-46's. The gate
-and digests are S-44's; stop conditions other than the bound are S-43's.
-
-**Tests** in `RunLoopTests.swift`, Swift Testing, with fake CLIs, fixture commands, `TempRepo` and `ManualClock`:
-- a three-item queue with bound 2 takes exactly two items, then stops naming the bound;
-- with fixture usage making each account cheaper in turn, the two items run on different accounts;
-- every dispatch, outcome and stop is in the decision log with its reason;
-- the run folder holds the ledger and each item's brief and receipt;
-- a queue changed between items is honoured at the next boundary;
-- a wall-clock bound stops the run at the boundary after it passes, never mid-item.
-
-**Demonstrate** A scenario run of `unattended-bound`: the export shows two items across both accounts, the log and the
-run folder's files. Acceptance note: an overnight real run on one repository across both accounts finishes with every
-decision logged, every landing confirmed and nothing lost (F-12's acceptance, with S-43 and S-44).
-
-**Out of scope** Other stop conditions S-43; gates S-44; two workers S-46; tiers S-48.
 
 ### S-43 — An unattended run stops for the right reason
 
