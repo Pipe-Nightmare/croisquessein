@@ -1,0 +1,70 @@
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1470-1507
+Tests/Fixtures/queues/resume-blocked.json
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-8
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 760-903
+Sources/CroisquesseinUI/Settings/RunSettingsSection.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 145-182
+ROADMAP.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 30
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 98,156,175,188
+Tests/CroisquesseinUITests/RunResumeSettingsTests.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-29
+Tests/Fixtures/queues/resume-alone.json
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-8
+LANES.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 54-55,72
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 89-93,126-127,133,153,416-417,611,634,637-651,791,891-892,1048
+Sources/croisquessein-dev/RunCommand.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 17-18,125-130
+  s_bfb6fda0a9194a::t_37d2dbc6d68412 131
+DECISIONS.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1242-1278
+Sources/CroisquesseinKit/Scenario/ResumeScenario.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-103
+SLICES.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 168
+Tests/CroisquesseinKitTests/ResumePolicyTests.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-253
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 53-54,106-107,120,141
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 26,82
+Tests/Fixtures/scenarios/resume-wait.json
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-32
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 31
+Sources/CroisquesseinKit/Handoff/ResumePolicy.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-211
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 47-48,135,242-246
+  s_bfb6fda0a9194a::t_60860c733959b5 247-248
+Tests/Fixtures/scenarios/resume-blocking.json
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-24
+Sources/CroisquesseinKit/Loop/Outcome.swift
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 221-222,229,231-232,246-247,251,261-262
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 669,677,690-718
+  s_bfb6fda0a9194a::t_ed56ec2e786b14 719
+Tests/Fixtures/scenarios/resume-limit.json
+  s_bfb6fda0a9194a::t_d4360fb95a13ff 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "44e8e7dbdf133996c85a715a710b7fd150b0db90",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
