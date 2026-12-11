@@ -1,0 +1,42 @@
+Sources/CroisquesseinUI/Resources/Accounts.xcstrings
+  s_bfb6fda0a9194a::t_d2257af7b079c0 256-867
+Tests/Fixtures/state/accounts-remote-ci.json
+  s_bfb6fda0a9194a::t_5cb837314cf185 1-58
+SLICES.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 189
+Sources/CroisquesseinUI/Accounts/AccountsView.swift
+  s_bfb6fda0a9194a::t_d2257af7b079c0 5
+  s_bfb6fda0a9194a::t_6e174defac94c3 27-28
+DECISIONS.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 904-925
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 226-240
+Sources/CroisquesseinUI/Accounts/AccountsViewModel.swift
+  s_bfb6fda0a9194a::t_d2257af7b079c0 153-154,157-163,166-169,171,193-196,204-293,379-443
+LANES.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 43,54
+Tests/CroisquesseinUITests/AccountsViewModelTests.swift
+  s_bfb6fda0a9194a::t_d2257af7b079c0 309-468
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 1146-1179
+ROADMAP.md
+  s_bfb6fda0a9194a::t_d2257af7b079c0 41
+Sources/CroisquesseinUI/Accounts/RemoteCICard.swift
+  s_bfb6fda0a9194a::t_6b7051c9818a75 1-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "840cad7cbccd2a909f99af610084b8f9ba24086f",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
