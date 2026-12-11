@@ -96,6 +96,7 @@ public actor RunService {
                 case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
+                case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -153,6 +154,7 @@ public actor RunService {
         var outcomes = OutcomeSettings()
         var order = AccountOrder.standard
         var resume = ResumeSettings()
+        var held = HeldSettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -171,6 +173,7 @@ public actor RunService {
                 outcomes = try await store.outcomeSettings()
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
+                held = try await store.heldSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -182,6 +185,6 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
-            accountOrder: order, resumeSettings: resume)
+            accountOrder: order, resumeSettings: resume, heldSettings: held)
     }
 }

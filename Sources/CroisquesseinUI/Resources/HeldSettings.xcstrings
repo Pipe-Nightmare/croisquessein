@@ -1,0 +1,186 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "heldSettings.footer" : {
+      "comment" : "Explains how a held result is checked, under the held results section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Auftrag endet mit dieser Anweisung. Ein Worker, der mit dem Ergebnis „zurückgehalten“ endet, wird mit origin/master verglichen: Ändert sein Branch nur Tracker-Dateien, werden der Branch und seine Commits für eine gemeinsame Landung aufbewahrt; ändert er eine andere Datei oder gar keine, wird der Eintrag mit dem Grund zurückgestellt. Ein Muster pro Zeile, verglichen mit dem Pfad ab dem Stamm des Repositorys; * passt auf beliebige Zeichen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every brief ends with this instruction. A worker that ends with outcome held is checked against origin/master: when its branch changes only tracker files, the branch and its commits are kept for one combined landing; when it changes any other file, or nothing, the item is parked naming why. One pattern per line, matched against the path from the repository's root; * matches any characters."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada encargo termina con esta instrucción. Un trabajador que termina con el resultado retenido se compara con origin/master: si su rama solo cambia archivos de seguimiento, la rama y sus commits se guardan para una integración conjunta; si cambia cualquier otro archivo, o ninguno, el elemento se aparta indicando por qué. Un patrón por línea, comparado con la ruta desde la raíz del repositorio; * coincide con cualquier carácter."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque mission se termine par cette consigne. Un agent qui finit avec le résultat retenu est comparé à origin/master : si sa branche ne change que des fichiers de suivi, la branche et ses commits sont gardés pour une intégration commune ; si elle change un autre fichier, ou aucun, l’élément est mis de côté avec la raison. Un motif par ligne, comparé au chemin depuis la racine du dépôt ; * correspond à n’importe quels caractères."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべての指示文の最後にこの指示が付きます。結果を「保持」として終えたワーカーは origin/master と比較されます。ブランチがトラッカーファイルだけを変更していれば、ブランチとコミットはまとめて取り込むために保持されます。それ以外のファイルを変更した場合や何も変更していない場合は、理由を示して項目を保留します。パターンは1行に1つで、リポジトリのルートからのパスと照合します。* は任意の文字に一致します。"
+          }
+        }
+      }
+    },
+    "heldSettings.instruction" : {
+      "comment" : "Label of the field holding the instruction every worker brief ends with, about committing a tracker-only change and ending with outcome held.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anweisung im Auftrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brief instruction"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instrucción del encargo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consigne de la mission"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指示文への追記"
+          }
+        }
+      }
+    },
+    "heldSettings.instruction.prompt" : {
+      "comment" : "Placeholder of the brief instruction field when it is empty.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine: Aufträge verlangen keine zurückgehaltenen Ergebnisse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None: briefs ask for no held results"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna: los encargos no piden resultados retenidos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune : les missions ne demandent aucun résultat retenu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "なし：指示文で保持を求めません"
+          }
+        }
+      }
+    },
+    "heldSettings.patterns" : {
+      "comment" : "Label of the field listing the tracker files a held result may change, one pattern per line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracker-Dateien"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracker files"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos de seguimiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers de suivi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラッカーファイル"
+          }
+        }
+      }
+    },
+    "heldSettings.title" : {
+      "comment" : "Header of the held results section in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgehaltene Ergebnisse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held results"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resultados retenidos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats retenus"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持中の結果"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
