@@ -854,10 +854,22 @@ parked with that reason, never guessed.
 | --- | --- | --- |
 | landed | `git fetch --quiet origin`, then `git rev-list --count origin/master..HEAD` in the worktree (`Loop/LandingCheck.swift`). 0 closes the item; so does the merge queue listing it `landed`. Otherwise it is a failed landing (S-43 counts two). A fetch or count that cannot run leaves it unconfirmed, counted as neither | `closed`, `failed landing`, `landing unconfirmed` |
 | queued | Followed through the merge queue command (`Outcomes.followQueue()`): `landed` closes it, `rejected` makes a repair item with the branch, blocker and log, `waiting` or not listed records nothing | `following the merge queue`, then `closed` or `repair` |
+| held | The only change records tracker state (S-73, below): `git fetch --quiet origin`, then `git diff --name-only origin/master...HEAD` in the worktree. Every path a tracker file stores a held result with the branch and its commits (`git rev-list --reverse origin/master..HEAD`); any other path parks it naming the first; no path parks it with nothing to hold | `held`, or `parked` |
 | built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed | `held for acceptance`; the dependent's `landing refused` |
 | blocked | Waits on the blocker the line names | `waiting on its blocker` |
 | deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
 | escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
+
+**Held results.** Settings → Held results, stored as JSON under `held.results` (S-73,
+[SPEC.md → Held results](../SPEC.md#held-results)): the instruction every brief ends with (`BriefWriter`, after the
+traps; empty adds nothing), defaulting to "If your only change records tracker state, such as a blocker you found,
+commit it on your branch, do not open a pull request, and end with outcome held.", and the tracker patterns, one per
+line, each matched against a changed path from the repository's root as `fnmatch` does without flags (`ISSUES.md` is
+only the root file; `backlog/*` is everything under `backlog/`). They default to `ISSUES.md`, `DECISIONS.md`,
+`SLICES.md`, `ROADMAP.md`, `ROADMAP-LINKS.md`, `LANES.md` and `FIX-BACKLOG.md`. The diff runs from where the branch
+parted from `origin/master`, so a remote that moved on adds no path; a diff that cannot run parks the item with why. A
+held item is not closed, so S-19's clean-up keeps its worktree (`Store.isConfirmedLanded(item:)`). Combining held
+results and landing them is S-74's.
 
 **Merge queue command.** Settings → Runs → Outcomes → Merge queue command, in the same JSON as `mergeQueueCommand`.
 Empty means not set: a queued item is then followed by nothing, and a landing is confirmed on the remote only. It
@@ -879,10 +891,12 @@ failing command throws `OutcomeError.mergeQueue`, changing nothing.
 
 **Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
 `OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
-time). A repair item lives in Croisquessein's store, never in a tracker.
+time). A repair item lives in Croisquessein's store, never in a tracker. `M012Held`: a `held_results` row per
+repository and item (branch, worktree, commits and paths as JSON arrays, time); a later held result for the item
+replaces it.
 
 **Doubles.** [`Tests/Fixtures/receipts/`](../Tests/Fixtures/receipts/) holds one receipt per outcome and one matching
-none (`landed.md` to `failed.md`, `unknown.md`), `merge-queue.json` (S-903 rejected with its blocker and log) for the
+none (`landed.md` to `failed.md`, `held.md`, `unknown.md`), `merge-queue.json` (S-903 rejected with its blocker and log) for the
 fake `queue` to print, and `queue.json`, whose rows wait on the deferred and built fixtures. A scenario's `outcomes`
 step acts on each receipt in its own worktree of a scratch repository, pushing its commit to the origin's `master`
 when `pushed`, then follows the merge queue once:
@@ -893,7 +907,11 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/outcomes.jso
 
 prints one line per step, such as `outcome S-901 (landed.md): landed → closed: origin/master..HEAD counts 0 after a
 fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
-croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
+croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same. A receipt's
+`files` names the paths its one commit changes (default `<item>.md`; empty commits nothing): `held.json` gives
+`outcome S-921 (held.md): held → held: only tracker files change (ISSUES.md); 1 commit on croisquessein/S-921 kept for
+one combined landing` and `outcome S-922 (held.md): held → parked: held, but croisquessein/S-922 also changes
+Sources/X.swift, not a tracker file`.
 
 ## Remote CI queue
 

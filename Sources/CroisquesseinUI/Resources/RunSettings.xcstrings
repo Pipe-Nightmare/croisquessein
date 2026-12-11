@@ -541,6 +541,42 @@
         }
       }
     },
+    "runSettings.outcomes.held" : {
+      "comment" : "Label of the field holding the text that marks a receipt's outcome as held: only tracker state changed, kept for one combined landing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurückgehalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Held"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retenido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retenu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持"
+          }
+        }
+      }
+    },
     "runSettings.outcomes.landed" : {
       "comment" : "Label of the field holding the text that marks a receipt's outcome as landed.",
       "extractionState" : "manual",

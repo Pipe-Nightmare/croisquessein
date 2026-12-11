@@ -7,6 +7,8 @@ import Foundation
 public enum Outcome: String, Codable, CaseIterable, Sendable {
     case landed
     case queued
+    /// The only change records tracker state, committed on the branch for one combined landing (S-73).
+    case held
     case built
     case blocked
     case deferred
@@ -25,6 +27,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
 
     public var landed: String
     public var queued: String
+    /// S-73's held outcome.
+    public var held: String
     public var built: String
     public var blocked: String
     public var deferred: String
@@ -38,6 +42,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     public init(
         landed: String = OutcomeSettings.defaultPatterns(.landed),
         queued: String = OutcomeSettings.defaultPatterns(.queued),
+        held: String = OutcomeSettings.defaultPatterns(.held),
         built: String = OutcomeSettings.defaultPatterns(.built),
         blocked: String = OutcomeSettings.defaultPatterns(.blocked),
         deferred: String = OutcomeSettings.defaultPatterns(.deferred),
@@ -47,6 +52,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     ) {
         self.landed = landed
         self.queued = queued
+        self.held = held
         self.built = built
         self.blocked = blocked
         self.deferred = deferred
@@ -56,7 +62,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case landed, queued, built, blocked, deferred, escalated, failed, mergeQueueCommand
+        case landed, queued, held, built, blocked, deferred, escalated, failed, mergeQueueCommand
     }
 
     /// Settings stored before a field existed read it as its default.
@@ -67,6 +73,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         }
         landed = try patterns(.landed, .landed)
         queued = try patterns(.queued, .queued)
+        held = try patterns(.held, .held)
         built = try patterns(.built, .built)
         blocked = try patterns(.blocked, .blocked)
         deferred = try patterns(.deferred, .deferred)
@@ -80,6 +87,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         switch outcome {
         case .landed: \.landed
         case .queued: \.queued
+        case .held: \.held
         case .built: \.built
         case .blocked: \.blocked
         case .deferred: \.deferred
@@ -203,6 +211,9 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         case followingQueue = "following the merge queue"
         /// Rejected by the merge queue: a repair item holds the branch, blocker and log.
         case repair
+        /// Held (S-73): only tracker files change; the branch and its commits are kept for one
+        /// combined landing.
+        case held
         /// Built: held for acceptance. Dependents may build stacked on its branch, never land first.
         case heldForAcceptance = "held for acceptance"
         /// Blocked: waits on its blocker.
@@ -286,17 +297,21 @@ public struct Outcomes: Sendable {
     public let git: Git
     public let clock: any CroisquesseinClock
     public let settings: OutcomeSettings
+    /// The tracker patterns a held result is checked against (S-73).
+    public let held: HeldSettings
     private let mergeQueue: MergeQueueAdapter
 
     /// `runner` and `home` run the merge queue command, as the work-source commands run.
     public init(
         store: Store, git: Git, clock: any CroisquesseinClock, settings: OutcomeSettings,
-        runner: any ProcessRunner = SystemProcessRunner(), home: URL = FileManager.default.homeDirectoryForCurrentUser
+        held: HeldSettings = HeldSettings(), runner: any ProcessRunner = SystemProcessRunner(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) {
         self.store = store
         self.git = git
         self.clock = clock
         self.settings = settings
+        self.held = held
         mergeQueue = MergeQueueAdapter(command: WorkSourceCommand(runner: runner, clock: clock, home: home))
     }
 
@@ -325,6 +340,9 @@ public struct Outcomes: Sendable {
                 reason: settings.hasMergeQueue
                     ? "waits for the merge queue to land or reject it" : "no merge queue command is set to follow it",
                 branch: branch, at: now)]
+        case .held?:
+            actions = [try await HeldResults(store: store, git: git, settings: held)
+                .hold(item, worktree: worktree, branch: branch, at: now)]
         case .built?:
             actions = [OutcomeAction(
                 item: item, outcome: .built, step: .heldForAcceptance,

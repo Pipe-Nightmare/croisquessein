@@ -188,7 +188,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
 | ~~S-71~~ | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | 2026-12-11 | ACCOUNTS |
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
-| S-73 | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | | IMPROVE |
+| ~~S-73~~ | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | 2026-12-11 | IMPROVE |
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
@@ -1201,38 +1201,6 @@ refused for any other reason (behind, rejected non-fast-forward) is not this fla
 **Demonstrate** A scenario run of `refused-push`: the export shows the flag with its evidence and the candidate.
 
 **Out of scope** Editing instruction files, which is the filed improvement's worker's job (S-63).
-
----
-
-### S-73 — A result that only records tracker state is held
-
-**Feature** F-22 — Held results.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/HeldResults.swift`; `Loop/Outcome.swift` (held); `Dispatch/BriefWriter.swift`
-(the held instruction); new `Store/Migrations/M00xHeld.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Settings/HeldSettingsSection.swift`, `Resources/HeldSettings.xcstrings`, and its line in
-`SettingsView.swift`; new `Tests/Fixtures/receipts/held.md`, `Tests/Fixtures/scenarios/held.json`; new
-`Tests/CroisquesseinKitTests/HeldResultsTests.swift`; `BriefWriterTests.swift`.
-
-**Context** [Held results](SPEC.md#held-results). On 2026-12-10 about ten Signalbox pull requests each landed one line
-recording a blocker, each taking its own CI run and review slot. The brief's instruction (a setting) defaults to: "If
-your only change records tracker state, such as a blocker you found, commit it on your branch, do not open a pull
-request, and end with outcome held." S-41's outcome patterns gain held. Croisquessein then diffs the item's branch
-against `origin/master` in its worktree (S-19): when every path matches the tracker patterns (a setting; defaults
-`ISSUES.md`, `DECISIONS.md`, `SLICES.md`, `ROADMAP.md`, `ROADMAP-LINKS.md`, `LANES.md`, `FIX-BACKLOG.md`), the result is
-stored as held with its branch and commits. Otherwise it is parked naming the first other path, as S-41 parks an
-outcome it cannot trust. A held item's worktree is kept: S-19's clean-up removes only landed ones.
-
-**Tests** Swift Testing, with `TempRepo`:
-- `HeldResultsTests.swift`: a held receipt with a diff touching only `ISSUES.md` is stored held with branch and commits;
-- a held receipt whose diff also touches `Sources/X.swift` is parked naming that path;
-- a held receipt with an empty diff is parked "nothing to hold";
-- a held item's worktree survives S-19's clean-up;
-- `BriefWriterTests.swift`: the brief carries the held instruction, and an empty setting adds nothing.
-
-**Demonstrate** A scenario run of `held`: the export shows one held result and one parked with its path.
-
-**Out of scope** Combining and landing S-74.
 
 ---
 

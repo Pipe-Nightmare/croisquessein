@@ -50,6 +50,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setOutcomeSettings(OutcomeSettings)
     /// Settings → Account order: each account's place in the cost order (S-37).
     case setAccountOrder(AccountOrder)
+    /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
+    case setHeldSettings(HeldSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -99,6 +101,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var outcomeSettings: OutcomeSettings
     /// Settings → Account order (S-37).
     public var accountOrder: AccountOrder
+    /// Settings → Held results (S-73).
+    public var heldSettings: HeldSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -108,7 +112,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
-        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard
+        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
+        heldSettings: HeldSettings = HeldSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -128,6 +133,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.promptSettings = promptSettings
         self.outcomeSettings = outcomeSettings
         self.accountOrder = accountOrder
+        self.heldSettings = heldSettings
     }
 }
 
