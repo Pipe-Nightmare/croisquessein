@@ -237,6 +237,26 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 ```
 
 and the same with `--appearance dark` give the remote CI capture pair: macOS saturated, Ubuntu idle, the reading stale.
+## The sessions
+The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/)) draws the snapshot's `SessionsState` alone, one
+row per session in the engine's order, newest first. Each row wears its account's role down its leading edge and on
+its mark, a dot that **breathes** only while the session is running and not waiting for a lease, and keeps still the
+moment it stops, parks, finishes or queues for a lease: a still mark is a true statement. Beside the mark: the item in
+the title style, the account's name, its status (running in `statusRunning`, stopped in `statusWaiting`, parked in
+`statusFailed`, finished in `textSecondary`, each with its symbol and word) and its lease (holding in
+`statusRunning` with a lock, waiting in `statusWaiting` with "Waiting for the build lease", or "No lease"). Elapsed
+time runs from the start to the snapshot's `now`, or to the end of a session that has ended; tokens use the locale's
+grouping; changes give the files changed with `+insertions −deletions`. A figure the session has not recorded says
+"Not recorded", never zero. The output tail shows the last three lines (`SessionsViewModel.defaultTailLines`),
+monospaced on `raised`, clipped rather than wrapped. Stop cleanly calls S-18's clean stop through the account's
+adapter (`SessionEngineActions`) and cannot be pressed without an engine behind the window
+([D-35](../DECISIONS.md)); Open worktree reveals the folder in Finder through an injected `WorktreeOpener`.
+```sh
+swift run croisquessein-dev capture --view sessions --state Tests/Fixtures/state/sessions-live.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+and the same with `--appearance dark` give the Sessions capture pair and frame strips: S-36 holding the build lease
+and breathing, S-23 waiting for it and still, S-31 parked and S-15 finished.
 
 ## The menu bar
 
