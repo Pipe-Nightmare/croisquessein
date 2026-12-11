@@ -1239,6 +1239,43 @@ S-48 (passes the allowed-tier rule; escalation stores its tier in `item_override
 choice); S-75 (records the order and overrides each decision read); S-76 (replays them).
 
 **Reconsider** when Greg sets the order he wants as the default, or when S-48 or S-49 land.
+## D-45 · How long does S-50's item wait for its own account, what does a resume count, and where does a park go? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The wait limit defaults to 300 minutes, counted from when the session stopped, and
+> an item nothing waits on goes to any eligible account once it is reached. Its own account counts as ready when it may
+> take work now or `ResetSchedule.release` frees it within the limit. Every resume, on its own account too, is a
+> hand-off and counts toward the limit; the hand-off after the limit is refused. A park is an `outcomes` row (S-41) with
+> step `parked`, outcome `stopped: <exit class>` and reason `hand-off limit: n of n hand-offs taken`. Among several
+> eligible accounts the item's own comes first, then the caller's order, which S-42 may give in S-37's cost order.
+
+**Context.** S-50's brief makes the wait limit configurable but names no value, and SPEC.md gives none. It says "the
+fourth hand-off is refused" after three, but not whether a resume on the same account counts, and S-22 counts every
+`Resume.prepare` as a hand-off. It parks "in the inbox", which is S-51's, and keeps the item off the queue until a human
+acts (S-52), with no table named. Its Owns lists `RunLoop.swift`, which does not exist yet: S-42 creates it. Choosing
+among eligible accounts is S-37's `AccountChooser`, which landed while S-50 was in flight, and the run loop that
+would pass its order is S-42's.
+
+**Options considered.** For the limit: (1) 300 minutes, one five-hour window, so a cooled account's own reset usually
+fits (chosen); (2) a week, which holds a blocking chain's tail for days; (3) no default, which leaves the setting
+unusable. For counting: (a) every resume (chosen), since each starts a new session from the snapshot with a bundle;
+(b) only resumes on another account, which lets an item loop on one account forever. For the park: (x) S-41's
+`outcomes` row, which S-41's `latestOutcomes` already reads as the item's state (chosen); (y) a new table, a third
+place parks live beside S-23's. For `RunLoop.swift`: leave it to S-42, which calls `ResumePolicy.decide` when a session
+stops.
+
+**Reasons.** (1) waits through the usual limit and no further. (a) matches S-22's count and bounds every item. (x)
+adds no migration and keeps one state per item. Putting the item's own account first keeps its CLI's context when both
+may take it.
+
+**Consequences.** Nothing in the app decides resumes until S-42's run loop calls `decide`; scenarios and tests do. An
+account cooling past the limit loses the item to the other account at the limit, not at once. The park's reason is the
+text S-51 will show.
+
+**Affected items.** S-50; S-42 (calls `decide` and `Resume` in its loop); S-37 (its cost order may order the accounts);
+S-51 (lists the park); S-52 (requeue clears it); S-41 (`OutcomeAction` gains `exit` for a stopped session).
+
+**Reconsider** when Greg names a wait limit, or when S-42 wires S-37's `AccountChooser` into the resume's choice.
 
 ## D-47 · What does S-75 record for a decision that is not an account choice, how does a drop read the accounts it did not use, and how are tier rules stored before S-48? — UNATTENDED AGENT DECISION
 

@@ -666,7 +666,7 @@ each file's contents.
 
 `Resume` (`Sources/CroisquesseinKit/Handoff/Resume.swift`) moves a stopped item to another account in the same
 worktree ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off), [D-39](../DECISIONS.md)). When and to
-which account is S-50's.
+which account is the [resume policy](#resume-policy)'s.
 
 | | |
 | --- | --- |
@@ -674,7 +674,7 @@ which account is S-50's.
 | **Bundle** | `HandoffBundle` (`Handoff/HandoffBundle.swift`), from the previous session's record (S-21): the original brief; the continuation, naming the previous account and its exit reason (`limit reached`, `failed: <reason>`); `git diff --stat` and `--name-status` from the base to the snapshot (or `HEAD`); the tail; the last test output when it failed; the receipt's traps. Croisquessein writes every word |
 | **Files** | `<run>/<item>/handoff-<n>/handoff.md`, what the CLI reads, and `handoff.json`, the same values |
 | **Launch** | The next adapter's `launch` with `SessionRequest.handoff`: the prompt ends `Resume from the hand-off bundle at <path>.`, and both CLIs get `--add-dir <bundle folder>`, so the bundle can be read from outside the worktree and nothing else of the run is opened |
-| **Count** | One `handoffs` row per hand-off (`M007Handoffs`); `Store.handoffCount(item:)` is the item's count, which S-50 parks at |
+| **Count** | One `handoffs` row per hand-off (`M007Handoffs`); `Store.handoffCount(item:)` is the item's count, which the resume policy parks at |
 
 A scenario's `handoff` step, after a captured `run` step, hands the item to its account with its stream:
 
@@ -686,6 +686,36 @@ prints `Claude Code S-900: limit reached`, then `handoff codex S-900: hand-off 1
 from snapshot <commit>, bundle runs/run-20261210T120000Z/S-900/handoff-1/handoff.md`. The export's `handoffs` holds
 the bundle, the worktree's files after the restore (`NOTES.md`, the snapshot's file, among them), the branch tip before
 and after, and the prompt the fake Codex recorded with its working directory: the same worktree.
+
+### Resume policy
+
+`ResumePolicy` (`Sources/CroisquesseinKit/Handoff/ResumePolicy.swift`) decides when and on which account a stopped item
+resumes ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off), [D-45](../DECISIONS.md)); `Resume`
+then hands it off. It reads the item's hand-off count from the store, the ranked queue's waits, and each account that
+could take the item with its eligibility and usage (S-28, S-30).
+
+| In this order | Decision |
+| --- | --- |
+| The item's hand-offs have reached the hand-off limit | **Park**, reason `hand-off limit: 3 of 3 hand-offs taken`. Stored as the item's state (an `outcomes` row, step `parked`, outcome `stopped: <exit class>`), so it is not offered again until a human acts. Its worktree, branch and snapshot ref stay |
+| A queue row waits on it | **Resume** at once on its own account if that may take work, else the first eligible one; with none, **wait** for the first account `ResetSchedule` releases |
+| Nothing waits on it, and its own account (the one it last ran on) is released by the wait limit | **Resume** there now, or **wait** for it until its release |
+| Otherwise | **Wait** until the wait limit, counted from when the session stopped; then any eligible account, as for a blocking item |
+
+Every resume, on its own account or another, is a hand-off from the item's snapshot and counts toward the limit.
+Settings → Runs → Resuming sets the wait limit (minutes, default 300: one five-hour window) and the hand-off limit
+(default 3), stored as JSON under `runs.resume`. Choosing the cheapest of several eligible accounts is S-37's; S-42's
+run loop calls `decide` when a session stops.
+
+A scenario's `resume` step, after a captured session, decides with the account states it names (`paused`,
+`coolingUntil`) and the queue file's waits; a resume runs as a `handoff` step on the chosen account's stream:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/resume-limit.json --export <tmp>/out.json
+```
+
+prints three resumes alternating accounts, then `resume at 2026-12-10T12:04:30Z after 3 hand-offs: S-900: parked
+(hand-off limit: 3 of 3 hand-offs taken); worktree kept, branch kept, snapshot <commit>`. `resume-blocking` resumes at
+once on Codex, since `S-901` waits on the item; `resume-wait` waits for Claude Code's reset at 15:45 and resumes there.
 
 ## Work source
 
