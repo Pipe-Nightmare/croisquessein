@@ -12,7 +12,8 @@ enum RunCommand {
         Prints one line per session (account, item and exit class), per worktree step and, after
         canary steps, per tool (configured, unconfigured with its reason, or due), per clean stop
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
-        each snapshot ref's git log. Exits 0
+        each snapshot ref's git log, and one line per captured session. A scenario with `capture`
+        writes its run folder to `runs/` beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -34,7 +35,8 @@ enum RunCommand {
         let done = DispatchSemaphore(value: 0)
         Task {
             do {
-                outcome.export = try await ScenarioRunner().run(scenarioAt: scenarioFile)
+                outcome.export = try await ScenarioRunner().run(
+                    scenarioAt: scenarioFile, runsFolder: exportFile.deletingLastPathComponent().appendingPathComponent("runs"))
             } catch {
                 outcome.error = "\(error)"
             }
@@ -73,6 +75,13 @@ enum RunCommand {
         for (item, log) in (result.snapshotLogs ?? [:]).sorted(by: { $0.key < $1.key }) {
             print("git log \(Snapshotter.ref(for: item)):")
             log.forEach { print("  \($0)") }
+        }
+        for capture in result.captures ?? [] {
+            let record = capture.stored
+            let output = record.lastOutput.map { "last output of \($0.command)" } ?? "no test output"
+            print(
+                "capture \(record.item): \(record.exit.name), \(record.tail.count) tail lines, \(output), "
+                    + "\(record.tokens.total) tokens, run folder runs/\(capture.folder)")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

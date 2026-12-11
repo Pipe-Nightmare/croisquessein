@@ -45,7 +45,7 @@ private let adapter = CodexAdapter(
         #expect(messages == ["I'll read the README first.", "Adding the greeting.", "Done: README.md now greets the reader."])
         #expect(events.contains(.toolCall(id: "item_2", name: "command", arguments: #"{"command":"bash -lc 'cat README.md'"}"#)))
         #expect(events.contains(.toolCall(id: "item_4", name: "file_change", arguments: #"{"changes":[{"kind":"update","path":"README.md"}]}"#)))
-        #expect(events.contains(.toolResult(id: "item_2", isError: false)))
+        #expect(events.contains(.toolResult(id: "item_2", isError: false, output: "# Fixture\n")))
         // Uncached input is input_tokens less cached_input_tokens.
         #expect(events.contains(.tokens(TokenCounts(input: 190, output: 113, cacheWrite: 400, cacheRead: 820))))
         #expect(events.contains(.result(isError: false, text: "Done: README.md now greets the reader.")))
@@ -119,7 +119,7 @@ private let adapter = CodexAdapter(
         ])
         #expect(Array(events.prefix(6)) == [
             .toolCall(id: "a", name: "mcp__docs__search", arguments: #"{"q":"x"}"#), .toolResult(id: "a", isError: true),
-            .toolCall(id: "b", name: "command", arguments: #"{"command":"false"}"#), .toolResult(id: "b", isError: true),
+            .toolCall(id: "b", name: "command", arguments: #"{"command":"false"}"#), .toolResult(id: "b", isError: true, output: ""),
             .toolCall(id: "c", name: "web_search", arguments: #"{"query":"swift testing"}"#), .exit(SessionExit(status: 0)),
         ])
     }

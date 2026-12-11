@@ -228,7 +228,7 @@ public struct RemoteCIKindModel: Identifiable, Equatable, Sendable {
 /// one: it has no hue, no anchor and no actions.
 public struct RemoteCICardModel: Equatable, Sendable {
     /// SPEC's "longer than a threshold": S-70's default of 5 queued jobs, until S-70 makes it a
-    /// setting and passes it in ([D-37](DECISIONS.md)).
+    /// setting and passes it in ([D-38](DECISIONS.md)).
     public static let defaultThreshold = 5
 
     /// How current the figures are.

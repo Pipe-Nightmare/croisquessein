@@ -902,7 +902,56 @@ look is checked by `AccountsViewModelTests` alone, not in a picture.
 the cards).
 **Reconsider** when S-35 lands, or if Greg wants a non-zero worker count in the Accounts capture pair before then.
 
-## D-37 · Which threshold marks a runner kind saturated before S-70 sets one, and which word does the mark use? — UNATTENDED AGENT DECISION
+## D-37 · Where does S-21 read a tool's output and the stream's tail, what counts as a test command, and where does a capture go? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each adapter's `tool result` event carries the tool's output, and each session
+> keeps a transcript of the last 2000 lines its CLI printed. A test command is a tool call whose `command` argument
+> contains one of Settings → Runs' patterns, one per line, defaulting to the brief's `test/run.sh`, `verify-app.sh`
+> and `build-lease.sh`. The tail defaults to 200 lines. The receipt is the session's last message, and its traps
+> section is the first Markdown heading containing "Traps" (any case) down to the next heading of its level or
+> higher. The diffstat runs from the worktree's base to an exit snapshot. A capture is one row of a new `sessions`
+> table holding the record as JSON, and a folder `run-<start>/<item>/<session start>-<account>/` under the runs
+> folder (default `Runs` in Application Support).
+
+**Context.** S-21's brief names the fields but not where two of them come from: `tool result` events held no output,
+and no part of a session kept the raw stream lines a tail needs. It leaves the patterns' form, the tail length, the
+traps heading's exact shape and the run folder's layout open; SPEC.md gives no number for any of them. Its Owns names
+a Settings section and its line in `SettingsView.swift`, but not the FOUNDATION service and model files every setting
+passes through, nor AGENTS' `ScenarioRunner.swift` its Demonstrate needs. S-18's `RunSettingsSection` already edits
+the stop settings.
+
+**Options considered.** For the output: (1) the parsers put it on `tool result` (chosen); (2) read it back out of the
+raw lines in the capture, which repeats each CLI's format outside its parser and loses any result older than the
+tail. For the tail: (a) a bounded transcript on `AgentSession`, filled before each line's events (chosen); (b) keep
+every line, which holds a long session's whole stream in memory. For the patterns: (i) text a command contains, one
+per line (chosen); (ii) globs or regular expressions, more to get wrong in a Settings field. For the diffstat: (x)
+base to an exit snapshot (chosen), which counts untracked files and leaves the branch and index alone; (y) `git diff
+--stat <base>` against the working tree, which misses new files. For the store: (A) the whole record as JSON plus the
+columns S-29 and S-55 will query (chosen); (B) one column per field, which has to change with every field S-23 adds.
+For the settings: a second section, `RunCaptureSettingsSection`, beside S-18's in the same file and table, reaching
+the store through the service and menu model as D-29 and D-30 do.
+
+**Reasons.** (1) keeps each CLI's format in its own parser, where S-16 and S-17 cite it. (a) bounds memory and makes
+a reader that sees `.exit` see every line. (i) matches how people name a command, and the brief's three patterns name
+no path of the maintainer's. (x) is what the session actually left, measured the way S-20 already snapshots it. (A)
+keeps the store and `session.json` byte-for-byte the same value. FOUNDATION has no slice in flight, so its additions
+collide with nothing.
+
+**Consequences.** Exports now show each `tool result`'s `output`. `Snapshotter.snapshotting` passes the session's
+worktree, transcript, signal and exit on, so a wrapped session can be stopped and captured. A capture takes an exit
+snapshot of its own; when S-20's wrapper has already taken it, that is a no-op. Nothing in the app starts sessions
+yet, so nothing captures outside tests and scenarios until S-34. A scenario's `run` step does not move the clock, so
+`claude-receipt` shows a duration of 0; the tests cover duration on a `ManualClock`.
+
+**Affected items.** S-21; S-22 (reads the record's tail, last output, diffstat and traps for the bundle); S-23 (adds
+lease capture to the record); S-29 and S-55 (read the `sessions` table's tokens, account and config commit); S-41
+(reads the receipt's outcome); S-42 (adds the run's ledger and briefs to the run folder).
+
+**Reconsider** when Greg names a tail length or the test commands, or when a worker's receipt format puts its traps
+somewhere other than a heading.
+
+## D-38 · Which threshold marks a runner kind saturated before S-70 sets one, and which word does the mark use? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The remote CI card marks a runner kind saturated while more jobs are queued than
 > a threshold it is given, `RemoteCICardModel.defaultThreshold` (5, S-70's stated default) until S-70 adds the

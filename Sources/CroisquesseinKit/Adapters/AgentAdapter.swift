@@ -37,6 +37,9 @@ public struct AgentSession: Sendable {
     public let events: AsyncStream<SessionEvent>
     /// The folder the CLI runs in, whose verification a clean stop stops (S-18). Nil when unknown.
     public let worktree: URL?
+    /// The last lines the CLI printed, exactly as printed: the stream tail S-21 captures on exit.
+    /// Nil for a session built from events alone.
+    public let transcript: SessionTranscript?
     private let sendSignal: @Sendable (Int32) -> Void
     private let waitForExit: @Sendable () async -> SessionExit
 
@@ -44,6 +47,7 @@ public struct AgentSession: Sendable {
     /// its process to end, and may be awaited any number of times.
     public init(
         item: String, processGroup: Int32, events: AsyncStream<SessionEvent>, worktree: URL? = nil,
+        transcript: SessionTranscript? = nil,
         signal: @escaping @Sendable (Int32) -> Void = { _ in },
         exit: @escaping @Sendable () async -> SessionExit = { SessionExit() }
     ) {
@@ -51,17 +55,21 @@ public struct AgentSession: Sendable {
         self.processGroup = processGroup
         self.events = events
         self.worktree = worktree
+        self.transcript = transcript
         self.sendSignal = signal
         self.waitForExit = exit
     }
 
     /// A session reading `process`'s output line by line through `parser`, then the parser's
-    /// closing events once the output has ended, then `.exit`.
+    /// closing events once the output has ended, then `.exit`. Each line reaches the transcript
+    /// before its events are passed on, so a reader that sees `.exit` has every line.
     public init(item: String, process: RunningProcess, parser: some StreamParser, worktree: URL? = nil) {
         let (events, continuation) = AsyncStream.makeStream(of: SessionEvent.self)
+        let transcript = SessionTranscript()
         Task {
             var parser = parser
             for await line in process.lines {
+                transcript.append(line)
                 parser.parse(line).forEach { continuation.yield($0) }
             }
             parser.finish().forEach { continuation.yield($0) }
@@ -69,7 +77,7 @@ public struct AgentSession: Sendable {
             continuation.finish()
         }
         self.init(
-            item: item, processGroup: process.processGroup, events: events, worktree: worktree,
+            item: item, processGroup: process.processGroup, events: events, worktree: worktree, transcript: transcript,
             signal: { process.signal($0) }, exit: { SessionExit(await process.exit()) })
     }
 

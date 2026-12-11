@@ -228,7 +228,7 @@ of its own, publishes no anchor and takes no drops, so it never reads as an acco
 source tag ("reported", "stale" or "no data") and a line with its age from the snapshot's `now` ("Read 2 minutes
 ago"); a stale reading leads with the `statusAttention` symbol and gives the failure. Each runner kind sits on
 `raised` with jobs queued in the title style, jobs running and the oldest wait. A kind with more jobs queued than the
-threshold (5 until S-70 makes it a setting, [D-37](../DECISIONS.md)) shows the `statusWaiting` clock and the word
+threshold (5 until S-70 makes it a setting, [D-38](../DECISIONS.md)) shows the `statusWaiting` clock and the word
 "Saturated", with a ring in that role. With no data the card shows why and no figures, never a zero.
 
 ```sh
