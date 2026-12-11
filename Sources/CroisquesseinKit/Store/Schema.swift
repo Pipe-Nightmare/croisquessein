@@ -11,6 +11,7 @@ public enum Schema {
         M004Usage.migration, // S-26
         M005ConfigRenders.migration, // S-14
         M006Sessions.migration, // S-21
+        M007Handoffs.migration, // S-22
     ]
 
     /// The version a fully migrated file is at.

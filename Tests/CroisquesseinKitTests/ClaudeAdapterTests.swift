@@ -34,6 +34,8 @@ private final class BundleMarker {}
         let request = SessionRequest(
             item: "S-16", prompt: "Carry on.", worktree: worktree, handoff: URL(fileURLWithPath: "/tmp/handoff.md"))
         #expect(adapter.arguments(for: request).last == "Carry on.\n\nResume from the hand-off bundle at /tmp/handoff.md.")
+        // The bundle's folder is opened before print mode, as every `--add-dir` path is (S-22).
+        #expect(Array(adapter.arguments(for: request).prefix(3)) == ["--add-dir", "/tmp", "-p"])
     }
 
     @Test func eventsEndWithTheExitAndTheSessionCarriesTheChildsGroup() async throws {

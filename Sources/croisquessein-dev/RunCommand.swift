@@ -12,7 +12,7 @@ enum RunCommand {
         Prints one line per session (account, item and exit class), per worktree step and, after
         canary steps, per tool (configured, unconfigured with its reason, or due), per clean stop
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
-        each snapshot ref's git log, and one line per captured session. A scenario with `capture`
+        each snapshot ref's git log, one line per captured session and one per hand-off. A scenario with `capture`
         writes its run folder to `runs/` beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
@@ -53,7 +53,10 @@ enum RunCommand {
             return fail("cannot write \(exportFile.path): \(error)", status: 1)
         }
         for session in result.sessions {
-            print("\(result.account?.displayName ?? "") \(session.item): \(session.exit.name)")
+            // A hand-off (S-22) runs another account's CLI, so each session is named by its own.
+            let cli = URL(fileURLWithPath: session.executable).lastPathComponent
+            let account = Provider.allCases.first { $0.executableName == cli } ?? result.account
+            print("\(account?.displayName ?? "") \(session.item): \(session.exit.name)")
         }
         for step in result.worktrees ?? [] {
             let state = step.worktreeExists ? "worktree at \(step.path ?? "")" : "worktree gone"
@@ -82,6 +85,13 @@ enum RunCommand {
             print(
                 "capture \(record.item): \(record.exit.name), \(record.tail.count) tail lines, \(output), "
                     + "\(record.tokens.total) tokens, run folder runs/\(capture.folder)")
+        }
+        for handoff in result.handoffs ?? [] {
+            let bundle = handoff.bundle
+            let source = bundle.snapshot.map { "snapshot \($0.prefix(12))" } ?? "its branch"
+            print(
+                "\(handoff.step) \(bundle.item): hand-off \(handoff.count), \(bundle.from.displayName) "
+                    + "(\(bundle.exitReason)) to \(bundle.to.displayName) from \(source), bundle runs/\(handoff.bundleFile)")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

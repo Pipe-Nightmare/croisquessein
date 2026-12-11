@@ -76,12 +76,14 @@ public struct ClaudeAdapter: AgentAdapter {
     public var provider: Provider { .claudeCode }
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
-    /// The command line after the executable: each path `policy` opens as `--add-dir <path>`,
-    /// print mode, the stream format, then the prompt with any hand-off bundle named at its end.
+    /// The command line after the executable: each path `policy` opens as `--add-dir <path>`, and
+    /// a hand-off bundle's folder the same way, print mode, the stream format, then the prompt with
+    /// the bundle named at its end (S-22).
     /// The paths come first because `--add-dir` takes every value up to the next option, so a
     /// prompt straight after one would be read as a directory.
     public func arguments(for request: SessionRequest) -> [String] {
-        policy.directoryArguments() + ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
+        policy.directoryArguments() + request.handoffDirectoryArguments
+            + ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {

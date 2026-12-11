@@ -34,6 +34,12 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         fi
       done
       ;;
+    '#record-prompt')
+      # Writes the working directory and the last argument, the prompt, to $HOME/<name>-prompt.txt (S-22).
+      prompt=''
+      if [[ $# -gt 0 ]]; then prompt="${!#}"; fi
+      printf 'cwd: %s\n%s\n' "$PWD" "$prompt" > "${HOME:-/tmp}/$name-prompt.txt"
+      ;;
     '#env-names')
       names=()
       for variable in $(compgen -e | LC_ALL=C sort); do

@@ -56,6 +56,12 @@ import Foundation
 /// it runs in its item's worktree when an earlier `worktree` step made one, so the diffstat
 /// measures from that worktree's base, and `configCommit` stands for the account's last render.
 /// The export's `captures` holds each record as the store returns it and its run folder's files.
+///
+/// A `handoff` step (S-22) moves the item to the step's account after a captured `run` step: the
+/// item's snapshot is checked out in its worktree, the bundle written to the run folder, and the
+/// account's fake CLI launched there with it, replaying the step's stream. The export's `handoffs`
+/// holds the bundle, the worktree's files after the restore, the branch tip before and after, and
+/// the prompt the fake CLI recorded (its `#record-prompt` directive).
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -74,10 +80,12 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var exit: String?
         /// The remote CI fixture `ci-queue` prints (S-69), relative to the scenario file.
         public var readRemoteCI: String?
+        /// Hands the scenario's item to another account (S-22).
+        public var handoff: HandoffStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
-            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil
+            edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -90,6 +98,17 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.edit = edit
             self.exit = exit
             self.readRemoteCI = readRemoteCI
+            self.handoff = handoff
+        }
+    }
+
+    /// A `handoff` step (S-22): the account the item moves to and the stream its fake CLI replays.
+    public struct HandoffStep: Codable, Equatable, Sendable {
+        public var account: Provider
+        public var stream: String
+        public init(account: Provider, stream: String) {
+            self.account = account
+            self.stream = stream
         }
     }
 
@@ -263,6 +282,24 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var eligibilityLog: [EligibilityStepRecord]? = nil
     /// Each captured session (S-21). Absent without the scenario's `capture`.
     public var captures: [CaptureStepRecord]? = nil
+    /// Each `handoff` step (S-22). Absent when the scenario has none.
+    public var handoffs: [HandoffStepRecord]? = nil
+
+    /// A `handoff` step's result (S-22).
+    public struct HandoffStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        /// The bundle file, relative to the runs folder.
+        public var bundleFile: String
+        public var bundle: HandoffBundle
+        /// The item's hand-off count after the step.
+        public var count: Int
+        /// The worktree's files git does not ignore, once the snapshot was checked out, sorted.
+        public var worktreeFiles: [String]
+        public var branchTipBefore: String?
+        public var branchTipAfter: String?
+        /// What the next account's fake CLI recorded: `cwd: <folder>`, then its prompt.
+        public var prompt: String?
+    }
 
     /// A `run` step's capture on exit (S-21): the record as the store holds it, and its run
     /// folder's files.
@@ -316,19 +353,22 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case badEdit(index: Int)
     /// A `readRemoteCI` step needs the scenario's `bin`.
     case missingForRemoteCI(String)
+    /// A `handoff` step needs a captured `run` step for the scenario's item before it.
+    case nothingToHandOff(index: Int)
 
     public var description: String {
         switch self {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit and readRemoteCI"
+                + "start, stop, edit, exit, readRemoteCI and handoff"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
         case .missingForCanary(let field): "a canary step needs the scenario's \(field)"
         case .badEdit(let index): "step \(index + 1) needs an earlier worktree step for its item, and a file inside it"
         case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
+        case .nothingToHandOff(let index): "step \(index + 1) hands off an item, but no captured run step ran it"
         }
     }
 }
@@ -382,12 +422,13 @@ public struct ScenarioRunner: Sendable {
         var eligibilityLog: [ScenarioExport.EligibilityStepRecord] = []
         var captures: [ScenarioExport.CaptureStepRecord] = []
         var captureStore: Store?
+        var handoffs: [ScenarioExport.HandoffStepRecord] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
-                step.readRemoteCI != nil,
+                step.readRemoteCI != nil, step.handoff != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             if let seconds = step.advance {
@@ -518,6 +559,49 @@ public struct ScenarioRunner: Sendable {
                 }
                 await remoteCI?.update(RemoteCISettings(command: command))
                 await remoteCI?.refresh()
+            } else if let handoff = step.handoff {
+                let label = "handoff \(handoff.account.rawValue)"
+                steps.append(.init(step: label, clock: clock.now))
+                guard let item = scenario.item, let settings = scenario.capture, let captureStore,
+                      let previous = captures.last(where: { $0.stored.item == item })?.stored
+                else { throw ScenarioError.nothingToHandOff(index: index) }
+                var next = scenario
+                next.account = handoff.account
+                next.stream = handoff.stream
+                let (adapter, executable) = try self.adapter(
+                    for: next, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                let git = repository?.git ?? Git(environment: Git.environment(home: home))
+                let runFolder = RunFolder(root: runsRoot, startedAt: scenario.start)
+                let worktree = URL(fileURLWithPath: previous.worktree, isDirectory: true)
+                let tipBefore = try await git.commit("HEAD", in: worktree)
+                let prepared = try await Resume(git: git, store: captureStore, clock: clock, runFolder: runFolder)
+                    .prepare(previous, brief: scenario.prompt ?? "", to: handoff.account)
+                let files = (try? await git.run(
+                    ["ls-files", "--cached", "--others", "--exclude-standard"], in: worktree).sorted()) ?? []
+                let startedAt = clock.now
+                let launched = try adapter.launch(prepared.request)
+                let events = await launched.allEvents()
+                sessions.append(Self.record(
+                    request: prepared.request, executable: executable, adapter: adapter, events: events,
+                    startedAt: startedAt, endedAt: clock.now))
+                let record = try await ExitCapture(
+                    git: git, store: captureStore, clock: clock, settings: settings, runFolder: runFolder
+                ).capture(
+                    item: item, account: handoff.account, worktree: worktree, baseCommit: previous.baseCommit,
+                    events: events, lines: launched.transcript?.lines ?? [],
+                    exit: adapter.classifyExit(events, stopRequested: false), startedAt: startedAt)
+                captures.append(try await Self.captureRecord(record, step: label, store: captureStore, runsRoot: runsRoot))
+                let root = runsRoot.standardizedFileURL.path + "/"
+                let bundlePath = prepared.bundleFile.standardizedFileURL.path
+                handoffs.append(.init(
+                    step: label,
+                    bundleFile: bundlePath.hasPrefix(root) ? String(bundlePath.dropFirst(root.count)) : bundlePath,
+                    bundle: prepared.bundle, count: try await captureStore.handoffCount(item: item),
+                    worktreeFiles: files, branchTipBefore: tipBefore,
+                    branchTipAfter: try await git.commit("HEAD", in: worktree),
+                    prompt: try? String(
+                        contentsOf: home.appendingPathComponent("\(handoff.account.executableName)-prompt.txt"),
+                        encoding: .utf8)))
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -583,7 +667,7 @@ public struct ScenarioRunner: Sendable {
             snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
-            captures: scenario.capture == nil ? nil : captures)
+            captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.

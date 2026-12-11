@@ -29,12 +29,12 @@ A slice is ready when everything in its `Depends on` has landed. An open issue i
 
 | Item | Lane | State | Needs |
 |---|---|---|---|
-| S-22 — A stopped item resumes on the other account | AGENTS | ready | Swift concurrency, processes, `git` |
 | S-23 — A stuck or looping session is stopped and parked | SAFETY | ready | Swift, processes and signals |
 | S-29 — Capacity profiles turn tokens into estimated usage | LEDGER | ready | Swift; testing with a manual clock |
 | S-34 — An item dropped on an account starts there | DISPATCH | ready | Swift; careful state handling |
 | S-39 — The menu bar item reads at a glance | INTERFACE | ready | SwiftUI and an eye for detail |
 | S-41 — Outcomes are confirmed on the remote | LOOP | ready | Swift; careful state handling |
+| S-50 — Stopped items resume by policy | LOOP | ready | Swift; careful state handling; testing with a manual clock |
 
 **Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
 landed on 2026-12-10, opening S-30 (LEDGER); S-57 also waits on S-24 and S-33. S-30 landed on 2026-12-10; it opens
@@ -45,7 +45,8 @@ yet, since S-56 also waits on S-55. S-18 landed on 2026-12-10; it opens nothing 
 S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed on 2026-12-10; S-70 also waits on
 S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47. S-21 landed on 2026-12-11, opening S-22
 (AGENTS), S-23 (SAFETY), S-29 (LEDGER) and S-41 (LOOP); S-61 also waits on S-34 and S-60. S-71 landed on
-2026-12-11 and opens nothing.
+2026-12-11 and opens nothing. S-22 landed on 2026-12-11, opening S-50 (LOOP); S-38 also waits on S-35, and S-42
+on S-37 and S-41.
 
 **Rulings.** None owed: no pending slice depends on an open decision.
 
@@ -58,7 +59,7 @@ S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47. S-21 land
 | INTERFACE | S-35, S-36, S-39, S-45, S-47, S-51, S-56, S-66 | S-03, S-04, S-05, S-15, S-32 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views | SwiftUI and an eye for detail; each slice ends in its capture pairs |
 | ACCOUNTS | S-38, S-57 | S-33, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
 | CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
-| AGENTS | S-22 | S-11, S-12, S-13, S-16, S-17, S-19, S-20, S-21 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
+| AGENTS | — | S-11, S-12, S-13, S-16, S-17, S-19, S-20, S-21, S-22 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off | Swift concurrency, processes, `git` |
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | S-29 | S-27, S-28, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
