@@ -23,6 +23,7 @@ import Testing
         .setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "Run /fix-issue {id}."])),
         .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
+        .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
     ]
 
     static func sampleState() -> ServiceState {
@@ -77,6 +78,7 @@ import Testing
             case .setPromptSettings(let settings): #expect(answer.promptSettings == settings)
             case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
+            case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             }
         }
         #expect(await client.connections == 1)

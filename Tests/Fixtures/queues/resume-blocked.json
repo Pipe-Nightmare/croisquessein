@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    { "id": "S-900", "title": "Add a greeting to README.md", "repository": "owner/name", "class": 2, "version": "v1.0.0", "lane": "LOOP", "landing": "origin/master", "skill": "do-slice" },
+    { "id": "S-901", "title": "Translate the greeting", "repository": "owner/name", "class": 2, "version": "v1.0.0", "lane": "LOOP", "waitsOnItems": ["S-900"], "landing": "origin/master", "skill": "do-slice" }
+  ]
+}

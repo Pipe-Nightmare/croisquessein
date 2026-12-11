@@ -207,15 +207,18 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         case heldForAcceptance = "held for acceptance"
         /// Blocked: waits on its blocker.
         case waitingOnBlocker = "waiting on its blocker"
-        /// Deferred (the item and its dependents), or an unknown outcome.
+        /// Deferred (the item and its dependents), an unknown outcome, or a stopped item at its
+        /// hand-off limit (S-50).
         case parked
         /// Escalated or failed: the row is marked and the loop moves on.
         case marked
     }
 
     public var item: String
-    /// The outcome the receipt stated; nil for an unknown outcome.
+    /// The outcome the receipt stated; nil for an unknown outcome, or a stopped session's.
     public var outcome: Outcome?
+    /// For a session that stopped before giving an outcome (S-50's resume policy), its exit class.
+    public var exit: String?
     public var step: Step
     public var reason: String
     /// The item's branch, as its worktree has it.
@@ -229,11 +232,12 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     public var at: Date
 
     public init(
-        item: String, outcome: Outcome?, step: Step, reason: String, branch: String? = nil, decision: String? = nil,
-        cause: String? = nil, repair: RepairItem? = nil, at: Date
+        item: String, outcome: Outcome?, exit: String? = nil, step: Step, reason: String, branch: String? = nil,
+        decision: String? = nil, cause: String? = nil, repair: RepairItem? = nil, at: Date
     ) {
         self.item = item
         self.outcome = outcome
+        self.exit = exit
         self.step = step
         self.reason = reason
         self.branch = branch
@@ -243,8 +247,8 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         self.at = at
     }
 
-    /// The outcome's name: its own, or `unknown outcome`.
-    public var outcomeName: String { outcome?.rawValue ?? "unknown outcome" }
+    /// The outcome's name: its own, `stopped: <exit class>` for a stopped session, or `unknown outcome`.
+    public var outcomeName: String { outcome?.rawValue ?? exit.map { "stopped: \($0)" } ?? "unknown outcome" }
 
     /// One line for the log, for example `S-14: landed → closed (origin/master..HEAD counts 0 after a fetch)`.
     public var description: String {
