@@ -16,6 +16,10 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
     case built
     /// It was stopped and waits for a human.
     case parked
+    /// A worker reported it landed, and the remote has not confirmed it: it stays where it is.
+    case landingUnconfirmed
+    /// The remote confirmed its landing (S-41): it has arrived in its landed place.
+    case landed
 
     public var id: String { rawValue }
 
@@ -28,6 +32,8 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .running: StatusRole.running.role
         case .built: StatusRole.built.role
         case .parked: StatusRole.failed.role
+        case .landingUnconfirmed: Palette.textSecondary
+        case .landed: StatusRole.landed.role
         }
     }
 
@@ -40,6 +46,8 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .running: StatusRole.running.symbol
         case .built: StatusRole.built.symbol
         case .parked: "parkingsign.circle.fill"
+        case .landingUnconfirmed: "hourglass.circle.fill"
+        case .landed: StatusRole.landed.symbol
         }
     }
 
@@ -95,13 +103,48 @@ public struct BoardCard: Identifiable, Equatable, Sendable {
     public var isUntiered: Bool { tier == .untiered }
 }
 
-/// The cards of one class in one lane, in queue order.
+/// The cards of one class in one lane, in queue order; or, last on the board, the landed place.
 public struct BoardColumn: Identifiable, Equatable, Sendable {
     public let itemClass: QueueItem.ItemClass
     public let lane: String
     public let cards: [BoardCard]
+    /// True for the landed place (S-47): the cards whose landing the remote confirmed.
+    public let isLanded: Bool
 
-    public var id: String { "\(itemClass.rawValue)/\(lane)" }
+    public init(itemClass: QueueItem.ItemClass, lane: String, cards: [BoardCard], isLanded: Bool = false) {
+        self.itemClass = itemClass
+        self.lane = lane
+        self.cards = cards
+        self.isLanded = isLanded
+    }
+
+    /// The landed column's id.
+    public static let landedID = "landed"
+
+    public var id: String { isLanded ? Self.landedID : "\(itemClass.rawValue)/\(lane)" }
+}
+
+/// A confirmed landing's journey: from the column its card stood in to the landed place, as a
+/// count of columns to its left (S-47).
+public struct LandingMove: Equatable, Sendable {
+    public let item: String
+    /// How many columns left of the landed place the card starts, at least 1.
+    public let columns: Int
+    /// The column the card starts in, and its place there, while that column is on the board. Its
+    /// slot stays open until the landing rests, so no other card slides under the moving one.
+    public let origin: (column: String, index: Int)?
+
+    public static func == (lhs: LandingMove, rhs: LandingMove) -> Bool {
+        lhs.item == rhs.item && lhs.columns == rhs.columns && lhs.origin?.column == rhs.origin?.column
+            && lhs.origin?.index == rhs.origin?.index
+    }
+
+    /// The card's horizontal offset from its landed place at `phase` of the landing, in points,
+    /// for columns `pitch` points apart: the whole way back at 0, past its place once on the way
+    /// (S-05's overshoot), and 0 at rest.
+    public func offset(at phase: Double, pitch: Double) -> Double {
+        Motion.landingOffset(phase, from: -Double(columns) * pitch)
+    }
 }
 
 /// A line from an item to one that waits on it, drawn only while one of the two is focused.
@@ -179,30 +222,55 @@ public struct BoardViewModel: Equatable, Sendable {
     /// The statuses on the board, in `BoardStatus` order, with how many cards show each.
     public let statusCounts: [BoardStatusCount]
     public let itemCount: Int
+    /// Each confirmed landing's move into the landed place, in queue order.
+    public let landings: [LandingMove]
 
     /// - Parameters:
     ///   - now: The snapshot's "now". Without one, a stale queue's age is taken at its latest
     ///     failure, so a capture never reads the wall clock.
     ///   - focus: The hovered item, or a capture's `--focus`. An id not on the board focuses nothing.
     ///   - progress: Croisquessein's own state for items the queue cannot describe; it wins over
-    ///     the queue's waits.
+    ///     the queue's waits. A landing in the queue's `landings` wins over both: a confirmed one
+    ///     moves the card to the landed place, a reported one keeps it where it is, waiting.
     public init(
         queue: QueueState, now: Date? = nil, focus: String? = nil, progress: [String: ItemProgress] = [:]
     ) {
         let cards = queue.items.map { item in
             BoardCard(
                 id: item.id, title: item.title, itemClass: item.itemClass, lane: item.lane, tier: item.tier,
-                status: Self.status(of: item, progress: progress[item.id]),
+                status: Self.status(of: item, progress: progress[item.id], landing: queue.landing(item.id)),
                 waitsOn: item.waitsOnItems + item.waitsOnDecisions, placement: item.placement)
         }
-        var groups: [String: (QueueItem.ItemClass, String, [BoardCard])] = [:]
+        var places: [String: (column: String, index: Int)] = [:]
+        var counts: [String: Int] = [:]
         for card in cards {
+            let key = "\(card.itemClass.rawValue)/\(card.lane)"
+            places[card.id] = (key, counts[key, default: 0])
+            if card.status != .landed { counts[key, default: 0] += 1 }
+        }
+        var groups: [String: (QueueItem.ItemClass, String, [BoardCard])] = [:]
+        for card in cards where card.status != .landed {
             let key = "\(card.itemClass.rawValue)/\(card.lane)"
             groups[key, default: (card.itemClass, card.lane, [])].2.append(card)
         }
-        columns = groups.values
-            .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
+        let ordered: ((QueueItem.ItemClass, String), (QueueItem.ItemClass, String)) -> Bool = {
+            $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1
+        }
+        var columns = groups.values
+            .sorted { ordered(($0.0, $0.1), ($1.0, $1.1)) }
             .map { BoardColumn(itemClass: $0.0, lane: $0.1, cards: $0.2) }
+        let arrived = cards.filter { $0.status == .landed }
+        // Each landed card starts in the column it belongs to, or where that column would stand.
+        landings = arrived.map { card in
+            let origin = columns.firstIndex { !ordered(($0.itemClass, $0.lane), (card.itemClass, card.lane)) }
+                ?? columns.count
+            let place = places[card.id].flatMap { place in columns.contains { $0.id == place.column } ? place : nil }
+            return LandingMove(item: card.id, columns: columns.count - origin, origin: place)
+        }
+        if let first = arrived.first {
+            columns.append(BoardColumn(itemClass: first.itemClass, lane: "", cards: arrived, isLanded: true))
+        }
+        self.columns = columns
         itemCount = cards.count
         statusCounts = BoardStatus.allCases.compactMap { status in
             let count = cards.filter { $0.status == status }.count
@@ -245,9 +313,11 @@ public struct BoardViewModel: Equatable, Sendable {
         }
     }
 
-    /// A card's status: Croisquessein's own progress first, then a decision it waits on, then an
-    /// item, else eligible. A decision goes before an item because only a human can rule on it.
-    static func status(of item: QueueItem, progress: ItemProgress?) -> BoardStatus {
+    /// A card's status: its landing first (confirmed, or only reported), then Croisquessein's own
+    /// progress, then a decision it waits on, then an item, else eligible. A decision goes before
+    /// an item because only a human can rule on it.
+    static func status(of item: QueueItem, progress: ItemProgress?, landing: ItemLanding? = nil) -> BoardStatus {
+        if let landing { return landing.isConfirmed ? .landed : .landingUnconfirmed }
         if let progress { return progress.status }
         if !item.waitsOnDecisions.isEmpty { return .waitingOnDecision }
         if !item.waitsOnItems.isEmpty { return .waitingOnItem }
@@ -260,6 +330,12 @@ public struct BoardViewModel: Equatable, Sendable {
             if let card = column.cards.first(where: { $0.id == id }) { return card }
         }
         return nil
+    }
+
+    /// The move into the landed place of the card called `id`, or nil when its landing is not
+    /// confirmed: a card moves only on a confirmed landing.
+    public func landing(_ id: String) -> LandingMove? {
+        landings.first { $0.item == id }
     }
 
     /// How the card called `id` stands under the current focus.
@@ -281,6 +357,11 @@ public enum BoardStrings {
     /// "12 items", with each locale's plural forms.
     public static func itemCount(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: string("board.count.items", bundle: bundle), locale: locale, count)
+    }
+
+    /// The landed place's column name: "Landed".
+    public static func landedColumn(bundle: Bundle? = nil) -> String {
+        string("board.column.landed", bundle: bundle)
     }
 
     /// A class's column name: "Slice", "Decision owed".
