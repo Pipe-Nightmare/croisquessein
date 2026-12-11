@@ -1,0 +1,64 @@
+LANES.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 32,58,72
+Tests/Fixtures/scenarios/runaway-spawn.json
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-11
+DECISIONS.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1323-1358
+Tests/CroisquesseinKitTests/CeilingRulesTests.swift
+  s_bfb6fda0a9194a::t_321f8f5f85e4c6 1-372
+Sources/CroisquesseinKit/Safety/RunawayMonitor.swift
+  s_bfb6fda0a9194a::t_d686bce31e873e 274-276
+  s_bfb6fda0a9194a::t_ca1001a2e8c168 273
+  s_bfb6fda0a9194a::t_2494ec8a134d3f 277
+Sources/CroisquesseinKit/Safety/BurnRateRule.swift
+  s_bfb6fda0a9194a::t_dd93d3ed834015 1-85
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_1217d36e87b81d 101-102,223-224,230-239,243-255,544-545,1231-1241,1301
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1580-1616
+Sources/CroisquesseinKit/Process/ProcessTree.swift
+  s_bfb6fda0a9194a::t_1217d36e87b81d 51
+  s_bfb6fda0a9194a::t_8d70f383611e15 1-50,52-108
+Tests/Fixtures/bin/claude
+  s_bfb6fda0a9194a::t_1217d36e87b81d 28-34
+Tests/Fixtures/scenarios/runaway-burn.json
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-20
+Tests/Fixtures/scenarios/ceiling.json
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-11
+Sources/CroisquesseinKit/Safety/ChildAgentRule.swift
+  s_bfb6fda0a9194a::t_7e55136a37021e 1-40
+Tests/Fixtures/streams/runaway-burn.jsonl
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-3
+Tests/Fixtures/bin/codex
+  s_bfb6fda0a9194a::t_1217d36e87b81d 28-34
+Tests/Fixtures/bin/README.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 34,37
+Sources/CroisquesseinKit/Safety/SessionCeilingRule.swift
+  s_bfb6fda0a9194a::t_3d400c1ee78f29 1-69
+Tests/Fixtures/streams/runaway-spawn.jsonl
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-4
+ROADMAP.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 31-32
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 578-604
+Tests/Fixtures/streams/ceiling.jsonl
+  s_bfb6fda0a9194a::t_1217d36e87b81d 1-3
+SLICES.md
+  s_bfb6fda0a9194a::t_1217d36e87b81d 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6f08128fc152a1a835b6c1d4baf2459889b15a99",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
