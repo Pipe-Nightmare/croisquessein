@@ -790,7 +790,7 @@ maintainer's own queue or decision tools.
 ## Outcomes
 
 `Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
-record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-41](../DECISIONS.md)). Each step is
+record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-42](../DECISIONS.md)). Each step is
 stored, and an item's latest step is its state.
 
 **Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Settings → Runs →
