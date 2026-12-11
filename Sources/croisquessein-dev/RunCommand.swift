@@ -14,7 +14,8 @@ enum RunCommand {
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
         each snapshot ref's git log, one line per captured session, one per hand-off, one per drop and
         one per Dispatch, then the decision log and the best account now, one line per step taken on an
-        outcome and each repair item, and one per resume decision. A scenario with `capture` or `drop`
+        outcome and each repair item, one per resume decision, and for an unattended run one per item
+        taken, its stop and the run folder's files. A scenario with `capture`, `drop` or `unattended`
         steps writes its run folder to `runs/` beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
@@ -128,6 +129,16 @@ enum RunCommand {
                     + "snapshot \(resume.snapshot.map { String($0.prefix(12)) } ?? "none")"
                 : ""
             print("resume at \(resume.clock.formatted(.iso8601)) after \(resume.handoffsBefore) hand-offs: \(resume.decision)\(kept)")
+        }
+        for run in result.unattended ?? [] {
+            for item in run.items {
+                print(
+                    "\(run.step) item \(item.number) \(item.item) on "
+                        + item.accounts.map(\.displayName).joined(separator: " then ")
+                        + " at \(item.at.formatted(.iso8601)): \(item.step) (\(item.reason)), brief \(item.brief)")
+            }
+            print("\(run.step) stopped at \(run.stop.at.formatted(.iso8601)): \(run.stop.reason)")
+            print("\(run.step) run folder: \(run.files.joined(separator: ", "))")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")
