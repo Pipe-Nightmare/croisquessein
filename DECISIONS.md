@@ -1276,6 +1276,90 @@ text S-51 will show.
 S-51 (lists the park); S-52 (requeue clears it); S-41 (`OutcomeAction` gains `exit` for a stopped session).
 
 **Reconsider** when Greg names a wait limit, or when S-42 wires S-37's `AccountChooser` into the resume's choice.
+
+
+## D-46 · How does S-23 tell a stuck session from one waiting on a lease, how often does it check, and where is a park kept? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** No progress is checked once a minute on the injected clock. "Tokens being spent"
+> means the session's running total has risen since the quiet period began, read from the stream as it comes
+> (`StreamParser.tokensSoFar`). A check that finds a lease held or waited on, or changed content, starts the quiet
+> period again. With no lease status command set there is no lease to wait on, so no progress may fire; a command
+> that fails, or content that cannot be read, never fires on that check. Thresholds and the command are stored as JSON
+> under `runaway.settings`, SPEC's 15 minutes and five repeats by default, with no Settings section yet. A runaway park
+> is a row of a new `parked` table holding the rule, what it saw, the account, the snapshot and the run folder; every
+> park is kept, and `Order.decide(_:currentVersion:parked:)` skips a parked item with `parked: <rule>`. A scenario's
+> `supervise` step runs its session under the monitor with the fake `lease-status` behind the command.
+
+**Context.** SPEC's no-progress rule names the quiet period and the lease exemption but not how often to look, what
+counts as tokens "being spent", or what a missing or failing lease command means. S-37 already parks by hand in
+`item_overrides`, a flag with no reason. The pickers that would read a park, `Dispatcher` and the unattended loop, are
+DISPATCH's (S-75 in flight in `Dispatch/**`) and S-42's, and S-23's **Owns** names no Settings section.
+
+**Options considered.** For no command: (1) no lease to wait on, so the rule can fire (chosen); (2) never fire without
+a command, which leaves a fresh install with no no-progress rule. For a failed reading: (a) skip that check (chosen);
+(b) treat it as no lease, which could stop a session that is waiting. For the park: (x) a table of its own (chosen);
+(y) S-37's `parked` flag, which keeps no rule, snapshot or history; (z) an S-41 `outcomes` row, as
+[D-45](#d-45--how-long-does-s-50s-item-wait-for-its-own-account-what-does-a-resume-count-and-where-does-a-park-go--unattended-agent-decision)
+does for S-50's hand-off limit, which has no place for the rule's detail or the snapshot. For the pickers: (A) `Order.decide` takes the parks
+and S-42 passes `Store.parkedReasons()` (chosen); (B) edit `Dispatcher` now, a file another lane holds in flight.
+
+**Reasons.** (1) keeps SPEC's rule working where no lease exists, and setting a command restores the exemption. (a)
+never stops a session on a reading Croisquessein could not make. (x) keeps everything S-51's inbox entry and S-52's
+Requeue need, and is undone by dropping a table. (A) keeps the change in S-23's files and the order, which is where
+eligibility is decided.
+
+**Consequences.** Parks now live in three places: S-37's hand parks, S-50's `outcomes` rows and this table; S-51
+reads all three. Until a lease status command is set, a session quiet for 15 minutes while spending tokens is stopped
+even if it is waiting on a lease outside Croisquessein's view. Until S-42 supervises the sessions it starts and passes
+the parks to the order, a session started by a drop or Dispatch is not watched, and S-37's Dispatch does not read a
+runaway park. The thresholds and command are changed only through the store until a Settings section is added.
+
+**Affected items.** S-23; S-24 (adds its rules to `RunawayMonitor` and parks through the same path); S-42 (supervises
+each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limit park can use the same table); S-51
+(lists parks in the inbox); S-52 (Requeue clears a park); S-57 (where the thresholds could be set).
+
+**Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.
+
+## D-48 · How does S-42's unattended run pick, wait and stop, and where do its outcomes and stops go while the decision log is S-75's? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The run is `UnattendedRun` in `Loop/RunLoop.swift`, as Foundation already has a
+> `RunLoop`. At each boundary it takes the first row the order makes eligible that it has not taken or passed over this
+> run, holds no live lease, is not parked by hand or by S-23 and whose latest outcome step is none or `failed landing`.
+> A count bound counts items started. A row Dispatch refuses is passed over for the rest of the run; a row no account
+> may take waits for the earliest reset, or the wall-clock bound when that comes first; with no known reset the run
+> stops (`no account`), and with no row left it stops (`nothing eligible`). Only a `limit reached` exit asks the resume
+> policy (S-50); every other exit goes to S-41's outcomes. Dispatches and waits are in the decision log as S-34 and S-37
+> write them; each item's hand-offs and outcome, and the stop, are in the run folder's `ledger.jsonl` and the store's
+> `runs` and `run_items`, not yet in the decision log. [B-02](ISSUES.md) adds `outcome`, `resume` and `stop` decisions
+> once S-75 has landed.
+
+**Context.** S-42's brief asks for every dispatch, outcome and stop in the decision log, but `Decision.Kind` lives in
+`Dispatch/DecisionLog.swift`, which DISPATCH holds and S-75 (PR #40) is changing; LANES.md lets S-42 take it only when
+no DISPATCH slice touching it is in flight. S-75 in turn waits for S-42, the lower ID, on the `Schema.swift` and
+`docs/ADAPTERS.md` hubs. The brief does not say which rows a run takes again, what a refused row does, how a count is
+counted, or what happens when no account may take the next row; S-43 owns every stop but the bound.
+
+**Options considered.** For the decision log: (1) the run's own ledger now, with a follow-up for the three decision
+kinds once S-75 lands (chosen); (2) wait for S-75, which waits for S-42, so neither lands; (3) log outcomes and stops
+under an existing kind such as `dispatch` with no account, which misreads in S-36's view and S-76's replay. For a
+refused row: (a) pass it over for the run (chosen); (b) stop the run, which one missing template would end. For no
+account: (x) wait for S-30's earliest reset, as SPEC.md's reset-aware scheduling says (chosen), stopping only when
+none is known; (y) stop at once, which S-43's wait would undo.
+
+**Reasons.** (1) keeps both slices moving and changes no other lane's file; every outcome and stop is still written,
+with its reason, beside the run's briefs and receipts. (a) and (x) keep an unattended run going as long as there is
+work an account may take, and the bound is still checked at every boundary.
+
+**Consequences.** Until B-02, S-36's decision log view shows a run's dispatches and waits but not its outcomes and
+stops; the ledger and the store hold them. A row that fails its landing may be taken again in a later run. The app
+does not start a run yet: the run control is S-45's.
+
+**Affected items.** S-42; B-02 (the decision kinds); S-75 (lands after S-42); S-43 (stop conditions and the wait on
+nothing eligible); S-46 (a second worker); S-36 (shows the log); S-45 (starts a run).
+
+**Reconsider** when S-75 lands (B-02), or when Greg wants a refused row to stop a run.
 ## D-49 · Where does S-38's hand-off token leave and arrive on an account card? — UNATTENDED AGENT DECISION
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** The token travels between the middle of each card's bottom edge, published under

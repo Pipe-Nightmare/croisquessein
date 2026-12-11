@@ -1,0 +1,4 @@
+{
+  "format": 1,
+  "leases": [{ "kind": "build", "state": "waiting", "label": "S-931", "since": "2026-12-10T12:00:30Z" }]
+}

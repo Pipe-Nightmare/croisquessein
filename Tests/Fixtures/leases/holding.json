@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "leases": [
+    { "kind": "build", "state": "holding", "label": "S-931", "since": "2026-12-10T12:05:00Z" },
+    { "kind": "ui-gate", "state": "waiting", "label": "S-931" }
+  ]
+}

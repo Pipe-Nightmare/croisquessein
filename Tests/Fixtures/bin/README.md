@@ -81,6 +81,14 @@ It appends its arguments, joined by spaces, as one line to `$HOME/verify-stop.lo
 Given `--fail`, it records the line, prints `verify-stop: could not release the build lease` to
 standard error and exits 1.
 
+## Lease status command
+
+`lease-status` stands in for the user's lease status command ([docs/ADAPTERS.md → Lease
+status](../../../docs/ADAPTERS.md#lease-status)). It prints the fixture file named by its first argument as `queue`
+does, with the same directives and exit statuses, and appends all its arguments as one line to
+`$HOME/lease-status.log`. The fixtures live in `Tests/Fixtures/leases/`: `idle.json` (no lease), `waiting.json` (a
+build lease waited on) and `holding.json` (a build lease held and a UI gate waited on).
+
 ## Remote CI command
 
 `ci-queue` stands in for the remote CI command ([docs/ADAPTERS.md → Remote CI

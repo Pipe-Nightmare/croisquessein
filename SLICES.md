@@ -138,7 +138,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
-| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
+| ~~S-23~~ | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | 2026-12-11 | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
@@ -157,7 +157,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
-| S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
+| ~~S-42~~ | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | 2026-12-11 | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
@@ -192,39 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-23 — A stuck or looping session is stopped and parked
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
-`Safety/RepetitionRule.swift`, `Adapters/LeaseStatusAdapter.swift` (protocol and command adapter, read only);
-`ExitCapture.swift` (lease held or waited on); new `Store/Migrations/M00xParked.swift` and its line in `Schema.swift`;
-new `Tests/Fixtures/bin/lease-status`, `Tests/Fixtures/leases/idle.json`, `waiting.json`, `holding.json`,
-`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/CroisquesseinKitTests/RunawayTests.swift`;
-`docs/ADAPTERS.md` (the lease status contract).
-
-**Context** [Safety → Runaway detection](SPEC.md#safety). No progress: the worktree's content (the snapshot tree from
-S-20) unchanged for 15 minutes while tokens are being spent *and* no build lease or UI gate held or awaited; lease waits
-can rightly last hours. Repetition: the same tool call (name and arguments) more than five times in a row. A stopped
-session is cleanly stopped (S-18), snapshotted, logged with the rule that fired, and parked, never requeued. The lease
-status adapter runs a user-set command that prints Croisquessein's own lease JSON (documented in `docs/ADAPTERS.md`); the
-reference setup's `build-lease-status.sh` would sit behind a small wrapper on the maintainer's machine, which is not
-this repository's code. Thresholds are settings with SPEC's defaults.
-
-**Tests** in `RunawayTests.swift`, Swift Testing, with fake CLIs, the fixture lease command and `ManualClock`:
-- six identical tool calls stop the session at the sixth; five do not; a different argument resets the count;
-- 15 minutes of unchanged content with tokens rising and an idle lease stops the session;
-- the same with the lease `waiting.json` for 20 minutes does not;
-- unchanged content with no tokens spent does not;
-- a stopped session is parked with its rule named, and is not offered again as eligible;
-- the session record holds the lease state it held or waited on.
-
-**Demonstrate** Scenario runs of `runaway-repeat` (stopped, parked, rule named) and `lease-wait` (still running).
-Acceptance note: a deliberately looping real session is stopped and parked with no lease or simulator left held
-(F-08's acceptance).
-
-**Out of scope** Burn rate, child agents and session length S-24; the inbox entry S-51.
 
 ### S-24 — Burn rate, child agents and maximum length stop a session
 
@@ -284,34 +251,6 @@ filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
 
-### S-42 — An unattended run works the queue to its bound
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/RunLoop.swift`, `Loop/RunBound.swift`; `RunFolder.swift` (the run's ledger,
-briefs and receipts); new `Store/Migrations/M00xRuns.swift` and its line in `Schema.swift`; new
-`Tests/Fixtures/scenarios/unattended-bound.json`; new `Tests/CroisquesseinKitTests/RunLoopTests.swift`.
-
-**Context** [Unattended dispatch](SPEC.md#work-model-and-dispatcher): re-derive the queue (S-31) and take the first
-eligible item (S-40); choose the account (S-37); create the worktree, write the brief, launch and take the lease (S-34);
-on return act on the outcome (S-41), resuming a stopped item by hand-off where S-22 applies; repeat. The bound is a
-count or wall clock. Every decision goes to the log, and the run's ledger, briefs and receipts are also plain files in
-its run folder, so a crashed run can be resumed by hand. One worker at a time in this slice; two are S-46's. The gate
-and digests are S-44's; stop conditions other than the bound are S-43's.
-
-**Tests** in `RunLoopTests.swift`, Swift Testing, with fake CLIs, fixture commands, `TempRepo` and `ManualClock`:
-- a three-item queue with bound 2 takes exactly two items, then stops naming the bound;
-- with fixture usage making each account cheaper in turn, the two items run on different accounts;
-- every dispatch, outcome and stop is in the decision log with its reason;
-- the run folder holds the ledger and each item's brief and receipt;
-- a queue changed between items is honoured at the next boundary;
-- a wall-clock bound stops the run at the boundary after it passes, never mid-item.
-
-**Demonstrate** A scenario run of `unattended-bound`: the export shows two items across both accounts, the log and the
-run folder's files. Acceptance note: an overnight real run on one repository across both accounts finishes with every
-decision logged, every landing confirmed and nothing lost (F-12's acceptance, with S-43 and S-44).
-
-**Out of scope** Other stop conditions S-43; gates S-44; two workers S-46; tiers S-48.
 
 ### S-43 — An unattended run stops for the right reason
 

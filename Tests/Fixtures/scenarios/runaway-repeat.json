@@ -1,0 +1,11 @@
+{
+  "account": "claude-code",
+  "item": "S-930",
+  "prompt": "Make the build pass.",
+  "stream": "../streams/runaway-repeat.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "capture": { "tailLines": 3 },
+  "runaway": { "lease": "../leases/idle.json" },
+  "steps": [{ "worktree": "S-930" }, { "supervise": 60 }]
+}
