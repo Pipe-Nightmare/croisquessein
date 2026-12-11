@@ -1664,7 +1664,13 @@ a rejection's log comes from is [D-57](#d-57--where-does-a-rejected-items-log-co
 not a merge queue entry); S-67 (its failed-check repair items go back to a worker through S-97 too); S-85 (a landing
 the file confirms lets the worktree go, as any confirmed landing does).
 
-## D-56 · How does Croisquessein find each repository's Lockkeeper status file? — OPEN
+## D-56 · How does Croisquessein find each repository's Lockkeeper status file? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: A,** one row per repository in Settings → Runs → Merge queues, its Lockkeeper `key`
+> and `home` folder: the same shape as signalbox-control D-40, kept in Croisquessein's own settings.
+>
+> **What was rejected and why.** B, reading Signalbox's runner file: one list, but Croisquessein would depend on a file
+> Signalbox's setup owns. C, deriving it from the checkout: ties Croisquessein to a folder Lockkeeper has not fixed.
 
 **What it blocks:** `S-95`, setting each repository's status file. S-94 takes the folder as a value and does not wait.
 
@@ -1689,7 +1695,13 @@ should agree.
   to set beyond the key, but it depends on an in-directory path Lockkeeper's spec has not fixed, the reason Signalbox
   D-40 does not recommend it either.
 
-## D-57 · Where does a rejected item's log come from? — OPEN
+## D-57 · Where does a rejected item's log come from? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: A,** Lockkeeper's v2 names the red gate run's log, as an absolute path on `last_red`.
+> Lockkeeper's S-12 brief was amended the same day, before it was built, to carry the field.
+>
+> **What was rejected and why.** B, reading Lockkeeper's event journal: a second private format to depend on. C, no
+> log: every repair worker would rerun the gate to find what the queue already recorded.
 
 **What it blocks:** no slice. S-94 copies whatever log the file names and S-97 passes the repair item on as it is;
 this decides whether a repair worker gets a log at all.

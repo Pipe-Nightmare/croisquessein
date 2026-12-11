@@ -72,8 +72,8 @@ S-58 landed on 2026-12-11 and opens nothing.
 S-77 to S-93 were added on 2026-12-11. S-77 and S-82 are ready at once; S-77 opens S-78 and S-79 (FOUNDATION), S-80
 (DISPATCH) and S-81 (SAFETY), and S-83 (FOUNDATION) waits on all five and S-82.
 S-94 to S-97 were added on 2026-12-11 for Greg's merge-queue ruling ([D-55](DECISIONS.md)). None is ready: S-94 (LOOP)
-waits on lockkeeper S-12, whose fixtures it copies, and opens S-95 and S-97 (LOOP; S-95 also waits on
-[D-56](DECISIONS.md)) and S-96 (INTERFACE); S-92 now also waits on S-94. The queue tool reads `lockkeeper S-12` as this
+waits on lockkeeper S-12, whose fixtures it copies, and opens S-95 and S-97 (LOOP; [D-56](DECISIONS.md) ruled
+A) and S-96 (INTERFACE); S-92 now also waits on S-94. The queue tool reads `lockkeeper S-12` as this
 repository's landed S-12, so it will list S-94 as ready before it is: check Lockkeeper's SLICES.md first.
 
 ### The way to a usable app
@@ -87,8 +87,7 @@ The built app cannot start an item until S-83 lands. Its shortest path, taken ah
 
 Unattended runs in the agent follow at S-87, once LOOP's S-43 and S-44 and INTERFACE's S-45 have landed.
 
-**Rulings.** One owed: S-95 waits on [D-56](DECISIONS.md), how each repository's Lockkeeper status file is found.
-[D-57](DECISIONS.md), where a rejection's log comes from, holds no slice back.
+**Rulings.** None owed: [D-56](DECISIONS.md) and [D-57](DECISIONS.md) were ruled A on 2026-12-11.
 
 ## Assignment
 
@@ -235,7 +234,7 @@ side by side; each lane takes its items in its own order as their dependencies l
    and S-86 (AGENTS), S-87 and S-88 (FOUNDATION), S-89 (ACCOUNTS), S-90 (REPORTING) and S-92 (FORGE).
 10. IMPROVE takes S-60 to S-65 and S-72 in ID order as each lands; S-66 closes INTERFACE once S-56 and S-65 land;
     then S-91 (METRICS), and S-93 (FOUNDATION) closes the version.
-11. Once lockkeeper S-12 lands, LOOP takes S-94, then S-95 (once [D-56](DECISIONS.md) is ruled) and S-97; INTERFACE
+11. Once lockkeeper S-12 lands, LOOP takes S-94, then S-95 ([D-56](DECISIONS.md) ruled A) and S-97; INTERFACE
     takes S-96 beside them; S-92 (FORGE) follows S-94.
 
 Never run two items that drive the real pointer or a real CLI at once; no slice in this cut needs to, because every
