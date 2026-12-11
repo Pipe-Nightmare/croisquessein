@@ -165,7 +165,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-47 | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | | INTERFACE |
 | S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41; S-42 | | LOOP |
 | S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | DISPATCH |
-| S-50 | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | | LOOP |
+| ~~S-50~~ | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | 2026-12-11 | LOOP |
 | S-51 | One inbox for everything that needs a human | The Inbox capture pair lists, newest first, a deferred decision, a gate digest, a built item, a runaway stop, a hand-off-limit park and a failed canary, each with reason, last output and snapshot diff | S-13; S-23; S-41; S-44; S-50 | | INTERFACE |
 | S-52 | Answering from the inbox | Answering a fixture decision calls the decision tool with the ruling and the row leaves when the decisions command stops listing it; requeue, re-tier and drop each log | S-51 | | REPORTING |
 | S-53 | Mac notifications with quiet hours | Inbox items, all accounts cooling and a finished unattended run each post through the notifier, quiet hours hold the kinds not chosen, and permission is asked only from Settings | S-36; S-51 | | REPORTING |
@@ -566,32 +566,6 @@ account can fit waits for a reset (S-30), never goes where it does not fit.
 reasons.
 
 **Out of scope** Learning capacity itself is S-29's.
-
-### S-50 — Stopped items resume by policy
-
-**Feature** F-07 — Worktrees, snapshots and hand-off.
-
-**Owns** new `Sources/CroisquesseinKit/Handoff/ResumePolicy.swift`; `RunLoop.swift`; `RunSettingsSection.swift` (the wait
-limit and the hand-off limit); new `Tests/Fixtures/scenarios/resume-blocking.json`, `resume-wait.json`,
-`resume-limit.json`; new `Tests/CroisquesseinKitTests/ResumePolicyTests.swift`.
-
-**Context** [Resume policy](SPEC.md#execution-checkpoints-and-hand-off): an item that blocks others resumes on any
-eligible account at once; one nothing depends on waits for its own account's reset, up to a configurable limit; after
-three hand-offs (configurable) the item is parked in the inbox. "Blocks others" comes from the queue's dependencies
-(S-31, S-40). "Its own account" is the account it last ran on. The hand-off itself is S-22's; this slice decides when
-and where. A parked item keeps its worktree, snapshot and branch, and is not requeued until a human acts (S-52).
-
-**Tests** in `ResumePolicyTests.swift`, Swift Testing, with `ManualClock`:
-- a stopped item that another queued item depends on resumes at once on the other eligible account;
-- a stopped item nothing depends on waits for its own account's reset and resumes there;
-- one whose wait would pass the limit resumes on any eligible account when the limit is reached;
-- the fourth hand-off is refused and the item is parked with "hand-off limit" as its reason;
-- a parked item keeps its worktree and snapshot ref.
-
-**Demonstrate** Scenario runs of the three fixtures: each export shows where and when the item resumed, or that it was
-parked.
-
-**Out of scope** The inbox S-51.
 
 ### S-51 — One inbox for everything that needs a human
 

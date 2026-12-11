@@ -757,6 +757,150 @@
         }
       }
     },
+    "runSettings.resume.footer" : {
+      "comment" : "Explains the resume policy, under the resuming section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein angehaltenes Element, auf das andere warten, wird sofort auf einem geeigneten Konto fortgesetzt. Eines, auf das nichts wartet, wartet bis zu so vielen Minuten auf das Konto, auf dem es zuletzt lief, und geht dann an ein geeignetes Konto. Hat es die Höchstzahl der Übergaben erreicht, wird es zurückgestellt und behält Worktree, Branch und Snapshot."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A stopped item that others wait on resumes at once on any eligible account. One that nothing waits on waits for the account it last ran on, up to this many minutes, then goes to any eligible account. Once it has taken the hand-off limit, it is parked, keeping its worktree, branch and snapshot."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un elemento detenido del que dependen otros se reanuda enseguida en cualquier cuenta apta. Uno del que no depende nada espera a la cuenta en la que se ejecutó por última vez, hasta estos minutos, y luego pasa a cualquier cuenta apta. Cuando alcanza el límite de traspasos, se aparta y conserva su worktree, su rama y su instantánea."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un élément arrêté dont d’autres dépendent reprend aussitôt sur n’importe quel compte éligible. Un élément dont rien ne dépend attend le compte sur lequel il a tourné en dernier, jusqu’à ce nombre de minutes, puis passe à n’importe quel compte éligible. Une fois la limite de passations atteinte, il est mis de côté et garde son worktree, sa branche et son instantané."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの項目が待っている停止中の項目は、すぐに利用可能なアカウントで再開します。何も待っていない項目は、最後に実行したアカウントをこの分数まで待ち、その後は利用可能なアカウントに移ります。引き継ぎが上限に達すると保留になり、ワークツリー、ブランチ、スナップショットはそのまま残ります。"
+          }
+        }
+      }
+    },
+    "runSettings.resume.handoffLimit" : {
+      "comment" : "Label of the field holding how many hand-offs an item may take before it is parked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höchstzahl der Übergaben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hand-off limit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite de traspasos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de passations"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引き継ぎの上限"
+          }
+        }
+      }
+    },
+    "runSettings.resume.title" : {
+      "comment" : "Title of the section setting when a stopped item resumes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resuming"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprise"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再開"
+          }
+        }
+      }
+    },
+    "runSettings.resume.waitLimit" : {
+      "comment" : "Label of the field holding how many minutes a stopped item waits for its own account before going to another.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf das eigene Konto warten (Minuten)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for own account (minutes)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperar a la propia cuenta (minutos)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attendre son propre compte (minutes)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のアカウントを待つ時間（分）"
+          }
+        }
+      }
+    },
     "runSettings.title" : {
       "comment" : "The Settings section's title: how a session is stopped.",
       "extractionState" : "manual",

@@ -44,6 +44,8 @@ public final class MenuBarModel {
     public private(set) var outcomeSettings = OutcomeSettings()
     /// Settings → Account order (S-37).
     public private(set) var accountOrder = AccountOrder.standard
+    /// Settings → Runs, when a stopped item resumes (S-50).
+    public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
@@ -130,6 +132,7 @@ public final class MenuBarModel {
             promptSettings = answer.promptSettings
             outcomeSettings = answer.outcomeSettings
             accountOrder = answer.accountOrder
+            resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
         }
     }
@@ -234,6 +237,13 @@ public final class MenuBarModel {
     public func setAccountOrder(_ order: AccountOrder) -> Task<Void, Never> {
         accountOrder = order
         return write(.setAccountOrder(order)) {}
+    }
+
+    /// Takes Settings → Runs' resume settings at once, then stores them (S-50).
+    @discardableResult
+    public func setResumeSettings(_ settings: ResumeSettings) -> Task<Void, Never> {
+        resumeSettings = settings
+        return write(.setResumeSettings(settings)) {}
     }
 
     /// Takes Settings → Held results at once, then stores them (S-73).

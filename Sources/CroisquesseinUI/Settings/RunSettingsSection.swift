@@ -142,3 +142,41 @@ public struct RunOutcomeSettingsSection: View {
         }
     }
 }
+
+/// Settings → Runs, when a stopped item resumes (`docs/ADAPTERS.md#resume-policy`, S-50): how long
+/// an item nothing depends on waits for its own account, and how many hand-offs an item may take
+/// before it is parked. It edits a `ResumeSettings` value and stores nothing itself;
+/// `SettingsView` binds it to the store.
+public struct RunResumeSettingsSection: View {
+    @Binding private var settings: ResumeSettings
+
+    public init(settings: Binding<ResumeSettings>) {
+        _settings = settings
+    }
+
+    /// Strings in the `RunSettings` table, `Resources/RunSettings.xcstrings`.
+    public enum Strings {
+        public static let table = RunSettingsSection.Strings.table
+        public static let titleKey = "runSettings.resume.title"
+        public static let waitLimitKey = "runSettings.resume.waitLimit"
+        public static let handoffLimitKey = "runSettings.resume.handoffLimit"
+        public static let footerKey = "runSettings.resume.footer"
+        public static let keys = [titleKey, waitLimitKey, handoffLimitKey, footerKey]
+
+        /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
+        public static func string(_ key: String, bundle: Bundle? = nil) -> String {
+            RunSettingsSection.Strings.string(key, bundle: bundle)
+        }
+    }
+
+    public var body: some View {
+        Section {
+            TextField(Strings.string(Strings.waitLimitKey), value: $settings.waitLimitMinutes, format: .number)
+            TextField(Strings.string(Strings.handoffLimitKey), value: $settings.handoffLimit, format: .number)
+        } header: {
+            Text(Strings.string(Strings.titleKey))
+        } footer: {
+            Text(Strings.string(Strings.footerKey))
+        }
+    }
+}
