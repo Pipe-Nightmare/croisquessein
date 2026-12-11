@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "config": {
+    "render": {
+      "source": "/Users/example/claude-config",
+      "renderedAt": "2026-12-10T14:48:00Z",
+      "commit": { "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b", "dirty": false }
+    },
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "due",
+        "lastRun": "2026-12-10T14:40:00Z",
+        "nextAllowed": "2026-12-10T15:10:00Z",
+        "target": {
+          "renderedAt": "2026-12-10T14:48:00Z",
+          "written": true,
+          "commit": { "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b", "dirty": false },
+          "readsInPlace": true
+        }
+      },
+      {
+        "provider": "codex",
+        "status": "unconfigured",
+        "reason": "not rendered: /Users/example/.codex/AGENTS.md is not written by Croisquessein",
+        "lastRun": "2026-12-10T14:20:00Z",
+        "nextAllowed": "2026-12-10T14:50:00Z",
+        "target": {
+          "renderedAt": "2026-12-10T14:48:00Z",
+          "written": false,
+          "reason": "not rendered: /Users/example/.codex/AGENTS.md is not written by Croisquessein",
+          "commit": { "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b", "dirty": false },
+          "readsInPlace": false
+        }
+      }
+    ]
+  }
+}
