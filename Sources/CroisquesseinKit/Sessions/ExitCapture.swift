@@ -6,12 +6,12 @@ import os
 public struct CaptureSettings: Codable, Equatable, Sendable {
     /// The `settings` key the value is stored under, as JSON.
     public static let settingKey = "runs.capture"
-    /// SPEC.md names no tail length; Croisquessein's own choice (D-36).
+    /// SPEC.md names no tail length; Croisquessein's own choice (D-37).
     public static let defaultTailLines = 200
     /// The most lines a tail keeps: what `SessionTranscript` holds.
     public static let maximumTailLines = SessionTranscript.capacity
     /// The reference setup's test, verification and build commands (SLICES.md, S-21), one per
-    /// line. They name no path of the maintainer's (D-36).
+    /// line. They name no path of the maintainer's (D-37).
     public static let defaultTestCommands = "test/run.sh\nverify-app.sh\nbuild-lease.sh"
 
     /// The runs folder as the user wrote it; `~/` means their home. Empty means the default,

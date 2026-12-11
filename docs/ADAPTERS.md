@@ -591,7 +591,7 @@ unchanged`, `exit S-900: exit S-900, snapshot <commit> (4 files)`), then `git lo
 
 `ExitCapture` (`Sources/CroisquesseinKit/Sessions/ExitCapture.swift`) records everything a session leaves once its CLI
 has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off),
-[D-36](../DECISIONS.md)). Nothing in it is written by a model.
+[D-37](../DECISIONS.md)). Nothing in it is written by a model.
 
 | Field | Where it comes from |
 | --- | --- |
