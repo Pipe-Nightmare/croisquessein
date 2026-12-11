@@ -130,7 +130,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-12~~ | Claude Code's canary file and its import | Rendering writes Claude Code's generated canary file, and a source `CLAUDE.md` that does not import it is reported with the line to add | S-11 | 2026-12-10 | AGENTS |
 | ~~S-13~~ | A canary marks each tool configured or unconfigured | A fake Claude answering the current canary passes, a fake Codex answering an old one is marked unconfigured and gets no work, and the menu warns until it passes | S-12; S-17 | 2026-12-10 | AGENTS |
 | ~~S-14~~ | ~~A source edit re-renders once it settles~~ | ~~Two source edits 20 seconds apart give one render 60 seconds after the second, a new canary value, both canaries due and the source commit recorded~~ | ~~S-13~~ | ~~2026-12-10~~ | ~~CONFIG~~ |
-| S-15 | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | | INTERFACE |
+| ~~S-15~~ | The Config view | The Config capture pair shows the source, each tool's render state and canary, and an unconfigured Codex marked by colour, symbol and words | S-04; S-14 | 2026-12-11 | INTERFACE |
 | ~~S-16~~ | A Claude Code session runs headless and is understood | A scenario run of the fake Claude exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" with the stated reset | S-09 | 2026-12-10 | AGENTS |
 | ~~S-17~~ | A Codex session runs headless and is understood | A scenario run of the fake Codex exports its messages, tool calls, token totals and "completed"; its limit stream exports "limit reached" | S-16 | 2026-12-10 | AGENTS |
 | ~~S-18~~ | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | 2026-12-10 | SAFETY |
@@ -192,36 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-15 — The Config view
-
-**Feature** F-05 — Config rendering and canaries.
-
-**Owns** new `Sources/CroisquesseinUI/Config/ConfigView.swift`, `Config/ConfigViewModel.swift`,
-`Sources/CroisquesseinUI/Resources/Config.xcstrings`; its line in `ViewCatalog.swift` (which also adds it to the window's
-sidebar); new `Tests/Fixtures/state/config-mixed.json`; new `Tests/CroisquesseinUITests/ConfigViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Config row; the first designed view, so it sets the pattern later views
-follow: S-04's roles and type only, status as colour with symbol and word, one calm surface. It shows the source (path,
-commit, dirty or clean), each tool's render state (written, refused with "not written by Croisquessein", failed with reason)
-and canary (passed, failed, due, last run, next allowed), with Re-render and Re-run canaries acting on S-14's pipeline
-and S-13's canary. A failed or unconfigured tool must be the first thing the eye finds ("Fail visible"), but loud only
-by its attention role, never by a modal. Commit history with success rates is S-56's. Read everything from
-`ConfigState` (S-13, S-14), so the capture needs no engine.
-
-**Tests** in `ConfigViewModelTests.swift`, Swift Testing, on the composed rows:
-- an unconfigured Codex row carries the attention role, its symbol and its word, and sorts first;
-- a refused target shows "not written by Croisquessein" and the target path;
-- a due canary shows its next allowed time from the snapshot's "now", not the wall clock;
-- Re-render and Re-run canaries each call their engine action once (fakes);
-- every new string has all five locales.
-The view's layout cannot be unit-tested; the capture pair covers it.
-
-**Demonstrate** The capture pair of `--view config --state Tests/Fixtures/state/config-mixed.json`, and the view in
-the running app's sidebar.
-
-**Out of scope** Commit history and success rates S-56; the menu's warning is S-13's.
-
 
 ### S-21 — Everything a session leaves is captured on exit
 

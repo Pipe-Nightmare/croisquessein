@@ -41,6 +41,8 @@ public enum ViewCatalog {
             CatalogEntry("motion") { _ in MotionSpecimen() },
             CatalogEntry("board", placement: .sidebar(title: { BoardStrings.string("board.title") },
                                                       symbol: "rectangle.split.3x1")) { BoardView(snapshot: $0) },
+            CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
+                                                       symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },
         ]
     }
 
