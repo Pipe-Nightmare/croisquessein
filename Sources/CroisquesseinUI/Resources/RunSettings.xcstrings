@@ -1,6 +1,258 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "runSettings.capture.footer" : {
+      "comment" : "Explains what is kept when a session exits, under the session records section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn eine Sitzung endet, bewahrt Croisquessein ihr Ende, ihre Quittung, die Diff-Statistik, die letzten Zeilen ihres Streams, ihre Tokens und die Ausgabe des letzten Befehls, der eine dieser Zeilen enthält, in seinem Speicher und als einfache Dateien im Ordner für Läufe auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a session exits, Croisquessein keeps its exit, receipt, diffstat, the last lines of its stream, its tokens and the output of the last command containing one of these lines, in its store and as plain files in the runs folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando una sesión termina, Croisquessein guarda su final, su recibo, el resumen de cambios, las últimas líneas de su flujo, sus tokens y la salida del último comando que contenga una de estas líneas, en su almacén y como archivos de texto en la carpeta de ejecuciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand une session se termine, Croisquessein garde sa fin, son reçu, le résumé des changements, les dernières lignes de son flux, ses jetons et la sortie de la dernière commande contenant l’une de ces lignes, dans sa base et en fichiers texte dans le dossier des exécutions."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションが終了すると、Croisquessein はその終了状態、レシート、差分の統計、ストリームの最後の行、トークン、そしてこれらの行のいずれかを含む最後のコマンドの出力を、ストアと実行フォルダ内のテキストファイルに保存します。"
+          }
+        }
+      }
+    },
+    "runSettings.capture.runsFolder" : {
+      "comment" : "Label of the field holding the folder run records are written to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner für Läufe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta de ejecuciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier des exécutions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "実行フォルダ"
+          }
+        }
+      }
+    },
+    "runSettings.capture.runsFolder.prompt" : {
+      "comment" : "Placeholder when no runs folder is set: the default inside Application Support.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Runs“ im Ordner „Application Support“ von Croisquessein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs, in Croisquessein's Application Support folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs, en la carpeta Application Support de Croisquessein"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs, dans le dossier Application Support de Croisquessein"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Croisquessein の Application Support フォルダ内の Runs"
+          }
+        }
+      }
+    },
+    "runSettings.capture.tail" : {
+      "comment" : "Label of the number of the stream's last lines kept when a session exits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende des Streams (Zeilen)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream tail (lines)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Final del flujo (líneas)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin du flux (lignes)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ストリーム末尾（行数）"
+          }
+        }
+      }
+    },
+    "runSettings.capture.testCommands" : {
+      "comment" : "Label of the field listing text that marks a shell command as a test or build, one per line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test- und Build-Befehle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test and build commands"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comandos de prueba y compilación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commandes de test et de build"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テストとビルドのコマンド"
+          }
+        }
+      }
+    },
+    "runSettings.capture.testCommands.prompt" : {
+      "comment" : "Placeholder of the test command field. Keep test/run.sh untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einer pro Zeile, etwa test/run.sh"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One per line, such as test/run.sh"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uno por línea, como test/run.sh"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une par ligne, par exemple test/run.sh"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 行に 1 つ（例: test/run.sh）"
+          }
+        }
+      }
+    },
+    "runSettings.capture.title" : {
+      "comment" : "Header of the section that sets what is kept when a session exits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitzungsprotokolle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session records"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registros de sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relevés de session"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セッションの記録"
+          }
+        }
+      }
+    },
     "runSettings.footer" : {
       "comment" : "Explains the clean stop under the Runs section. Keep {worktree} untranslated.",
       "extractionState" : "manual",

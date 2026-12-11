@@ -77,8 +77,10 @@ public enum SessionEvent: Equatable, Sendable {
     case message(String)
     /// The agent called a tool. `arguments` is the call's input as compact JSON with sorted keys.
     case toolCall(id: String, name: String, arguments: String)
-    /// A tool call's result came back; `isError` when the tool reported a failure.
-    case toolResult(id: String, isError: Bool)
+    /// A tool call's result came back; `isError` when the tool reported a failure. `output` is the
+    /// text the tool returned, as the CLI reported it, or nil when it reported none (S-21 keeps
+    /// the last test command's).
+    case toolResult(id: String, isError: Bool, output: String? = nil)
     /// The CLI hit a usage limit.
     case limit(LimitNotice)
     /// The CLI's final result for the run. `isError` is the CLI's own verdict; `text` is its final
@@ -110,7 +112,7 @@ extension SessionEvent: Codable {
     /// Each event encodes as one object whose `kind` names the case, so an export reads as a list
     /// of `{"kind": "message", "text": …}` objects.
     private enum CodingKeys: String, CodingKey {
-        case kind, session, model, text, id, name, arguments, isError, resetsAt, tokens, line, exit
+        case kind, session, model, text, id, name, arguments, isError, output, resetsAt, tokens, line, exit
     }
 
     private enum Kind: String, Codable {
@@ -132,10 +134,11 @@ extension SessionEvent: Codable {
             try container.encode(id, forKey: .id)
             try container.encode(name, forKey: .name)
             try container.encode(arguments, forKey: .arguments)
-        case .toolResult(let id, let isError):
+        case .toolResult(let id, let isError, let output):
             try container.encode(Kind.toolResult, forKey: .kind)
             try container.encode(id, forKey: .id)
             try container.encode(isError, forKey: .isError)
+            try container.encodeIfPresent(output, forKey: .output)
         case .limit(let notice):
             try container.encode(Kind.limit, forKey: .kind)
             try container.encode(notice.text, forKey: .text)
@@ -173,7 +176,8 @@ extension SessionEvent: Codable {
         case .toolResult:
             self = .toolResult(
                 id: try container.decode(String.self, forKey: .id),
-                isError: try container.decode(Bool.self, forKey: .isError))
+                isError: try container.decode(Bool.self, forKey: .isError),
+                output: try container.decodeIfPresent(String.self, forKey: .output))
         case .limit:
             self = .limit(LimitNotice(
                 text: try container.decode(String.self, forKey: .text),

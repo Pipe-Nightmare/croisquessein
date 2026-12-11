@@ -10,8 +10,8 @@ import Foundation
 /// - `thread.started` opens the session (`thread_id`); it names no model.
 /// - `turn.started` begins a turn and carries nothing, so it gives no event.
 /// - `item.started`, `item.updated` and `item.completed` carry an `item` with an `id` and a
-///   `type`: `agent_message` (`text`), `reasoning`, `command_execution` (`command`, `exit_code`,
-///   `status`), `file_change` (`changes`, `status`, completed only), `mcp_tool_call` (`server`,
+///   `type`: `agent_message` (`text`), `reasoning`, `command_execution` (`command`, `aggregated_output`,
+///   `exit_code`, `status`), `file_change` (`changes`, `status`, completed only), `mcp_tool_call` (`server`,
 ///   `tool`, `arguments`, `error`, `status`), `collab_tool_call` (`tool`, `status`), `web_search`
 ///   (`query`), `todo_list` and `error` (`message`, not fatal).
 /// - `turn.completed` ends a turn with `usage`: the thread's running totals, not the turn's
@@ -107,7 +107,8 @@ public struct CodexEventParser: StreamParser {
         let status = item["status"] as? String
         let exitCode = item["exit_code"] as? Int
         let failed = (status != nil && status != "completed") || (exitCode ?? 0) != 0 || item["error"] is [String: Any]
-        events.append(.toolResult(id: id, isError: failed))
+        // A command's output is its `aggregated_output`; other items report none as text.
+        events.append(.toolResult(id: id, isError: failed, output: item["aggregated_output"] as? String))
         return events
     }
 

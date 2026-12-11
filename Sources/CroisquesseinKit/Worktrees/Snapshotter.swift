@@ -145,6 +145,8 @@ public struct Snapshotter: Sendable {
             if let exit { continuation.yield(exit) }
             continuation.finish()
         }
-        return AgentSession(item: item, processGroup: session.processGroup, events: events)
+        return AgentSession(
+            item: item, processGroup: session.processGroup, events: events, worktree: session.worktree,
+            transcript: session.transcript, signal: { session.signal($0) }, exit: { await session.exited() })
     }
 }

@@ -15,7 +15,8 @@ import Foundation
 ///   `tool_use` with `id`, `name` and `input`, `thinking`) and `usage`. One API turn can stream as
 ///   several lines sharing a `message.id`, so per-message usage is kept by id, last line winning.
 ///   An optional `error` names a failure, `rate_limit` for a 429 against the account's quota.
-/// - `user` carries `tool_result` blocks (`tool_use_id`, `is_error`).
+/// - `user` carries `tool_result` blocks (`tool_use_id`, `is_error`, `content`: a string or text
+///   blocks).
 /// - `result` ends a turn: `is_error`, `result` (the final text) or `errors`, `usage` (main loop
 ///   only) and `modelUsage` (every model, the figure the docs say to prefer for token accounting).
 ///   Another turn can follow a result, so the last result's figures win.
@@ -113,8 +114,17 @@ public struct ClaudeStreamParser: StreamParser {
         let content = (object["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
         return content.compactMap { block in
             guard block["type"] as? String == "tool_result", let id = block["tool_use_id"] as? String else { return nil }
-            return .toolResult(id: id, isError: block["is_error"] as? Bool ?? false)
+            return .toolResult(id: id, isError: block["is_error"] as? Bool ?? false, output: Self.resultText(block["content"]))
         }
+    }
+
+    /// A `tool_result` block's `content`: a string, or a list of content blocks whose `text`
+    /// blocks are joined with newlines. Nil when it holds no text.
+    private static func resultText(_ content: Any?) -> String? {
+        if let text = content as? String { return text }
+        guard let blocks = content as? [[String: Any]] else { return nil }
+        let texts = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
     }
 
     private mutating func result(_ object: [String: Any]) -> [SessionEvent] {
