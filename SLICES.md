@@ -150,7 +150,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
 | ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
-| S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
+| ~~S-35~~ | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | 2026-12-11 | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
 | ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
@@ -223,35 +223,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Out of scope** Setting these per account from the card S-57.
 
 
-
-### S-35 — Live sessions breathe
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Sessions/SessionsView.swift`, `Sessions/SessionRow.swift`,
-`Sessions/SessionsViewModel.swift`, `Sources/CroisquesseinUI/Resources/Sessions.xcstrings`; new
-`Sources/CroisquesseinKit/Snapshot/SessionsState.swift` and its property in `CroisquesseinSnapshot.swift`; its line in
-`ViewCatalog.swift`; new `Tests/Fixtures/state/sessions-live.json`; new
-`Tests/CroisquesseinUITests/SessionsViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Sessions row: item, account, elapsed, tokens, output tail, diffstat,
-lease state; Stop cleanly and Open worktree. The session's mark breathes (S-05) while the session is live and stops the
-moment it stops, so a still mark is a true statement. Lease state shows holding, waiting (with what for) or none, from
-S-23's capture. The tail is monospaced and short. Stop cleanly calls S-18's stop; Open worktree reveals the folder in
-Finder through an injected opener, so tests do not open Finder. Each row wears its account's hue.
-
-**Tests** in `SessionsViewModelTests.swift`, Swift Testing:
-- a row holds item, account, elapsed (from the snapshot's "now"), tokens, diffstat and lease state;
-- breathing is on for a running session and off for stopped, parked and finished ones;
-- a session waiting on a lease shows the waiting word and what it waits for;
-- Stop cleanly calls the clean stop for that session exactly once;
-- Open worktree calls the opener with that session's path;
-- the tail shows at most the configured lines; strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view sessions --state Tests/Fixtures/state/sessions-live.json --frames
-0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still.
-
-**Out of scope** The hand-off motion S-38; the menu's session count S-39.
 
 ### S-36 — The decision log
 

@@ -1,0 +1,211 @@
+import CroisquesseinKit
+import SwiftUI
+
+/// One session: its account's hue down its edge and on its mark, which breathes while the session
+/// is live and working; the item, account, status and lease; elapsed time, tokens and diffstat;
+/// the output tail, monospaced and short; then Stop cleanly and Open worktree.
+struct SessionRow: View {
+    let row: SessionRowModel
+    /// Whether Stop cleanly can be pressed at all: an engine is behind the window, or a capture.
+    let canStop: Bool
+    /// True while this row's stop is under way.
+    let stopping: Bool
+    let stop: () -> Void
+    let open: () -> Void
+    @Environment(\.motionPhase) private var phase
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            BreathingMark(role: row.hue, breath: Motion.breathe(phase, live: row.breathes))
+            VStack(alignment: .leading, spacing: 12) {
+                SessionHeader(row: row)
+                HStack(alignment: .top, spacing: 26) {
+                    Figure(labelKey: "sessions.label.elapsed") {
+                        Text(row.elapsedText())
+                    }
+                    Figure(labelKey: "sessions.label.tokens") {
+                        Text(row.tokensText())
+                    }
+                    Figure(labelKey: "sessions.label.changes") {
+                        HStack(spacing: 8) {
+                            Text(row.filesText())
+                            if let lines = row.linesText {
+                                Text(verbatim: lines)
+                                    .typeStyle(.detail)
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TailPanel(lines: row.tail)
+            VStack(alignment: .leading, spacing: 8) {
+                Button(action: stop) {
+                    Label {
+                        Text(SessionsStrings.string("sessions.action.stop"))
+                    } icon: {
+                        Image(systemName: "stop.circle")
+                    }
+                }
+                .disabled(!canStop || !row.canStop || stopping)
+                .help(canStop ? "" : SessionsStrings.string("sessions.action.unavailable"))
+                Button(action: open) {
+                    Label {
+                        Text(SessionsStrings.string("sessions.action.open"))
+                    } icon: {
+                        Image(systemName: "folder")
+                    }
+                }
+                .disabled(row.worktree == nil)
+                .help(row.worktree == nil ? SessionsStrings.string("sessions.action.noWorktree") : "")
+            }
+            .buttonStyle(SessionButtonStyle())
+            .frame(width: SessionsLayout.actionsWidth)
+        }
+        .padding(Surfaces.padding)
+        .padding(.leading, SessionsLayout.stripeWidth)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .leading) {
+            Rectangle()
+                .fill(row.hue)
+                .frame(width: SessionsLayout.stripeWidth)
+        }
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("session.\(row.item)")
+    }
+}
+
+/// A session mark in its account's hue, at one phase of a breath. A still mark has no halo.
+struct BreathingMark: View {
+    static let diameter: CGFloat = 22
+    let role: PaletteRole
+    let breath: Motion.Breath
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(role)
+                .opacity(breath.haloOpacity)
+                .frame(width: Self.diameter * breath.haloScale, height: Self.diameter * breath.haloScale)
+            Circle()
+                .fill(role)
+                .frame(width: Self.diameter * breath.scale, height: Self.diameter * breath.scale)
+        }
+        .frame(width: Self.diameter * Motion.haloPeakScale, height: Self.diameter * Motion.haloPeakScale)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The item, its account, its status and its lease, each state a symbol, a role and a word.
+private struct SessionHeader: View {
+    let row: SessionRowModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(verbatim: row.item)
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+            Text(verbatim: row.name)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+            MarkLine(mark: row.status.mark, text: row.status.mark.word)
+            MarkLine(mark: row.lease.mark, text: row.lease.text())
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// A figure's label above its value.
+private struct Figure<Value: View>: View {
+    let labelKey: String
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(SessionsStrings.string(labelKey))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+            value
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+        }
+        // A shared least width lines the figures up from row to row.
+        .frame(minWidth: SessionsLayout.figureWidth, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The output tail, monospaced on `raised`, its lines clipped rather than wrapped.
+private struct TailPanel: View {
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(SessionsStrings.string("sessions.label.output"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+            if lines.isEmpty {
+                Text(SessionsStrings.string("sessions.tail.empty"))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+            } else {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+        .frame(width: SessionsLayout.tailWidth, alignment: .leading)
+        .surface(.raised, padding: 10)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A state as its symbol in its role, then its words.
+private struct MarkLine: View {
+    let mark: SessionMarkStyle
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: mark.symbol)
+                .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                .foregroundStyle(mark.role)
+            Text(text)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A calm capsule on `raised`, drawn by SwiftUI so a capture draws it too.
+private struct SessionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.titleAndIcon)
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.textPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.raised, in: Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+    }
+}
