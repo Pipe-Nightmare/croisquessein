@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "now": "2026-12-11T10:00:00Z",
+  "sessions": {
+    "sessions": [
+      {
+        "item": "S-36",
+        "provider": "claude-code",
+        "status": "running",
+        "startedAt": "2026-12-11T09:12:00Z",
+        "tokens": 182340,
+        "tail": [
+          "Reading Sources/CroisquesseinUI/DecisionLog/DecisionLogViewModel.swift",
+          "Editing Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift",
+          "Running swift test --filter DecisionLogViewModelTests",
+          "✔ Suite DecisionLogViewModelTests passed after 0.412 seconds"
+        ],
+        "diffstat": {
+          "files": 4,
+          "insertions": 156,
+          "deletions": 12
+        },
+        "lease": {
+          "state": "holding",
+          "kind": "build"
+        },
+        "worktree": "/Users/example/Worktrees/croisquessein/feat-s-36-decision-log"
+      },
+      {
+        "item": "S-23",
+        "provider": "codex",
+        "status": "running",
+        "startedAt": "2026-12-11T09:38:00Z",
+        "tokens": 61200,
+        "tail": [
+          "exec: ./test/run.sh",
+          "waiting for the build lease (held by feat-s-36-decision-log)"
+        ],
+        "diffstat": {
+          "files": 2,
+          "insertions": 40,
+          "deletions": 3
+        },
+        "lease": {
+          "state": "waiting",
+          "kind": "build"
+        },
+        "worktree": "/Users/example/Worktrees/croisquessein/feat-s-23-stuck-session-parked"
+      },
+      {
+        "item": "S-31",
+        "provider": "claude-code",
+        "status": "parked",
+        "startedAt": "2026-12-11T08:20:00Z",
+        "endedAt": "2026-12-11T08:56:00Z",
+        "tokens": 240115,
+        "tail": [
+          "Running swift test --filter WorkSourceTests",
+          "Running swift test --filter WorkSourceTests",
+          "stopped: the same tool call six times"
+        ],
+        "diffstat": {
+          "files": 1,
+          "insertions": 8,
+          "deletions": 0
+        },
+        "worktree": "/Users/example/Worktrees/croisquessein/feat-s-31-work-source"
+      },
+      {
+        "item": "S-15",
+        "provider": "codex",
+        "status": "finished",
+        "startedAt": "2026-12-11T07:02:00Z",
+        "endedAt": "2026-12-11T08:14:00Z",
+        "tokens": 95870,
+        "tail": [
+          "Pushed feat/s-15-config-view",
+          "landed"
+        ],
+        "diffstat": {
+          "files": 6,
+          "insertions": 318,
+          "deletions": 27
+        },
+        "worktree": "/Users/example/Worktrees/croisquessein/feat-s-15-config-view"
+      }
+    ]
+  }
+}

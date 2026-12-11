@@ -42,6 +42,7 @@ public enum ViewCatalog {
             CatalogEntry("board", placement: .sidebar(title: { BoardStrings.string("board.title") },
                                                       symbol: "rectangle.split.3x1")) { BoardView(snapshot: $0) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
+            CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
