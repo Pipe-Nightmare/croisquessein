@@ -177,7 +177,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-54 | The morning summary | At the set time one notification lists items landed, items parked and why, the inbox count, cooling accounts with their resets, and tokens per account | S-29; S-53 | | REPORTING |
 | S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | METRICS |
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
-| S-57 | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | | ACCOUNTS |
+| ~~S-57~~ | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | 2026-12-11 | ACCOUNTS |
 | ~~S-58~~ | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | 2026-12-11 | DESIGN |
 | ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
 | S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | IMPROVE |
@@ -557,33 +557,6 @@ framework), in palette roles. "Too few items" from S-55 is shown as such, never 
 with the same state. Acceptance note: Greg reads a week of real figures and compares two commits.
 
 **Out of scope** New figures beyond SPEC's list.
-
-### S-57 — Account rules are set from the card
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Accounts/AccountRulesSheet.swift`; `AccountCard.swift` (Pause, Resume, Set rules, Run
-canary); `AccountsViewModel.swift`; `Accounts.xcstrings`; new `Tests/Fixtures/state/accounts-rules.json`; new
-`Tests/CroisquesseinUITests/AccountActionsTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Accounts actions: pause, resume, set rules, run canary. The rules are
-S-28's reserve and pacing, S-24's maximum session length (wall clock and turns) and child-agent limit, and S-29's
-capacity guess. Unset limits read "not set", never a made-up default. A rule changed here takes effect at the next
-eligibility decision and is logged; it does not stop a running session. Run canary asks S-13's canary now, still
-inside its 30-minute limit (the button says when the next one is allowed). Settings' account rules section (S-28) and
-this sheet edit the same stored values.
-
-**Tests** in `AccountActionsTests.swift`, Swift Testing:
-- setting Codex's reserve to 70% changes the card's reserve mark and the next eligibility decision at 72%;
-- setting a maximum session length shows it on the card; clearing it reads "not set";
-- pause and resume change the account and are logged; a running session is not stopped by pause;
-- Run canary inside the 30-minute limit is disabled and shows when it is next allowed;
-- the sheet and Settings read and write the same stored value; strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-rules.json`, with the rules
-sheet open.
-
-**Out of scope** Rules SPEC does not name.
 
 ### S-60 — Each session's friction is measured against its peers
 

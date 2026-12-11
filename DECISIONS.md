@@ -1415,3 +1415,48 @@ are set only through the store. S-42's unattended run reads S-23's parks but doe
 session records); S-57 (sets the limits from the card).
 
 **Reconsider when** Greg names default limits, or when S-57 lands.
+
+## D-52 · How does S-57's card reach the stored rules and limits, how does a capture show its rules sheet open, and where are its presses logged? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The card's Pause or Resume, Set rules and Run canary call an `AccountActions`
+> value the window puts in the environment, D-35's pattern. `AccountEngineActions` writes S-28's `usage.rules` and
+> S-24's per-account limits in `runaway.settings` straight to the store, which Settings → Account rules writes through
+> the run service, and asks S-13's `CanaryChecker.check(_:)`. The snapshot gains a `rules` part (`AccountRulesState`:
+> the usage rules, the limits and an optional `sheet`), so a state file can show set rules, and a state that names
+> `sheet` draws that account's rules sheet open in a capture. Every press is logged to the unified log, subsystem
+> `com.pipe-nightmare.croisquessein`, category `accounts`, as D-41 logs Pause all. Without a snapshot "now", Run
+> canary stays enabled and the checker keeps the 30-minute limit. Captures leave off S-34's drop target, whose AppKit
+> view `ImageRenderer` drew yellow behind each card's rounded corners.
+
+**Context.** S-57's brief asks for the rules and limits on the card, "logged" changes, and the capture of
+`--view accounts --state Tests/Fixtures/state/accounts-rules.json` with the rules sheet open; its **Owns** lists only
+ACCOUNTS' files. The snapshot carries no rules (`LedgerState` holds only the judged eligibility), the service protocol
+has no request for session limits or a canary, and the capture tool (INTERFACE's) has no flag for an open sheet.
+[D-51](#d-51--how-does-s-24-learn-an-accounts-normal-rate-find-a-child-agent-count-a-turn-and-subtract-lease-waits-and-where-are-the-limits-kept--unattended-agent-decision)
+kept the limits in `runaway.settings` and left setting them to this slice. The decision log records item decisions
+within a run, and a card press has neither.
+
+**Options considered.** For the engine: (1) an actions protocol over the store and the checker (chosen); (2) new
+`ServiceRequest` cases for the limits and the canary, a change to FOUNDATION's protocol. For the limits: (a) keep
+D-51's `runaway.settings` (chosen); (b) move them into `AccountRules`, LEDGER's type, with the stored values migrated.
+For the open sheet: (i) a `sheet` field in the state file's rules part (chosen); (ii) a `--sheet` capture flag, a
+change to INTERFACE's `Capture.swift` and the dev tool; (iii) a second catalog view, which changes the brief's command.
+For the log: (x) the unified log (chosen); (y) the decision log, which needs an item and a run.
+
+**Reasons.** (1), (a), (i) and (x) keep the change to ACCOUNTS' files and one snapshot property, the hub rule's
+smallest registration, and each is undone by deleting it. (i) keeps the brief's capture command as written; like
+`--focus`, it is state only a capture uses, and nothing in the window sets it. The actions are tested against a real
+store, ledger, run service and canary checker.
+
+**Consequences.** In the running app the card's buttons are dimmed with "Needs the background service" until the
+window reads live state and passes `AccountEngineActions`, and its empty snapshot shows the default reserve and every
+limit "not set". The sheet writes the store directly, so a Settings window already open shows the old value until it
+next reads the service. Captures draw no drop highlight, which they never could without a pointer.
+
+**Affected items.** S-57; S-24 and D-51 (the limits are now set from the card); S-28 (Settings edits the same rules);
+S-34 (its drop target is left off in captures); whichever slice first gives the window live state (passes
+`\.accountActions` and fills `rules`).
+
+**Reconsider** when the window reads the service's state, or when the service protocol gains requests for the limits
+and the canary.
