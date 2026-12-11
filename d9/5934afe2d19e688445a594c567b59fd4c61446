@@ -1,0 +1,53 @@
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 257-269
+DECISIONS.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1363-1380
+Sources/CroisquesseinUI/Accounts/AccountsView.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 6-7,28,33-35
+  s_bfb6fda0a9194a::t_78b33f44abef0e 36
+Sources/CroisquesseinUI/Sessions/SessionsViewModel.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 116-117,121-128,191-192,194-196,199
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1690-1716
+LANES.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 64,76
+Tests/CroisquesseinUITests/HandoffTravelTests.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1-253
+ROADMAP.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 33
+Sources/CroisquesseinUI/Resources/Sessions.xcstrings
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 472-507
+Tests/Fixtures/state/handoff-failed.json
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1-126
+Tests/Fixtures/state/handoff-midway.json
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1-126
+Sources/CroisquesseinUI/Resources/Accounts.xcstrings
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 256-291
+SLICES.md
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 156
+Sources/CroisquesseinKit/Snapshot/SessionsState.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 6,68-70,75,87,91,112,127,177-221
+  s_bfb6fda0a9194a::t_e26661639e41e0 222
+Sources/CroisquesseinUI/Accounts/AccountCard.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 153-155
+Sources/CroisquesseinUI/Accounts/HandoffTravel.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 1-124
+Sources/CroisquesseinUI/Sessions/SessionRow.swift
+  s_bfb6fda0a9194a::t_83de861b5e5a1d 111-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d95934afe2d19e688445a594c567b59fd4c61446",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
