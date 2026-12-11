@@ -129,7 +129,8 @@ public actor UnattendedRun {
             return .stopped(try await stopRun(.nothingEligible, "no work source is set"))
         }
         let queue = await workSource.itemBoundary()
-        await ledger.setItemTiers(Dictionary(queue.items.map { ($0.id, $0.tier) }, uniquingKeysWith: { first, _ in first }))
+        await ledger.setItemTiers(Dictionary(
+            queue.items.map { ($0.id, Tiers.judged($0).tier) }, uniquingKeysWith: { first, _ in first }))
         await ledger.refresh()
         if let reason = bound.reached(taken: items.count, at: clock.now) {
             return .stopped(try await stopRun(.bound, reason))
@@ -162,27 +163,31 @@ public actor UnattendedRun {
         }
     }
 
-    /// The first row the order makes eligible that the run has not taken or passed over, holds no
-    /// live lease, is not parked by hand (S-37) or by a runaway rule (S-23), and has no outcome that
-    /// settles it.
+    /// The first row the order makes eligible that the run has not passed over, holds no live lease,
+    /// is not parked by hand (S-37) or by a runaway rule or tier escalation (S-23, S-48), and has no
+    /// outcome that settles it, read with no tier as tier 2. A row the run took already goes again
+    /// only to retry a failure.
     private func pick(from queue: QueueState) async throws -> QueueItem? {
         let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
         for id in order.eligible {
-            guard !passedOver.contains(id), !items.contains(where: { $0.item == id }),
-                  let row = queue.items.first(where: { $0.id == id }) else { continue }
+            guard !passedOver.contains(id), let row = queue.items.first(where: { $0.id == id }) else { continue }
             if try await store.liveLease(item: row.id, repository: row.repository) != nil { continue }
             if try await store.itemOverride(item: row.id, repository: row.repository).parked { continue }
             if try await !store.parkedItems(item: row.id).isEmpty { continue }
-            if let latest = try await store.latestOutcome(item: row.id), Self.settles(latest.step) { continue }
-            return row
+            let latest = try await store.latestOutcome(item: row.id)
+            if let latest, !Self.retries(latest) { continue }
+            // Taken already this run: only a retry goes again, never a wait or a park of the resume policy.
+            if items.contains(where: { $0.item == id }), latest.map(Self.retries) != true { continue }
+            return Tiers.judged(row)
         }
         return nil
     }
 
-    /// Whether an item whose latest step is `step` is left alone: every step but a failed landing,
-    /// which a worker may try again (S-43 stops a run when one fails twice).
-    static func settles(_ step: OutcomeAction.Step) -> Bool {
-        step != .failedLanding
+    /// Whether an item whose latest action is `action` is taken again: after a failed outcome, which
+    /// counts toward moving it up a tier (S-48), or a failed landing (S-43 stops a run when one fails
+    /// twice). Every other step leaves it alone.
+    static func retries(_ action: OutcomeAction) -> Bool {
+        action.step == .failedLanding || (action.step == .marked && action.outcome == .failed)
     }
 
     /// Runs a started item to its end: captures each session, resumes a stop at a limit where the
@@ -232,6 +237,14 @@ public actor UnattendedRun {
                 home: home
             ).act(on: record, queue: queue)
             outcomes = actions.map(\.description)
+            // A failure counts at the item's tier; the second there moves it up, or parks it at tier 3.
+            if let first = actions.first, first.outcome == .failed,
+               let escalation = try await Tiers.recordFailure(
+                item, reason: first.reason, store: store, log: log, at: clock.now) {
+                switch escalation {
+                case .movedUp(_, _, let decision), .parked(_, let decision): outcomes.append(decision.line)
+                }
+            }
             step = actions.first?.step.rawValue ?? ""
             reason = actions.first?.reason ?? ""
             break
