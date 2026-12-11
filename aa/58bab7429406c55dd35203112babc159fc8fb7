@@ -1,0 +1,26 @@
+ROADMAP-LINKS.md
+  s_bfb6fda0a9194a::t_b20a675859f64c 8,10-12,29-31,87-88,118-120,135-137,154-155,174-177,190-192,211-216,244-246,259-260,279-280,293-294,308-309
+LANES.md
+  s_bfb6fda0a9194a::t_b20a675859f64c 3,16,32-33,69-81,89,92,94-95,97-100,102,129,132,134-135,137,139-140,142,168-170,189,192,194,196-197,199,201-205,224-227
+SLICES.md
+  s_bfb6fda0a9194a::t_b20a675859f64c 3,25-29,200-216,1098-1600
+  s_bfb6fda0a9194a::t_058cf75ea7912a 1601
+ROADMAP.md
+  s_bfb6fda0a9194a::t_b20a675859f64c 24,28,30-35,37-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aa58bab7429406c55dd35203112babc159fc8fb7",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
