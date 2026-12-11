@@ -1,19 +1,19 @@
 # Croisquessein — Construction lanes
 
 The seventy-six v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-76, and the open issues in [ISSUES.md](ISSUES.md),
-arranged into thirteen lanes. Every one of the twenty v1.0.0 features has its complete slice set in
+arranged into fourteen lanes. Every one of the twenty v1.0.0 features has its complete slice set in
 [ROADMAP-LINKS.md](ROADMAP-LINKS.md); features close as soon as their slices land ([D-34](DECISIONS.md)). Lanes assign ownership; they add
 no scope and never let an item skip its `Depends on`.
 
 ## Concurrency
 
 ```yaml
-lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, IMPROVE, FORGE]
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # any set of lanes may run at once
 hub_contact: allowed       # lanes in flight may both add to a hub file; the lower ID lands first
-within_lane_order: P1 and P2 issues by ID, then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
+within_lane_order: P1 and P2 issues by ID, then critical-path overrides below (LOOP takes S-48 right after S-42), then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
 never_together: two items that drive the real pointer or a real CLI (none in v1.0.0)
 ```
 
@@ -56,8 +56,9 @@ S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47.
 | SAFETY | S-23, S-24 | S-18, S-25 | Clean stop, runaway rules, the environment allowlist | Swift, processes and signals |
 | LEDGER | S-29 | S-27, S-28, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
 | DISPATCH | S-34, S-37, S-49, S-75, S-76 | — | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay | Swift; careful state handling |
-| LOOP | S-41, S-42, S-43, S-44, S-46, S-48, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, its stop conditions, gate and digests, two workers, tiers, resume policy | Swift; careful state handling; testing with a manual clock |
-| REPORTING | S-52, S-53, S-54, S-55 | — | Answering from the inbox, notifications, the morning summary, metrics | Swift; `UserNotifications` |
+| LOOP | S-41, S-42, S-48, S-43, S-44, S-46, S-50 | S-26, S-31, S-40 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy | Swift; careful state handling; testing with a manual clock |
+| REPORTING | S-52, S-53, S-54 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
+| METRICS | S-55 | — | Per-account metrics over 7 and 30 days, split by config commit | Swift; SQLite queries |
 | IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
 | FORGE | S-68, S-70 | S-69 | Remote CI, and bringing a stalled pull request up to date | Swift; a JSON command contract |
 
@@ -95,7 +96,8 @@ what it touches; this table says which lane holds each area between slices.
 | LEDGER | `Sources/CroisquesseinKit/Ledger/**`, `Snapshot/LedgerState.swift`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`; `Tests/Fixtures/usage/**` |
 | DISPATCH | `Sources/CroisquesseinKit/Dispatch/**` (except FORGE's `RemoteCIHold.swift`), `WorkSource/**`, `Snapshot/QueueState.swift`; `Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`; `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`; `Sources/croisquessein-dev/ReplayCommand.swift`; `Tests/Fixtures/queues/**`, `replay/**`, `bin/queue`, `bin/decisions` |
 | LOOP | `Sources/CroisquesseinKit/Loop/**` (except IMPROVE's `HeldResults.swift` and `HeldBatch.swift`, and INTERFACE's `RunScheduler.swift`), `Handoff/ResumePolicy.swift`; `Sources/CroisquesseinUI/Gate/**`, `Resources/Gate.xcstrings`; `Tests/Fixtures/receipts/**` |
-| REPORTING | `Sources/CroisquesseinKit/Notify/**`, `Metrics/**`, `Snapshot/MetricsState.swift`, `Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `Sources/CroisquesseinUI/Notify/**`, `Resources/Notify.xcstrings`, `Settings/DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/metrics/**`, `bin/decision-resolve` |
+| REPORTING | `Sources/CroisquesseinKit/Notify/**`, `Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `Sources/CroisquesseinUI/Notify/**`, `Resources/Notify.xcstrings`, `Settings/DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/bin/decision-resolve` |
+| METRICS | `Sources/CroisquesseinKit/Metrics/**`, `Snapshot/MetricsState.swift`; `Tests/Fixtures/metrics/**` |
 | IMPROVE | `Sources/CroisquesseinKit/Improve/**`, `Snapshot/ImprovementState.swift`, `Forge/PullRequestAdapter.swift`, `Forge/PullRequestFollower.swift`, `Loop/HeldResults.swift`, `Loop/HeldBatch.swift`; `Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift`, `PullRequestSettingsSection.swift`, `HeldSettingsSection.swift`, `Resources/ImprovementSettings.xcstrings`, `PullRequestSettings.xcstrings`, `HeldSettings.xcstrings`; `Tests/Fixtures/improve/**`, `forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`, `bin/file-improvement`, `bin/pr-status` |
 | FORGE | `Sources/CroisquesseinKit/Forge/**` (except IMPROVE's two pull request files), `Snapshot/RemoteCIState.swift`, `Dispatch/RemoteCIHold.swift`; `Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`; `Tests/Fixtures/forge/**` (except IMPROVE's four), `bin/pr-update`, `bin/ci-queue` |
 
@@ -167,9 +169,9 @@ side by side; each lane takes its items in its own order as their dependencies l
 3. S-22 (AGENTS), S-23 then S-24 (SAFETY), S-29 then S-30 (LEDGER), S-34 (DISPATCH), S-41 (LOOP), S-71 (ACCOUNTS).
 4. S-35 then S-36 (INTERFACE), S-37 (DISPATCH), S-38 (ACCOUNTS), S-50 (LOOP), S-73 (IMPROVE).
 5. S-39 (INTERFACE), S-42 (LOOP), S-57 (ACCOUNTS), S-75 (DISPATCH).
-6. LOOP takes S-43, S-44, S-46 and S-48 in turn; beside it INTERFACE takes S-47 then S-45, DESIGN takes S-58, and
-   IMPROVE takes S-74.
-7. S-49 then S-76 (DISPATCH), S-51 (INTERFACE), then S-52 to S-55 in turn (REPORTING) and S-67 (IMPROVE).
+6. LOOP takes S-48 right after S-42 (unblocking METRICS and IMPROVE), then S-43, S-44 and S-46 in turn; beside it
+   METRICS takes S-55, INTERFACE takes S-47 then S-45, DESIGN takes S-58, and IMPROVE takes S-74.
+7. S-49 then S-76 (DISPATCH), S-51 (INTERFACE), then S-52 to S-54 in turn (REPORTING) and S-67 (IMPROVE).
 8. S-68 then S-70 (FORGE); S-56 (INTERFACE) once S-55 lands.
 9. IMPROVE takes S-60 to S-65 and S-72 in ID order as each lands; S-66 closes INTERFACE once S-56 and S-65 land.
 
