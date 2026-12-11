@@ -115,6 +115,7 @@ private struct BoardColumns: View {
                     ColumnHeader(column: column)
                     ForEach(column.cards) { card in
                         ItemCard(card: card, emphasis: model.emphasis(of: card.id))
+                            .draggableItem(card.id) // S-34
                             .anchorPreference(key: CardBoundsKey.self, value: .bounds) { [card.id: $0] }
                             .onHover { inside in
                                 if inside {

@@ -20,6 +20,7 @@ import Testing
         .setRemoteCISettings(RemoteCISettings(command: "ci-queue --account example", intervalMinutes: 5)),
         .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
         .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
+        .setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "Run /fix-issue {id}."])),
     ]
 
     static func sampleState() -> ServiceState {
@@ -71,6 +72,7 @@ import Testing
             case .setRemoteCISettings(let settings): #expect(answer.remoteCISettings == settings)
             case .setAccountRules(let rules): #expect(answer.accountRules == rules)
             case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
+            case .setPromptSettings(let settings): #expect(answer.promptSettings == settings)
             }
         }
         #expect(await client.connections == 1)

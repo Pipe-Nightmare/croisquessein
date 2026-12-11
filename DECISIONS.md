@@ -1014,3 +1014,54 @@ each session by its own CLI, since a hand-off runs a second account's.
 
 **Reconsider** when a CLI documents a better way to pass a long hand-off, or if real use shows work made after the last
 snapshot being lost.
+
+## D-42 · How does S-34 find an item's checkout, where do its leases, briefs and decisions live, and how does a drop reach the engine? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** `Dispatcher` is given a resolver from the repository the work source names
+> (`owner/name`) to its main checkout, and nothing in the app sets one yet. Each dispatch takes one row of a new
+> `leases` table, which a partial unique index holds to one live lease per repository and item, until
+> `Dispatcher.release(_:)` ends it. Settings → Prompts stores a template per class under `dispatch.prompts`, empty by
+> default; its placeholders are the item's fields, filled in one pass, and the traps of the newest receipt left in
+> any worktree of the same main checkout follow after a blank line. The brief is filed as `<run>/<item>/brief-<n>.md`.
+> Each decision is a `decisions` row and a line of `<run>/decisions.jsonl`, reading `<item> → <account>, <reason>`; a
+> refused drop is returned with every reason and logs nothing. A drop reaches the engine through `dispatchActions`
+> in the environment, D-35's pattern, unset in the app until the window reads live state; a board card carries its
+> item's id as plain text.
+
+**Context.** S-34's brief names `Dispatcher.dispatch(item:account:reason:)`, a lease "in Croisquessein's store", a
+brief from "the class's prompt template … plus the previous receipt's traps for the same repository", and decisions
+"stored and written to the run folder", but no shapes. The work source names a repository as `owner/name`, while
+worktrees are made from a local main checkout, and no setting maps one to the other. The window still draws an empty
+snapshot and the run service holds no ledger, adapters or work source (D-35), so a drop in the running app has no
+engine to call. S-40's `WorkSource.dispatch(_:reason:)` already checks a hand dispatch against the order.
+
+**Options considered.** For the checkout: (1) a resolver passed to `Dispatcher` (chosen); (2) a checkout folder in
+Settings → Work source now, a value nothing in the app could use yet; (3) matching each checkout's `origin` URL to the
+name, which guesses at forge URL forms. For the lease: (a) a table with a partial unique index (chosen); (b) a flag on
+the worktree row, which outlives the dispatch and cannot tell two runs apart. For templates: (i) empty by default
+(chosen); (ii) the reference setup's `/do-slice {id}` and `/fix-issue {id}` as defaults, which commit the maintainer's
+skills as everyone's. For the traps: (x) the newest receipt from any worktree of the same main checkout (chosen);
+(y) the same item's previous receipt only, which is S-22's hand-off, not the next worker's. For the drop: (A)
+`DispatchActions` in the environment (chosen); (B) a new `ServiceRequest` and the run service building a dispatcher,
+which needs the adapters, ledger and work source wired into the service first.
+
+**Reasons.** (1), (a) and (A) are each undone by deleting a parameter, a table or a key, and are tested against a real
+repository, store, ledger and fake CLI. (i) keeps SPEC's rule that a class with no template is refused rather than
+guessed, and commits nothing personal. (x) is SPEC's "the previous receipt's traps section goes to the next worker on
+the same repository". The order check reuses S-40's, so a decision owed is refused and a departure from the order is
+logged with `chosen by hand`.
+
+**Consequences.** In the running app the board's cards can be dragged and the account cards take no drop until the
+window is given `DispatchEngineActions`; the capture pairs are unchanged. Nothing releases a lease yet but
+`Dispatcher.release(_:)`: S-41 and S-42 call it once a session's outcome is acted on. A session's exit is not captured
+by the dispatcher; whoever reads its events does that (S-21's `ExitCapture`). Decision times are kept to the second.
+Board and Accounts are separate main views, so the gesture needs both on screen, in two windows of the app.
+
+**Affected items.** S-34; S-36 (reads `Store.decisions(item:)` and `decisions.jsonl`); S-37 (adds the Dispatch path
+and its reason, and new decision kinds); S-41 and S-42 (release leases, capture exits); S-61 and S-73 (append to the
+brief after the traps); S-75 (adds the inputs beside each decision); whichever slice first gives the window live
+state (passes `\.dispatchActions` and sets the checkout resolver).
+
+**Reconsider** when the window reads the service's state, when a checkout setting is wanted, or if Greg wants default
+templates for the reference setup's skills.
