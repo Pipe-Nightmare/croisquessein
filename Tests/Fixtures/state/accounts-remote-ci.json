@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-10T14:58:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:58:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 62, "resetsAt": "2026-12-10T17:00:00Z" },
+            { "window": "weekly", "usedPercent": 41, "resetsAt": "2026-12-14T09:00:00Z" }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-10T14:55:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-10T14:55:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 18, "resetsAt": "2026-12-10T18:10:00Z" },
+            { "window": "weekly", "usedPercent": 27, "resetsAt": "2026-12-15T06:00:00Z" }
+          ]
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      { "provider": "claude-code", "status": "configured", "lastRun": "2026-12-10T09:00:00Z" },
+      { "provider": "codex", "status": "configured", "lastRun": "2026-12-10T09:02:00Z" }
+    ]
+  },
+  "remoteCI": {
+    "read": {
+      "isSet": true,
+      "readAt": "2026-12-10T14:12:00Z",
+      "failure": {
+        "at": "2026-12-10T14:57:00Z",
+        "problem": { "exited": { "_0": 1, "stderr": "gh: HTTP 502 from api.github.com" } }
+      }
+    },
+    "reading": {
+      "source": "reported",
+      "observedAt": "2026-12-10T14:12:00Z",
+      "runnerKinds": [
+        { "name": "macos-latest", "running": 3, "queued": 12, "oldestQueuedAt": "2026-12-10T13:47:00Z" },
+        { "name": "ubuntu-latest", "running": 0, "queued": 0 }
+      ]
+    }
+  }
+}

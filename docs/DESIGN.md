@@ -223,6 +223,21 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 
 and the same with `--appearance dark` give the Accounts capture pair: Claude Code reported, Codex cooling.
 
+Remote CI sits beside the accounts on its own card (`RemoteCICard.swift`), from S-69's `RemoteCIState`. It has no hue
+of its own, publishes no anchor and takes no drops, so it never reads as an account. Its title carries the reading's
+source tag ("reported", "stale" or "no data") and a line with its age from the snapshot's `now` ("Read 2 minutes
+ago"); a stale reading leads with the `statusAttention` symbol and gives the failure. Each runner kind sits on
+`raised` with jobs queued in the title style, jobs running and the oldest wait. A kind with more jobs queued than the
+threshold (5 until S-70 makes it a setting, [D-38](../DECISIONS.md)) shows the `statusWaiting` clock and the word
+"Saturated", with a ring in that role. With no data the card shows why and no figures, never a zero.
+
+```sh
+swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state/accounts-remote-ci.json \
+  --appearance light --out /tmp/captures
+```
+
+and the same with `--appearance dark` give the remote CI capture pair: macOS saturated, Ubuntu idle, the reading stale.
+
 ## Changing a value
 
 Edit `Palette.swift` and this page together, then run

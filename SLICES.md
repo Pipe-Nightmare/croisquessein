@@ -186,7 +186,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-68 | A stalled pull request is brought up to date | A fixture pull request whose latest check was cancelled gets one update through the fixture forge and then merges; a refused update, or a third stall, makes a repair item instead | S-67 | | FORGE |
 | ~~S-69~~ | ~~The account's remote CI queue is read~~ | ~~From the fixture CI command the export gives, per runner kind, jobs running, jobs queued and the oldest wait, tagged with source and age; no command reads "no data", never zero~~ | ~~S-09~~ | ~~2026-12-10~~ | ~~FORGE~~ |
 | S-70 | New work waits while remote CI is saturated | With the fixture macOS queue at 12 against a threshold of 5, Dispatch starts nothing in a macOS repository and logs "remote CI saturated", at 4 it starts the item, and a merged pull request records its runner wait | S-37; S-67; S-69 | | FORGE |
-| S-71 | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | | ACCOUNTS |
+| ~~S-71~~ | Remote CI sits beside the accounts | The Accounts capture pair shows a remote CI card with each runner kind's running and queued jobs and oldest wait, a saturated queue marked by symbol and word, and "no data" shown as such | S-33; S-69 | 2026-12-11 | ACCOUNTS |
 | S-72 | A push refused by branch protection raises a rules flag | A fixture session whose `git push` is refused by protection exports one rules-and-skills flag naming `CLAUDE.md`, with the command and message, and refusals on three items raise a candidate | S-60; S-62 | | IMPROVE |
 | S-73 | A result that only records tracker state is held | A fixture worker ending "held" with a diff touching only `ISSUES.md` is stored as held with its branch, and one whose diff also touches a Swift file is parked naming that file | S-34; S-41 | | IMPROVE |
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
@@ -1354,36 +1354,6 @@ check times), stored with its item for metrics to read later.
 **Demonstrate** A scenario run of `remote-ci-hold`: the export's decision log shows the hold, the release and the wait.
 
 **Out of scope** The card S-71; figures over runner wait, which are metrics' (S-55) to add.
-
----
-
-### S-71 — Remote CI sits beside the accounts
-
-**Feature** F-21 — Remote CI capacity.
-
-**Owns** `Sources/CroisquesseinUI/Accounts/AccountsView.swift`, `Accounts/AccountsViewModel.swift`; new
-`Accounts/RemoteCICard.swift`; `Resources/Accounts.xcstrings`; new `Tests/Fixtures/state/accounts-remote-ci.json`;
-`Tests/CroisquesseinUITests/AccountsViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Accounts row: remote CI's running and queued jobs beside the accounts,
-from S-69's `RemoteCIState`. It reads at a glance from across the room like the account cards (S-33) but is not one:
-it has no hue of its own, takes no drops (S-34's drop target excludes it) and has no Pause. Each runner kind shows
-running, queued and the oldest wait; a kind over its threshold is marked saturated with S-04's waiting role, symbol and
-word, never colour alone. Source and age sit beside the figures as S-33 shows a usage source, and "no data" and stale
-readings are shown as such. Times come from the snapshot's "now", so a capture is stable. The fixture state holds one
-saturated kind, one idle kind and one stale reading.
-
-**Tests** in `AccountsViewModelTests.swift`, Swift Testing:
-- a saturated kind gives its symbol, word and role, an idle kind none;
-- "no data" and a stale reading each give their own text, never a zero;
-- the card is not offered as a drop target;
-- strings carry all five locales, with plural job counts.
-The card's layout is covered by the captures, not tests.
-
-**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-remote-ci.json`. *Greg's
-look.*
-
-**Out of scope** The menu bar item; any action on the queue.
 
 ---
 

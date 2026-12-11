@@ -2,7 +2,7 @@ import CroisquesseinKit
 import SwiftUI
 
 /// The Accounts view: one card per account, side by side, built from the snapshot's ledger and
-/// config state. Each card publishes its anchor's centre through `AccountAnchorKey`, so a view
+/// config state, and the remote CI card beside them from its remote CI state (S-71). Each card publishes its anchor's centre through `AccountAnchorKey`, so a view
 /// above this one can drop items on a card (S-34) or travel between two (S-38).
 public struct AccountsView: View {
     public let snapshot: CroisquesseinSnapshot
@@ -24,6 +24,8 @@ public struct AccountsView: View {
                     AccountCard(card: card, now: model.now)
                         .anchorPreference(key: AccountAnchorKey.self, value: .center) { [card.anchor: $0] }
                 }
+                // Beside the accounts, and publishing no anchor: nothing is dropped on it.
+                RemoteCICard(card: model.remoteCI, now: model.now)
             }
         }
         .padding(AccountsLayout.margin)

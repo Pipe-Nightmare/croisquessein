@@ -306,3 +306,163 @@ private final class AnchorsSeen: @unchecked Sendable {
         #expect(first != nil && first == second)
     }
 }
+
+private let remoteCIState = Repository.fixture("state/accounts-remote-ci.json")
+
+/// The remote CI card beside the accounts (S-71).
+@Suite struct RemoteCICardTests {
+    @Test func aSaturatedKindGivesTheWaitingSymbolRoleAndWordAndAnIdleKindNone() throws {
+        let model = AccountsViewModel(snapshot: try snapshot(remoteCIState))
+        let card = model.remoteCI
+        #expect(card.kinds.map(\.name) == ["macos-latest", "ubuntu-latest"])
+        let macOS = try #require(card.kind("macos-latest"))
+        #expect(macOS.queued == 12)
+        #expect(macOS.running == 3)
+        let saturation = try #require(macOS.saturation)
+        #expect(saturation.role.name == "statusWaiting")
+        #expect(saturation.symbol == "clock")
+        #expect(AccountsStrings.saturated(saturation, bundle: try localisation("en")) == "Saturated")
+        let ubuntu = try #require(card.kind("ubuntu-latest"))
+        #expect(ubuntu.saturation == nil)
+        #expect(ubuntu.queued == 0)
+        #expect(AccountsStrings.oldestWait(ubuntu, bundle: try localisation("en")) == "Nothing waiting")
+        #expect(macOS.oldestWait == TimeInterval(25 * 60))
+        #expect(AccountsStrings.oldestWait(macOS, bundle: try localisation("en"), locale: Locale(identifier: "en"))
+            == "Oldest wait 25 minutes")
+    }
+
+    @Test(arguments: [(5, false), (6, true)])
+    func aKindIsSaturatedOnlyWhenItsQueueIsLongerThanTheThreshold(queued: Int, saturated: Bool) {
+        let state = RemoteCIState(
+            read: CommandRead(isSet: true, readAt: date("2026-12-10T14:00:00Z")),
+            reading: RemoteCIReading(observedAt: date("2026-12-10T14:00:00Z"), runnerKinds: [
+                RunnerQueue(name: "macos-latest", running: 1, queued: queued, oldestQueuedAt: date("2026-12-10T13:50:00Z")),
+            ]))
+        let card = RemoteCICardModel(state: state, now: date("2026-12-10T15:00:00Z"))
+        #expect(RemoteCICardModel.defaultThreshold == 5)
+        #expect((card.kind("macos-latest")?.saturation != nil) == saturated)
+        #expect(RemoteCICardModel(state: state, now: nil, threshold: queued).kind("macos-latest")?.saturation == nil)
+    }
+
+    @Test func aStaleReadingSaysSoWithItsAgeAndFailureAndKeepsItsFigures() throws {
+        let state = try snapshot(remoteCIState)
+        let card = AccountsViewModel(snapshot: state).remoteCI
+        guard case .stale(let age, let failure) = card.freshness else {
+            Issue.record("the fixture's reading is stale: \(card.freshness)")
+            return
+        }
+        #expect(age == TimeInterval(48 * 60))
+        #expect(failure == "exited 1: gh: HTTP 502 from api.github.com")
+        let english = try localisation("en")
+        #expect(AccountsStrings.remoteCISource(card, bundle: english) == "stale")
+        #expect(AccountsStrings.remoteCIStatus(card, now: state.now, bundle: english, locale: Locale(identifier: "en"))
+            == "Stale: read 48 minutes ago")
+        #expect(!card.kinds.isEmpty)
+        let withoutNow = RemoteCICardModel(state: state.remoteCI, now: nil)
+        #expect(plain(AccountsStrings.remoteCIStatus(
+            withoutNow, now: nil, bundle: english, locale: Locale(identifier: "en_GB"),
+            timeZone: TimeZone(identifier: "UTC")!)) == "Stale: read at Thu 14:12")
+    }
+
+    @Test func noDataGivesItsOwnTextAndNoFiguresNeverAZero() throws {
+        let english = try localisation("en")
+        let failure = CommandFailure(at: date("2026-12-10T14:00:00Z"), problem: .timedOut)
+        let cases: [(RemoteCIState, RemoteCICardModel.NoData, String)] = [
+            (RemoteCIState(), .notSet, "No remote CI command set"),
+            (RemoteCIState(read: CommandRead(isSet: true)), .notRead, "Not read yet"),
+            (RemoteCIState(read: CommandRead(isSet: true, failure: failure)), .failed("timed out"),
+             "The command has never answered"),
+        ]
+        for (state, reason, text) in cases {
+            let card = RemoteCICardModel(state: state, now: date("2026-12-10T15:00:00Z"))
+            #expect(card.freshness == .noData(reason))
+            #expect(!card.hasData)
+            #expect(card.kinds.isEmpty, "no data shows no kinds, never zero jobs")
+            #expect(AccountsStrings.remoteCISource(card, bundle: english) == UsageWindowReading.noData)
+            #expect(AccountsStrings.remoteCIStatus(card, now: nil, bundle: english) == text)
+        }
+        // A fresh reading says how old it is, and zero is shown only when the command reported it.
+        let fresh = RemoteCIState(
+            read: CommandRead(isSet: true, readAt: date("2026-12-10T14:58:00Z")),
+            reading: RemoteCIReading(observedAt: date("2026-12-10T14:58:00Z"), runnerKinds: [
+                RunnerQueue(name: "ubuntu-latest", running: 0, queued: 0, oldestQueuedAt: nil),
+            ]))
+        let card = RemoteCICardModel(state: fresh, now: date("2026-12-10T15:00:00Z"))
+        #expect(card.freshness == .fresh(age: 120))
+        #expect(AccountsStrings.remoteCISource(card, bundle: english) == "reported")
+        #expect(AccountsStrings.remoteCIStatus(card, now: nil, bundle: english, locale: Locale(identifier: "en"))
+            == "Read 2 minutes ago")
+        #expect(AccountsStrings.age(20, locale: Locale(identifier: "en")) == "0 minutes")
+    }
+
+    @Test func theRemoteCICardIsNotADropTarget() throws {
+        let model = AccountsViewModel(snapshot: try snapshot(remoteCIState))
+        #expect(model.dropTargets == Provider.allCases.map(AccountAnchor.init(provider:)))
+        #expect(model.dropTargets == model.cards.map(\.anchor))
+    }
+
+    @Test(arguments: [
+        ("en", [1: "1 job queued", 12: "12 jobs queued"], [0: "0 jobs running", 1: "1 job running"]),
+        ("es", [1: "1 trabajo en cola", 12: "12 trabajos en cola"], [0: "0 trabajos en ejecución", 1: "1 trabajo en ejecución"]),
+        ("de", [1: "1 Job in der Warteschlange", 12: "12 Jobs in der Warteschlange"], [0: "0 Jobs laufen", 1: "1 Job läuft"]),
+        ("fr", [1: "1 tâche en attente", 12: "12 tâches en attente"], [0: "0 tâche en cours", 2: "2 tâches en cours"]),
+        ("ja", [1: "待機中のジョブ：1件", 12: "待機中のジョブ：12件"], [0: "実行中のジョブ：0件", 1: "実行中のジョブ：1件"]),
+    ])
+    func jobCountsUsePluralFormsInAllFiveLocales(locale: String, queued: [Int: String], running: [Int: String]) throws {
+        let bundle = try localisation(locale)
+        let at = Locale(identifier: locale)
+        for (count, text) in queued { #expect(AccountsStrings.jobsQueued(count, bundle: bundle, locale: at) == text) }
+        for (count, text) in running { #expect(AccountsStrings.jobsRunning(count, bundle: bundle, locale: at) == text) }
+    }
+
+    @Test func everyRemoteCIWordIsItsOwnInEveryLocale() throws {
+        let keys = [
+            "accounts.remoteCI.title", "accounts.remoteCI.saturated", "accounts.remoteCI.stale",
+            "accounts.remoteCI.notSet", "accounts.remoteCI.notRead", "accounts.remoteCI.failed",
+            "accounts.remoteCI.nothingWaiting",
+        ]
+        for locale in requiredLocales {
+            let bundle = try localisation(locale)
+            let words = keys.map { AccountsStrings.string($0, bundle: bundle) }
+            #expect(Set(words).count == words.count, "\(locale): \(words)")
+            #expect(!words.contains { $0.hasPrefix("accounts.") }, "\(locale): \(words)")
+        }
+    }
+}
+
+/// The remote CI card as captured beside the accounts.
+@MainActor @Suite struct RemoteCICaptureTests {
+    private func count(_ color: HexColor, in bitmap: CaptureBitmap) -> Int {
+        var total = 0
+        for i in stride(from: 0, to: bitmap.pixels.count, by: 4)
+        where bitmap.pixels[i] == color.red && bitmap.pixels[i + 1] == color.green && bitmap.pixels[i + 2] == color.blue
+            && bitmap.pixels[i + 3] == 255 {
+            total += 1
+        }
+        return total
+    }
+
+    @Test(arguments: [CaptureAppearance.light, .dark])
+    func theSaturatedKindAndTheStaleMarkAreDrawnAndTheAnchorsStayTheAccounts(appearance: CaptureAppearance) throws {
+        let scheme: ColorScheme = appearance == .dark ? .dark : .light
+        let state = try snapshot(remoteCIState)
+        let bitmap = try #require(Capture.render(view: "accounts", snapshot: state, appearance: appearance))
+        #expect(count(StatusRole.waiting.role.value(in: scheme), in: bitmap) > 500, "saturated in \(appearance)")
+        #expect(count(StatusRole.attention.role.value(in: scheme), in: bitmap) > 50, "stale in \(appearance)")
+        var none = state
+        none.remoteCI = RemoteCIState()
+        let plainBitmap = try #require(Capture.render(view: "accounts", snapshot: none, appearance: appearance))
+        #expect(count(StatusRole.waiting.role.value(in: scheme), in: plainBitmap) == 0)
+    }
+
+    @Test func theViewPublishesOnlyTheAccountsAnchorsBesideRemoteCI() throws {
+        let seen = AnchorsSeen()
+        let view = AccountsView(snapshot: try snapshot(remoteCIState))
+            .onPreferenceChange(AccountAnchorKey.self) { value in
+                seen.set(value.keys.sorted { $0.name < $1.name })
+            }
+            .frame(width: 1280, height: 800)
+        _ = ImageRenderer(content: view).nsImage
+        #expect(seen.anchors == Provider.allCases.map(AccountAnchor.init(provider:)))
+    }
+}
