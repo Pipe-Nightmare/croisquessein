@@ -55,7 +55,9 @@ private struct Setup {
     }
 }
 
-@Suite struct HeldResultsTests {
+/// Serialized: each test runs many `git` processes, and run side by side they starve the suites
+/// with a time limit (`ConfigPipelineTests`) on a small CI runner.
+@Suite(.serialized) struct HeldResultsTests {
     // MARK: Settings
 
     @Test func theHeldSettingsDefaultToTheInstructionAndTheReferenceTrackerFiles() async throws {
@@ -114,7 +116,7 @@ private struct Setup {
         let setup = try await Setup.make()
         let folder = try await setup.work("S-2", files: ["ISSUES.md", "DECISIONS.md"])
         // The remote moves on after the branch parted: its file is not the branch's change.
-        try await setup.repo.advanceRemote("Moved.swift", "moved\n")
+        _ = try await setup.repo.advanceRemote("Moved.swift", "moved\n")
         let commits = try await setup.commits(in: folder)
         let action = try #require(try await setup.outcomes().act(on: try setup.record("S-2", in: folder)).first)
         #expect(action.step == .held, "\(action.reason)")
