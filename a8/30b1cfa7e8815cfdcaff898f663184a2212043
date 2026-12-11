@@ -1,0 +1,79 @@
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 17
+Sources/CroisquesseinUI/Resources/AccountOrderSettings.xcstrings
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1-114
+Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 15-16,30,51,200-206,315
+Sources/CroisquesseinUI/Accounts/AccountDropTarget.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 12-13,21,47
+Tests/CroisquesseinUITests/BoardActionsTests.swift
+  s_bfb6fda0a9194a::t_0de5edb405b686 1-90
+Sources/CroisquesseinUI/Board/BoardView.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 119
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 794,816-838
+  s_bfb6fda0a9194a::t_cba265a193162f 839
+SLICES.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 155
+Sources/CroisquesseinKit/Snapshot/LedgerState.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 8-10,12-14,16,24,28,31-34
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 29
+Tests/CroisquesseinKitTests/AccountChooserTests.swift
+  s_bfb6fda0a9194a::t_139f27d9d5a54b 1-240
+Sources/CroisquesseinKit/Dispatch/AccountChooser.swift
+  s_bfb6fda0a9194a::t_a9cde32348c85a 1-174
+ROADMAP.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 34
+Sources/CroisquesseinKit/Dispatch/Dispatcher.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 31-32,43,71-73,84-89,97-98,110-112,117,129,136-139,192-259,366-427
+Sources/CroisquesseinUI/Resources/BoardActions.xcstrings
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1-186
+DECISIONS.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1154-1197
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 49-50,96-97,106-107,125
+Sources/CroisquesseinUI/Settings/AccountOrderSection.swift
+  s_bfb6fda0a9194a::t_1cbd742b603031 1-53
+Sources/CroisquesseinUI/Board/BoardActions.swift
+  s_bfb6fda0a9194a::t_c374bd14959cd0 1-158
+Sources/CroisquesseinKit/Scenario/ScenarioRunner.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 79-84,109-114,119-120,136-175,270-271,400-401,403-421,519,527,601-602,608-609,851-916,996-1008,1026
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1384-1427
+Tests/Fixtures/scenarios/auto-dispatch.json
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1-18
+LANES.md
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 35,51-52,68
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 43-44,128,220-224
+  s_bfb6fda0a9194a::t_df0ecc1b391030 225-226
+Sources/CroisquesseinKit/Dispatch/DecisionLog.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 7,11-17
+Sources/CroisquesseinKit/Store/Migrations/M010ItemOverrides.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 1-17
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 96,151,167,178-179
+Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 256-327
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 24,77
+Sources/croisquessein-dev/RunCommand.swift
+  s_bfb6fda0a9194a::t_2c1a7efb1e31c6 15-16,106-110,114-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a830b1cfa7e8815cfdcaff898f663184a2212043",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
