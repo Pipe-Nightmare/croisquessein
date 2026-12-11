@@ -36,6 +36,8 @@ public final class MenuBarModel {
     public private(set) var stopSettings = StopSettings()
     /// Settings → Environment (S-25).
     public private(set) var environmentSettings = EnvironmentSettings()
+    /// Settings → Runs, what a session's exit keeps (S-21).
+    public private(set) var captureSettings = CaptureSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -117,6 +119,7 @@ public final class MenuBarModel {
             environmentSettings = answer.environmentSettings
             remoteCISettings = answer.remoteCISettings
             accountRules = answer.accountRules
+            captureSettings = answer.captureSettings
         }
     }
 
@@ -192,6 +195,13 @@ public final class MenuBarModel {
     public func setAccountRules(_ rules: AccountRules) -> Task<Void, Never> {
         accountRules = rules
         return write(.setAccountRules(rules)) {}
+    }
+
+    /// Takes Settings → Runs' capture settings at once, then stores them (S-21).
+    @discardableResult
+    public func setCaptureSettings(_ settings: CaptureSettings) -> Task<Void, Never> {
+        captureSettings = settings
+        return write(.setCaptureSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

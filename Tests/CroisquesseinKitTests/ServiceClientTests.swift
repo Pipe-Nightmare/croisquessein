@@ -19,6 +19,7 @@ import Testing
         .setEnvironmentSettings(EnvironmentSettings(claudeCodeVariables: "GH_HOST", codexPaths: "~/scripts")),
         .setRemoteCISettings(RemoteCISettings(command: "ci-queue --account example", intervalMinutes: 5)),
         .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
+        .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
     ]
 
     static func sampleState() -> ServiceState {
@@ -69,6 +70,7 @@ import Testing
             case .setEnvironmentSettings(let settings): #expect(answer.environmentSettings == settings)
             case .setRemoteCISettings(let settings): #expect(answer.remoteCISettings == settings)
             case .setAccountRules(let rules): #expect(answer.accountRules == rules)
+            case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
             }
         }
         #expect(await client.connections == 1)

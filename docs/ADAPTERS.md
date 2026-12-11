@@ -186,7 +186,7 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
 | **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt |
 | **Working directory** | The item's worktree |
 | **Environment** | Only the names the [environment policy](#environment) allows from what the caller passes, nothing else of the app's own. The adapter never reads, copies or stores a provider token |
-| **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result`, `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
+| **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result` (id, error, the `tool_result` content's text), `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
 
 - **No line is dropped.** A line that is not JSON, a type the parser does not know (`tool_progress`, `system/api_retry`
   and so on) or a line cut short when the process died is kept as a `raw` event, in order.
@@ -230,7 +230,7 @@ the same event kinds and totals.
 | **Command** | `<codex> exec --json [--add-dir <path>]… <prompt>`, `<codex>` as `CLILocator` found it, with each path the [environment policy](#environment) lists. Sandbox and approval settings are the user's Codex config; the adapter adds none |
 | **Working directory** | The item's worktree (Codex refuses to run outside a git repository) |
 | **Environment** | As for Claude Code: only the names the [environment policy](#environment) allows; never a token |
-| **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
+| **Output** | `thread.started` gives `started` (the thread id; Codex names no model). Each `item` that is a command, file change, MCP tool, collab tool or web search gives a `tool call` named `command`, `file_change`, `mcp__<server>__<tool>`, the collab tool's name or `web_search`, and a `tool result` when it completes (an error when its status is not `completed` or a command exits non-zero; a command's `aggregated_output` as its output). `agent_message` gives `message`; `turn.completed` gives `result` with the last message; `turn.failed` gives an error `result`. Tokens come from the last `turn.completed`, whose `usage` is the thread's running total: input is `input_tokens` less `cached_input_tokens`, as Codex's own `non_cached_input()` counts it |
 
 - **No line is dropped.** `turn.started` carries nothing and gives no event; a reasoning item, a to-do list, an
   `item.updated`, an unknown type or a cut-off line is kept `raw`, in order.
@@ -586,6 +586,42 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/snapshot-edi
 prints each attempt (`advance 120s: interval S-900, snapshot <commit> (3 files)`, `advance 180s: interval S-900,
 unchanged`, `exit S-900: exit S-900, snapshot <commit> (4 files)`), then `git log` of
 `refs/croisquessein/snapshots/S-900`, the two snapshots above the base commit.
+
+### Capture on exit
+
+`ExitCapture` (`Sources/CroisquesseinKit/Sessions/ExitCapture.swift`) records everything a session leaves once its CLI
+has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-off),
+[D-37](../DECISIONS.md)). Nothing in it is written by a model.
+
+| Field | Where it comes from |
+| --- | --- |
+| **Exit class** | The adapter's `classifyExit` |
+| **Receipt** | The session's last `message` event, verbatim. Reading an outcome from it is S-41's |
+| **Traps** | The receipt's first Markdown heading containing "Traps" (any case) and everything under it, up to the next heading of the same or a higher level, verbatim; empty without one |
+| **Diffstat** | `git diff --stat --no-color <base> <tip>` in the worktree, after an exit snapshot: `<tip>` is the snapshot ref, or `HEAD` when nothing differs from it, so untracked files count and the branch is untouched. Empty outside a git worktree |
+| **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
+| **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Settings → Runs' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
+| **Tokens, duration, account** | Every `tokens` event summed by kind; the clock from start to capture; the adapter's provider |
+| **Config commit** | The account's last render row (S-14), else the latest render's |
+
+The record goes to the store's `sessions` table (`M006Sessions`, the whole record as JSON beside the columns metrics
+query) and, with the same values, to the run folder (`Sources/CroisquesseinKit/Runs/RunFolder.swift`):
+`<runs folder>/run-<start>/<item>/<session start>-<account>/` holds `session.json`, `receipt.md`, `diffstat.txt`,
+`tail.jsonl` and `last-output.txt`, so a crashed run can be resumed by hand. Settings → Runs sets the runs folder
+(default `Runs` in Croisquessein's Application Support folder), the tail length (200 lines) and the test command
+patterns, one per line (`test/run.sh`, `verify-app.sh`, `build-lease.sh`).
+
+A scenario with `capture` captures each `run` step's session, running it in its item's worktree when a `worktree` step
+made one; `configCommit` stands for the account's last render. The dev tool writes the run folder to `runs/` beside the
+export:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/claude-receipt.json --export <tmp>/out.json
+```
+
+prints `capture S-900: completed, 4 tail lines, last output of ./test/run.sh, 2048 tokens, run folder
+runs/run-20261210T120000Z/S-900/20261210T120030Z-claude-code`, and the export's `captures` holds the stored record and
+each file's contents.
 
 ## Work source
 

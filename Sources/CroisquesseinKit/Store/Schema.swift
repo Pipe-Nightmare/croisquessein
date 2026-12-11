@@ -10,6 +10,7 @@ public enum Schema {
         M003Canary.migration, // S-13
         M004Usage.migration, // S-26
         M005ConfigRenders.migration, // S-14
+        M006Sessions.migration, // S-21
     ]
 
     /// The version a fully migrated file is at.

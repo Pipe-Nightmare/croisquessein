@@ -136,7 +136,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-18~~ | A clean stop ends only the session's own processes | Stopping a fake session that ignores its first interrupt ends it after the grace period, kills only its own process group, stops its verification, and leaves a sibling process running | S-16 | 2026-12-10 | SAFETY |
 | ~~S-19~~ | Every item gets its own worktree | Starting a fixture item creates its worktree and branch from `origin/master` under the configured root; once landed and clean it is removed with its branch kept, while a dirty one stays | S-09 | 2026-12-10 | AGENTS |
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
-| S-21 | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | | AGENTS |
+| ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | S-22 | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | | AGENTS |
 | S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
@@ -192,40 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-21 — Everything a session leaves is captured on exit
-
-**Feature** F-07 — Worktrees, snapshots and hand-off.
-
-**Owns** new `Sources/CroisquesseinKit/Sessions/SessionRecord.swift`, `Sessions/ExitCapture.swift`,
-`Sources/CroisquesseinKit/Runs/RunFolder.swift`; new `Store/Migrations/M00xSessions.swift` and its line in `Schema.swift`;
-new `Sources/CroisquesseinUI/Settings/RunSettingsSection.swift` (runs folder, tail length, test command patterns) and its line
-in `SettingsView.swift`; new `Tests/Fixtures/streams/claude-with-receipt.jsonl`; new
-`Tests/CroisquesseinKitTests/ExitCaptureTests.swift`.
-
-**Context** [Capture on exit](SPEC.md#execution-checkpoints-and-hand-off): exit class, the worker's receipt and outcome,
-diffstat, the tail of the JSON stream, the last test and build output, tokens, duration, account and config commit.
-The receipt is the session's final assistant message, kept verbatim; reading an outcome from it is S-41's. "Last test
-and build output" is the result of the last tool call whose command matches the user's test command patterns (a
-setting; the reference setup's would match `test/run.sh`, `verify-app.sh` and `build-lease.sh`). Config commit comes
-from S-14's pipeline. Also extract the receipt's traps section (a heading containing "Traps") verbatim, because SPEC
-sends it unedited to the next worker on the same repository. Write the same record as plain files under the run
-folder (`session.json`, `receipt.md`, `diffstat.txt`, `tail.jsonl`, `last-output.txt`), so a crashed run can be
-resumed by hand. Lease held or waited on is added by S-23.
-
-**Tests** in `ExitCaptureTests.swift`, Swift Testing, with fake CLIs, `TempRepo` and `ManualClock`:
-- a completed session's record holds exit class, verbatim receipt, diffstat against its base, account and duration;
-- the tail keeps exactly the configured number of last stream lines;
-- tokens are summed by kind across the session;
-- the last output is the last matching tool result, and none is recorded when no command matched;
-- the traps section is extracted verbatim, and is empty when the receipt has none;
-- a crashed session is still captured, with its partial tail;
-- the run folder's files hold the same values as the store's record.
-
-**Demonstrate** A scenario run of `claude-complete` with a receipt: the export and the run folder show every captured
-field.
-
-**Out of scope** Outcomes S-41; lease capture S-23; metrics over these records S-55.
 
 ### S-22 — A stopped item resumes on the other account
 

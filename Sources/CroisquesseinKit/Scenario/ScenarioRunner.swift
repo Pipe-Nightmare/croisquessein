@@ -51,6 +51,11 @@ import Foundation
 /// A `readRemoteCI` step (S-69) reads the remote CI queue once through `RemoteCI`, running the
 /// fake `ci-queue` in `bin` on the fixture file it names. From then on the export's `remoteCI`
 /// records the queue after every step, so each reading's source and age show as the clock moves.
+///
+/// With `capture` set (S-21), each `run` step's session is captured on exit through `ExitCapture`:
+/// it runs in its item's worktree when an earlier `worktree` step made one, so the diffstat
+/// measures from that worktree's base, and `configCommit` stands for the account's last render.
+/// The export's `captures` holds each record as the store returns it and its run folder's files.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -144,6 +149,14 @@ public struct Scenario: Codable, Equatable, Sendable {
     /// Variables standing for Croisquessein's own environment, beside the `PATH`, `HOME` and
     /// `CROISQUESSEIN_FIXTURE` every scenario sets, for the session's policy to filter (S-25).
     public var inherited: [String: String]?
+    /// Settings → Runs' capture settings (S-21). Set: each `run` step's session is captured on
+    /// exit, in its item's worktree when an earlier `worktree` step made one, and the export's
+    /// `captures` holds the stored record and the run folder's files. The runs folder is the
+    /// runner's, never this field's.
+    public var capture: CaptureSettings?
+    /// The config source commit the account's last render recorded, for a captured session to
+    /// read (S-14's render rows). Absent: no render.
+    public var configCommit: String?
     public var steps: [Step]
 }
 
@@ -248,6 +261,20 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var remoteCI: [RemoteCIStepRecord]? = nil
     /// Each account's eligibility after every step (S-28). Absent without `usage` and `rules`.
     public var eligibilityLog: [EligibilityStepRecord]? = nil
+    /// Each captured session (S-21). Absent without the scenario's `capture`.
+    public var captures: [CaptureStepRecord]? = nil
+
+    /// A `run` step's capture on exit (S-21): the record as the store holds it, and its run
+    /// folder's files.
+    public struct CaptureStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        /// The session's folder, relative to the runs folder.
+        public var folder: String
+        /// The record read back from the store.
+        public var stored: CroisquesseinKit.SessionRecord
+        /// Each file in the session's folder, by name, as written.
+        public var files: [String: String]
+    }
 
     /// Every account's eligibility after one step, judged at that step's clock.
     public struct EligibilityStepRecord: Codable, Equatable, Sendable {
@@ -315,7 +342,9 @@ public struct ScenarioRunner: Sendable {
         self.runner = runner
     }
 
-    public func run(scenarioAt file: URL) async throws -> ScenarioExport {
+    /// Runs the scenario at `file`. A scenario with `capture` writes its run folder under
+    /// `runsFolder`, which outlives the run; nil keeps it in the scratch folder, removed after.
+    public func run(scenarioAt file: URL, runsFolder: URL? = nil) async throws -> ScenarioExport {
         let scenario: Scenario
         do {
             let decoder = JSONDecoder()
@@ -351,6 +380,9 @@ public struct ScenarioRunner: Sendable {
         var remoteCI: RemoteCI?
         var remoteCIRecords: [ScenarioExport.RemoteCIStepRecord] = []
         var eligibilityLog: [ScenarioExport.EligibilityStepRecord] = []
+        var captures: [ScenarioExport.CaptureStepRecord] = []
+        var captureStore: Store?
+        let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
@@ -391,12 +423,39 @@ public struct ScenarioRunner: Sendable {
                     session = try adapter(for: scenario, folder: folder, home: home, clock: clock, timeZone: timeZone)
                 }
                 guard let (adapter, executable) = session else { continue }
-                let request = SessionRequest(item: item, prompt: scenario.prompt ?? "", worktree: worktree)
+                // With `capture`, the session runs in its item's worktree when one was made (S-21).
+                let live = scenario.capture != nil ? try await repository?.liveWorktree(item) : nil
+                let folder = live.map { URL(fileURLWithPath: $0.path, isDirectory: true) } ?? worktree
+                let request = SessionRequest(item: item, prompt: scenario.prompt ?? "", worktree: folder)
                 let startedAt = clock.now
-                let events = await (try adapter.launch(request)).allEvents()
+                let launched = try adapter.launch(request)
+                let events = await launched.allEvents()
                 sessions.append(Self.record(
                     request: request, executable: executable, adapter: adapter, events: events,
                     startedAt: startedAt, endedAt: clock.now))
+                if let settings = scenario.capture, let exit = sessions.last?.exit {
+                    if captureStore == nil {
+                        let store = try repository?.manager.store
+                            ?? Store(folder: scratch.appendingPathComponent("capture-store", isDirectory: true))
+                        if let sha = scenario.configCommit {
+                            try await store.recordTargetRender(
+                                TargetState(
+                                    renderedAt: scenario.start, written: true, commit: SourceCommit(sha: sha, dirty: false),
+                                    readsInPlace: false),
+                                source: "scenario", for: adapter.provider)
+                        }
+                        captureStore = store
+                    }
+                    guard let captureStore else { continue }
+                    let capture = ExitCapture(
+                        git: repository?.git ?? Git(environment: Git.environment(home: home)), store: captureStore,
+                        clock: clock, settings: settings, runFolder: RunFolder(root: runsRoot, startedAt: scenario.start))
+                    let record = try await capture.capture(
+                        item: item, account: adapter.provider, worktree: folder, baseCommit: live?.baseCommit,
+                        events: events, lines: launched.transcript?.lines ?? [], exit: exit, startedAt: startedAt)
+                    captures.append(try await Self.captureRecord(
+                        record, step: "run", store: captureStore, runsRoot: runsRoot))
+                }
                 if scenario.usage != nil, let exit = sessions.last?.exit,
                    let limit = LimitError(provider: adapter.provider, at: clock.now, exit: exit, events: events) {
                     if ledger == nil {
@@ -523,7 +582,8 @@ public struct ScenarioRunner: Sendable {
             eligibility: eligibility, usage: usage,
             snapshots: snapshots.isEmpty ? nil : snapshots, snapshotLogs: snapshotLogs.isEmpty ? nil : snapshotLogs,
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
-            eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog)
+            eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
+            captures: scenario.capture == nil ? nil : captures)
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.
@@ -692,6 +752,23 @@ public struct ScenarioRunner: Sendable {
             clock: clock)
     }
 
+    /// A capture's export: the record read back from the store, and its session folder's files.
+    private static func captureRecord(
+        _ record: CroisquesseinKit.SessionRecord, step: String, store: Store, runsRoot: URL
+    ) async throws -> ScenarioExport.CaptureStepRecord {
+        let stored = try await store.sessions(item: record.item).last { $0.folder == record.folder } ?? record
+        let folder = URL(fileURLWithPath: record.folder ?? runsRoot.path, isDirectory: true)
+        var files: [String: String] = [:]
+        for name in RunFolder.sessionFiles {
+            files[name] = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+        }
+        let root = runsRoot.standardizedFileURL.path + "/"
+        let path = folder.standardizedFileURL.path
+        return ScenarioExport.CaptureStepRecord(
+            step: step, folder: path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path, stored: stored,
+            files: files)
+    }
+
     /// The export as written to disk: pretty, sorted keys, ISO 8601 times.
     public static func encode(_ export: ScenarioExport) throws -> Data {
         let encoder = JSONEncoder()
@@ -806,6 +883,11 @@ extension ScratchRepository {
             let files = try await git.run(["ls-tree", "-r", "--name-only", commit], in: clone).sorted()
             return .init(step: step, item: item, reason: reason, commit: commit, parent: parent, files: files)
         }
+    }
+
+    /// The item's live worktree record, or nil before its `worktree` step.
+    func liveWorktree(_ item: String) async throws -> WorktreeRecord? {
+        try await manager.store.liveWorktree(item: item, repository: clone.path)
     }
 
     /// `git log` of the item's snapshot ref, newest first; empty before its first snapshot.
