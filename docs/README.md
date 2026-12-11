@@ -19,6 +19,6 @@ A native macOS dispatcher for AI coding agents.
 [Decisions](../DECISIONS.md) · [Known issues](../ISSUES.md) ·
 [Standards backlog](../FIX-BACKLOG.md) · [Agent instructions](../CLAUDE.md)
 
-Implementation, automated checks and the maintainer's acceptance are recorded separately.
-This is an early preview: the app builds and opens an empty window, and nothing is released
-yet. [DEVELOPMENT.md](DEVELOPMENT.md) covers building and testing it.
+Slices close when their checks pass ([D-25](../DECISIONS.md)) and roadmap features close when their
+required slices land ([D-34](../DECISIONS.md)). Real-use feedback is filed as new issues or slices.
+[DEVELOPMENT.md](DEVELOPMENT.md) covers building and testing it.

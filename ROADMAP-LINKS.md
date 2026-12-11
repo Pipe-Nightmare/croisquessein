@@ -6,7 +6,7 @@ IDs are never reused. Titles and milestone headings match ROADMAP.md after remov
 completion marks. Several features may require the same slice.
 
 v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-76 in [SLICES.md](SLICES.md) with no construction left
-unsliced. Every acceptance is pending: each is a real use on a real Mac, recorded apart from slices landing. S-18
+unsliced. Feature acceptance is `not-required` ([D-34](DECISIONS.md)): each feature closes as soon as its slices land. S-18
 serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
 IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
 rows say "not sliced".
@@ -17,7 +17,7 @@ rows say "not sliced".
   "features": [
     {
       "id": "F-01",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Native foundation",
       "slices": [
         "S-01",
@@ -28,13 +28,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg launches a fresh clone's build, closes the window and quits the app, and the service keeps running; after logging in again it is running before the app opens."
+        "state": "not-required"
       }
     },
     {
       "id": "F-02",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Identity: mark and app icon",
       "slices": [
         "S-02",
@@ -42,13 +41,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "The built app on a real Mac shows the icon in the Dock and the glyph in the menu bar, in light and dark."
+        "state": "not-required"
       }
     },
     {
       "id": "F-03",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Design system",
       "slices": [
         "S-03",
@@ -57,13 +55,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "The palette, type and motion specimens captured on a real Mac in both appearances."
+        "state": "not-required"
       }
     },
     {
       "id": "F-04",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "A beautiful README",
       "slices": [
         "S-06",
@@ -71,13 +68,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "The README as rendered on GitHub, captured in light and dark."
+        "state": "not-required"
       }
     },
     {
       "id": "F-05",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Config rendering and canaries",
       "slices": [
         "S-11",
@@ -88,13 +84,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Both tools pass the canary after a real config change, and a deliberately broken target is caught and shown."
+        "state": "not-required"
       }
     },
     {
       "id": "F-06",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "CLI adapters",
       "slices": [
         "S-16",
@@ -103,13 +98,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A real item runs headless on each account, and its events and exit are classified correctly."
+        "state": "not-required"
       }
     },
     {
       "id": "F-07",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Worktrees, snapshots and hand-off",
       "slices": [
         "S-19",
@@ -120,13 +114,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A session stopped mid-item resumes on the other account from its snapshot with nothing lost."
+        "state": "not-required"
       }
     },
     {
       "id": "F-08",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Runaway detection and environment",
       "slices": [
         "S-18",
@@ -136,13 +129,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A deliberately looping session is stopped and parked, and no lease or simulator is left held."
+        "state": "not-required"
       }
     },
     {
       "id": "F-09",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Usage ledger and session rules",
       "slices": [
         "S-24",
@@ -154,13 +146,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A real limit error puts the account into cooldown and the board shows the correct reset."
+        "state": "not-required"
       }
     },
     {
       "id": "F-10",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Board, accounts and sessions",
       "slices": [
         "S-32",
@@ -174,13 +165,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "The running window during a real session, captured in light and dark."
+        "state": "not-required"
       }
     },
     {
       "id": "F-11",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Manual dispatch",
       "slices": [
         "S-34",
@@ -188,13 +178,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg dispatches a real item by hand to each account from the board."
+        "state": "not-required"
       }
     },
     {
       "id": "F-12",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "The unattended work loop",
       "slices": [
         "S-31",
@@ -208,13 +197,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "An overnight run on one repository across both accounts finishes with every decision logged, every landing confirmed and nothing lost."
+        "state": "not-required"
       }
     },
     {
       "id": "F-13",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Tiers, sizing and escalation",
       "slices": [
         "S-48",
@@ -222,13 +210,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A tier-1 item goes to the cheaper eligible account and a failing item escalates with its reason logged."
+        "state": "not-required"
       }
     },
     {
       "id": "F-14",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Inbox, notifications and morning summary",
       "slices": [
         "S-51",
@@ -238,13 +225,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg answers a real owed decision from the inbox and receives the morning summary after a real run."
+        "state": "not-required"
       }
     },
     {
       "id": "F-15",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Metrics and config versioning",
       "slices": [
         "S-55",
@@ -252,13 +238,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg reads a week of real figures per account and compares two config commits."
+        "state": "not-required"
       }
     },
     {
       "id": "F-19",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Continuous improvement",
       "slices": [
         "S-60",
@@ -272,13 +257,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg accepts a real candidate raised by a real run, and later reads whether the improvement moved its figure."
+        "state": "not-required"
       }
     },
     {
       "id": "F-20",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Pull request landings",
       "slices": [
         "S-67",
@@ -286,13 +270,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "A real item lands by squash-merged pull request and closes only when merged, and a pull request whose check was cancelled is updated and lands without a hand."
+        "state": "not-required"
       }
     },
     {
       "id": "F-21",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Remote CI capacity",
       "slices": [
         "S-69",
@@ -301,13 +284,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "During a real queue of other repositories' runs, a run holds new items with the reason shown and resumes when the queue drains."
+        "state": "not-required"
       }
     },
     {
       "id": "F-22",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Held results",
       "slices": [
         "S-73",
@@ -315,13 +297,12 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Three real blocker notes from one run land as one pull request."
+        "state": "not-required"
       }
     },
     {
       "id": "F-23",
-      "milestone": "v1.0.0 — Claude and Codex, unattended",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
       "title": "Replay",
       "slices": [
         "S-75",
@@ -329,8 +310,7 @@ rows say "not sliced".
       ],
       "remaining": [],
       "acceptance": {
-        "state": "pending",
-        "evidence": "Greg replays a real night against a changed reserve and reads which decisions would have moved."
+        "state": "not-required"
       }
     }
   ],

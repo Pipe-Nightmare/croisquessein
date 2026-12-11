@@ -2,7 +2,7 @@
 
 The seventy-six v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-76, and the open issues in [ISSUES.md](ISSUES.md),
 arranged into thirteen lanes. Every one of the twenty v1.0.0 features has its complete slice set in
-[ROADMAP-LINKS.md](ROADMAP-LINKS.md), with acceptance pending and recorded separately. Lanes assign ownership; they add
+[ROADMAP-LINKS.md](ROADMAP-LINKS.md); features close as soon as their slices land ([D-34](DECISIONS.md)). Lanes assign ownership; they add
 no scope and never let an item skip its `Depends on`.
 
 ## Concurrency
