@@ -81,6 +81,12 @@ import Foundation
 /// item's worktree in the scratch repository, then follows the merge queue once. The export's
 /// `outcomes` holds every step taken with its reason, and `repairs` the repair items made.
 ///
+/// A `dispatch` step (S-37) is Dispatch on a board card: the same bench, but `AccountChooser` picks
+/// the account under the scenario's `accountOrder`, and the picked account's fake CLI replays its
+/// stream from the step's `streams`. `tier` and `park` steps change a row's tier or park it by
+/// hand. The export's `dispatches` holds each Dispatch's outcome, and `bestAccount` the best
+/// account now after the last step.
+///
 /// A `resume` step (S-50, `ResumeScenario.swift`), after a captured `run` or `handoff` step, asks
 /// the resume policy where and when the item resumes, given the step's account states. A resume
 /// then hands the item off as a `handoff` step does; a wait or a park launches nothing. The
@@ -111,13 +117,20 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var drop: DropStep?
         /// Acts on fixture receipts' outcomes (S-41).
         public var outcomes: OutcomesStep?
+        /// Dispatches a queue row, letting Croisquessein choose the account (S-37).
+        public var dispatch: DispatchStep?
+        /// Changes a queue row's tier by hand (S-37).
+        public var tier: TierStep?
+        /// Parks or unparks a queue row by hand (S-37).
+        public var park: ParkStep?
         /// Decides where and when the stopped item resumes (S-50).
         public var resume: ResumeStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
-            stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, resume: ResumeStep? = nil
+            stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
+            tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -134,7 +147,47 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.stream = stream
             self.drop = drop
             self.outcomes = outcomes
+            self.dispatch = dispatch
+            self.tier = tier
+            self.park = park
             self.resume = resume
+        }
+    }
+
+    /// A `dispatch` step (S-37): the queue file, the row dispatched, and the stream each account's
+    /// fake CLI replays if it is picked, by provider (`claude-code`, `codex`).
+    public struct DispatchStep: Codable, Equatable, Sendable {
+        public var queue: String
+        public var item: String
+        public var streams: [String: String]
+        public init(queue: String, item: String, streams: [String: String]) {
+            self.queue = queue
+            self.item = item
+            self.streams = streams
+        }
+    }
+
+    /// A `tier` step (S-37): the queue file, the row and the tier it is given by hand.
+    public struct TierStep: Codable, Equatable, Sendable {
+        public var queue: String
+        public var item: String
+        public var tier: Int
+        public init(queue: String, item: String, tier: Int) {
+            self.queue = queue
+            self.item = item
+            self.tier = tier
+        }
+    }
+
+    /// A `park` step (S-37): the queue file, the row, and whether it is parked or unparked.
+    public struct ParkStep: Codable, Equatable, Sendable {
+        public var queue: String
+        public var item: String
+        public var parked: Bool
+        public init(queue: String, item: String, parked: Bool) {
+            self.queue = queue
+            self.item = item
+            self.parked = parked
         }
     }
 
@@ -229,6 +282,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var configCommit: String?
     /// Settings → Prompts for `drop` steps (S-34). Absent: no template, so every drop is refused.
     public var prompts: PromptSettings?
+    /// Settings → Account order for `dispatch` steps (S-37). Absent: `AccountOrder.standard`.
+    public var accountOrder: AccountOrder?
     public var steps: [Step]
 }
 
@@ -363,8 +418,28 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
 
     /// Each `drop` step (S-34). Absent when the scenario has none.
     public var drops: [DropStepRecord]? = nil
-    /// The run folder's decision log after the last step (S-34). Absent without `drop` steps.
+    /// The run folder's decision log after the last step (S-34). Absent without `drop`,
+    /// `dispatch`, `tier` or `park` steps.
     public var decisions: [Decision]? = nil
+    /// Each `dispatch` step (S-37). Absent when the scenario has none.
+    public var dispatches: [DispatchStepRecord]? = nil
+    /// The best account now after the last step (S-37): Dispatch's pick for the queue's next
+    /// eligible row that is not parked. Absent with no `dispatch` step, or when it is none.
+    public var bestAccount: Provider? = nil
+
+    /// A `dispatch` step's result (S-37).
+    public struct DispatchStepRecord: Codable, Equatable, Sendable {
+        public var step: String
+        public var item: String
+        /// `started`, `refused` or `waiting`.
+        public var outcome: String
+        /// The account picked; nil when none was.
+        public var account: Provider?
+        /// Every reason a refused Dispatch started nothing; empty otherwise.
+        public var refusals: [String]
+        /// The logged decision's line, for a start or a wait.
+        public var decision: String?
+    }
 
     /// A `drop` step's result (S-34).
     public struct DropStepRecord: Codable, Equatable, Sendable {
@@ -462,7 +537,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case missingForRemoteCI(String)
     /// A `handoff` step needs a captured `run` step for the scenario's item before it.
     case nothingToHandOff(index: Int)
-    /// A `drop` step names a row its queue file does not hold.
+    /// A `drop`, `dispatch`, `tier` or `park` step names a row its queue file does not hold.
     case badDrop(index: Int)
 
     public var description: String {
@@ -470,7 +545,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI, handoff and drop"
+                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier and park"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -547,12 +622,15 @@ public struct ScenarioRunner: Sendable {
         }
         var drops: [ScenarioExport.DropStepRecord] = []
         var dropBench: (ledger: Ledger, source: WorkSource)?
+        var dispatches: [ScenarioExport.DispatchStepRecord] = []
+        var dispatcherUsed: Dispatcher?
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
+                step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
@@ -823,6 +901,72 @@ public struct ScenarioRunner: Sendable {
                     home: home)
                 outcomes = (outcomes ?? []) + result.records
                 repairs = result.repairs
+            } else if let target = step.dispatch.map({ ($0.queue, $0.item, "dispatch \($0.item)") })
+                ?? step.tier.map({ ($0.queue, $0.item, "tier \($0.item) to \($0.tier)") })
+                ?? step.park.map({ ($0.queue, $0.item, "\($0.parked ? "park" : "unpark") \($0.item)") }) {
+                let (queueFile, id, label) = target
+                steps.append(.init(step: label, clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                if dropBench == nil {
+                    dropBench = try await Self.dropBench(scenario, store: repository.manager.store, runner: runner,
+                                                         clock: clock, home: home)
+                }
+                guard let (ledger, source) = dropBench else { continue }
+                let command = [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent("queue"),
+                               folder.appendingPathComponent(queueFile)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                await source.update(WorkSourceSettings(queueCommand: command))
+                guard let item = await source.refresh().items.first(where: { $0.id == id }) else {
+                    throw ScenarioError.badDrop(index: index)
+                }
+                var adapters: [(adapter: any AgentAdapter, executable: URL)] = []
+                for (name, stream) in (step.dispatch?.streams ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    guard let provider = Provider(rawValue: name) else { continue }
+                    var next = scenario
+                    next.account = provider
+                    next.stream = stream
+                    next.prompt = scenario.prompt ?? ""
+                    adapters.append(try self.adapter(
+                        for: next, folder: folder, home: home, clock: clock, timeZone: timeZone))
+                }
+                let clone = repository.clone
+                let dispatcher = Dispatcher(
+                    store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
+                    adapters: adapters.map(\.adapter), checkout: { _ in clone },
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                dispatcherUsed = dispatcher
+                if let tier = step.tier {
+                    try await dispatcher.setTier(item, to: tier.tier)
+                } else if let park = step.park {
+                    try await dispatcher.setParked(item, park.parked)
+                } else {
+                    let startedAt = clock.now
+                    let result = try await dispatcher.dispatch(item: item)
+                    var record = ScenarioExport.DispatchStepRecord(
+                        step: label, item: item.id, outcome: "refused", refusals: result.refusals.map(\.description))
+                    if let started = result.dispatched {
+                        let executable = adapters.first { $0.adapter.provider == started.account }?.executable
+                            ?? URL(fileURLWithPath: started.account.executableName)
+                        let adapter = adapters.first { $0.adapter.provider == started.account }?.adapter
+                        let events = await started.session.allEvents()
+                        if let adapter {
+                            sessions.append(Self.record(
+                                request: started.request, executable: executable, adapter: adapter, events: events,
+                                startedAt: startedAt, endedAt: clock.now))
+                        }
+                        record.outcome = "started"
+                        record.account = started.account
+                        record.decision = started.decision.line
+                    } else if let waiting = result.waiting {
+                        record.outcome = "waiting"
+                        record.decision = waiting.decision.line
+                    }
+                    dispatches.append(record)
+                }
             } else {
                 throw ScenarioError.badStep(index: index)
             }
@@ -903,7 +1047,19 @@ public struct ScenarioRunner: Sendable {
             capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs,
             resumes: resumes.isEmpty ? nil : resumes,
             drops: drops.isEmpty ? nil : drops,
-            decisions: drops.isEmpty ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)))
+            decisions: drops.isEmpty && dispatcherUsed == nil
+                ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),
+            dispatches: dispatches.isEmpty ? nil : dispatches,
+            bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed))
+    }
+
+    /// The best account now (S-37) through `dispatcher`, for its work source's eligible rows in order.
+    private static func bestAccount(_ dispatcher: Dispatcher?) async throws -> Provider? {
+        guard let dispatcher, let source = dispatcher.workSource else { return nil }
+        let queue = await source.state
+        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+        let items = order.eligible.compactMap { id in queue.items.first { $0.id == id } }
+        return try await dispatcher.bestAccount(next: items)
     }
 
     /// The ledger and work source `drop` steps dispatch through (S-34), over the scratch
@@ -921,6 +1077,7 @@ public struct ScenarioRunner: Sendable {
             try await store.setPaused(scenario.paused?.contains(provider) ?? false, for: provider)
         }
         try await store.setPromptSettings(scenario.prompts ?? PromptSettings())
+        try await store.setAccountOrder(scenario.accountOrder ?? .standard)
         let ledger = try await Ledger(store: store, sources: [], clock: clock)
         return (ledger, WorkSource(settings: WorkSourceSettings(), runner: runner, clock: clock, home: home))
     }

@@ -253,6 +253,78 @@
         }
       }
     },
+    "menu.bestAccount" : {
+      "comment" : "The menu's best account line (S-37). %@ is the provider name, e.g. Codex, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestes Konto jetzt: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best account now: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mejor cuenta ahora: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meilleur compte maintenant : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の最適なアカウント：%@"
+          }
+        }
+      }
+    },
+    "menu.bestAccount.none" : {
+      "comment" : "The menu's best account line when no account may take the next item (S-37).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestes Konto jetzt: keines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best account now: none"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mejor cuenta ahora: ninguna"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meilleur compte maintenant : aucun"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在の最適なアカウント：なし"
+          }
+        }
+      }
+    },
     "menu.canary.due" : {
       "comment" : "Shown in the menu after a render, until the tool's canary passes. %@ is the provider's name, e.g. Codex.",
       "extractionState" : "manual",

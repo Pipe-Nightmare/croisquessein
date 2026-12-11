@@ -15,6 +15,7 @@ public enum Schema {
         M008Capacity.migration, // S-29
         M009Decisions.migration, // S-34
         M010Outcomes.migration, // S-41
+        M011ItemOverrides.migration, // S-37
     ]
 
     /// The version a fully migrated file is at.
