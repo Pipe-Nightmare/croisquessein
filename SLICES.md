@@ -168,7 +168,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
 | ~~S-47~~ | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | 2026-12-11 | INTERFACE |
-| S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41; S-42 | | LOOP |
+| ~~S-48~~ | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41; S-42 | 2026-12-11 | LOOP |
 | S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | DISPATCH |
 | ~~S-50~~ | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | 2026-12-11 | LOOP |
 | S-51 | One inbox for everything that needs a human | The Inbox capture pair lists, newest first, a deferred decision, a gate digest, a built item, a runaway stop, a hand-off-limit park and a failed canary, each with reason, last output and snapshot diff | S-13; S-23; S-41; S-44; S-50 | | INTERFACE |
@@ -326,34 +326,6 @@ waiting reason).
 
 **Out of scope** Per-account concurrency is not in SPEC; do not add it.
 
-### S-48 — Tiers decide eligibility and failures escalate
-
-**Feature** F-13 — Tiers, sizing and escalation.
-
-**Owns** new `Sources/CroisquesseinKit/Dispatch/Tiers.swift`; `AccountChooser.swift` (tier eligibility); `RunLoop.swift`
-(escalation after failures); `Account.swift` (the tiers each account allows); new
-`Tests/Fixtures/scenarios/tier-escalation.json`; new `Tests/CroisquesseinKitTests/TierTests.swift`.
-
-**Context** [Complexity tiers](SPEC.md#complexity-tiers): tier 1 goes to any account, tiers 2 and 3 to Claude or Codex;
-untiered items are tier 2; an item that fails twice on one tier moves up, with the reason logged. In v1 both accounts
-may take every tier, so the eligibility rule shows its teeth only in tests and in 1.1; build it from each account's
-allowed tiers anyway, so 1.1's accounts plug in without touching this code. A tier change by hand (S-37) and an
-escalation are both overrides stored in Croisquessein. A tier-3 item that fails twice cannot move up: it goes to the inbox
-(S-51). Overriding the tier rule when dispatching by hand is explicit and logged.
-
-**Tests** in `TierTests.swift`, Swift Testing:
-- an untiered item is treated as tier 2 everywhere a tier is read;
-- an item failing twice at tier 1 moves to tier 2, and the log gives both failures as the reason;
-- one failure, then a success, does not escalate;
-- an account allowed only tier 1 is never chosen for a tier-2 item, and the log says why;
-- a tier-3 item failing twice is parked for the inbox instead of escalating;
-- a hand dispatch to a disallowed account needs the explicit override and is logged.
-
-**Demonstrate** A scenario run of `tier-escalation`: the export shows two failures, the move up and the logged reason.
-Acceptance note: a real tier-1 item goes to the cheaper eligible account and a failing one escalates with its reason
-logged (F-13's acceptance, with S-49).
-
-**Out of scope** Sizing S-49.
 
 ### S-49 — An item goes only where its size fits
 

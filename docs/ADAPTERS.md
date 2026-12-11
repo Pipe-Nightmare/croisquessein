@@ -942,7 +942,7 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | | |
 | --- | --- |
 | **Order** | Settings → Account order (`dispatch.accountOrder`): each account's place, 1 the cheapest; Codex 1 and Claude Code 2 until the user sets one. Two accounts may share a place |
-| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (every tier until S-48; an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
+| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (`AccountTiers`, [Tiers](#tiers); an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
 | **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
@@ -958,6 +958,26 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatc
 
 prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
 Codex`, each decision line, and `best account now: Codex`; the export's `decisions` carry each decision's `inputs`.
+
+### Tiers
+
+`Dispatch/Tiers.swift` (S-48, [SPEC.md → Complexity tiers](../SPEC.md#complexity-tiers), [D-50](../DECISIONS.md)).
+
+| | |
+| --- | --- |
+| **Allowed tiers** | `AccountTiers` (`Accounts/Account.swift`), stored under `accounts.tiers` as `{"codex": [1], "claude-code": [1, 2, 3]}`. An account it does not name allows every tier, so in version 1 both allow 1 to 3 (SPEC's table). `Tiers.rule` hands it to `Dispatcher` as `allowsTier`, and the chooser passes over an account that does not allow the tier: `Codex passed over: tier 2 not allowed` |
+| **Untiered** | Tier 2: the chooser judges it so, a failure counts at tier 2, and an unattended run gives Dispatch the row as tier 2, so its brief reads `tier 2` |
+| **Failures** | A `failed` outcome (S-41) in an unattended run is a row of `tier_failures` (`M016TierFailures`) at the tier the item ran at. The second at one tier moves the item up one, stored as its tier override (S-37's `item_overrides`) and logged as a tier change: `escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at tier 1: <reason>; failure 2 at tier 1: <reason>`. At tier 3 it is parked instead, with S-23's parks, reason `failed twice at tier 3`, for the inbox (S-51), and logged as a park |
+| **By hand** | `Tiers.dispatchByHand` refuses an account that does not allow the item's tier, `Codex allows tier 1, not tier 2; dispatching it there overrides the tier rule`, starting and logging nothing. With `overridingTierRule` it dispatches, logging `S-14 → Codex, chosen by hand, overriding the tier rule: Codex allows tier 1, not tier 2` |
+
+A scenario's `accountTiers` sets the tiers for its `dispatch` and `unattended` steps:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/tier-escalation.json --export <tmp>/out.json
+```
+
+prints Codex failing `S-921` twice at tier 1, the decision `S-921: escalated from tier 1 to tier 2 after two failures
+at tier 1: …`, then `S-921 → Claude Code, tier 2, …; Codex passed over: tier 2 not allowed` and the item closed.
 ## Outcomes
 
 `Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
@@ -1023,9 +1043,10 @@ croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `r
 it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()`), then checks the bound
 (`Loop/RunBound.swift`): `{"items": n}` counts items started, `{"until": "<ISO 8601>"}` is a wall-clock time. The bound
 is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
-eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand (S-37)
-or by a runaway rule (S-23), and whose latest outcome step is none or `failed landing`, and gives it to Dispatch
-(S-37).
+eligible (S-40) that it has not passed over this run, that holds no live lease, is not parked (by hand, S-37, or by a
+runaway rule or a tier-3 escalation, S-23 and S-48), and whose latest outcome is none, a `failed landing` or a
+`failed` outcome, and gives it to Dispatch (S-37) with no tier read as tier 2. A row it has taken this run goes again
+only after one of those two failures. A `failed` outcome counts at the item's tier ([Tiers](#tiers)).
 
 | Dispatch gives | The run |
 |---|---|

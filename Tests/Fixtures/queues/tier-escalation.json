@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-921",
+      "title": "A tier-1 item Codex cannot finish",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-921",
+      "skill": "do-slice"
+    }
+  ]
+}

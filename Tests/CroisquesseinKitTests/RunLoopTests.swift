@@ -146,7 +146,9 @@ private struct Bench {
     }
 }
 
-@Suite struct RunLoopTests {
+/// One test at a time: each runs fake CLIs and git, and the suite beside time-limited ones (`ConfigPipelineTests`)
+/// must not crowd them on CI's runner.
+@Suite(.serialized) struct RunLoopTests {
     @Test func aThreeItemQueueWithBoundTwoTakesExactlyTwoItemsThenStopsNamingTheBound() async throws {
         let bench = try await Bench.make()
         let loop = try await bench.loop(.items(2))
@@ -361,6 +363,11 @@ private struct Bench {
         #expect(RunBound.items(1).reached(taken: 0, at: noon) == nil)
         #expect(RunBound.items(1).reached(taken: 1, at: noon) == "the bound is reached: 1 of 1 item taken")
         #expect(RunBound.until(noon).description == "until 2026-12-10T12:00:00Z")
-        #expect(UnattendedRun.settles(.closed) && !UnattendedRun.settles(.failedLanding))
+        let closed = OutcomeAction(item: "S-901", outcome: .landed, step: .closed, reason: "", at: noon)
+        let failedLanding = OutcomeAction(item: "S-901", outcome: .landed, step: .failedLanding, reason: "", at: noon)
+        let failed = OutcomeAction(item: "S-901", outcome: .failed, step: .marked, reason: "", at: noon)
+        let escalated = OutcomeAction(item: "S-901", outcome: .escalated, step: .marked, reason: "", at: noon)
+        #expect(!UnattendedRun.retries(closed) && UnattendedRun.retries(failedLanding))
+        #expect(UnattendedRun.retries(failed) && !UnattendedRun.retries(escalated))
     }
 }

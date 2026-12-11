@@ -1415,6 +1415,46 @@ draws another motion between cards picks the one that suits it.
 **Reconsider** when Greg wants the token to arrive somewhere else on the card, or the cards' layout changes so the
 bottom edge is no longer clear.
 
+## D-50 · What does S-48 count as a failure at a tier, where are tiers and failures kept, and how does a hand dispatch override the rule? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each account's allowed tiers are `AccountTiers`, a setting under `accounts.tiers`;
+> an account it does not name allows every tier, so both do in version 1. A failure is a `failed` outcome (S-41) in an
+> unattended run, stored with the tier the item ran at in a new `tier_failures` table. The second at one tier moves the
+> item up one as its tier override (S-37's `item_overrides`), logged as a `tier change`; at tier 3 it is parked with
+> S-23's parks, reason `failed twice at tier 3`, logged as a `park`. An unattended run takes a failed item again in the
+> same run, which changes D-48's pick. The run gives Dispatch an untiered row as tier 2. A hand dispatch goes through
+> `Tiers.dispatchByHand`, which refuses an account that does not allow the tier unless the caller overrides the rule,
+> and then logs the override in the dispatch's reason.
+
+**Context.** S-48's brief says an item "that fails twice on one tier moves up" without saying which outcomes are
+failures, and an `outcomes` row records no tier. Allowed tiers belong to `Account.swift`, whose `accounts` table has no
+column for them. S-42's run took an item once per run and left a `failed` one marked, so nothing could fail twice.
+`Dispatch/Dispatcher.swift` and `DecisionLog.swift`, where a hand dispatch's check and a new decision kind would
+naturally go, are DISPATCH's and S-75 (PR #40) is changing both; `BriefWriter.swift`, which prints `{tier}`, is being
+changed by S-73 (PR #42).
+
+**Options considered.** For a failure: (1) the `failed` outcome only (chosen), as escalated is the worker asking for
+help and a failed landing is S-43's; (2) also crashes and limits, which S-22 and S-50 already hand off. For where:
+(a) a table of failures with their tier (chosen); (b) counting `outcomes` rows since the last tier change, which ties
+when two land in the same second. For allowed tiers: (x) a setting (chosen); (y) a column on `accounts`, a FOUNDATION
+migration for a value no one sets in version 1. For a hand override: (i) a wrapper beside the dispatcher (chosen);
+(ii) a new `StartRefusal` in `Dispatcher.swift`, which must wait for S-75. For an untiered brief: give the run's
+dispatch the row at tier 2, rather than edit `BriefWriter.swift`.
+
+**Reasons.** (1) and (a) make two failures at one tier exact and testable. (x) is undone by deleting one setting. (i)
+and the run's tier 2 change no file another lane has in flight, and both log through existing decision kinds.
+
+**Consequences.** The board's drop still calls `Dispatcher.dispatch` directly, so it does not yet check the tier rule;
+nothing differs in version 1, where every account allows every tier and no setting sets fewer. A hand drop of an
+untiered row still writes `untiered` into its brief. A failing item can take up to six runs (two per tier) before it
+is parked.
+
+**Affected items.** S-48; S-42 and D-48 (a failed item is retried); S-37 (`item_overrides` holds escalations); S-23
+(the tier-3 park); S-49 (adds size to the same choice); S-51 (shows the park); S-75 (where the hand check may move).
+
+**Reconsider** when S-75 has landed, so the hand check can move into `Dispatcher.dispatch` and the board's drop gets it,
+or when Greg wants crashes or escalations counted as failures.
 ## D-51 · How does S-24 learn an account's normal rate, find a child agent, count a turn and subtract lease waits, and where are the limits kept? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's

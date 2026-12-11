@@ -341,6 +341,8 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var prompts: PromptSettings?
     /// Settings → Account order for `dispatch` steps (S-37). Absent: `AccountOrder.standard`.
     public var accountOrder: AccountOrder?
+    /// Each account's allowed tiers for `dispatch` and `unattended` steps (S-48). Absent: every tier.
+    public var accountTiers: AccountTiers?
     /// Runaway detection for `supervise` steps (S-23). Absent: SPEC.md's thresholds, no lease command.
     public var runaway: RunawayScenario?
     public var steps: [Step]
@@ -1042,7 +1044,8 @@ public struct ScenarioRunner: Sendable {
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: adapters, checkout: { _ in clone },
-                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock,
+                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard))
                 dispatcherUsed = dispatcher
                 unattended.append(try await UnattendedScenario.run(
                     run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
@@ -1094,7 +1097,8 @@ public struct ScenarioRunner: Sendable {
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: adapters.map(\.adapter), checkout: { _ in clone },
-                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock,
+                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard))
                 dispatcherUsed = dispatcher
                 if let tier = step.tier {
                     try await dispatcher.setTier(item, to: tier.tier)
