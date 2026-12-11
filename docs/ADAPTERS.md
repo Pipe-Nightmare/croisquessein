@@ -791,7 +791,7 @@ maintainer's own queue or decision tools.
 
 `Dispatcher` (`Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`) starts a queue row on the account it was dropped
 on ([SPEC.md → Manual dispatch](../SPEC.md#work-model-and-dispatcher), [D-42](../DECISIONS.md)). Choosing the account
-is S-37's; releasing the lease once the session's outcome is acted on is S-41's and S-42's.
+is Dispatch's (below); releasing the lease once the session's outcome is acted on is S-41's and S-42's.
 
 | | |
 | --- | --- |
@@ -812,6 +812,30 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/manual-drop.
 prints `Codex S-14: completed`, `drop S-14 on codex: started in worktrees/repository-S-14 on croisquessein/S-14,
 brief runs/run-20261210T120000Z/S-14/brief-1.md`, the three refused drops with their reasons (its lease is held,
 paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
+
+### Dispatch
+
+`Dispatcher.dispatch(item:)` lets Croisquessein choose the account (S-37, [D-08](../DECISIONS.md),
+[D-44](../DECISIONS.md)); the steps after the choice are the drop's.
+
+| | |
+| --- | --- |
+| **Order** | Settings → Account order (`dispatch.accountOrder`): each account's place, 1 the cheapest; Codex 1 and Claude Code 2 until the user sets one. Two accounts may share a place |
+| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (every tier until S-48; an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
+| **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
+| **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
+| **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M010ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
+| **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
+
+A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
+`boardActions`. A scenario's `dispatch`, `tier` and `park` steps do the same:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatch.json --export <tmp>/out.json
+```
+
+prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
+Codex`, each decision line, and `best account now: Codex`.
 
 ## Remote CI queue
 

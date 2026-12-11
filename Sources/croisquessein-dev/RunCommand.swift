@@ -12,8 +12,8 @@ enum RunCommand {
         Prints one line per session (account, item and exit class), per worktree step and, after
         canary steps, per tool (configured, unconfigured with its reason, or due), per clean stop
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
-        each snapshot ref's git log, one line per captured session, one per hand-off and one per drop,
-        then the decision log. A scenario with `capture` or `drop` steps writes its run folder to `runs/`
+        each snapshot ref's git log, one line per captured session, one per hand-off, one per drop and
+        one per Dispatch, then the decision log and the best account now. A scenario with `capture` or `drop` steps writes its run folder to `runs/`
         beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
@@ -103,8 +103,16 @@ enum RunCommand {
                 print("\(drop.step): refused (\(drop.refusals.joined(separator: "; ")))")
             }
         }
+        for dispatch in result.dispatches ?? [] {
+            let detail = dispatch.refusals.isEmpty
+                ? (dispatch.account.map { " on \($0.displayName)" } ?? "") : " (\(dispatch.refusals.joined(separator: "; ")))"
+            print("\(dispatch.step): \(dispatch.outcome)\(detail)")
+        }
         for decision in result.decisions ?? [] {
             print("decision: \(decision.line)")
+        }
+        if result.dispatches != nil {
+            print("best account now: \(result.bestAccount?.displayName ?? "none")")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

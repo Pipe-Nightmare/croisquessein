@@ -1,0 +1,18 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "accountOrder": { "codex": 1, "claude-code": 2 },
+  "steps": [
+    { "dispatch": { "queue": "../queues/manual-drop.json", "item": "S-14", "streams": { "codex": "../streams/codex-resume.jsonl", "claude-code": "../streams/claude-complete.jsonl" } } },
+    { "park": { "queue": "../queues/manual-drop.json", "item": "S-15", "parked": true } },
+    { "dispatch": { "queue": "../queues/manual-drop.json", "item": "S-15", "streams": { "codex": "../streams/codex-resume.jsonl", "claude-code": "../streams/claude-complete.jsonl" } } },
+    { "advance": 60 },
+    { "park": { "queue": "../queues/manual-drop.json", "item": "S-15", "parked": false } },
+    { "tier": { "queue": "../queues/manual-drop.json", "item": "S-15", "tier": 3 } },
+    { "dispatch": { "queue": "../queues/manual-drop.json", "item": "S-15", "streams": { "codex": "../streams/codex-resume.jsonl", "claude-code": "../streams/claude-complete.jsonl" } } }
+  ]
+}

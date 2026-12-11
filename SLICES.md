@@ -152,7 +152,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
-| S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | DISPATCH |
+| ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
@@ -312,39 +312,6 @@ their own. Monospaced detail style for item IDs and times, body for reasons.
 filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
-
-### S-37 — Dispatch lets Croisquessein choose the account
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/Dispatch/AccountChooser.swift`; `Dispatcher.swift` (the Dispatch path, tier change,
-park); new `Sources/CroisquesseinUI/Board/BoardActions.swift` (Dispatch, change tier, park); `LedgerState.swift` (best
-account now); `MenuBarContent.swift` (the best account line); new `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift` (the cost order) and its row in `SettingsView.swift`; new `Store/Migrations/M00xItemOverrides.swift` and its
-line in `Schema.swift`; new `Tests/Fixtures/scenarios/auto-dispatch.json`; new
-`Tests/CroisquesseinKitTests/AccountChooserTests.swift`.
-
-**Context** SPEC says Croisquessein picks "the cheapest eligible account" (tier allowed, configured, not cooling, budget
-fits, under the worker limit). [D-08](DECISIONS.md) rules what cheapest means: a cost order the user sets in Settings,
-cheapest first; among eligible accounts the first in that order wins, and a tie goes to the account with the larger
-share of its tightest window remaining. Build that ranking and its Settings row, and nothing else. Eligibility is S-28's; waiting for a reset when none is eligible is
-S-30's. The decision log entry names the chosen account, the tier, and why each other account was passed over, like
-SPEC's example. Changing an item's tier and parking it by hand are stored as overrides in Croisquessein (claims and overrides
-stay in Croisquessein, never in tracked files) and logged. The best account now is the chooser's pick for the next eligible
-item, and none when nothing is eligible.
-
-**Tests** in `AccountChooserTests.swift`, Swift Testing, with fixture ledgers:
-- with both accounts eligible, Dispatch picks the first in the user's order, and reordering them changes the pick;
-- a tie in the order goes to the account with more of its tightest window left;
-- an ineligible first choice is skipped and the log names its reasons;
-- with no eligible account the item waits for S-30's reset and the log says why;
-- a tier change by hand is logged with old and new tier and changes the next choice when tiers differ in eligibility;
-- a parked item is skipped by Dispatch until unparked, and both are logged;
-- the best account now equals the chooser's pick, and reads none with nothing eligible.
-
-**Demonstrate** A scenario run of `auto-dispatch`: the export shows the choice and its logged reasons. In the running
-app, Dispatch on a card. Acceptance note: with F-11's acceptance, Greg dispatches real items from the board.
-
-**Out of scope** Tier escalation S-48; sizing S-49; the unattended loop S-42.
 
 ### S-38 — A hand-off travels between account cards
 

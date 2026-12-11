@@ -1151,3 +1151,47 @@ state (passes `\.dispatchActions` and sets the checkout resolver).
 
 **Reconsider** when the window reads the service's state, when a checkout setting is wanted, or if Greg wants default
 templates for the reference setup's skills.
+
+## D-44 · What does S-37 default the cost order to, how does it judge tiers and ties before S-48 and S-49, and where do overrides and the best account live? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Settings → Account order stores each account's place, 1 the cheapest, under
+> `dispatch.accountOrder`; until the user sets one, Codex is 1 and Claude Code 2, and two accounts may share a place.
+> A tie goes to the account with the larger share of its tightest window left, counting only figures whose reset is
+> still ahead, and 100% when none is. `Dispatcher` takes a tier rule from its caller, every tier on every account by
+> default, and judges an untiered item at tier 2. A tier changed by hand and a park are rows of a new `item_overrides`
+> table, each logged as a decision of its own kind; a parked item is refused by Dispatch and by a drop. No eligible
+> account logs a `wait` decision naming S-30's wait and starts nothing. The best account now is
+> `Dispatcher.bestAccount(next:)`, carried by an optional `LedgerState.bestAccount` and shown in the menu; nothing in
+> the app sets it yet. The board's Dispatch, Change tier and Park are a card's context menu through `boardActions`,
+> D-35's pattern, and name the item by its id.
+
+**Context.** [D-08](#d-08--what-makes-one-eligible-account-cheaper-than-another--resolved) rules the cost order is
+the user's, but names no default. SPEC's pick also asks "tier allowed" and "budget fits", which are S-48's tier rules
+(it owns `Account.swift`'s allowed tiers) and S-49's sizing. S-37's brief asks for the tie to go to "more of its
+tightest window left" without saying how a missing or stale figure counts, and for "the best account now" on the menu,
+while the menu's state comes from the snapshot and the window has no engine yet (D-35, D-42).
+
+**Options considered.** For the default: (1) Codex first (chosen), as SPEC's example sends tier-1 work to Codex and
+keeps Claude for tier 3; (2) both on one place, which makes the tie-break pick every time; (3) no default, refusing
+Dispatch until set, which leaves a fresh install unable to dispatch. For tiers: (a) a rule passed in, defaulting to all
+(chosen); (b) allowed tiers on `Account` now, S-48's file. For a missing figure: (i) 100% left (chosen), as S-28's
+eligibility treats no figure as refusing nothing; (ii) 0%, which sends work away from an account merely because its
+source is unread. For overrides: (x) a table keyed by repository and item (chosen); (y) settings JSON, which grows
+without bound. For the menu: (A) an optional field beside the accounts in `LedgerState` (chosen, the file S-37 owns);
+(B) a part of its own in the snapshot, a hub change.
+
+**Reasons.** (1) follows SPEC's own example and is one Settings change away from either other order. (a) keeps S-48's
+files with S-48 and lets the test show a tier change changing the choice. (i) matches how S-28 reads the same windows.
+(x) and (A) are each undone by dropping a table or a field, and an older state file still decodes.
+
+**Consequences.** Until Greg sets an order, Dispatch spends Codex first. Until S-48 lands, no account refuses a tier,
+so a tier change changes nothing in the running app; until S-49, a large item may go to an account whose budget it
+does not fit. Until the window reads the service's state, the menu reads `Best account now: none` and the cards have
+no menu.
+
+**Affected items.** S-37; S-42 (dispatches through `dispatch(item:)` and sets the best account in the snapshot);
+S-48 (passes the allowed-tier rule; escalation stores its tier in `item_overrides`); S-49 (adds the budget to the
+choice); S-75 (records the order and overrides each decision read); S-76 (replays them).
+
+**Reconsider** when Greg sets the order he wants as the default, or when S-48 or S-49 land.

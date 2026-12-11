@@ -28,6 +28,8 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case noCheckout(repository: String)
     /// Croisquessein has no adapter for the account's CLI.
     case noAdapter(Provider)
+    /// The item was parked by hand (S-37); it is not dispatched until it is unparked.
+    case parked
 
     public var description: String {
         switch self {
@@ -38,6 +40,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .brief(let refusal): refusal.description
         case .noCheckout(let repository): "no checkout of \(repository) is known"
         case .noAdapter(let provider): "no \(provider.displayName) CLI is set up"
+        case .parked: "parked by hand"
         }
     }
 }
@@ -65,6 +68,9 @@ public enum DispatchResult: Sendable {
     case started(Dispatched)
     /// Nothing was started, for every one of these reasons.
     case refused([StartRefusal])
+    /// Dispatch found no account that may take the item (S-37): the logged decision says why, and
+    /// the wait is S-30's, the earliest reset that frees an account that could take it.
+    case waiting(Decision, ItemWait)
 
     public var refusals: [StartRefusal] {
         if case .refused(let refusals) = self { return refusals }
@@ -75,6 +81,12 @@ public enum DispatchResult: Sendable {
         if case .started(let dispatched) = self { return dispatched }
         return nil
     }
+
+    /// The logged wait, when no account may take the item.
+    public var waiting: (decision: Decision, wait: ItemWait)? {
+        if case .waiting(let decision, let wait) = self { return (decision, wait) }
+        return nil
+    }
 }
 
 /// Starts an item on an account (SPEC.md, Work model → Manual dispatch): check the order allows it
@@ -82,7 +94,8 @@ public enum DispatchResult: Sendable {
 /// create its worktree (S-19), write its brief, launch the account's CLI there (S-16, S-17), and
 /// log the decision, in the store and the run folder, and any departure from the order in the work
 /// source. Every reason not to start is found before anything is written, so a refused dispatch
-/// changes nothing and names every reason. Choosing the account is S-37's.
+/// changes nothing and names every reason. Dispatch without an account lets `AccountChooser` pick
+/// one (S-37); a tier changed by hand and a parked item are overrides kept in the store, and logged.
 public struct Dispatcher: Sendable {
     public let store: Store
     public let ledger: Ledger
@@ -94,11 +107,14 @@ public struct Dispatcher: Sendable {
     public let checkout: @Sendable (String) -> URL?
     public let runFolder: RunFolder
     public let clock: any CroisquesseinClock
+    /// Whether an account may take an item of a tier. Every account takes every tier until S-48
+    /// gives each account its allowed tiers.
+    public let allowsTier: @Sendable (Provider, Int) -> Bool
 
     public init(
         store: Store, ledger: Ledger, workSource: WorkSource? = nil, worktrees: WorktreeManager,
         adapters: [any AgentAdapter], checkout: @escaping @Sendable (String) -> URL?, runFolder: RunFolder,
-        clock: any CroisquesseinClock
+        clock: any CroisquesseinClock, allowsTier: @escaping @Sendable (Provider, Int) -> Bool = { _, _ in true }
     ) {
         self.store = store
         self.ledger = ledger
@@ -110,14 +126,17 @@ public struct Dispatcher: Sendable {
         self.checkout = checkout
         self.runFolder = runFolder
         self.clock = clock
+        self.allowsTier = allowsTier
     }
 
     public var log: DecisionLog { DecisionLog(store: store, runFolder: runFolder) }
 
     /// Dispatches `item` to `account` for `reason`. A refusal starts nothing; a failure after the
     /// lease is taken (git, the brief's file, the launch) releases it and throws.
-    public func dispatch(item: QueueItem, account: Provider, reason: DispatchReason) async throws -> DispatchResult {
-        var refusals: [StartRefusal] = []
+    public func dispatch(item original: QueueItem, account: Provider, reason: DispatchReason) async throws -> DispatchResult {
+        let override = try await store.itemOverride(item: original.id, repository: original.repository)
+        let item = override.applied(to: original)
+        var refusals: [StartRefusal] = override.parked ? [.parked] : []
         if let workSource {
             let queue = await workSource.state
             let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
@@ -168,6 +187,74 @@ public struct Dispatcher: Sendable {
             _ = try? await store.releaseLease(item: item.id, repository: item.repository, at: clock.now)
             throw error
         }
+    }
+
+    /// Dispatch (S-37): sends `item` to the account `AccountChooser` picks under the stored cost
+    /// order, logging the pick's reason, or, when no account may take it, logs why and what it waits
+    /// for and starts nothing. A parked item is refused.
+    public func dispatch(item original: QueueItem) async throws -> DispatchResult {
+        let override = try await store.itemOverride(item: original.id, repository: original.repository)
+        if override.parked { return .refused([.parked]) }
+        let item = override.applied(to: original)
+        let pick = try await choose(for: item)
+        guard let account = pick.chosen else {
+            let decision = try await log.record(Decision(
+                at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
+                reason: pick.reason))
+            return .waiting(decision, pick.wait ?? .noKnownReset)
+        }
+        return try await dispatch(item: item, account: account, reason: DispatchReason(pick.reason))
+    }
+
+    /// The chooser's pick for `item` now, with its tier override applied, under the stored cost order.
+    public func choose(for item: QueueItem) async throws -> AccountPick {
+        let order = try await store.accountOrder()
+        var candidates: [AccountCandidate] = []
+        for provider in Provider.allCases {
+            candidates.append(AccountCandidate(
+                provider: provider, eligibility: await ledger.accountEligibility(for: provider),
+                usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider)))
+        }
+        return AccountChooser.choose(
+            tier: AccountChooser.tier(item.tier), candidates: candidates, order: order, allowsTier: allowsTier,
+            at: clock.now)
+    }
+
+    /// The best account now (S-37): the chooser's pick for the first of `items` (the queue's
+    /// eligible rows, in order) that is not parked; nil when there is none or no account may take it.
+    public func bestAccount(next items: [QueueItem]) async throws -> Provider? {
+        for item in items {
+            let override = try await store.itemOverride(item: item.id, repository: item.repository)
+            guard !override.parked else { continue }
+            return try await choose(for: override.applied(to: item)).chosen
+        }
+        return nil
+    }
+
+    /// Changes `item`'s tier by hand to `tier` (1 to 3), stored as an override and logged with the
+    /// old and new tier. Returns the decision.
+    @discardableResult
+    public func setTier(_ item: QueueItem, to tier: Int) async throws -> Decision {
+        guard QueueItem.Tier.allowed.contains(tier) else { throw OverrideError.badTier(tier) }
+        let override = try await store.itemOverride(item: item.id, repository: item.repository)
+        let old = override.applied(to: item).tier
+        try await store.setItemOverride(
+            ItemOverride(tier: tier, parked: override.parked), item: item.id, repository: item.repository, at: clock.now)
+        return try await log.record(Decision(
+            at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .tierChange, account: nil,
+            reason: "tier changed by hand from \(old) to tier \(tier)"))
+    }
+
+    /// Parks or unparks `item` by hand, stored as an override and logged. A parked item is skipped
+    /// by Dispatch and refused by a drop until it is unparked. Returns the decision.
+    @discardableResult
+    public func setParked(_ item: QueueItem, _ parked: Bool) async throws -> Decision {
+        let override = try await store.itemOverride(item: item.id, repository: item.repository)
+        try await store.setItemOverride(
+            ItemOverride(tier: override.tier, parked: parked), item: item.id, repository: item.repository, at: clock.now)
+        return try await log.record(Decision(
+            at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: parked ? .park : .unpark,
+            account: nil, reason: parked ? "parked by hand" : "unparked by hand"))
     }
 
     /// Releases `item`'s lease, once its session has ended and its outcome is acted on (S-41,
@@ -274,5 +361,67 @@ extension Store {
         return ItemLease(
             item: item, repository: repository, account: account, run: run,
             takenAt: Date(timeIntervalSince1970: TimeInterval(taken)), releasedAt: released)
+    }
+}
+
+// MARK: - Overrides
+
+/// What the user changed about a queue row by hand (S-37), kept in Croisquessein's store.
+public struct ItemOverride: Codable, Equatable, Sendable {
+    /// The tier set by hand, or nil to keep the work source's.
+    public var tier: Int?
+    public var parked: Bool
+
+    public init(tier: Int? = nil, parked: Bool = false) {
+        self.tier = tier
+        self.parked = parked
+    }
+
+    public static let none = ItemOverride()
+
+    /// `item` with the tier set by hand, if any.
+    public func applied(to item: QueueItem) -> QueueItem {
+        guard let tier else { return item }
+        var changed = item
+        changed.tier = .tier(tier)
+        return changed
+    }
+}
+
+public enum OverrideError: Error, Equatable, CustomStringConvertible {
+    case badTier(Int)
+
+    public var description: String {
+        switch self {
+        case .badTier(let tier): "\(tier) is not a tier from 1 to 3"
+        }
+    }
+}
+
+extension Store {
+    /// The item's overrides in `repository`, or none.
+    public func itemOverride(item: String, repository: String) throws -> ItemOverride {
+        guard let row = try open().query(
+            "SELECT tier, parked FROM item_overrides WHERE repository = ? AND item = ?", [.text(repository), .text(item)]
+        ).first, row.count == 2 else { return .none }
+        var tier: Int?
+        if case .integer(let value) = row[0] { tier = Int(value) }
+        var parked = false
+        if case .integer(let value) = row[1] { parked = value != 0 }
+        return ItemOverride(tier: tier, parked: parked)
+    }
+
+    /// Stores the item's overrides, replacing any it had.
+    public func setItemOverride(_ override: ItemOverride, item: String, repository: String, at date: Date) throws {
+        try open().query(
+            """
+            INSERT INTO item_overrides (repository, item, tier, parked, updated_at) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (repository, item) DO UPDATE SET tier = excluded.tier, parked = excluded.parked,
+                updated_at = excluded.updated_at
+            """,
+            [
+                .text(repository), .text(item), override.tier.map { .integer(Int64($0)) } ?? .null,
+                .integer(override.parked ? 1 : 0), .integer(Int64(date.timeIntervalSince1970.rounded(.down))),
+            ])
     }
 }

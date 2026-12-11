@@ -21,6 +21,7 @@ import Testing
         .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
         .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
         .setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "Run /fix-issue {id}."])),
+        .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
     ]
 
     static func sampleState() -> ServiceState {
@@ -73,6 +74,7 @@ import Testing
             case .setAccountRules(let rules): #expect(answer.accountRules == rules)
             case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
             case .setPromptSettings(let settings): #expect(answer.promptSettings == settings)
+            case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             }
         }
         #expect(await client.connections == 1)

@@ -5,9 +5,15 @@ import Foundation
 public struct LedgerState: Codable, Equatable, Sendable {
     /// One per provider, in `Provider.allCases` order.
     public var accounts: [AccountUsage]
+    /// The best account now (S-37): the account Dispatch would pick for the next eligible item, or
+    /// nil when nothing is eligible or no account may take it.
+    public var bestAccount: Provider?
 
-    public init(accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }) {
+    public init(
+        accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }, bestAccount: Provider? = nil
+    ) {
         self.accounts = accounts
+        self.bestAccount = bestAccount
     }
 
     public func account(_ provider: Provider) -> AccountUsage? {
@@ -15,14 +21,17 @@ public struct LedgerState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case accounts
+        case accounts, bestAccount
     }
 
     /// Absent `accounts`: every provider with no data, so a state file names only what it shows.
+    /// Absent `bestAccount`: none.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
-            ?? Provider.allCases.map { AccountUsage(provider: $0) })
+        self.init(
+            accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
+                ?? Provider.allCases.map { AccountUsage(provider: $0) },
+            bestAccount: try container.decodeIfPresent(Provider.self, forKey: .bestAccount))
     }
 }
 
