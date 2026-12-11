@@ -314,7 +314,7 @@ alone: every decision S-34's `DecisionLog` recorded, newest first, each reason e
 Each entry wears its account's role down its leading edge and on a dot beside the account's name, or `textSecondary`
 for a decision that sent the item nowhere ("No account"). The time (`2026-12-11 09:40:00Z`, UTC, the same in every
 locale) and the item are in the monospaced detail style; what was decided (Dispatched, Waiting, Tier changed, Parked,
-Unparked) is body semibold; the reason is body in `textPrimary`. Above the entries, three chips filter by run, item
+Unparked, and an unattended run's Outcome, Handed off and Stopped) is body semibold; the reason is body in `textPrimary`. Above the entries, three chips filter by run, item
 and account, each reading "All" on `surface` until set and its value on `raised` once it is; set filters combine, and
 Clear filters turns them all off. The count reads "7 decisions", or "2 of 7 shown" while a filter is set. An empty log
 and a filter matching nothing each have their own empty state. Choosing an entry shows its item on the board through

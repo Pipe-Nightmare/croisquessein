@@ -5,7 +5,8 @@ import Foundation
 /// `S-14 → Codex, chosen by hand`. The reason is kept verbatim; nothing rewrites it. Each decision
 /// carries what it was made from (S-75); one stored before S-75 reads "inputs not recorded".
 public struct Decision: Codable, Equatable, Sendable {
-    /// What was decided. S-34 records dispatches; S-37 adds the rest; S-42 adds its own.
+    /// What was decided. S-34 records dispatches; S-37 adds the rest; an unattended run (S-42) adds
+    /// its outcomes, hand-offs and stop (B-02).
     public enum Kind: String, Codable, Sendable {
         /// The item was sent to `account`.
         case dispatch
@@ -16,6 +17,12 @@ public struct Decision: Codable, Equatable, Sendable {
         /// The item was parked, or unparked, by hand (S-37).
         case park
         case unpark
+        /// The step an unattended run took on an item's outcome (S-41): `landed → closed (…)`.
+        case outcome
+        /// The resume policy handed a stopped item off to `account` (S-50).
+        case resume
+        /// The unattended run stopped; the decision's item is the run's name.
+        case stop
     }
 
     public var at: Date

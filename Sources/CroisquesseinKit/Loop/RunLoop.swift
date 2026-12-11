@@ -67,10 +67,12 @@ public enum RunStep: Equatable, Sendable {
 /// policy says (S-22, S-50), and the outcome is acted on (S-41); then the lease is released and the
 /// run repeats until its bound. One worker at a time; S-46 adds a second.
 ///
-/// Every dispatch and wait is in the decision log with its reason (S-34, S-37); every hand-off,
-/// outcome and stop is in the run's ledger with its reason: the run folder's `ledger.jsonl`, beside
-/// each item's brief and each session's receipt, and the store's `runs` and `run_items`. Outcomes
-/// are also each item's `outcomes` rows (S-41), hand-offs its `handoffs` rows (S-22).
+/// Every dispatch and wait is in the decision log with its reason (S-34, S-37), and so is every
+/// hand-off, outcome and stop (B-02): a `resume` to the account handed to, an `outcome` per step
+/// taken, the resume policy's `wait` or `park`, and the `stop` under the run's name. Each is also in
+/// the run's ledger: the run folder's `ledger.jsonl`, beside each item's brief and each session's
+/// receipt, and the store's `runs` and `run_items`. Outcomes are also each item's `outcomes` rows
+/// (S-41), hand-offs its `handoffs` rows (S-22).
 public actor UnattendedRun {
     public let dispatcher: Dispatcher
     public let git: Git
@@ -126,19 +128,19 @@ public actor UnattendedRun {
             begun = true
         }
         guard let workSource = dispatcher.workSource else {
-            return .stopped(try await stopRun(.nothingEligible, "no work source is set"))
+            return .stopped(try await stopRun(.nothingEligible, "no work source is set", queue: nil))
         }
         let queue = await workSource.itemBoundary()
         await ledger.setItemTiers(Dictionary(
             queue.items.map { ($0.id, Tiers.judged($0).tier) }, uniquingKeysWith: { first, _ in first }))
         await ledger.refresh()
         if let reason = bound.reached(taken: items.count, at: clock.now) {
-            return .stopped(try await stopRun(.bound, reason))
+            return .stopped(try await stopRun(.bound, reason, queue: queue))
         }
         guard let row = try await pick(from: queue) else {
             let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
             return .stopped(try await stopRun(
-                .nothingEligible, "nothing eligible: no row of the queue is left to take" + why))
+                .nothingEligible, "nothing eligible: no row of the queue is left to take" + why, queue: queue))
         }
         let dispatchedAt = clock.now
         let result = try await dispatcher.dispatch(item: row)
@@ -152,7 +154,7 @@ public actor UnattendedRun {
             return .passed(item: row.id, reason: reason)
         case .waiting(let decision, let wait):
             guard case .held(let until, _) = wait else {
-                return .stopped(try await stopRun(.noAccount, decision.reason))
+                return .stopped(try await stopRun(.noAccount, decision.reason, queue: queue))
             }
             try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "waiting", reason: decision.reason))
             // Wait for the reset, or only to the wall-clock bound when it comes first.
@@ -220,6 +222,9 @@ public actor UnattendedRun {
                 ).decide(record, queue: queue, accounts: await resumeAccounts())
                 if decision.kind == .resume, let to = decision.account, let next = dispatcher.adapters[to] {
                     resumes.append(decision.description)
+                    try await logRun(
+                        .resume, id: item.id, repository: item.repository, row: item, account: to,
+                        reason: "handed off from \(current.provider.displayName): \(decision.reason)")
                     session = try await Resume(git: git, store: store, clock: clock, runFolder: runFolder)
                         .resume(record, brief: dispatched.brief, on: next).session
                     adapter = next
@@ -230,6 +235,10 @@ public actor UnattendedRun {
                 step = decision.kind.rawValue
                 reason = decision.reason
                 outcomes.append(decision.description)
+                // The policy's wait or park, read as its line reads after the item: `wait until … (…)`.
+                try await logRun(
+                    decision.kind == .park ? .park : .wait, id: item.id, repository: item.repository, row: item,
+                    account: nil, reason: String(decision.description.dropFirst("\(item.id): ".count)))
                 break
             }
             let actions = try await Outcomes(
@@ -237,6 +246,13 @@ public actor UnattendedRun {
                 home: home
             ).act(on: record, queue: queue)
             outcomes = actions.map(\.description)
+            // One outcome decision per step taken, the item's own first, then its dependents'.
+            for action in actions {
+                let row = action.item == item.id ? item : queue.first { $0.id == action.item }.map(Tiers.judged)
+                try await logRun(
+                    .outcome, id: action.item, repository: row?.repository ?? item.repository, row: row, account: nil,
+                    reason: "\(action.outcomeName) → \(action.step.rawValue) (\(action.reason))")
+            }
             // A failure counts at the item's tier; the second there moves it up, or parks it at tier 3.
             if let first = actions.first, first.outcome == .failed,
                let escalation = try await Tiers.recordFailure(
@@ -274,13 +290,34 @@ public actor UnattendedRun {
         return accounts
     }
 
-    /// Stops the run: writes the ledger's last line and stores the stop.
-    private func stopRun(_ kind: RunStop.Kind, _ reason: String) async throws -> RunStop {
+    /// Stops the run: writes the ledger's last line, stores the stop and logs it under the run's
+    /// name, with the queue it read last, if any, as its inputs.
+    private func stopRun(_ kind: RunStop.Kind, _ reason: String, queue: QueueState?) async throws -> RunStop {
         let stop = RunStop(kind: kind, reason: reason, at: clock.now, taken: items.count)
         try runFolder.append(RunLedgerEntry(at: stop.at, item: nil, step: "stopped", reason: reason))
         try await store.recordRunStop(stop, run: run)
+        try await log.record(Decision(
+            at: stop.at, run: run, item: run, repository: "", kind: .stop, account: nil, reason: reason,
+            inputs: DecisionInputs(
+                mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: queue.map(QueueInputs.init))))
         self.stop = stop
         return stop
+    }
+
+    /// Logs one of the run's own decisions about an item (B-02): a hand-off, an outcome, or the
+    /// resume policy's wait or park. Its inputs are the item as judged, with any change by hand,
+    /// or only its id when the queue no longer holds it.
+    private func logRun(
+        _ kind: Decision.Kind, id: String, repository: String, row: QueueItem?, account: Provider?, reason: String
+    ) async throws {
+        var judged = ItemInputs(id: id, tier: nil)
+        if let row {
+            let override = try await store.itemOverride(item: row.id, repository: row.repository)
+            judged = ItemInputs(override.applied(to: row), override: override)
+        }
+        try await log.record(Decision(
+            at: clock.now, run: run, item: id, repository: repository, kind: kind, account: account, reason: reason,
+            inputs: DecisionInputs(mode: .automatic, item: judged)))
     }
 
     /// `path` relative to the run folder, or as it is when outside it.
