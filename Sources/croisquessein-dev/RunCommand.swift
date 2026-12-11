@@ -13,8 +13,8 @@ enum RunCommand {
         canary steps, per tool (configured, unconfigured with its reason, or due), per clean stop
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
         each snapshot ref's git log, one line per captured session, one per hand-off and one per drop,
-        then the decision log. A scenario with `capture` or `drop` steps writes its run folder to `runs/`
-        beside the export. Exits 0
+        then the decision log, one line per step taken on an outcome and each repair item. A scenario
+        with `capture` or `drop` steps writes its run folder to `runs/` beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -105,6 +105,13 @@ enum RunCommand {
         }
         for decision in result.decisions ?? [] {
             print("decision: \(decision.line)")
+        }
+        for outcome in result.outcomes ?? [] {
+            let receipt = outcome.receipt.map { " (\($0))" } ?? ""
+            print("outcome \(outcome.item)\(receipt): \(outcome.outcome) → \(outcome.next): \(outcome.reason)")
+        }
+        for repair in result.repairs ?? [] {
+            print("repair item \(repair.id): branch \(repair.branch), blocker \(repair.blocker)")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

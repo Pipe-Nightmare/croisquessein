@@ -40,6 +40,8 @@ public final class MenuBarModel {
     public private(set) var captureSettings = CaptureSettings()
     /// Settings → Prompts (S-34).
     public private(set) var promptSettings = PromptSettings()
+    /// Settings → Runs, how an outcome is read (S-41).
+    public private(set) var outcomeSettings = OutcomeSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -123,6 +125,7 @@ public final class MenuBarModel {
             accountRules = answer.accountRules
             captureSettings = answer.captureSettings
             promptSettings = answer.promptSettings
+            outcomeSettings = answer.outcomeSettings
         }
     }
 
@@ -212,6 +215,13 @@ public final class MenuBarModel {
     public func setPromptSettings(_ settings: PromptSettings) -> Task<Void, Never> {
         promptSettings = settings
         return write(.setPromptSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runs' outcome settings at once, then stores them (S-41).
+    @discardableResult
+    public func setOutcomeSettings(_ settings: OutcomeSettings) -> Task<Void, Never> {
+        outcomeSettings = settings
+        return write(.setOutcomeSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

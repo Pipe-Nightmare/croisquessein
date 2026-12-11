@@ -46,6 +46,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setCaptureSettings(CaptureSettings)
     /// Settings → Prompts: the prompt template for each class (S-34).
     case setPromptSettings(PromptSettings)
+    /// Settings → Runs: the outcome patterns and the merge queue command (S-41).
+    case setOutcomeSettings(OutcomeSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -91,6 +93,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var captureSettings: CaptureSettings
     /// Settings → Prompts (S-34).
     public var promptSettings: PromptSettings
+    /// Settings → Runs, how an outcome is read (S-41).
+    public var outcomeSettings: OutcomeSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -99,7 +103,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         config: ConfigState = ConfigState(), stopSettings: StopSettings = StopSettings(),
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
-        captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings()
+        captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
+        outcomeSettings: OutcomeSettings = OutcomeSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -117,6 +122,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountRules = accountRules
         self.captureSettings = captureSettings
         self.promptSettings = promptSettings
+        self.outcomeSettings = outcomeSettings
     }
 }
 

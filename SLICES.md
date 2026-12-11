@@ -156,7 +156,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
-| S-41 | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | | LOOP |
+| ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
 | S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
@@ -374,35 +374,6 @@ so frames are reproducible.
 
 **Out of scope** The resume policy S-50.
 
-### S-41 — Outcomes are confirmed on the remote
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/Outcome.swift`, `Loop/LandingCheck.swift`; new
-`Store/Migrations/M00xOutcomes.swift` and its line in `Schema.swift`; `RunSettingsSection.swift` (outcome patterns);
-new `Tests/Fixtures/receipts/` (one per outcome), `Tests/Fixtures/scenarios/outcomes.json`; new
-`Tests/CroisquesseinKitTests/OutcomeTests.swift`; `docs/ADAPTERS.md` (outcome patterns).
-
-**Context** [Outcomes](SPEC.md#outcomes). The worker states its outcome in its receipt (S-21); which words mean which
-outcome is a setting of patterns, documented in `docs/ADAPTERS.md`, because the receipt format belongs to the worker's
-skill. Croisquessein then checks mechanically: *landed* closes only when `git rev-list --count origin/master..HEAD` prints 0
-after a fetch, or the queue says landed; a landed claim that does not check out is a failed landing (S-43 counts two).
-*Queued* follows the repository's merge queue through the queue command; on rejection a repair item is created in
-Croisquessein with the branch, blocker and log. *Built* holds for acceptance; dependents may build stacked on its branch
-(S-19) but never land first. *Blocked* waits on its blocker; *deferred* parks the item and its dependents; *escalated*
-and *failed* mark the row and move on.
-
-**Tests** in `OutcomeTests.swift`, Swift Testing, with `TempRepo`:
-- a landed receipt with the branch pushed to the bare origin is confirmed and closed;
-- a landed receipt with the branch not pushed is a failed landing, not a landing;
-- a queued item that the queue later reports rejected becomes a repair item carrying branch, blocker and log;
-- a built item's dependent may start from its branch and is refused landing before it;
-- a deferred receipt parks the item and every dependent;
-- a receipt matching no pattern is "unknown outcome", parked, never guessed.
-
-**Demonstrate** A scenario run of `outcomes`: the export shows each fixture receipt's outcome and next step.
-
-**Out of scope** Stop conditions S-43; the landing motion S-47.
 
 ### S-42 — An unattended run works the queue to its bound
 

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "id": "S-903",
+      "branch": "croisquessein/S-903",
+      "state": "rejected",
+      "blocker": "check failed: test",
+      "log": "OutcomeTests.swift:41: expectation failed: (step → .closed) == .repair\nTest run with 12 tests in 1 suite failed after 2.1 seconds with 1 issue."
+    },
+    { "id": "S-911", "branch": "croisquessein/S-911", "state": "waiting" }
+  ]
+}
