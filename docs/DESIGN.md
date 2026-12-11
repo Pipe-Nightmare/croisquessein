@@ -238,6 +238,30 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 
 and the same with `--appearance dark` give the remote CI capture pair: macOS saturated, Ubuntu idle, the reading stale.
 
+## The menu bar
+
+The menu bar item's glyph ([`MenuBar/MenuBarIconState.swift`](../Sources/CroisquesseinUI/MenuBar/MenuBarIconState.swift))
+reads at a glance in four states, taken in this order so a problem never hides behind activity: needs attention (a
+tool unconfigured, or a session parked), all accounts cooling, running (a session is live), idle. In the bar the
+glyph is a one-colour template image, so the state is told by shape: S-07's glyph for idle, and the same glyph with a
+badge in the track's open centre for the others, a dot for running, an exclamation mark for needs attention and a
+snowflake for all cooling (`MenuBarGlyph*.imageset` in the app's `Assets.xcassets`). Its accessible name says the state
+("Croisquessein: Running"). The open menu may use the palette: it leads with the state's word and its `StatusRole`
+symbol in that role (idle: `moon.zzz` in `textSecondary`), then any parked session, then each account in its hue with
+"paused" or "cooling" beside its name, every window's figure with its source ("Five-hour 62% (reported) · Weekly (no
+data)") and its next reset ("Next reset in 2 hours", or the moment without a snapshot `now`), then the running session
+count and Pause all, which reads Resume all while every account is paused. Each press is logged
+([D-40](../DECISIONS.md)). The menu reads the snapshot's `sessions` (`Snapshot/SessionsState.swift`).
+
+```sh
+swift run croisquessein-dev capture --view menubar --state Tests/Fixtures/state/menubar-running.json \
+  --appearance light --size 420x340 --out /tmp/captures
+```
+
+and the same with `--appearance dark` give the menu's capture pair; `menubar-idle.json`, `menubar-attention.json` and
+`menubar-cooling.json` give the other three states. The capture draws the bar's glyph from the same shapes in SwiftUI
+(`MenuBarGlyphShape`), since the package cannot read the app's asset catalog.
+
 ## Changing a value
 
 Edit `Palette.swift` and this page together, then run

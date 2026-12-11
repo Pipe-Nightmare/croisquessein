@@ -1014,3 +1014,44 @@ each session by its own CLI, since a hand-off runs a second account's.
 
 **Reconsider** when a CLI documents a better way to pass a long hand-off, or if real use shows work made after the last
 snapshot being lost.
+
+## D-40 · Where does the menu bar read running sessions before S-35, how is Pause all logged, and how does the app name its state glyphs? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** S-39 creates `Snapshot/SessionsState.swift` with the least the menu needs, each
+> session's item, account and status (running, stopped, parked, finished), and its `sessions` property on
+> `CroisquesseinSnapshot`; S-35 adds the rest of a row to the same `LiveSession`. Needs attention counts any parked
+> session, which today only S-23's runaway stop makes. Pause all asks for every account's pause through the menu's
+> existing `setPaused` and logs the press ("Pause all from the menu: paused Claude Code, Codex") to the unified log,
+> subsystem `com.pipe-nightmare.croisquessein`, category `menu-bar`, through a `log` seam the tests replace. The app
+> names each state's glyph in its own `Label(AppScenes.menuBarTitle, image: "…")` line, in a switch on
+> `MenuBarIconState`, and `MenuBarTests` checks each line against `glyphName`.
+
+**Context.** S-39's Done when needs a capture of the running state, and its tests count running sessions, but the
+snapshot has no sessions yet: S-35 owns `SessionsState.swift` and its snapshot property, and S-35 waits on S-34.
+[D-36](#d-36--where-do-the-accounts-cards-workers-in-use-come-from-before-the-sessions-state-lands-and-what-does-a-card-show-without-a-now--unattended-agent-decision)
+took the same count as an input for the Accounts cards, which left the non-zero look out of the capture; here the
+running state is one of the four captures the slice must show. The brief says Pause all is "logged" without naming a
+log, and S-34's decision log is still in flight. `test/check_brand.py` (DESIGN's file) finds the menu bar glyph by a
+quoted `image:` name in `CroisquesseinApp.swift`.
+
+**Options considered.** For sessions: (1) take them as an input as D-36 did, so `menubar-running.json` cannot show
+running; (2) hold S-39 until S-35, which stalls the lane behind S-34; (3) start S-35's file with the three fields the
+menu reads (chosen). For the log: (a) the decision log, which does not exist on `master` yet; (b) a new service request
+that logs in the engine, a change to FOUNDATION's protocol; (c) the unified log from the menu (chosen). For the glyph:
+(x) one `Label` naming `state.glyphName`, which `check_brand.py` cannot read; (y) a quoted name per state (chosen).
+
+**Reasons.** (3) is the smallest step that lets a state file show running and parked sessions; both slices are in the
+INTERFACE lane, so S-35 extends the type rather than replacing another lane's. (c) records every press where Console
+and `log show` find it without a new protocol message. (y) keeps the brand check's bundle test working unchanged, and
+the test keeps the names in step.
+
+**Consequences.** The running app has no session source yet, and its service state carries no ledger, so its menu reads
+idle or needs attention, "No sessions running" and "no data" for each window until the engine supplies them. A
+`sessions` key now appears in every encoded snapshot. Pause all is not in the decision log until a slice puts it there.
+
+**Affected items.** S-39; S-35 (extends `LiveSession` and owns the rest of the file); S-33 and D-36 (the cards can
+count workers from `snapshot.sessions` once S-35 wires them); S-36 and S-37 (may move Pause all into the decision
+log); S-45 and S-51 (add to the same menu).
+
+**Reconsider** when S-35 lands, or when the decision log exists and Greg wants hand actions such as Pause all in it.

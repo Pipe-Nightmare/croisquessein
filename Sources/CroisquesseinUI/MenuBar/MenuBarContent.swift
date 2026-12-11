@@ -10,17 +10,21 @@ public struct MenuBarContent: View {
     let clis: [CLIEntry]
     let service: ServiceStatus
     let config: ConfigState
+    /// S-39: usage, sessions and the snapshot's "now" for the at-a-glance lines.
+    let glance: MenuBarGlance
     let setPaused: (Provider, Bool) -> Void
     @Environment(\.openWindow) private var openWindow
 
     public init(
         accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus, config: ConfigState = ConfigState(),
+        ledger: LedgerState = LedgerState(), sessions: SessionsState = SessionsState(), now: Date? = nil,
         setPaused: @escaping (Provider, Bool) -> Void
     ) {
         self.accounts = accounts
         self.clis = clis
         self.service = service
         self.config = config
+        glance = MenuBarGlance(accounts: accounts, ledger: ledger, config: config, sessions: sessions, now: now)
         self.setPaused = setPaused
     }
 
@@ -31,6 +35,20 @@ public struct MenuBarContent: View {
             NSApplication.shared.activate()
         }
         Text(Strings.serviceLine(service))
+        // S-39: the state, each account's usage and next reset, the session count and Pause all.
+        Divider()
+        Label(Strings.state(glance.state), systemImage: glance.state.symbol)
+        ForEach(glance.parked, id: \.item) { Text(Strings.parked($0)) }
+        ForEach(glance.accounts) { line in
+            Text(Strings.accountName(line))
+            Text(Strings.usage(line))
+            Text(Strings.nextReset(line, now: glance.now))
+        }
+        Text(Strings.sessions(glance.runningSessions))
+        Button(Strings.pauseAll(glance.pauseAll)) {
+            glance.pauseAll.press(setPaused: setPaused)
+        }
+        .disabled(!glance.pauseAll.isEnabled)
         // S-13: each tool whose last canary failed, until a canary passes.
         if !config.unconfigured.isEmpty {
             Divider()
@@ -127,6 +145,71 @@ public struct MenuBarContent: View {
             return config.due.map { format("menu.canary.due", bundle, $0.provider.displayName) }
         }
 
+        // MARK: At a glance (S-39)
+
+        /// "Running", "Idle", "Needs attention", "All accounts cooling".
+        public static func state(_ state: MenuBarIconState, bundle: Bundle? = nil) -> String {
+            format(state.wordKey, bundle ?? .module)
+        }
+
+        /// The menu bar item's accessible name: "Croisquessein: Running".
+        public static func glyphLabel(_ state: MenuBarIconState, bundle: Bundle? = nil) -> String {
+            format("menu.glyph.label", bundle ?? .module, AppIdentity.name, self.state(state, bundle: bundle))
+        }
+
+        /// "Codex", "Codex · cooling" or "Codex · paused".
+        public static func accountName(_ line: MenuBarAccountLine, bundle: Bundle? = nil) -> String {
+            let name = line.provider.displayName
+            if line.cooling != nil { return format("menu.account.cooling", bundle ?? .module, name) }
+            if line.paused { return format("menu.account.paused", bundle ?? .module, name) }
+            return name
+        }
+
+        /// Every window with its figure and source: "Five-hour 62% (reported) · Weekly (no data)".
+        public static func usage(_ line: MenuBarAccountLine, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+            let bundle = bundle ?? .module
+            return line.windows.map { figure in
+                let window = AccountsStrings.windowName(figure.kind, bundle: bundle)
+                let source = AccountsStrings.source(figure, bundle: bundle)
+                guard let used = figure.usedPercent else { return format("menu.account.window.none", bundle, window, source) }
+                return format("menu.account.window", bundle, window, AccountsStrings.percent(used, locale: locale), source)
+            }.joined(separator: " · ")
+        }
+
+        /// "Next reset in 2 hours"; without a "now", "Next reset Thu 17:00"; with none, "No reset known".
+        public static func nextReset(
+            _ line: MenuBarAccountLine, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+            timeZone: TimeZone = .current
+        ) -> String {
+            let bundle = bundle ?? .module
+            if let remaining = line.nextResetIn {
+                return format("menu.account.nextReset.in", bundle, AccountsStrings.countdown(remaining, locale: locale))
+            }
+            if let reset = line.nextReset {
+                return format("menu.account.nextReset.at", bundle,
+                              AccountsStrings.moment(reset, now: now, locale: locale, timeZone: timeZone))
+            }
+            return format("menu.account.nextReset.none", bundle)
+        }
+
+        /// "2 sessions running", with each locale's plural forms, or "No sessions running".
+        public static func sessions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+            let bundle = bundle ?? .module
+            guard count > 0 else { return format("menu.sessions.none", bundle) }
+            return String(format: bundle.localizedString(forKey: "menu.sessions", value: nil, table: table),
+                          locale: locale, count)
+        }
+
+        /// "S-14 parked on Codex".
+        public static func parked(_ session: LiveSession, bundle: Bundle? = nil) -> String {
+            format("menu.parked", bundle ?? .module, session.item, session.provider.displayName)
+        }
+
+        /// "Pause all", or "Resume all" while every account is paused.
+        public static func pauseAll(_ pauseAll: PauseAll, bundle: Bundle? = nil) -> String {
+            format(pauseAll.pauses ? "menu.pauseAll" : "menu.resumeAll", bundle ?? .module)
+        }
+
         /// "Settings…"
         public static func settings(bundle: Bundle? = nil) -> String {
             (bundle ?? .module).localizedString(forKey: "menu.settings", value: nil, table: table)
@@ -169,6 +252,73 @@ public struct MenuBarContent: View {
         private static func format(_ key: String, _ bundle: Bundle, _ arguments: any CVarArg...) -> String {
             let pattern = bundle.localizedString(forKey: key, value: nil, table: table)
             return String(format: pattern, arguments: arguments)
+        }
+    }
+}
+
+extension MenuBarContent {
+    /// The menu as a capture draws it (S-39): the bar with the state's glyph, and below it the
+    /// at-a-glance lines in plain stacks, since a capture cannot open a real menu. The open menu
+    /// may use the palette; the glyph in the bar is one colour, so its shape tells the state.
+    public struct CaptureBody: View {
+        public let snapshot: CroisquesseinSnapshot
+
+        public init(snapshot: CroisquesseinSnapshot) {
+            self.snapshot = snapshot
+        }
+
+        public var body: some View {
+            let glance = MenuBarGlance(snapshot: snapshot)
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack(spacing: 0) {
+                    Spacer()
+                    MenuBarGlyphShape(state: glance.state)
+                        .fill(Palette.textPrimary)
+                        .frame(width: 18, height: 18)
+                        .padding(.horizontal, 10)
+                        .accessibilityLabel(Strings.glyphLabel(glance.state))
+                }
+                .frame(height: 24)
+                .background(Palette.raised)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label {
+                        Text(Strings.state(glance.state)).fontWeight(.semibold)
+                    } icon: {
+                        Image(systemName: glance.state.symbol).foregroundStyle(glance.state.role)
+                    }
+                    ForEach(Strings.canaryWarning(snapshot.config), id: \.self) { Text($0) }
+                    ForEach(glance.parked, id: \.item) { Text(Strings.parked($0)) }
+                    MenuRule()
+                    ForEach(glance.accounts) { line in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Circle().fill(line.hue).frame(width: 8, height: 8)
+                                Text(Strings.accountName(line)).fontWeight(.medium)
+                            }
+                            Text(Strings.usage(line)).foregroundStyle(Palette.textSecondary)
+                            Text(Strings.nextReset(line, now: glance.now)).foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                    MenuRule()
+                    Text(Strings.sessions(glance.runningSessions))
+                    Text(Strings.pauseAll(glance.pauseAll))
+                }
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(14)
+                .frame(width: 360, alignment: .leading)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+                .padding(.trailing, 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .background(Palette.ground)
+        }
+    }
+
+    /// A menu's separator, drawn in plain SwiftUI so a capture shows it.
+    struct MenuRule: View {
+        var body: some View {
+            Rectangle().fill(Palette.textSecondary.opacity(0.3)).frame(height: 1)
         }
     }
 }
