@@ -148,7 +148,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-30~~ | Croisquessein knows each account's next reset | The export names each account's next reset, and a ready item no account can take is held for the earliest reset of an account that could take it | S-28 | 2026-12-10 | LEDGER |
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
-| S-33 | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | | ACCOUNTS |
+| ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
 | S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | DISPATCH |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
@@ -347,35 +347,6 @@ its evidence and time, so the UI can say where an estimate came from.
 error, with the capacity's evidence.
 
 **Out of scope** Sizing items against capacity S-49.
-
-### S-33 — One card per account
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Accounts/AccountsView.swift`, `Accounts/AccountCard.swift`,
-`Accounts/AccountsViewModel.swift`, `Sources/CroisquesseinUI/Resources/Accounts.xcstrings`; its line in `ViewCatalog.swift`;
-new `Tests/Fixtures/state/accounts-mixed.json`; new `Tests/CroisquesseinUITests/AccountsViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Accounts row: one card per account with usage per window and its source,
-reset countdown, workers in use and config status. Each account wears its S-04 hue. The source (reported, estimated,
-inferred) is always visible beside the figure, because [the ledger](SPEC.md#usage-ledger-and-session-rules) says the
-UI shows where a figure came from. A cooling account shows its cooling role, symbol, word and the time it returns;
-an unconfigured tool shows S-13's state. The countdown is computed from the snapshot's "now", so a capture is stable.
-Give each card a named anchor point: S-34 drops items on cards and S-38's hand-off travels between them. Pause,
-resume, set rules and run canary arrive with S-57.
-
-**Tests** in `AccountsViewModelTests.swift`, Swift Testing:
-- each window's figure carries its source word, and "no data" shows for a missing window;
-- a cooling account gives the cooling role, symbol, word and return time;
-- the countdown from a snapshot "now" two hours before a reset reads two hours, in all five locales' formats;
-- an unconfigured tool's card shows the config status from S-13;
-- workers in use count running sessions on that account;
-- each card exposes a stable anchor named for its account.
-
-**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/accounts-mixed.json`: one card
-reported, one cooling.
-
-**Out of scope** Card actions and rules S-57; the hand-off motion S-38.
 
 ### S-34 — An item dropped on an account starts there
 

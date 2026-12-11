@@ -876,3 +876,28 @@ wording shows a refusal as a failure with the whole reason, never hides it.
 **Affected items.** S-15; S-56 (adds commit history to this view); whichever slice first gives the window live state
 (passes `\.configActions`).
 **Reconsider** when the window reads the service's state, or when `TargetState` gains a structured refusal.
+
+## D-36 · Where do the Accounts cards' workers in use come from before the sessions state lands, and what does a card show without a "now"? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** `AccountsViewModel` counts workers in use from an optional list of
+> `AccountSession` values (an account and whether the session is running) that the caller passes, and nothing passes
+> one until S-35's sessions state does; the capture pair shows "0 workers in use" on both cards. A tool whose canary
+> has never been rendered or run reads "No canary yet" and, like an unconfigured or due tool, "Gets no work until a
+> canary passes". Without a snapshot "now" a card shows each reset's moment ("Resets Mon 09:00") and a cooling
+> account's return time with no countdown, so a capture never reads the wall clock.
+**Context.** S-33's brief asks each card for its workers in use and tests that they "count running sessions on that
+account", but no session state exists in the snapshot yet: S-35 owns `Snapshot/SessionsState.swift` and its property
+in `CroisquesseinSnapshot.swift`. The brief also says the countdown comes from the snapshot's "now", which is optional
+([D-20](#d-20--where-do-the-boards-running-built-and-parked-statuses-come-from-before-their-slices-land--unattended-agent-decision--resolved)
+left each view to say what it falls back to), and S-13's `ConfigState` has no entry for a tool never rendered or run.
+**Options considered.** For workers: (1) add a sessions part to the snapshot now, a shape S-35 owns and would replace;
+(2) hold S-33 until S-35, which itself waits on S-34, and so on S-33; (3) take the sessions as an input S-35 supplies,
+as D-20 did for the board (chosen). For no "now": (a) count from the wall clock, so two captures differ; (b) count from
+the usage read's time, a countdown that is wrong by the read's age; (c) show the moment instead (chosen).
+**Reasons.** (3) keeps the snapshot's shape with its owners and fixes the count's rule and look now, tested with
+sessions passed in; (2) would deadlock the lane. (c) is true at any time and stable in a capture.
+**Consequences.** Until S-35 lands, the running app's cards always read "0 workers in use", and the count's non-zero
+look is checked by `AccountsViewModelTests` alone, not in a picture.
+**Affected items.** S-33; S-35 (passes its sessions to `AccountsView(snapshot:sessions:)`); S-38, S-57 and S-71 (build on
+the cards).
+**Reconsider** when S-35 lands, or if Greg wants a non-zero worker count in the Accounts capture pair before then.

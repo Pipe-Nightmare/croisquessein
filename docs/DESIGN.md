@@ -200,6 +200,29 @@ swift run croisquessein-dev capture --view config --state Tests/Fixtures/state/c
 
 and the same with `--appearance dark` give the Config view's capture pair.
 
+## The accounts
+
+The Accounts view ([`Accounts/`](../Sources/CroisquesseinUI/Accounts/)) draws one card per account, side by side,
+from the snapshot's `LedgerState` and `ConfigState`. Each card wears its account's role in a band across its top and
+a dot beside its name. Its config status (S-13's canary) is a symbol in a role and a word: configured
+(`statusLanded`), unconfigured (`statusFailed`, with the failure's reason), canary due (`statusWaiting`) and no
+canary yet (`textSecondary`); any but configured adds "Gets no work until a canary passes". Each window shows its
+percentage in the numeral style with its source word (reported, estimated, inferred) in an outlined capsule, a bar in
+the account's role on a `raised` track, and "Resets in 2 hours"; a window with no figure shows a dash, "no data" and
+the track alone. A cooling account carries a banner on `raised` with the `statusCooling` snowflake, the word and
+"Back at 16:30, in 1 hour, 30 minutes", a ring in `statusCooling`, and its cooled window's bar in that role. Every
+countdown comes from the snapshot's `now`; without one a card shows the moment instead
+([D-36](../DECISIONS.md)). Workers in use count the running sessions S-35 will pass in. Each card publishes its
+centre under `AccountAnchorKey`, keyed by `AccountAnchor` (`account.claude-code`, `account.codex`, also its
+accessibility identifier), for S-34's drops and S-38's hand-off.
+
+```sh
+swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state/accounts-mixed.json \
+  --appearance light --out /tmp/captures
+```
+
+and the same with `--appearance dark` give the Accounts capture pair: Claude Code reported, Codex cooling.
+
 ## Changing a value
 
 Edit `Palette.swift` and this page together, then run
