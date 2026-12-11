@@ -5,9 +5,11 @@ keeps product scope and prose; this file records which work fulfils that scope.
 IDs are never reused. Titles and milestone headings match ROADMAP.md after removing
 completion marks. Several features may require the same slice.
 
-v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-76 in [SLICES.md](SLICES.md) with no construction left
+v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-93 in [SLICES.md](SLICES.md) with no construction left
 unsliced. Feature acceptance is `not-required` ([D-34](DECISIONS.md)): each feature closes as soon as its slices land. S-18
-serves F-06 and F-08, and S-24 serves F-08 and F-09. F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
+serves F-06 and F-08, and S-24 serves F-08 and F-09. S-77 to S-93 connect the engine to the running app; they reopened
+six features whose slices had landed with their work reachable only from test scenarios (F-01, F-05, F-07, F-08, F-09
+and F-11). F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
 IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
 rows say "not sliced".
 
@@ -24,7 +26,9 @@ rows say "not sliced".
         "S-08",
         "S-09",
         "S-10",
-        "S-59"
+        "S-59",
+        "S-86",
+        "S-93"
       ],
       "remaining": [],
       "acceptance": {
@@ -80,7 +84,8 @@ rows say "not sliced".
         "S-12",
         "S-13",
         "S-14",
-        "S-15"
+        "S-15",
+        "S-79"
       ],
       "remaining": [],
       "acceptance": {
@@ -110,7 +115,9 @@ rows say "not sliced".
         "S-20",
         "S-21",
         "S-22",
-        "S-50"
+        "S-50",
+        "S-85",
+        "S-86"
       ],
       "remaining": [],
       "acceptance": {
@@ -125,7 +132,9 @@ rows say "not sliced".
         "S-18",
         "S-23",
         "S-24",
-        "S-25"
+        "S-25",
+        "S-81",
+        "S-82"
       ],
       "remaining": [],
       "acceptance": {
@@ -142,7 +151,8 @@ rows say "not sliced".
         "S-27",
         "S-28",
         "S-29",
-        "S-30"
+        "S-30",
+        "S-78"
       ],
       "remaining": [],
       "acceptance": {
@@ -161,7 +171,10 @@ rows say "not sliced".
         "S-38",
         "S-39",
         "S-47",
-        "S-57"
+        "S-57",
+        "S-77",
+        "S-84",
+        "S-89"
       ],
       "remaining": [],
       "acceptance": {
@@ -174,7 +187,9 @@ rows say "not sliced".
       "title": "Manual dispatch",
       "slices": [
         "S-34",
-        "S-37"
+        "S-37",
+        "S-80",
+        "S-83"
       ],
       "remaining": [],
       "acceptance": {
@@ -193,7 +208,12 @@ rows say "not sliced".
         "S-43",
         "S-44",
         "S-45",
-        "S-46"
+        "S-46",
+        "S-82",
+        "S-87",
+        "S-88",
+        "S-92",
+        "S-93"
       ],
       "remaining": [],
       "acceptance": {
@@ -221,7 +241,9 @@ rows say "not sliced".
         "S-51",
         "S-52",
         "S-53",
-        "S-54"
+        "S-54",
+        "S-88",
+        "S-90"
       ],
       "remaining": [],
       "acceptance": {
@@ -234,7 +256,8 @@ rows say "not sliced".
       "title": "Metrics and config versioning",
       "slices": [
         "S-55",
-        "S-56"
+        "S-56",
+        "S-91"
       ],
       "remaining": [],
       "acceptance": {
@@ -253,7 +276,8 @@ rows say "not sliced".
         "S-64",
         "S-65",
         "S-66",
-        "S-72"
+        "S-72",
+        "S-91"
       ],
       "remaining": [],
       "acceptance": {
@@ -266,7 +290,8 @@ rows say "not sliced".
       "title": "Pull request landings",
       "slices": [
         "S-67",
-        "S-68"
+        "S-68",
+        "S-92"
       ],
       "remaining": [],
       "acceptance": {
@@ -280,7 +305,8 @@ rows say "not sliced".
       "slices": [
         "S-69",
         "S-70",
-        "S-71"
+        "S-71",
+        "S-78"
       ],
       "remaining": [],
       "acceptance": {
