@@ -1015,6 +1015,51 @@ each session by its own CLI, since a hand-off runs a second account's.
 **Reconsider** when a CLI documents a better way to pass a long hand-off, or if real use shows work made after the last
 snapshot being lost.
 
+## D-40 · What does S-29 count as a window's tokens, where does its count start, and when is an estimate shown? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A window's tokens are every token (input, output, cache writes and cache reads)
+> of the account's stored sessions that ended in it. The window starts at its last reset that has passed, or its
+> length before its next known reset, and never more than its length ago. Each account has an optional guess per
+> window in its account rule, unset by default; with no guess and nothing learned a window has no estimate and still
+> reads "no data". A limit error, or a new reported figure above 0%, teaches the capacity only when tokens were spent
+> in the window; the newest evidence wins and every learned value is stored. An estimate is shown for a window with no
+> cooldown and no reported figure whose reset is still ahead, is judged at every read and question and never stored,
+> and counts toward the reserve and pacing. Items completed are counted once per item with a completed session, by
+> the tier `Ledger.setItemTiers(_:)` names.
+
+**Context.** S-29's brief says estimated usage is "a window's tokens (S-21's records) over the account's learned
+capacity", shown "only when nothing better exists", starting "from a configured guess", but it does not say which
+token kinds count, where a window's count starts, what the guess is before anyone sets one, or whether an estimate
+is stored like a snapshot. It counts items "of each tier completed", while S-21's records name no tier and tiers come
+from the work source. Its Demonstrate needs a completed session before a limit, which the scenario runner could not
+replay from one stream, and captured sessions in the ledger's store. Its Owns names neither `Eligibility.swift`, where
+the account rules live, nor AGENTS' `ScenarioRunner.swift`.
+
+**Options considered.** For tokens: (1) every kind (chosen), the `TokenCounts.total` S-21 already records; (2) input
+and output only, which drops cache writes the providers bill. For the start: (a) the known resets (chosen); (b) a
+rolling window's length before now always, which counts a limit's tokens again after its reset. For the default guess:
+(i) none (chosen); (ii) a built-in number, which would turn every "no data" S-26 shows into a made-up 0%. For
+storing estimates: (x) never (chosen), as they derive from stored sessions and capacities; (y) a row per judgement,
+one at every eligibility question. For tiers: (A) a lookup the loop sets (chosen); (B) a tier column on sessions, an
+AGENTS change for S-48's data. For the scenario: a `stream` on a `run` step and the ledger's store shared with
+capture (chosen), with no AGENTS slice in flight on the runner, as D-32 did.
+
+**Reasons.** (1) uses the one total already recorded, and the capacity learned is in the same unit, so the ratio holds
+whichever kinds a provider weighs. (a) gives the limit's tokens to the window they were spent in. (i) keeps a figure
+from appearing that nothing measured. (x) keeps the usage table to what a source said. (A) leaves sessions as S-21
+wrote them.
+
+**Consequences.** Usage outside Croisquessein is never counted, so an account used by hand learns a smaller capacity
+from a limit or report than it really has and estimates high; that errs toward refusing work. An estimate over the
+reserve refuses new work like a report would. Until the loop calls `setItemTiers(_:)` every item counts as untiered.
+
+**Affected items.** S-29; S-49 (sizes items against the capacity); S-54 (tokens per account); S-57 (may set the guess
+from the card).
+
+**Reconsider** when real use shows estimates far from reported figures, or a provider documents which tokens its
+limits count.
+
 ## D-42 · How does S-34 find an item's checkout, where do its leases, briefs and decisions live, and how does a drop reach the engine? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's

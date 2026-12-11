@@ -446,6 +446,45 @@ reads Claude Code's 90% five-hour window resetting at 15:00 and its 20% weekly w
 until 15:00 for Claude Code; the weekly reset at 14:00 releases nothing, and at 15:00 the item is `eligible on
 claude-code`.
 
+### Capacity profiles
+
+S-29, `Ledger/CapacityProfile.swift`, [D-40](../DECISIONS.md). Each account's profile says, per window, how many
+tokens Croisquessein's sessions spent in it, which items they completed by tier, and the capacity those tokens are
+measured against. With no better figure the window reads `estimated`: its tokens over its capacity.
+
+- **Tokens.** Every token (input, output, cache writes and cache reads) of the account's sessions in the `sessions`
+  table (S-21) that ended in the window. Usage outside Croisquessein is not counted.
+- **The window.** It starts at the window's last reset that has passed, or its length before the next known reset,
+  and never more than its length ago. Known resets are the reported figure's, the cooldown's and the learned
+  capacity's. An estimate counted from a known reset states the reset one length after it; with none known the
+  window rolls and the estimate states no reset.
+- **Items.** Items with a session that completed in the window are counted once each, by tier (`tier 1`,
+  `untiered`), from the tiers `Ledger.setItemTiers(_:)` was last given.
+- **Capacity.** The newest learned value, else Settings → Account rules' guess for the window (stored in each
+  account's rule as `fiveHourCapacityGuess` and `weeklyCapacityGuess`), else none, and no estimate. A limit error
+  fixes it at the tokens spent in the window up to the error. A new reported figure above 0% with tokens spent in its
+  window calibrates it to those tokens over that share, so a reported 50% after 600,000 tokens gives 1,200,000. A
+  limit or report with no token spent teaches nothing. Every learned value is kept in the `capacities` table with
+  its basis (`limit error` or `reported figure`), evidence in words, time and the window's reset.
+- **Precedence.** Inferred beats reported beats estimated: a cooled window reads its cooldown, and a window with a
+  reported figure whose reset is still ahead reads the report. A reported figure whose reset has passed gives way to
+  the estimate. Estimates are judged at every read, limit error and question, are not stored, and count toward the
+  reserve and pacing like any figure.
+
+`AccountUsage.estimate` holds the estimated windows and `AccountUsage.capacity` each window's profile, exported as
+`estimate` and `capacity` (a window with nothing to show is left out). A `run` step can name its own `stream`, and a
+scenario with `capture` and `usage` keeps its captured sessions in the ledger's store, so the export's `capacityLog`
+shows each account's windows and profiles after every `readUsage` and `run` step:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/capacity-estimate.json --export <tmp>/out.json
+```
+
+starts Claude Code at 0% estimated over its 5,000-token guess. After one fixture session of 1,523 tokens it reads
+30.46% estimated; the limit stream then cools the five-hour window and fixes its capacity at those 1,523 tokens, with
+the limit error as evidence. After the 15:45 reset it reads 0%, and one more session fills the learned capacity:
+100% estimated, above the 85% reserve.
+
 ## Clean stop
 
 `CleanStop` (`Sources/CroisquesseinKit/Adapters/CleanStop.swift`) is every adapter's `stop()`

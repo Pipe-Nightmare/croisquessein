@@ -1,6 +1,78 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "accountRulesSettings.capacityFooter" : {
+      "comment" : "Explains the capacity guesses.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne gemeldeten Wert wird die Nutzung eines Zeitfensters aus den Tokens über seiner Kapazität geschätzt: zuerst aus dieser Annahme, bis ein Limitfehler oder ein gemeldeter Wert eine bessere liefert. 0 bedeutet keine Annahme."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With no reported figure, a window’s usage is estimated from its tokens over its capacity: this guess at first, until a limit error or a reported figure teaches a better one. 0 means no guess."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin una cifra informada, el uso de una ventana se estima con sus tokens sobre su capacidad: primero con esta estimación, hasta que un error de límite o una cifra informada enseñe una mejor. 0 significa sin estimación."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans chiffre communiqué, l’usage d’une fenêtre est estimé à partir de ses jetons rapportés à sa capacité : d’abord cette estimation, jusqu’à ce qu’une erreur de limite ou un chiffre communiqué en donne une meilleure. 0 signifie aucune estimation."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "報告された値がない場合、ウィンドウの使用量はトークン数を容量で割って推定します。最初はこの推定値を使い、上限エラーや報告された値からより良い値がわかるまで使います。0 は推定なしです。"
+          }
+        }
+      }
+    },
+    "accountRulesSettings.fiveHourGuess" : {
+      "comment" : "A number field's label. %@ is the account's provider name, e.g. Codex, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzte Kapazität von %@ im Fünf-Stunden-Fenster, in Tokens"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ five-hour capacity guess, in tokens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacidad estimada de %@ en la ventana de cinco horas, en tokens"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacité estimée de %@ sur la fenêtre de cinq heures, en jetons"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の5時間ウィンドウの推定容量（トークン）"
+          }
+        }
+      }
+    },
     "accountRulesSettings.footer" : {
       "comment" : "Explains the reserve and weekly pacing.",
       "extractionState" : "manual",
@@ -141,6 +213,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "アカウントのルール"
+          }
+        }
+      }
+    },
+    "accountRulesSettings.weeklyGuess" : {
+      "comment" : "A number field's label. %@ is the account's provider name, e.g. Codex, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschätzte Wochenkapazität von %@, in Tokens"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ weekly capacity guess, in tokens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacidad semanal estimada de %@, en tokens"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capacité hebdomadaire estimée de %@, en jetons"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の週間の推定容量（トークン）"
           }
         }
       }
