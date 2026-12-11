@@ -96,7 +96,9 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
     return row
 }
 
-@Suite struct TierTests {
+/// One test at a time: each runs fake CLIs and git, and the suite beside time-limited ones (`ConfigPipelineTests`)
+/// must not crowd them on CI's runner.
+@Suite(.serialized) struct TierTests {
     @Test func anUntieredItemIsTreatedAsTierTwoEverywhereATierIsRead() async throws {
         let untiered = row(tier: .untiered)
         #expect(Tiers.tier(untiered) == 2)

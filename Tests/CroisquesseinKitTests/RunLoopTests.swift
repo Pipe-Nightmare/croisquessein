@@ -146,7 +146,9 @@ private struct Bench {
     }
 }
 
-@Suite struct RunLoopTests {
+/// One test at a time: each runs fake CLIs and git, and the suite beside time-limited ones (`ConfigPipelineTests`)
+/// must not crowd them on CI's runner.
+@Suite(.serialized) struct RunLoopTests {
     @Test func aThreeItemQueueWithBoundTwoTakesExactlyTwoItemsThenStopsNamingTheBound() async throws {
         let bench = try await Bench.make()
         let loop = try await bench.loop(.items(2))
