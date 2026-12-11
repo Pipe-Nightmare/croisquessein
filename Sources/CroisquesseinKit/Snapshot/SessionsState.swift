@@ -1,7 +1,7 @@
 import Foundation
 
 /// The sessions Croisquessein has started, as the views read them. S-39 adds the least the menu bar
-/// needs, each session's item, account and status ([D-40](DECISIONS.md)); S-35 adds the rest of a
+/// needs, each session's item, account and status ([D-41](DECISIONS.md)); S-35 adds the rest of a
 /// row (elapsed time, tokens, output tail, diffstat, lease state) to `LiveSession`.
 public struct SessionsState: Codable, Equatable, Sendable {
     /// Newest first, as the engine lists them.

@@ -251,7 +251,7 @@ symbol in that role (idle: `moon.zzz` in `textSecondary`), then any parked sessi
 "paused" or "cooling" beside its name, every window's figure with its source ("Five-hour 62% (reported) · Weekly (no
 data)") and its next reset ("Next reset in 2 hours", or the moment without a snapshot `now`), then the running session
 count and Pause all, which reads Resume all while every account is paused. Each press is logged
-([D-40](../DECISIONS.md)). The menu reads the snapshot's `sessions` (`Snapshot/SessionsState.swift`).
+([D-41](../DECISIONS.md)). The menu reads the snapshot's `sessions` (`Snapshot/SessionsState.swift`).
 
 ```sh
 swift run croisquessein-dev capture --view menubar --state Tests/Fixtures/state/menubar-running.json \
