@@ -153,7 +153,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-35~~ | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | 2026-12-11 | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
 | ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
-| S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
+| ~~S-38~~ | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | 2026-12-11 | ACCOUNTS |
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
@@ -283,35 +283,6 @@ their own. Monospaced detail style for item IDs and times, body for reasons.
 filtered to one account.
 
 **Out of scope** Writing decisions is S-34's and S-42's.
-
-### S-38 — A hand-off travels between account cards
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Accounts/HandoffTravel.swift`; `AccountsView.swift` (the overlay);
-`SessionRow.swift` (a "handing off to …" state); `SessionsState.swift` (a hand-off in progress); new
-`Tests/Fixtures/state/handoff-midway.json`, `handoff-failed.json`; new
-`Tests/CroisquesseinUITests/HandoffTravelTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a hand-off visibly travels from one account to the next. This
-is where Croisquessein's promise ("no lost work") becomes something you can see, so make it the most considered motion in the
-app: the item's token, in its tier's hue, leaves the source card's anchor (S-33), follows S-05's travel curve, and
-arrives on the destination card, while its Sessions row reads "handing off to Codex". It runs when S-22 records a
-hand-off and never otherwise; a failed hand-off does not travel, it parks. The capture pins the phase from the snapshot,
-so frames are reproducible.
-
-**Tests** in `HandoffTravelTests.swift`, Swift Testing:
-- the path starts at the source card's anchor and ends at the destination's;
-- the token carries the item's ID and its tier's colour role;
-- the Sessions row reads "handing off to <account>" during the hand-off and the new account after it;
-- a failed hand-off produces no travel and a parked row;
-- strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/handoff-midway.json --frames
-0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's.
-
-**Out of scope** The resume policy S-50.
-
 
 ### S-42 — An unattended run works the queue to its bound
 

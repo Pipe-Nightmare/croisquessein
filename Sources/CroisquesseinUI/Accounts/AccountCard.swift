@@ -150,6 +150,9 @@ private struct WindowFigureView: View {
                     Text(verbatim: AccountsStrings.percent(used))
                         .typeStyle(.numeral)
                         .foregroundStyle(Palette.textPrimary)
+                        // "100%" beside its source tag must not wrap its sign onto a second line.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 } else {
                     Text(verbatim: "—")
                         .typeStyle(.numeral)

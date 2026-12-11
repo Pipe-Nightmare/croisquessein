@@ -237,6 +237,19 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 ```
 
 and the same with `--appearance dark` give the remote CI capture pair: macOS saturated, Ubuntu idle, the reading stale.
+A hand-off **travels** between the cards (`HandoffTravel.swift`): while S-22's hand-off is travelling, the item's
+token, its ID in bold `surface` text on its tier's role (the untiered role when the queue gives none), follows S-05's
+travel curve above the cards along a quiet dashed track in `textSecondary`. It leaves and arrives at the middle of each
+card's bottom edge (`HandoffAnchorKey`, [D-49](../DECISIONS.md)), so at rest it covers no figure; `AccountAnchorKey`
+keeps the centre for drops. A capture takes the phase from its frame; the window takes it from the snapshot, the time
+from the hand-off's start to `now`. An arrived hand-off draws nothing, and a failed one does not travel: its Sessions
+row parks. While the token travels, the item's Sessions row reads "Handing off to Codex" behind an arrow in the
+destination's role, and names the new account once it has arrived.
+```sh
+swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state/handoff-midway.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+and the same with `--appearance dark` give the hand-off's frame strips; `handoff-failed.json` draws no token.
 ## The sessions
 The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/)) draws the snapshot's `SessionsState` alone, one
 row per session in the engine's order, newest first. Each row wears its account's role down its leading edge and on
