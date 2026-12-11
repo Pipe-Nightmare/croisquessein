@@ -1055,9 +1055,14 @@ only after one of those two failures. A `failed` outcome counts at the item's ti
 | waiting, with a known reset | Waits until the reset, or the wall-clock bound when that comes first, then goes on |
 | waiting, no known reset | Stops: `no account` |
 
-With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Dispatches and waits are in the
-decision log (`decisions.jsonl`); every item, hand-off, outcome and the stop are in the run folder's `ledger.jsonl`,
-one JSON object per line, with paths relative to the run folder:
+With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Every dispatch, wait, hand-off,
+outcome and the stop is in the decision log (`decisions.jsonl`, B-02, [D-53](../DECISIONS.md)): a hand-off is a
+`resume` to the account handed to, `S-901 → Codex, handed off from Claude Code: blocks S-902; …`; each step taken on
+an outcome, the item's and its dependents', is an `outcome` with no account, `S-901: landed → closed (…)`; the resume
+policy holding a stopped item is a `wait` or `park`, `S-901: wait until … (…)`; and the stop is a `stop` whose item is
+the run's name, `run-20261210T120000Z: the bound is reached: 2 of 2 items taken`, its inputs the queue it read last.
+The run's own decisions record the item as judged as their inputs. Every item, hand-off, outcome and the stop are also
+in the run folder's `ledger.jsonl`, one JSON object per line, with paths relative to the run folder:
 
 ```json
 {"accounts":["claude-code","codex"],"at":"2026-12-10T12:20:00Z","brief":"S-901/brief-1.md","exit":"completed","item":"S-901","number":1,"outcomes":["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"],"reason":"origin/master..HEAD counts 0 after a fetch","resumes":["S-901: resume on codex (blocks S-902; …)"],"sessions":["S-901/20261210T120000Z-claude-code","S-901/20261210T120000Z-codex"],"step":"closed"}

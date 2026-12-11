@@ -156,7 +156,7 @@ private func model(_ filter: DecisionLogFilter = .none) throws -> DecisionLogVie
             "decisions.filter.all", "decisions.filter.clear", "decisions.empty", "decisions.empty.detail",
             "decisions.noMatch", "decisions.noMatch.detail", "decisions.account.none", "decisions.action.show",
         ]
-        let kinds: [Decision.Kind] = [.dispatch, .wait, .tierChange, .park, .unpark]
+        let kinds: [Decision.Kind] = [.dispatch, .wait, .tierChange, .park, .unpark, .outcome, .resume, .stop]
         for locale in requiredLocales {
             let bundle = try localisation(locale)
             for key in keys {

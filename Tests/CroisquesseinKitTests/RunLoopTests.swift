@@ -188,15 +188,23 @@ private struct Bench {
         #expect(dispatches[1].reason.contains("Claude Code passed over: tied in the cost order with 40% of its tightest window left, against 80%"))
     }
 
-    @Test func everyDispatchIsInTheDecisionLogAndEveryOutcomeAndStopInTheRunsLedgerWithItsReason() async throws {
+    @Test func everyDispatchOutcomeAndStopIsInTheDecisionLogAndTheRunsLedgerWithItsReason() async throws {
         let bench = try await Bench.make()
         let loop = try await bench.loop(.items(2))
         try await loop.run()
+        let run = await loop.run
         let decisions = try await bench.store.decisions()
-        #expect(decisions.map(\.kind) == [.dispatch, .dispatch])
-        #expect(decisions.map(\.item) == ["S-901", "S-902"])
+        #expect(decisions.map(\.kind) == [.dispatch, .outcome, .dispatch, .outcome, .stop])
+        #expect(decisions.map(\.item) == ["S-901", "S-901", "S-902", "S-902", run])
+        #expect(decisions.allSatisfy { $0.run == run && !$0.reason.isEmpty && $0.inputs != nil })
         #expect(decisions[0].line
             == "S-901 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order")
+        // An outcome reads as the step taken on it; the stop, under the run's name, as its reason.
+        #expect(decisions[1].line == "S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)")
+        #expect(decisions[1].account == nil && decisions[1].inputs?.item.id == "S-901")
+        #expect(decisions[4].line == "\(run): the bound is reached: 2 of 2 items taken")
+        #expect(decisions[4].inputs?.queue?.rows.map(\.id) == ["S-901", "S-902", "S-903"])
+        #expect(try await bench.store.decisions(item: run).map(\.kind) == [.stop])
         // The run folder's log holds the same decisions, in the same order.
         #expect(try DecisionLog.read(runFolder: bench.runFolder.url) == decisions)
         let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
@@ -278,10 +286,30 @@ private struct Bench {
         #expect(try await bench.store.handoffCount(item: "S-901") == 1)
         #expect(item.resumes.count == 1)
         #expect(item.resumes.first?.hasPrefix("S-901: resume on codex (blocks S-902") == true)
+        // The hand-off is in the decision log, to the account handed to, between dispatch and outcome.
+        let decisions = try await bench.store.decisions(item: "S-901")
+        #expect(decisions.map(\.kind) == [.dispatch, .resume, .outcome])
+        #expect(decisions[1].account == .codex)
+        #expect(decisions[1].line.hasPrefix("S-901 → Codex, handed off from Claude Code: blocks S-902"))
         let entry = try #require(try RunFolder.ledger(runFolder: bench.runFolder.url).first)
         #expect(entry.accounts == [.claudeCode, .codex])
         #expect(entry.resumes == item.resumes)
         #expect(entry.sessions.count == 2)
+    }
+
+    @Test func aStopAtALimitTheResumePolicyHoldsIsLoggedAsItsWait() async throws {
+        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
+        // Nothing waits on S-901, so it waits for its own account rather than handing off.
+        try bench.writeQueue(["S-901"])
+        let loop = try await bench.loop(.items(1), adapters: bench.adapters(claude: "claude-limit.jsonl"))
+        try await loop.run()
+        let item = try #require(await loop.items.first)
+        #expect(item.step == "wait")
+        let decisions = try await bench.store.decisions(item: "S-901")
+        #expect(decisions.map(\.kind) == [.dispatch, .wait])
+        #expect(decisions[1].account == nil)
+        #expect(decisions[1].line == "S-901: " + String(try #require(item.outcomes.first).dropFirst("S-901: ".count)))
+        #expect(decisions[1].reason.hasPrefix("wait until "))
     }
 
     @Test func aRefusedRowIsPassedOverAndAParkedOneIsNotTaken() async throws {
@@ -311,7 +339,7 @@ private struct Bench {
         #expect(bench.clock.now == noon.addingTimeInterval(1800))
         guard case .took(let item) = try await loop.next() else { Issue.record("not taken"); return }
         #expect(item.accounts == [.codex])
-        #expect(try await bench.store.decisions().map(\.kind) == [.wait, .dispatch])
+        #expect(try await bench.store.decisions().map(\.kind) == [.wait, .dispatch, .outcome])
 
         // A wall-clock bound before the reset: the run wakes at the bound, and stops there.
         let bounded = try await Bench.make()
@@ -323,7 +351,8 @@ private struct Bench {
         #expect(try await early.next() == .waited(item: "S-901", until: noon.addingTimeInterval(900)))
         guard case .stopped(let stop) = try await early.next() else { Issue.record("not stopped"); return }
         #expect(stop.kind == .bound)
-        #expect(try await bounded.store.decisions().map(\.kind) == [.wait])
+        #expect(try await bounded.store.decisions().map(\.kind) == [.wait, .stop])
+        #expect(try await bounded.store.decisions().last?.reason == stop.reason)
         #expect(try RunFolder.ledger(runFolder: bounded.runFolder.url).map(\.step) == ["waiting", "stopped"])
 
         let paused = try await Bench.make()
@@ -331,6 +360,8 @@ private struct Bench {
         let stopped = try await paused.loop(.items(1)).run()
         #expect(stopped.kind == .noAccount)
         #expect(stopped.taken == 0)
+        let last = try #require(try await paused.store.decisions().last)
+        #expect(last.kind == .stop && last.item == paused.runFolder.url.lastPathComponent && last.reason == stopped.reason)
     }
 
     @Test func theUnattendedBoundScenarioShowsTwoItemsAcrossBothAccountsTheLogAndTheRunFolder() async throws {
@@ -345,7 +376,7 @@ private struct Bench {
         #expect(run.files.contains("S-901/brief-1.md") && run.files.contains("S-902/brief-1.md"))
         #expect(run.files.contains("S-901/20261210T120000Z-claude-code/receipt.md"))
         #expect(run.files.contains("S-902/20261210T122000Z-codex/receipt.md"))
-        #expect(export.decisions?.map(\.kind) == [.dispatch, .dispatch])
+        #expect(export.decisions?.map(\.kind) == [.dispatch, .outcome, .dispatch, .outcome, .stop])
         #expect(run.ledger.first?.outcomes == ["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
     }
 
