@@ -20,11 +20,15 @@ public struct QueueState: Codable, Equatable, Sendable {
     public var order: OrderDecision?
     /// Every dispatch that departed from the order, oldest first, each with its reason (S-40).
     public var departures: [OrderDeparture]
+    /// Each item a worker reported landed (S-41), and whether the remote has confirmed it (S-47).
+    /// The board moves a card to its landed place only on a confirmed landing.
+    public var landings: [ItemLanding]
 
     public init(
         items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
         decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead(),
-        currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = []
+        currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = [],
+        landings: [ItemLanding] = []
     ) {
         self.items = items
         self.refusedItems = refusedItems
@@ -35,6 +39,12 @@ public struct QueueState: Codable, Equatable, Sendable {
         self.currentVersion = currentVersion
         self.order = order
         self.departures = departures
+        self.landings = landings
+    }
+
+    /// The landing reported for `item`, or nil when none is.
+    public func landing(_ item: String) -> ItemLanding? {
+        landings.first { $0.item == item }
     }
 
     /// The row a worker takes next, or nil when none is eligible or the queue is unread.
@@ -44,7 +54,7 @@ public struct QueueState: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
-        case currentVersion, order, departures
+        case currentVersion, order, departures, landings
     }
 
     /// Every part is optional, so a hand-written state file names only what it shows.
@@ -59,7 +69,29 @@ public struct QueueState: Codable, Equatable, Sendable {
         currentVersion = try container.decodeIfPresent(String.self, forKey: .currentVersion)
         order = try container.decodeIfPresent(OrderDecision.self, forKey: .order)
         departures = try container.decodeIfPresent([OrderDeparture].self, forKey: .departures) ?? []
+        landings = try container.decodeIfPresent([ItemLanding].self, forKey: .landings) ?? []
     }
+}
+
+/// A worker's report that an item landed, and whether S-41's check confirmed it on the remote.
+/// Only a confirmed landing counts: the board moves its card then, and never on a report alone.
+public struct ItemLanding: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+        /// The remote shows the item's change on the landing branch.
+        case confirmed
+        /// A worker said "landed", and the remote has not confirmed it.
+        case reported
+    }
+
+    public var item: String
+    public var state: State
+
+    public init(item: String, state: State) {
+        self.item = item
+        self.state = state
+    }
+
+    public var isConfirmed: Bool { state == .confirmed }
 }
 
 /// How one work-source command last went: when it last gave a good answer, and its failure since.

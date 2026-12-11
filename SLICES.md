@@ -162,7 +162,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
-| S-47 | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | | INTERFACE |
+| ~~S-47~~ | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | 2026-12-11 | INTERFACE |
 | S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41; S-42 | | LOOP |
 | S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | DISPATCH |
 | ~~S-50~~ | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | 2026-12-11 | LOOP |
@@ -363,31 +363,6 @@ still takes its own lease and worktree.
 waiting reason).
 
 **Out of scope** Per-account concurrency is not in SPEC; do not add it.
-
-### S-47 — A landing lands on the board
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** `Sources/CroisquesseinUI/Board/ItemCard.swift` (the landed state and its settle), `BoardView.swift` (the landed
-place); `QueueState.swift` (confirmed landings with their phase); new `Tests/Fixtures/state/board-landing.json`,
-`board-unconfirmed.json`; new `Tests/CroisquesseinUITests/LandingMotionTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a landing lands. The moment SPEC cares most about is the
-confirmed one: a landing counts only when S-41 confirms it on the remote, so the card moves only then. On confirmation
-the card travels to its landed place and settles once with S-05's landing curve, in the landed role, and rests; a
-worker's "landed" report that has not been confirmed stays where it is, with its waiting word. Make it feel like an
-arrival, not a celebration: one settle, no confetti, no loop.
-
-**Tests** in `LandingMotionTests.swift`, Swift Testing:
-- a confirmed landing moves the card from its column to the landed place, on S-05's landing curve;
-- at phase 1 the card rests in the landed role, and it overshoots exactly once on the way;
-- an unconfirmed landed report produces no motion and shows its waiting word;
-- a landing confirmed while the card is focused keeps the focus on it.
-
-**Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-landing.json --frames
-0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still.
-
-**Out of scope** Notifications about landings S-53.
 
 ### S-48 — Tiers decide eligibility and failures escalate
 
