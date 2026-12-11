@@ -147,6 +147,6 @@ public struct Snapshotter: Sendable {
         }
         return AgentSession(
             item: item, processGroup: session.processGroup, events: events, worktree: session.worktree,
-            transcript: session.transcript, signal: { session.signal($0) }, exit: { await session.exited() })
+            transcript: session.transcript, usage: session.usage, signal: { session.signal($0) }, exit: { await session.exited() })
     }
 }

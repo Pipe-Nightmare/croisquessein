@@ -138,7 +138,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-20~~ | ~~Work is snapshotted to a hidden ref~~ | ~~Three minutes of fixture edits and the CLI's exit each add a commit under `refs/croisquessein/<item>`, while the branch, its index and the agent's commits are unchanged~~ | ~~S-16; S-19~~ | ~~2026-12-10~~ | ~~AGENTS~~ |
 | ~~S-21~~ | Everything a session leaves is captured on exit | After a fixture session exits, the store and the run folder hold its exit class, receipt, diffstat, stream tail, last test output, tokens, duration, account and config commit | S-14; S-20 | 2026-12-11 | AGENTS |
 | ~~S-22~~ | A stopped item resumes on the other account | A fixture item stopped at its limit on Claude Code relaunches on Codex in the same worktree, from its snapshot, with a hand-off bundle naming the previous account and exit reason | S-17; S-18; S-21 | 2026-12-11 | AGENTS |
-| S-23 | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | | SAFETY |
+| ~~S-23~~ | A stuck or looping session is stopped and parked | A fake session repeating one tool call six times is stopped, snapshotted and parked with the rule named, while one quiet for 20 minutes waiting on a build lease keeps running | S-18; S-21 | 2026-12-11 | SAFETY |
 | S-24 | Burn rate, child agents and maximum length stop a session | Fake sessions burning over three times their normal rate, spawning more child agents than allowed, or passing their maximum length outside lease waits are each stopped with the rule named | S-23 | | SAFETY |
 | ~~S-25~~ | A session sees only its allowlisted environment | A fake CLI's printed environment holds only its adapter's allowlisted variables, its working directory is its worktree, and only its listed paths are opened to it | S-16 | 2026-12-10 | SAFETY |
 | ~~S-26~~ | ~~Each account's usage windows, with their source~~ | ~~Fixture Claude rate limits and Codex session samples give five-hour and weekly percentages with resets tagged "reported", and a missing window reads "no data"~~ | ~~S-17~~ | ~~2026-12-10~~ | ~~LOOP~~ |
@@ -150,7 +150,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
 | ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
-| S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
+| ~~S-35~~ | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | 2026-12-11 | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
 | ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
@@ -193,39 +193,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-75~~ | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | 2026-12-11 | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
 
-### S-23 — A stuck or looping session is stopped and parked
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** new `Sources/CroisquesseinKit/Safety/RunawayMonitor.swift`, `Safety/NoProgressRule.swift`,
-`Safety/RepetitionRule.swift`, `Adapters/LeaseStatusAdapter.swift` (protocol and command adapter, read only);
-`ExitCapture.swift` (lease held or waited on); new `Store/Migrations/M00xParked.swift` and its line in `Schema.swift`;
-new `Tests/Fixtures/bin/lease-status`, `Tests/Fixtures/leases/idle.json`, `waiting.json`, `holding.json`,
-`Tests/Fixtures/scenarios/runaway-repeat.json`, `lease-wait.json`; new `Tests/CroisquesseinKitTests/RunawayTests.swift`;
-`docs/ADAPTERS.md` (the lease status contract).
-
-**Context** [Safety → Runaway detection](SPEC.md#safety). No progress: the worktree's content (the snapshot tree from
-S-20) unchanged for 15 minutes while tokens are being spent *and* no build lease or UI gate held or awaited; lease waits
-can rightly last hours. Repetition: the same tool call (name and arguments) more than five times in a row. A stopped
-session is cleanly stopped (S-18), snapshotted, logged with the rule that fired, and parked, never requeued. The lease
-status adapter runs a user-set command that prints Croisquessein's own lease JSON (documented in `docs/ADAPTERS.md`); the
-reference setup's `build-lease-status.sh` would sit behind a small wrapper on the maintainer's machine, which is not
-this repository's code. Thresholds are settings with SPEC's defaults.
-
-**Tests** in `RunawayTests.swift`, Swift Testing, with fake CLIs, the fixture lease command and `ManualClock`:
-- six identical tool calls stop the session at the sixth; five do not; a different argument resets the count;
-- 15 minutes of unchanged content with tokens rising and an idle lease stops the session;
-- the same with the lease `waiting.json` for 20 minutes does not;
-- unchanged content with no tokens spent does not;
-- a stopped session is parked with its rule named, and is not offered again as eligible;
-- the session record holds the lease state it held or waited on.
-
-**Demonstrate** Scenario runs of `runaway-repeat` (stopped, parked, rule named) and `lease-wait` (still running).
-Acceptance note: a deliberately looping real session is stopped and parked with no lease or simulator left held
-(F-08's acceptance).
-
-**Out of scope** Burn rate, child agents and session length S-24; the inbox entry S-51.
-
 ### S-24 — Burn rate, child agents and maximum length stop a session
 
 **Feature** F-08 — Runaway detection and environment; F-09 — Usage ledger and session rules.
@@ -256,35 +223,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Out of scope** Setting these per account from the card S-57.
 
 
-
-### S-35 — Live sessions breathe
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Sessions/SessionsView.swift`, `Sessions/SessionRow.swift`,
-`Sessions/SessionsViewModel.swift`, `Sources/CroisquesseinUI/Resources/Sessions.xcstrings`; new
-`Sources/CroisquesseinKit/Snapshot/SessionsState.swift` and its property in `CroisquesseinSnapshot.swift`; its line in
-`ViewCatalog.swift`; new `Tests/Fixtures/state/sessions-live.json`; new
-`Tests/CroisquesseinUITests/SessionsViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Sessions row: item, account, elapsed, tokens, output tail, diffstat,
-lease state; Stop cleanly and Open worktree. The session's mark breathes (S-05) while the session is live and stops the
-moment it stops, so a still mark is a true statement. Lease state shows holding, waiting (with what for) or none, from
-S-23's capture. The tail is monospaced and short. Stop cleanly calls S-18's stop; Open worktree reveals the folder in
-Finder through an injected opener, so tests do not open Finder. Each row wears its account's hue.
-
-**Tests** in `SessionsViewModelTests.swift`, Swift Testing:
-- a row holds item, account, elapsed (from the snapshot's "now"), tokens, diffstat and lease state;
-- breathing is on for a running session and off for stopped, parked and finished ones;
-- a session waiting on a lease shows the waiting word and what it waits for;
-- Stop cleanly calls the clean stop for that session exactly once;
-- Open worktree calls the opener with that session's path;
-- the tail shows at most the configured lines; strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view sessions --state Tests/Fixtures/state/sessions-live.json --frames
-0,0.25,0.5,0.75,1`: the running row's mark breathing, the waiting row still.
-
-**Out of scope** The hand-off motion S-38; the menu's session count S-39.
 
 ### S-36 — The decision log
 

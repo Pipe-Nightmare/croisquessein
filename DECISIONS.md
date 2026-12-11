@@ -1277,6 +1277,50 @@ S-51 (lists the park); S-52 (requeue clears it); S-41 (`OutcomeAction` gains `ex
 
 **Reconsider** when Greg names a wait limit, or when S-42 wires S-37's `AccountChooser` into the resume's choice.
 
+
+## D-46 · How does S-23 tell a stuck session from one waiting on a lease, how often does it check, and where is a park kept? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** No progress is checked once a minute on the injected clock. "Tokens being spent"
+> means the session's running total has risen since the quiet period began, read from the stream as it comes
+> (`StreamParser.tokensSoFar`). A check that finds a lease held or waited on, or changed content, starts the quiet
+> period again. With no lease status command set there is no lease to wait on, so no progress may fire; a command
+> that fails, or content that cannot be read, never fires on that check. Thresholds and the command are stored as JSON
+> under `runaway.settings`, SPEC's 15 minutes and five repeats by default, with no Settings section yet. A runaway park
+> is a row of a new `parked` table holding the rule, what it saw, the account, the snapshot and the run folder; every
+> park is kept, and `Order.decide(_:currentVersion:parked:)` skips a parked item with `parked: <rule>`. A scenario's
+> `supervise` step runs its session under the monitor with the fake `lease-status` behind the command.
+
+**Context.** SPEC's no-progress rule names the quiet period and the lease exemption but not how often to look, what
+counts as tokens "being spent", or what a missing or failing lease command means. S-37 already parks by hand in
+`item_overrides`, a flag with no reason. The pickers that would read a park, `Dispatcher` and the unattended loop, are
+DISPATCH's (S-75 in flight in `Dispatch/**`) and S-42's, and S-23's **Owns** names no Settings section.
+
+**Options considered.** For no command: (1) no lease to wait on, so the rule can fire (chosen); (2) never fire without
+a command, which leaves a fresh install with no no-progress rule. For a failed reading: (a) skip that check (chosen);
+(b) treat it as no lease, which could stop a session that is waiting. For the park: (x) a table of its own (chosen);
+(y) S-37's `parked` flag, which keeps no rule, snapshot or history; (z) an S-41 `outcomes` row, as
+[D-45](#d-45--how-long-does-s-50s-item-wait-for-its-own-account-what-does-a-resume-count-and-where-does-a-park-go--unattended-agent-decision)
+does for S-50's hand-off limit, which has no place for the rule's detail or the snapshot. For the pickers: (A) `Order.decide` takes the parks
+and S-42 passes `Store.parkedReasons()` (chosen); (B) edit `Dispatcher` now, a file another lane holds in flight.
+
+**Reasons.** (1) keeps SPEC's rule working where no lease exists, and setting a command restores the exemption. (a)
+never stops a session on a reading Croisquessein could not make. (x) keeps everything S-51's inbox entry and S-52's
+Requeue need, and is undone by dropping a table. (A) keeps the change in S-23's files and the order, which is where
+eligibility is decided.
+
+**Consequences.** Parks now live in three places: S-37's hand parks, S-50's `outcomes` rows and this table; S-51
+reads all three. Until a lease status command is set, a session quiet for 15 minutes while spending tokens is stopped
+even if it is waiting on a lease outside Croisquessein's view. Until S-42 supervises the sessions it starts and passes
+the parks to the order, a session started by a drop or Dispatch is not watched, and S-37's Dispatch does not read a
+runaway park. The thresholds and command are changed only through the store until a Settings section is added.
+
+**Affected items.** S-23; S-24 (adds its rules to `RunawayMonitor` and parks through the same path); S-42 (supervises
+each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limit park can use the same table); S-51
+(lists parks in the inbox); S-52 (Requeue clears a park); S-57 (where the thresholds could be set).
+
+**Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.
+
 ## D-47 · What does S-75 record for a decision that is not an account choice, how does a drop read the accounts it did not use, and how are tier rules stored before S-48? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's

@@ -51,12 +51,18 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var configCommit: SourceCommit?
     /// The session's folder in the run folder, or nil when none was written.
     public var folder: String?
+    /// The strongest build lease or UI gate use the runaway monitor's checks saw (S-23): held,
+    /// waited on, none, or not read. Nil for a session no monitor watched.
+    public var lease: LeaseRecord?
+    /// The runaway rule that stopped the session, or nil when none did (S-23).
+    public var runaway: RunawayStop?
 
     public init(
         item: String, account: Provider, session: String? = nil, startedAt: Date, endedAt: Date, exit: ExitClass,
         receipt: String? = nil, traps: String = "", worktree: String, baseCommit: String? = nil, diffstat: String = "",
         tail: [String] = [], lastOutput: CapturedOutput? = nil, tokens: TokenCounts = .zero,
-        configCommit: SourceCommit? = nil, folder: String? = nil
+        configCommit: SourceCommit? = nil, folder: String? = nil, lease: LeaseRecord? = nil,
+        runaway: RunawayStop? = nil
     ) {
         self.item = item
         self.account = account
@@ -74,6 +80,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.tokens = tokens
         self.configCommit = configCommit
         self.folder = folder
+        self.lease = lease
+        self.runaway = runaway
     }
 
     /// Seconds from start to exit on the injected clock.
@@ -81,7 +89,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
-        case diffstat, tail, lastOutput, tokens, configCommit, folder
+        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway
     }
 
     /// Encodes `duration` too, so `session.json` shows it; decoding works it out again.
@@ -104,6 +112,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(tokens, forKey: .tokens)
         try container.encodeIfPresent(configCommit, forKey: .configCommit)
         try container.encodeIfPresent(folder, forKey: .folder)
+        try container.encodeIfPresent(lease, forKey: .lease)
+        try container.encodeIfPresent(runaway, forKey: .runaway)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -124,6 +134,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         tokens = try container.decodeIfPresent(TokenCounts.self, forKey: .tokens) ?? .zero
         configCommit = try container.decodeIfPresent(SourceCommit.self, forKey: .configCommit)
         folder = try container.decodeIfPresent(String.self, forKey: .folder)
+        lease = try container.decodeIfPresent(LeaseRecord.self, forKey: .lease)
+        runaway = try container.decodeIfPresent(RunawayStop.self, forKey: .runaway)
     }
 
     /// The record as `session.json` and the store hold it: pretty, sorted keys, ISO 8601 times.
