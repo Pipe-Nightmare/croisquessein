@@ -38,6 +38,8 @@ public final class MenuBarModel {
     public private(set) var environmentSettings = EnvironmentSettings()
     /// Settings → Runs, what a session's exit keeps (S-21).
     public private(set) var captureSettings = CaptureSettings()
+    /// Settings → Prompts (S-34).
+    public private(set) var promptSettings = PromptSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -120,6 +122,7 @@ public final class MenuBarModel {
             remoteCISettings = answer.remoteCISettings
             accountRules = answer.accountRules
             captureSettings = answer.captureSettings
+            promptSettings = answer.promptSettings
         }
     }
 
@@ -202,6 +205,13 @@ public final class MenuBarModel {
     public func setCaptureSettings(_ settings: CaptureSettings) -> Task<Void, Never> {
         captureSettings = settings
         return write(.setCaptureSettings(settings)) {}
+    }
+
+    /// Takes Settings → Prompts at once, then stores it (S-34).
+    @discardableResult
+    public func setPromptSettings(_ settings: PromptSettings) -> Task<Void, Never> {
+        promptSettings = settings
+        return write(.setPromptSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

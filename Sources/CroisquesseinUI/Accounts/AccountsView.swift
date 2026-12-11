@@ -22,6 +22,7 @@ public struct AccountsView: View {
             HStack(alignment: .top, spacing: Surfaces.gap) {
                 ForEach(model.cards) { card in
                     AccountCard(card: card, now: model.now)
+                        .accountDropTarget(card.provider, items: snapshot.queue.items) // S-34
                         .anchorPreference(key: AccountAnchorKey.self, value: .center) { [card.anchor: $0] }
                 }
                 // Beside the accounts, and publishing no anchor: nothing is dropped on it.

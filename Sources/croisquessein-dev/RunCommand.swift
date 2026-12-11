@@ -12,8 +12,9 @@ enum RunCommand {
         Prints one line per session (account, item and exit class), per worktree step and, after
         canary steps, per tool (configured, unconfigured with its reason, or due), per clean stop
         (its steps, exit class and whether the sibling survived), and per snapshot attempt, then
-        each snapshot ref's git log, one line per captured session and one per hand-off. A scenario with `capture`
-        writes its run folder to `runs/` beside the export. Exits 0
+        each snapshot ref's git log, one line per captured session, one per hand-off and one per drop,
+        then the decision log. A scenario with `capture` or `drop` steps writes its run folder to `runs/`
+        beside the export. Exits 0
         when the scenario ran, 1 when it could not, 64 on a usage error.
         """
 
@@ -92,6 +93,18 @@ enum RunCommand {
             print(
                 "\(handoff.step) \(bundle.item): hand-off \(handoff.count), \(bundle.from.displayName) "
                     + "(\(bundle.exitReason)) to \(bundle.to.displayName) from \(source), bundle runs/\(handoff.bundleFile)")
+        }
+        for drop in result.drops ?? [] {
+            if drop.outcome == "started" {
+                print(
+                    "\(drop.step): started in \(drop.worktree ?? "") on \(drop.branch ?? ""), "
+                        + "brief runs/\(drop.briefFile ?? "")")
+            } else {
+                print("\(drop.step): refused (\(drop.refusals.joined(separator: "; ")))")
+            }
+        }
+        for decision in result.decisions ?? [] {
+            print("decision: \(decision.line)")
         }
         for tool in result.config?.tools ?? [] {
             print("\(tool.provider.displayName): \(tool.status.rawValue)\(tool.reason.map { " (\($0))" } ?? "")")

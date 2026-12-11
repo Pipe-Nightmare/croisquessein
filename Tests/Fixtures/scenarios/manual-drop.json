@@ -1,0 +1,16 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "paused": ["claude-code"],
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}) in {repository}. The brief is {brief}."
+  },
+  "steps": [
+    { "drop": { "queue": "../queues/manual-drop.json", "item": "S-14", "account": "codex", "stream": "../streams/codex-resume.jsonl" } },
+    { "advance": 60 },
+    { "drop": { "queue": "../queues/manual-drop.json", "item": "S-14", "account": "codex", "stream": "../streams/codex-resume.jsonl" } },
+    { "drop": { "queue": "../queues/manual-drop.json", "item": "S-15", "account": "claude-code", "stream": "../streams/claude-complete.jsonl" } },
+    { "drop": { "queue": "../queues/manual-drop.json", "item": "D-90", "account": "codex", "stream": "../streams/codex-resume.jsonl" } }
+  ]
+}

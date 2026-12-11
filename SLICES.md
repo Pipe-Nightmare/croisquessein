@@ -149,7 +149,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-31~~ | The work source fills the queue | The fixture queue command's items and the decisions command's owed decisions appear in rank order, re-read at each item boundary, and a failing command shows its error | S-09 | 2026-12-10 | LOOP |
 | ~~S-32~~ | The board | The board capture pair shows the fixture queue in columns by class and lane, coloured by tier with status badges, and the focused item's dependency lines | S-04; S-31 | 2026-12-10 | INTERFACE |
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
-| S-34 | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | | DISPATCH |
+| ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
 | S-35 | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | | INTERFACE |
 | S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
 | S-37 | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | | DISPATCH |
@@ -256,41 +256,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Out of scope** Setting these per account from the card S-57.
 
 
-### S-34 — An item dropped on an account starts there
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`, `Dispatch/BriefWriter.swift`, `Dispatch/DecisionLog.swift`;
-new `Store/Migrations/M00xDecisions.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Sources/CroisquesseinUI/Accounts/AccountDropTarget.swift`; new
-`Sources/CroisquesseinUI/Settings/PromptSettingsSection.swift` (a prompt template per class) and its line in
-`SettingsView.swift`; new `Tests/Fixtures/scenarios/manual-drop.json`; new
-`Tests/CroisquesseinKitTests/DispatcherTests.swift`, `BriefWriterTests.swift`.
-
-**Context** [Manual dispatch](SPEC.md#work-model-and-dispatcher), with the account chosen by hand ([Phasing](SPEC.md#phasing)
-phase 2). Dispatching is: check the account's eligibility (S-28), create the worktree (S-19), write the brief, launch
-(S-16, S-17), take the lease in Croisquessein's store, and log the decision. The brief is the class's prompt template filled
-with the item (a setting; the reference setup's slice template would run `/do-slice <id>`), plus the previous receipt's
-traps for the same repository, unedited (S-21). A class with no template is refused, never guessed. Decision log
-entries read like SPEC's example ("S-14 → Codex, tier 1, …"); here the reason is "chosen by hand". Dropping on an
-account that may not take work shows its reasons and starts nothing. Every decision is stored and written to the run
-folder.
-
-**Tests** Swift Testing, with fake CLIs and `TempRepo`:
-- `DispatcherTests.swift`: dropping an item on Codex creates its worktree, launches the fake Codex there and logs
-  "→ Codex, chosen by hand";
-- a drop on a paused, unconfigured or cooling account starts nothing and returns its reasons;
-- the same item cannot be dispatched twice while its lease is held;
-- `BriefWriterTests.swift`: the brief is the class's template filled with the item, and carries the previous traps
-  verbatim; a class with no template is refused with that reason.
-The drag gesture itself cannot be unit-tested; the drop maps to `Dispatcher.dispatch(item:account:reason:)`, which
-is tested, and the demonstration covers the gesture.
-
-**Demonstrate** A scenario run of `manual-drop`: the export shows the worktree, the brief, the launch and the log line.
-In the running app with fixtures configured, drag a card onto Codex's. Acceptance note: Greg dispatches a real item by
-hand to each account (F-11's acceptance, with S-37).
-
-**Out of scope** Croisquessein choosing the account S-37; the decision log view S-36.
 
 ### S-35 — Live sessions breathe
 

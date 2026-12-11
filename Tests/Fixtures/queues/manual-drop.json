@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "D-90",
+      "title": "Which watcher interval is the default?",
+      "repository": "example/alpha",
+      "class": 0,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "landing": "origin/master",
+      "brief": "DECISIONS.md#d-90"
+    },
+    {
+      "id": "S-14",
+      "title": "The watcher snapshots every few minutes",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-14",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-15",
+      "title": "The Config view",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "INTERFACE",
+      "tier": 2,
+      "waitsOnItems": ["S-14"],
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-15",
+      "skill": "do-slice"
+    }
+  ]
+}
