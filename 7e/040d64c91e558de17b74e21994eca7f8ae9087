@@ -1,0 +1,19 @@
+LANES.md
+  s_7071a06b1f6303::t_6b5eb5aea95338 15,29-31,182-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7e040d64c91e558de17b74e21994eca7f8ae9087",
+  "prompts": {},
+  "sessions": {
+    "s_7071a06b1f6303": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_472e9fcf-e0d9-46bf-8990-447802248803",
+        "model": "amazon-bedrock/global.anthropic.claude-opus-5-5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
