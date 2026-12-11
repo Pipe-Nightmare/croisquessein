@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "now": "2026-12-11T10:00:00Z",
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": false
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-11T09:58:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-11T09:58:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 97,
+              "resetsAt": "2026-12-11T12:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 58,
+              "resetsAt": "2026-12-14T09:00:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-11T09:59:00Z",
+          "until": "2026-12-11T12:00:00Z",
+          "basis": "stated"
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-11T09:55:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-11T09:55:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 24,
+              "resetsAt": "2026-12-11T13:30:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-11T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-11T08:02:00Z"
+      }
+    ]
+  },
+  "queue": {
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-11T09:50:00Z"
+    },
+    "items": [
+      {
+        "id": "S-44",
+        "title": "The up-front gate and milestone digests",
+        "repository": "example/alpha",
+        "class": 3,
+        "version": "v1.0.0",
+        "lane": "LOOP",
+        "tier": 2,
+          "brief": "SLICES.md#s-44",
+        "landing": "origin/master"
+      }
+    ]
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "S-44",
+        "provider": "claude-code",
+        "status": "running",
+        "startedAt": "2026-12-11T09:14:00Z",
+        "tokens": 214880,
+        "tail": [
+          "Editing Sources/CroisquesseinKit/Loop/Milestones.swift",
+          "limit reached: resets at 12:00",
+          "handing off to Codex from refs/croisquessein/S-44"
+        ],
+        "diffstat": {
+          "files": 3,
+          "insertions": 121,
+          "deletions": 9
+        },
+        "worktree": "/Users/example/Worktrees/croisquessein/feat-s-44-gate-and-digests",
+        "handoff": {
+          "to": "codex",
+          "state": "travelling",
+          "startedAt": "2026-12-11T09:59:59Z"
+        }
+      }
+    ]
+  }
+}
