@@ -1,0 +1,68 @@
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 1302-1338,1344,1379
+App/Croisquessein/Assets.xcassets/MenuBarGlyphAttention.imageset/MenuBarGlyphAttention.svg
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-8
+Sources/CroisquesseinUI/MenuBar/MenuBarContent.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 13-14,20,27,38-51,148-212,258-323
+  s_bfb6fda0a9194a::t_2faf2e5542a266 324
+Sources/CroisquesseinUI/Resources/MenuBar.xcstrings
+  s_bfb6fda0a9194a::t_387a34381cac4b 4-255,760-795,832-867,904-975,1084-1209,1246-1389
+App/Croisquessein/Assets.xcassets/MenuBarGlyphCooling.imageset/MenuBarGlyphCooling.svg
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-7
+App/Croisquessein/Assets.xcassets/MenuBarGlyphRunning.imageset/Contents.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-16
+App/Croisquessein/Assets.xcassets/MenuBarGlyphCooling.imageset/Contents.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-16
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 241-264
+Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 29-30,35-36,45,56,71,83
+SLICES.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 157
+DECISIONS.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 1063-1104
+Tests/Fixtures/state/menubar-cooling.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-97
+ROADMAP.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 33
+Sources/CroisquesseinKit/Snapshot/SessionsState.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-58
+Tests/Fixtures/state/menubar-idle.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-76
+Sources/CroisquesseinUI/MenuBar/MenuBarIconState.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-224
+Tests/CroisquesseinUITests/MenuBarTests.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 127-336
+Tests/Fixtures/state/menubar-attention.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-91
+App/Croisquessein/Assets.xcassets/MenuBarGlyphRunning.imageset/MenuBarGlyphRunning.svg
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-7
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 793
+App/Croisquessein/CroisquesseinApp.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 23-34
+LANES.md
+  s_bfb6fda0a9194a::t_387a34381cac4b 48-49,59
+Tests/Fixtures/state/menubar-running.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-95
+Sources/CroisquesseinUI/Capture/ViewCatalog.swift
+  s_bfb6fda0a9194a::t_387a34381cac4b 47
+App/Croisquessein/Assets.xcassets/MenuBarGlyphAttention.imageset/Contents.json
+  s_bfb6fda0a9194a::t_387a34381cac4b 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5937fdfa7fa4a17fab717baf77c1130737bc9b83",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
