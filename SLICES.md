@@ -151,7 +151,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
 | ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
 | ~~S-35~~ | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | 2026-12-11 | INTERFACE |
-| S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
+| ~~S-36~~ | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | 2026-12-11 | INTERFACE |
 | ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
 | S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
@@ -256,33 +256,6 @@ unset, and read "not set" wherever rules are shown; do not invent numbers. Every
 **Out of scope** Setting these per account from the card S-57.
 
 
-
-### S-36 — The decision log
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/DecisionLog/DecisionLogView.swift`, `DecisionLog/DecisionLogViewModel.swift`,
-`Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings`; new `Sources/CroisquesseinUI/Navigation.swift` (the selection model
-shared by views); its line in `ViewCatalog.swift`; new `Tests/Fixtures/state/decisions-run.json`; new
-`Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Decision log row: every decision and its reason, filterable by run, item
-and account, with a jump to the item or session. The log is S-34's `DecisionLog`; this view never rewrites a reason,
-because the log is the record ("every decision logged" is F-12's acceptance). Newest first. Jumping uses a small
-navigation model (selected view and item) in `Navigation.swift`, which later views reuse rather than each inventing
-their own. Monospaced detail style for item IDs and times, body for reasons.
-
-**Tests** in `DecisionLogViewModelTests.swift`, Swift Testing:
-- entries are newest first and each reason is shown verbatim;
-- filtering by run, by item and by account each keeps exactly the matching entries, and filters combine;
-- choosing an entry sets the navigation model to the Board with that item selected;
-- an empty log, and a filter matching nothing, each give their own empty state;
-- strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view decisions --state Tests/Fixtures/state/decisions-run.json`, unfiltered and
-filtered to one account.
-
-**Out of scope** Writing decisions is S-34's and S-42's.
 
 ### S-38 — A hand-off travels between account cards
 

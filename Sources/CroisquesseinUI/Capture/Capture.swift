@@ -16,14 +16,16 @@ public struct CaptureResult: Equatable, Sendable {
 /// `croisquessein-dev capture`: draws one catalog view from a state file into a PNG, headless.
 ///
 ///     capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]
-///             [--frames 0,0.25,0.5,0.75,1] [--focus <item>]
+///             [--frames 0,0.25,0.5,0.75,1] [--focus <item>] [--filter run=<run>,item=<item>,account=<account>]
 ///
 /// The PNG is `<dir>/<name>-<appearance>.png`, `--size` points (1280 × 800 unless given) at
 /// `Renderer.scale`. With `--frames`, the view is drawn once per phase, with its `motionPhase`
 /// set to it, into `<name>-<appearance>-<phase>.png`, and the frames are laid side by side into
 /// `<name>-<appearance>-strip.png`, instead. `--focus` draws the item with that id as hovered,
-/// since a capture has no pointer; it must name an item in the state file's queue. Nothing is
-/// written unless the capture succeeds.
+/// since a capture has no pointer; it must name an item in the state file's queue. `--filter`
+/// draws the decision log with those filters set (S-36), since a capture has no menus: any of
+/// `run`, `item` and `account` (`claude-code` or `codex`), comma-separated. Nothing is written
+/// unless the capture succeeds.
 @MainActor
 public enum Capture {
     /// Exit statuses, following `sysexits.h` where one fits.
@@ -43,7 +45,7 @@ public enum Capture {
 
     public static let usage =
         "usage: croisquessein-dev capture --view <name> --state <json> --appearance light|dark --out <dir> [--size WxH]"
-        + " [--frames <phase>,<phase>,...] [--focus <item>]"
+        + " [--frames <phase>,<phase>,...] [--focus <item>] [--filter run=<run>,item=<item>,account=<account>]"
 
     /// The file a capture of `view` in `appearance` is written to, inside `folder`.
     public static func fileURL(view: String, appearance: CaptureAppearance, in folder: URL) -> URL {
@@ -68,16 +70,19 @@ public enum Capture {
         return text == "-0" ? "0" : text
     }
 
-    /// Draws the catalog view `name` from `snapshot`, its motion at `phase` when one is given and
-    /// the item `focus` as hovered. Nil when the catalog has no such view.
+    /// Draws the catalog view `name` from `snapshot`, its motion at `phase` when one is given,
+    /// the item `focus` as hovered and the decision log with `filter` set. Nil when the catalog has
+    /// no such view.
     public static func render(
         view name: String, snapshot: CroisquesseinSnapshot, appearance: CaptureAppearance,
-        size: CGSize = Renderer.defaultSize, phase: Double? = nil, focus: String? = nil
+        size: CGSize = Renderer.defaultSize, phase: Double? = nil, focus: String? = nil,
+        filter: DecisionLogFilter = .none
     ) -> CaptureBitmap? {
         guard let entry = ViewCatalog.entry(named: name) else { return nil }
         let view = entry.makeView(snapshot)
             .environment(\.drawsForCapture, true)
             .environment(\.focusedItem, focus)
+            .environment(\.decisionLogFilter, filter)
         guard let phase else { return Renderer.render(view, size: size, appearance: appearance) }
         return Renderer.render(view.environment(\.motionPhase, phase), size: size, appearance: appearance)
     }
@@ -116,7 +121,7 @@ public enum Capture {
         }
 
         guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
-                                  size: request.size, focus: request.focus),
+                                  size: request.size, focus: request.focus, filter: request.filter),
               let png = bitmap.pngData()
         else {
             return failure(Status.renderFailed, "could not render view '\(request.view)'")
@@ -139,7 +144,8 @@ public enum Capture {
         var bitmaps: [CaptureBitmap] = []
         for phase in phases {
             guard let bitmap = render(view: request.view, snapshot: snapshot, appearance: request.appearance,
-                                      size: request.size, phase: phase, focus: request.focus),
+                                      size: request.size, phase: phase, focus: request.focus,
+                                      filter: request.filter),
                   let png = bitmap.pngData()
             else {
                 return failure(Status.renderFailed,
@@ -199,6 +205,8 @@ struct Request: Equatable {
     var frames: [Double]?
     /// The item `--focus` draws as hovered, or nil.
     var focus: String?
+    /// The decision log's filters `--filter` sets; none by default.
+    var filter: DecisionLogFilter = .none
 
     struct Problem: Error, Equatable {
         let message: String
@@ -208,7 +216,7 @@ struct Request: Equatable {
         var values: [String: String] = [:]
         var rest = arguments[...]
         let required = ["--view", "--state", "--appearance", "--out"]
-        let known = required + ["--size", "--frames", "--focus"]
+        let known = required + ["--size", "--frames", "--focus", "--filter"]
         while let flag = rest.popFirst() {
             guard known.contains(flag) else { return .failure(Problem(message: "unknown argument '\(flag)'")) }
             guard let value = rest.popFirst() else { return .failure(Problem(message: "\(flag) needs a value")) }
@@ -244,6 +252,14 @@ struct Request: Equatable {
             guard !id.isEmpty else { return .failure(Problem(message: "--focus needs an item id")) }
             focus = id
         }
+        var filter = DecisionLogFilter.none
+        if let text = values["--filter"] {
+            guard let parsed = parseFilter(text) else {
+                return .failure(Problem(
+                    message: "--filter must be run=<run>, item=<item> or account=claude-code|codex, comma-separated"))
+            }
+            filter = parsed
+        }
         return .success(Request(
             view: values["--view"]!,
             state: URL(fileURLWithPath: values["--state"]!),
@@ -251,7 +267,31 @@ struct Request: Equatable {
             out: URL(fileURLWithPath: values["--out"]!, isDirectory: true),
             size: size,
             frames: frames,
-            focus: focus))
+            focus: focus,
+            filter: filter))
+    }
+
+    /// The filters in `text`: `key=value` pairs, comma-separated, each key once. Nil when any part
+    /// is not one, names another key, or names an account that is not a provider.
+    static func parseFilter(_ text: String) -> DecisionLogFilter? {
+        var filter = DecisionLogFilter.none
+        var seen: Set<String> = []
+        for part in text.split(separator: ",", omittingEmptySubsequences: false) {
+            let pair = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { return nil }
+            let key = pair[0].trimmingCharacters(in: .whitespaces)
+            let value = pair[1].trimmingCharacters(in: .whitespaces)
+            guard !value.isEmpty, seen.insert(key).inserted else { return nil }
+            switch key {
+            case "run": filter.run = value
+            case "item": filter.item = value
+            case "account":
+                guard let provider = Provider(rawValue: value) else { return nil }
+                filter.account = provider
+            default: return nil
+            }
+        }
+        return filter
     }
 
     /// The phases in `text`: comma-separated numbers from 0 to 1, no two with the same frame

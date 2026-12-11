@@ -3,10 +3,11 @@ import CroisquesseinKit
 import SwiftUI
 
 /// The main window: a split view whose sidebar lists the catalog's main views and whose detail
-/// shows the chosen one, or the empty window's line while there is none.
+/// shows the chosen one, or the empty window's line while there is none. The selection is the
+/// window's `Navigation` (S-36), which its views read to jump from one to another.
 public struct MainWindow: View {
     public let snapshot: CroisquesseinSnapshot
-    @State private var selection: String?
+    @State private var navigation = Navigation()
 
     /// The sidebar column's width, shared with the capture body so both draw the same window.
     static let sidebarWidth: CGFloat = 220
@@ -17,13 +18,14 @@ public struct MainWindow: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(ViewCatalog.mainViews, selection: $selection) { entry in
+            List(ViewCatalog.mainViews, selection: $navigation.view) { entry in
                 SidebarRow(entry: entry)
             }
             .navigationSplitViewColumnWidth(Self.sidebarWidth)
         } detail: {
-            Detail(snapshot: snapshot, selection: selection)
+            Detail(snapshot: snapshot, selection: navigation.view)
         }
+        .environment(\.navigation, navigation)
     }
 
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its

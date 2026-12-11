@@ -128,7 +128,9 @@ exits 64. A view with motion reads `motionPhase` and asks `Motion` for its value
 ([DESIGN.md](DESIGN.md#motion)); a plain capture draws every motion at rest (phase 1).
 
 `--focus <item>` draws the item with that id as hovered, since a capture has no pointer; the
-board shows that item's dependency lines. An id not in the state file's queue exits 64. While
+board shows that item's dependency lines. An id not in the state file's queue exits 64.
+`--filter account=codex` draws the decision log with that filter set, since a capture has no menus; it takes `run=`,
+`item=` and `account=`, comma-separated, and anything else exits 64. While
 `Capture` draws, the environment's `drawsForCapture` is true, so a view that scrolls in the
 window (the board) lays its content out in plain stacks instead. A state file's optional `now`
 (ISO 8601) is the moment it describes: views compute ages and countdowns from it, never from
