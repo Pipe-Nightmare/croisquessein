@@ -70,6 +70,9 @@ public struct ClaudeStreamParser: StreamParser {
         guard !messageUsage.isEmpty else { return [] }
         return [.tokens(messageUsage.values.reduce(.zero, +))]
     }
+    /// The tokens so far, summed as `finish()` sums them: the last result's, or every assistant
+    /// message's so far (S-23).
+    public var tokensSoFar: TokenCounts { resultTokens ?? messageUsage.values.reduce(.zero, +) }
 
     // MARK: - Line types
 

@@ -527,6 +527,70 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/stop-stubbor
 
 prints `stop S-920: interrupt, grace period passed, verification stop (stopped), kill; killed; sibling still running`.
 
+## Lease status
+
+The lease status adapter (`Sources/CroisquesseinKit/Adapters/LeaseStatusAdapter.swift`) reads whether a session's
+worktree holds or waits on a build lease or UI gate, read only: it never takes, renews or releases one. Runaway
+detection (`Sources/CroisquesseinKit/Safety/`, [SPEC.md → Safety](../SPEC.md#safety)) asks it at every no-progress
+check, because a lease wait can rightly last hours. The reference setup's `build-lease-status.sh` sits behind a small
+wrapper on the maintainer's machine that prints the JSON below; that wrapper is not this repository's code.
+
+| | |
+| --- | --- |
+| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, stored with the two thresholds as JSON under `runaway.settings` in the `settings` table (no Settings section edits it yet, [D-46](../DECISIONS.md)). `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
+| **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
+| **When** | At every no-progress check, once a minute on the injected clock, while the session runs |
+| **Output** | `none`, `waited on` or `held`, with the leases read; or `failed: <reason>` |
+
+**Output.** One JSON object on standard output:
+
+```json
+{
+  "format": 1,
+  "leases": [
+    { "kind": "build", "state": "holding", "label": "S-931", "since": "2026-12-10T12:05:00Z" },
+    { "kind": "ui-gate", "state": "waiting", "label": "S-931" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `format` | yes | `1`. A newer format is refused whole |
+| `leases` | yes | Every lease the worktree holds or waits on; empty when it is idle |
+| `kind` | yes | What the lease guards, such as `build` or `ui-gate`. Every kind counts alike |
+| `state` | yes | `holding` or `waiting` |
+| `label`, `since` | no | The label the worker gave the lease, and when it was taken or the wait began, ISO 8601 |
+
+- **Held beats waited on, which beats none.** A reading's use is the strongest of its leases. The session record
+  keeps the strongest use any check saw, with that reading's leases and time, or `not read` when no check read one.
+- **A misread lease never stops a session.** A non-zero exit, a signal, the time limit, output that is not this JSON
+  or any lease it cannot read makes the reading `failed`, and no-progress does not fire on that check.
+
+**Runaway detection.** `RunawayMonitor` reads a session's events through the repetition rule (the same tool call,
+name and arguments, more than the repeat limit times in a row, default 5) and, once a
+minute, checks no progress: the worktree's snapshot tree unchanged for the quiet period (default 15 minutes) while
+the session's tokens rise, with no lease held or waited on. A check that finds a lease in use, or changed content,
+starts the quiet period again. When a rule fires, the session is stopped cleanly (above), captured on exit with the
+rule and lease use, snapshotted, logged and parked in the store's `parked` table; the order skips a parked item with
+`parked: <rule>` until a human acts ([D-46](../DECISIONS.md)).
+
+**Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
+and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
+([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#lease-status-command)). The fixtures in
+`Tests/Fixtures/leases/` are `idle.json`, `waiting.json` (a build lease waited on) and `holding.json` (a build lease
+held and a UI gate waited on). A scenario's `supervise` step runs its session under runaway detection, with its
+`runaway.lease` fixture behind the fake command:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-repeat.json --export <tmp>/out.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/lease-wait.json --export <tmp>/out.json
+```
+
+The first export's `runaways` shows the session stopped at its sixth identical call, `repetition` named, exit
+`killed` and `S-930` parked and skipped; the second shows twenty checks reading `waited on`, nothing fired and the
+session still running at 20 minutes.
+
 ## Environment
 
 `EnvironmentPolicy` (`Sources/CroisquesseinKit/Adapters/EnvironmentPolicy.swift`) is what a session's CLI may see
@@ -921,7 +985,7 @@ failing command throws `OutcomeError.mergeQueue`, changing nothing.
 
 **Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
 `OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
-time). A repair item lives in Croisquessein's store, never in a tracker. `M012Held`: a `held_results` row per
+time). A repair item lives in Croisquessein's store, never in a tracker. `M013Held`: a `held_results` row per
 repository and item (branch, worktree, commits and paths as JSON arrays, time); a later held result for the item
 replaces it.
 
