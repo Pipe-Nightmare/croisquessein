@@ -40,7 +40,7 @@ the views that use them.
 | Pull request landings | F-20; A pull request followed on the forge until merged, confirmed by its merge commit on `origin/master`; a cancelled check or a branch behind updated through the forge; failures made repair items. | F-20: 0/2 slices; open: S-67, S-68; acceptance: not-required |
 | Remote CI capacity | F-21; The account's running and queued CI jobs read per runner kind, new work held while the queue is saturated, each pull request's runner wait recorded, and remote CI shown beside the accounts. | F-21: 2/3 slices; open: S-70; acceptance: not-required |
 | Held results | F-22; Tracker-only results held instead of landed one by one, combined onto one branch at a milestone, and landed by one tier-1 item. | F-22: 0/2 slices; open: S-73, S-74; acceptance: not-required |
-| Replay | F-23; Every decision records its inputs, and a past run replays against changed settings, listing each decision that would differ. | F-23: 0/2 slices; open: S-75, S-76; acceptance: not-required |
+| Replay | F-23; Every decision records its inputs, and a past run replays against changed settings, listing each decision that would differ. | F-23: 1/2 slices; open: S-76; acceptance: not-required |
 
 ## v1.1.0 — More providers
 

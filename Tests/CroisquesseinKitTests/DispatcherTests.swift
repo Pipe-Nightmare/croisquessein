@@ -129,7 +129,8 @@ private struct Bench {
         #expect(started.decision.line.hasSuffix("→ Codex, chosen by hand"))
         #expect(started.decision == Decision(
             at: noon, run: "run-20261210T120000Z", item: "S-34", repository: "example/alpha", account: .codex,
-            reason: "chosen by hand"))
+            reason: "chosen by hand", inputs: started.decision.inputs))
+        #expect(started.decision.inputs?.mode == .byHand)
         #expect(try await bench.store.decisions() == [started.decision])
         #expect(try DecisionLog.read(runFolder: bench.runFolder.url) == [started.decision])
         let line = try String(contentsOf: bench.runFolder.url.appendingPathComponent("decisions.jsonl"), encoding: .utf8)
