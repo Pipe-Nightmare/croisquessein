@@ -87,6 +87,11 @@ import Foundation
 /// hand. The export's `dispatches` holds each Dispatch's outcome, and `bestAccount` the best
 /// account now after the last step.
 ///
+/// A `resume` step (S-50, `ResumeScenario.swift`), after a captured `run` or `handoff` step, asks
+/// the resume policy where and when the item resumes, given the step's account states. A resume
+/// then hands the item off as a `handoff` step does; a wait or a park launches nothing. The
+/// export's `resumes` holds each decision and what the item kept.
+///
 /// A `supervise` step (S-23) launches the scenario's session in its item's worktree, made by an
 /// earlier `worktree` step, under runaway detection with the scenario's `runaway` settings, the
 /// fake `lease-status` in `bin` printing the `runaway.lease` fixture. Once the session's first
@@ -125,6 +130,8 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var tier: TierStep?
         /// Parks or unparks a queue row by hand (S-37).
         public var park: ParkStep?
+        /// Decides where and when the stopped item resumes (S-50).
+        public var resume: ResumeStep?
         /// Runs the scenario's session under runaway detection for this many seconds (S-23).
         public var supervise: Double?
         public init(
@@ -132,7 +139,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
-            tier: TierStep? = nil, park: ParkStep? = nil,
+            tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil,
             supervise: Double? = nil
         ) {
             self.advance = advance
@@ -154,6 +161,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.dispatch = dispatch
             self.tier = tier
             self.park = park
+            self.resume = resume
         }
     }
 
@@ -432,6 +440,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var outcomes: [OutcomeStepRecord]? = nil
     /// The repair items the merge queue's rejections made (S-41). Absent without an `outcomes` step.
     public var repairs: [RepairItem]? = nil
+    /// Each `resume` step's decision (S-50). Absent when the scenario has none.
+    public var resumes: [ResumeStepRecord]? = nil
 
     /// Each `drop` step (S-34). Absent when the scenario has none.
     public var drops: [DropStepRecord]? = nil
@@ -652,6 +662,7 @@ public struct ScenarioRunner: Sendable {
         var captures: [ScenarioExport.CaptureStepRecord] = []
         var captureStore: Store?
         var handoffs: [ScenarioExport.HandoffStepRecord] = []
+        var resumes: [ScenarioExport.ResumeStepRecord] = []
         var outcomes: [ScenarioExport.OutcomeStepRecord]?
         var repairs: [RepairItem]?
         var capacityLog: [ScenarioExport.CapacityStepRecord] = []
@@ -674,9 +685,25 @@ public struct ScenarioRunner: Sendable {
                 step.advance != nil, step.run != nil, step.worktree != nil, step.landed != nil, step.canary != nil,
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
-                step.dispatch != nil, step.tier != nil, step.park != nil, step.supervise != nil,
+                step.dispatch != nil, step.tier != nil, step.park != nil,
+                step.resume != nil, step.supervise != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
+            // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
+            var resumed: Scenario.HandoffStep?
+            if let resume = step.resume {
+                let label = "resume"
+                steps.append(.init(step: label, clock: clock.now))
+                guard let item = scenario.item, let captureStore,
+                      let previous = captures.last(where: { $0.stored.item == item })?.stored
+                else { throw ScenarioError.nothingToHandOff(index: index) }
+                let decided = try await ResumeScenario.decide(
+                    resume, item: item, stopped: previous, store: captureStore,
+                    git: repository?.git ?? Git(environment: Git.environment(home: home)), clock: clock, folder: folder,
+                    label: label)
+                resumes.append(decided.record)
+                resumed = decided.handoff
+            }
             if let seconds = step.advance {
                 clock.advance(by: seconds)
                 steps.append(.init(step: "advance \(Self.format(seconds))s", clock: clock.now))
@@ -816,7 +843,7 @@ public struct ScenarioRunner: Sendable {
                 }
                 await remoteCI?.update(RemoteCISettings(command: command))
                 await remoteCI?.refresh()
-            } else if let handoff = step.handoff {
+            } else if let handoff = step.handoff ?? resumed {
                 let label = "handoff \(handoff.account.rawValue)"
                 steps.append(.init(step: label, clock: clock.now))
                 guard let item = scenario.item, let settings = scenario.capture, let captureStore,
@@ -939,6 +966,8 @@ public struct ScenarioRunner: Sendable {
                 }
                 record.lease = try await repository.manager.store.liveLease(item: item.id, repository: item.repository)
                 drops.append(record)
+            } else if step.resume != nil {
+                // A wait or a park: decided above, nothing launched.
             } else if let outcomesStep = step.outcomes {
                 steps.append(.init(step: "outcomes", clock: clock.now))
                 if repository == nil {
@@ -1094,6 +1123,7 @@ public struct ScenarioRunner: Sendable {
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
             capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs,
+            resumes: resumes.isEmpty ? nil : resumes,
             drops: drops.isEmpty ? nil : drops,
             decisions: drops.isEmpty && dispatcherUsed == nil
                 ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),

@@ -50,6 +50,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setOutcomeSettings(OutcomeSettings)
     /// Settings → Account order: each account's place in the cost order (S-37).
     case setAccountOrder(AccountOrder)
+    /// Settings → Runs: the resume wait limit and hand-off limit (S-50).
+    case setResumeSettings(ResumeSettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -99,6 +101,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var outcomeSettings: OutcomeSettings
     /// Settings → Account order (S-37).
     public var accountOrder: AccountOrder
+    /// Settings → Runs, when a stopped item resumes (S-50).
+    public var resumeSettings: ResumeSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -108,7 +112,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
-        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard
+        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
+        resumeSettings: ResumeSettings = ResumeSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -128,6 +133,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.promptSettings = promptSettings
         self.outcomeSettings = outcomeSettings
         self.accountOrder = accountOrder
+        self.resumeSettings = resumeSettings
     }
 }
 
