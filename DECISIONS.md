@@ -1276,3 +1276,43 @@ text S-51 will show.
 S-51 (lists the park); S-52 (requeue clears it); S-41 (`OutcomeAction` gains `exit` for a stopped session).
 
 **Reconsider** when Greg names a wait limit, or when S-42 wires S-37's `AccountChooser` into the resume's choice.
+
+## D-48 · How does S-42's unattended run pick, wait and stop, and where do its outcomes and stops go while the decision log is S-75's? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The run is `UnattendedRun` in `Loop/RunLoop.swift`, as Foundation already has a
+> `RunLoop`. At each boundary it takes the first row the order makes eligible that it has not taken or passed over this
+> run, holds no live lease, is not parked by hand and whose latest outcome step is none or `failed landing`. A count
+> bound counts items started. A row Dispatch refuses is passed over for the rest of the run; a row no account may take
+> waits for the earliest reset, or the wall-clock bound when that comes first; with no known reset the run stops (`no
+> account`), and with no row left it stops (`nothing eligible`). Only a `limit reached` exit asks the resume policy
+> (S-50); every other exit goes to S-41's outcomes. Dispatches and waits are in the decision log as S-34 and S-37 write
+> them; each item's hand-offs and outcome, and the stop, are in the run folder's `ledger.jsonl` and the store's `runs`
+> and `run_items`, not yet in the decision log. [B-02](ISSUES.md) adds `outcome`, `resume` and `stop` decisions once
+> S-75 has landed.
+
+**Context.** S-42's brief asks for every dispatch, outcome and stop in the decision log, but `Decision.Kind` lives in
+`Dispatch/DecisionLog.swift`, which DISPATCH holds and S-75 (PR #40) is changing; LANES.md lets S-42 take it only when
+no DISPATCH slice touching it is in flight. S-75 in turn waits for S-42, the lower ID, on the `Schema.swift` and
+`docs/ADAPTERS.md` hubs. The brief does not say which rows a run takes again, what a refused row does, how a count is
+counted, or what happens when no account may take the next row; S-43 owns every stop but the bound.
+
+**Options considered.** For the decision log: (1) the run's own ledger now, with a follow-up for the three decision
+kinds once S-75 lands (chosen); (2) wait for S-75, which waits for S-42, so neither lands; (3) log outcomes and stops
+under an existing kind such as `dispatch` with no account, which misreads in S-36's view and S-76's replay. For a
+refused row: (a) pass it over for the run (chosen); (b) stop the run, which one missing template would end. For no
+account: (x) wait for S-30's earliest reset, as SPEC.md's reset-aware scheduling says (chosen), stopping only when
+none is known; (y) stop at once, which S-43's wait would undo.
+
+**Reasons.** (1) keeps both slices moving and changes no other lane's file; every outcome and stop is still written,
+with its reason, beside the run's briefs and receipts. (a) and (x) keep an unattended run going as long as there is
+work an account may take, and the bound is still checked at every boundary.
+
+**Consequences.** Until B-02, S-36's decision log view shows a run's dispatches and waits but not its outcomes and
+stops; the ledger and the store hold them. A row that fails its landing may be taken again in a later run. The app
+does not start a run yet: the run control is S-45's.
+
+**Affected items.** S-42; B-02 (the decision kinds); S-75 (lands after S-42); S-43 (stop conditions and the wait on
+nothing eligible); S-46 (a second worker); S-36 (shows the log); S-45 (starts a run).
+
+**Reconsider** when S-75 lands (B-02), or when Greg wants a refused row to stop a run.

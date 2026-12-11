@@ -87,6 +87,10 @@ import Foundation
 /// hand. The export's `dispatches` holds each Dispatch's outcome, and `bestAccount` the best
 /// account now after the last step.
 ///
+/// An `unattended` step (S-42, `UnattendedScenario.swift`) runs `UnattendedRun` over a queue file
+/// in the scratch repository to its bound, on the same bench as `dispatch` steps, with scripted
+/// usage at each boundary. The export's `unattended` holds each run's items, stop, ledger and files.
+///
 /// A `resume` step (S-50, `ResumeScenario.swift`), after a captured `run` or `handoff` step, asks
 /// the resume policy where and when the item resumes, given the step's account states. A resume
 /// then hands the item off as a `handoff` step does; a wait or a park launches nothing. The
@@ -125,12 +129,14 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var park: ParkStep?
         /// Decides where and when the stopped item resumes (S-50).
         public var resume: ResumeStep?
+        /// Runs an unattended run to its bound (S-42).
+        public var unattended: UnattendedStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
-            tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil
+            tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil, unattended: UnattendedStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -151,6 +157,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.tier = tier
             self.park = park
             self.resume = resume
+            self.unattended = unattended
         }
     }
 
@@ -426,6 +433,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// The best account now after the last step (S-37): Dispatch's pick for the queue's next
     /// eligible row that is not parked. Absent with no `dispatch` step, or when it is none.
     public var bestAccount: Provider? = nil
+    /// Each `unattended` step's run (S-42). Absent when the scenario has none.
+    public var unattended: [UnattendedStepRecord]? = nil
 
     /// A `dispatch` step's result (S-37).
     public struct DispatchStepRecord: Codable, Equatable, Sendable {
@@ -545,7 +554,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier and park"
+                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume and unattended"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -624,6 +633,7 @@ public struct ScenarioRunner: Sendable {
         var dropBench: (ledger: Ledger, source: WorkSource)?
         var dispatches: [ScenarioExport.DispatchStepRecord] = []
         var dispatcherUsed: Dispatcher?
+        var unattended: [ScenarioExport.UnattendedStepRecord] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
@@ -631,7 +641,7 @@ public struct ScenarioRunner: Sendable {
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
-                step.resume != nil,
+                step.resume != nil, step.unattended != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -890,6 +900,47 @@ public struct ScenarioRunner: Sendable {
                 drops.append(record)
             } else if step.resume != nil {
                 // A wait or a park: decided above, nothing launched.
+            } else if let run = step.unattended {
+                let label = "unattended \(run.bound)"
+                steps.append(.init(step: label, clock: clock.now))
+                if repository == nil {
+                    repository = try await ScratchRepository.make(in: scratch, clock: clock)
+                }
+                guard let repository else { continue }
+                if dropBench == nil {
+                    dropBench = try await Self.dropBench(scenario, store: repository.manager.store, runner: runner,
+                                                         clock: clock, home: home)
+                }
+                guard let (_, source) = dropBench else { continue }
+                let command = [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent("queue"),
+                               folder.appendingPathComponent(run.queue)]
+                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                    .joined(separator: " ")
+                await source.update(WorkSourceSettings(queueCommand: command))
+                var adapters: [any AgentAdapter] = []
+                for (name, stream) in run.streams.sorted(by: { $0.key < $1.key }) {
+                    guard let provider = Provider(rawValue: name) else { continue }
+                    var next = scenario
+                    next.account = provider
+                    next.stream = stream
+                    next.prompt = scenario.prompt ?? ""
+                    let (adapter, _) = try self.adapter(
+                        for: next, folder: folder, home: home, clock: clock, timeZone: timeZone)
+                    adapters.append(TimedAdapter(base: adapter, clock: clock, seconds: run.sessionSeconds ?? 0))
+                }
+                let ledger = try await Ledger(
+                    store: repository.manager.store,
+                    sources: UnattendedScenario.usageSources(run.usage, clock: clock, start: scenario.start), probes: [],
+                    clock: clock)
+                let clone = repository.clone
+                let dispatcher = Dispatcher(
+                    store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
+                    adapters: adapters, checkout: { _ in clone },
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                dispatcherUsed = dispatcher
+                unattended.append(try await UnattendedScenario.run(
+                    run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
+                    home: home))
             } else if let outcomesStep = step.outcomes {
                 steps.append(.init(step: "outcomes", clock: clock.now))
                 if repository == nil {
@@ -1050,7 +1101,8 @@ public struct ScenarioRunner: Sendable {
             decisions: drops.isEmpty && dispatcherUsed == nil
                 ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),
             dispatches: dispatches.isEmpty ? nil : dispatches,
-            bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed))
+            bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed),
+            unattended: unattended.isEmpty ? nil : unattended)
     }
 
     /// The best account now (S-37) through `dispatcher`, for its work source's eligible rows in order.
