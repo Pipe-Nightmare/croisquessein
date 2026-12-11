@@ -1536,3 +1536,46 @@ S-34 (its drop target is left off in captures); whichever slice first gives the 
 
 **Reconsider** when the window reads the service's state, or when the service protocol gains requests for the limits
 and the canary.
+
+## D-54 · How does S-55 put each figure down to an account and a commit, read tiers and cooldowns, and how few items are too few? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A period is the time after now minus its days, up to and including now; a session
+> is in it when it ended in it, and an event when it happened in it. Each item event is put down to the item's latest
+> session that ended at or before it, and so to that session's account and commit: a completion to the session that
+> closed the item, a hand-off to the session that stopped, an escalation to the second failing session. A completion's
+> tier is the one its latest dispatch decision's inputs read (S-75), untiered or never dispatched as tier 2. A first
+> attempt is an item's first session; it succeeded when the item closed with no other session, hand-off or escalation.
+> Escalation and hand-off rates count items out of the items the account's sessions worked on. An escalation is the
+> failure that makes an item's second at one tier, so a tier-3 park counts too. A cooldown is each inferred full-window
+> figure S-27 stores, from its time to its reset, put down to the account's latest session before it began; only its
+> time inside the period counts, an overlap once. A set of figures with fewer than 3 items reads "too few items" for
+> every rate and for tokens per completed item, and still gives its counts.
+
+**Context.** SPEC names the figures but not how a figure that spans accounts is shared out (an item handed off from
+one account and closed on the other, or escalated off one and closed on the other), where an item's tier is stored, how
+a cooldown is kept after it ends, or what "too few items" means. Sessions record their account and commit (S-21), but
+not their tier; cooldowns are kept only while running, except for the inferred usage figure each one writes.
+
+**Options considered.** For sharing out: (1) each event to the session it follows (chosen); (2) everything to the
+account that closed the item, which credits the second account with the first one's hand-off; (3) each figure split
+pro rata, which no count can then be checked against. For tiers: (a) the dispatch decision's inputs (chosen); (b) the
+queue as read now, which forgets the tier an item had when it ran. For first attempts: (x) the item's first session
+(chosen); (y) completed items closed in one session, which never counts a first failure against the account that
+failed. For the minimum: (i) 3 items for a whole set of figures (chosen); (ii) 5, under which neither account's week
+in the fixture month shows a rate; (iii) a minimum per rate's own count, which shows one rate of a commit and hides the
+next.
+
+**Reasons.** (1), (a) and (x) each read a figure from one stored record with no guess, and put a failure or a hand-off
+on the account and commit that ran into it, which is what a comparison of commits needs. (i) is the smallest count
+that is not one or two samples, and one rule for the whole set reads plainly in the view.
+
+**Consequences.** A completion's account and commit can differ from those of the item's first attempt. A commit's
+figures can show counts but no rates. A cooldown with no session before it is in its account's figures but no
+commit's. S-60 takes its median and minimum from `MetricsQuery`, so its "too few sessions" uses the same 3.
+
+**Affected items.** S-55; S-56 (shows "too few items" as such); S-60 (the median and the minimum); S-65 (checks
+improvements against these figures); S-91 (computes them live).
+
+**Reconsider** when Greg names a minimum, or wants a hand-off or an escalation counted against the account that
+closed the item.

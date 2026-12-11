@@ -104,6 +104,9 @@ import Foundation
 /// the checks, the rule that fired, the lease the session held or waited on and the item's parks.
 /// S-24's `runaway.history` gives the account completed sessions first, `runaway.limits` its session
 /// limits, and the export's `rules` how every rule read.
+///
+/// A `metrics` step (S-55, `MetricsScenario.swift`) stores a month file's records in a fresh store
+/// and exports every account's figures at the month's `now` in the export's `metrics`.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -142,13 +145,15 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var supervise: Double?
         /// Runs an unattended run to its bound (S-42).
         public var unattended: UnattendedStep?
+        /// Works out the figures from a month of stored records (S-55).
+        public var metrics: MetricsStep?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
             tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil,
-            supervise: Double? = nil, unattended: UnattendedStep? = nil
+            supervise: Double? = nil, unattended: UnattendedStep? = nil, metrics: MetricsStep? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -171,6 +176,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.park = park
             self.resume = resume
             self.unattended = unattended
+            self.metrics = metrics
         }
     }
 
@@ -531,6 +537,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     }
     /// Each `supervise` step (S-23). Absent when the scenario has none.
     public var runaways: [RunawayStepRecord]? = nil
+    /// Each `metrics` step's figures (S-55). Absent when the scenario has none.
+    public var metrics: [MetricsStepRecord]? = nil
 
     /// A `supervise` step's result (S-23).
     public struct RunawayStepRecord: Codable, Equatable, Sendable {
@@ -636,8 +644,8 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .unreadable(let path, let reason): "cannot read scenario \(path): \(reason)"
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
-                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise and "
-                + "unattended"
+                + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
+                + "unattended and metrics"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -719,6 +727,7 @@ public struct ScenarioRunner: Sendable {
         var dispatcherUsed: Dispatcher?
         var runaways: [ScenarioExport.RunawayStepRecord] = []
         var unattended: [ScenarioExport.UnattendedStepRecord] = []
+        var metrics: [ScenarioExport.MetricsStepRecord] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
@@ -726,7 +735,7 @@ public struct ScenarioRunner: Sendable {
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
-                step.resume != nil, step.supervise != nil, step.unattended != nil,
+                step.resume != nil, step.supervise != nil, step.unattended != nil, step.metrics != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1050,6 +1059,10 @@ public struct ScenarioRunner: Sendable {
                 unattended.append(try await UnattendedScenario.run(
                     run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
                     home: home))
+            } else if let month = step.metrics {
+                let label = "metrics \(month.month)"
+                steps.append(.init(step: label, clock: clock.now))
+                metrics.append(try await MetricsScenario.run(month, folder: folder, scratch: scratch, label: label))
             } else if let outcomesStep = step.outcomes {
                 steps.append(.init(step: "outcomes", clock: clock.now))
                 if repository == nil {
@@ -1213,7 +1226,7 @@ public struct ScenarioRunner: Sendable {
             dispatches: dispatches.isEmpty ? nil : dispatches,
             bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed),
             unattended: unattended.isEmpty ? nil : unattended,
-            runaways: runaways.isEmpty ? nil : runaways)
+            runaways: runaways.isEmpty ? nil : runaways, metrics: metrics.isEmpty ? nil : metrics)
     }
 
     /// The best account now (S-37) through `dispatcher`, for its work source's eligible rows in order.

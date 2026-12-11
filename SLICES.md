@@ -175,7 +175,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-52 | Answering from the inbox | Answering a fixture decision calls the decision tool with the ruling and the row leaves when the decisions command stops listing it; requeue, re-tier and drop each log | S-51 | | REPORTING |
 | S-53 | Mac notifications with quiet hours | Inbox items, all accounts cooling and a finished unattended run each post through the notifier, quiet hours hold the kinds not chosen, and permission is asked only from Settings | S-36; S-51 | | REPORTING |
 | S-54 | The morning summary | At the set time one notification lists items landed, items parked and why, the inbox count, cooling accounts with their resets, and tokens per account | S-29; S-53 | | REPORTING |
-| S-55 | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | | METRICS |
+| ~~S-55~~ | Metrics per account, split by config commit | From a fixture month of sessions the export gives each account's 7- and 30-day figures, and the same figures split by two config commits | S-23; S-27; S-48 | 2026-12-11 | METRICS |
 | S-56 | The Metrics view and config history | The Metrics capture pair shows both accounts over 7 and 30 days with a split by config commit, and the Config view lists commits with their success rates | S-15; S-55 | | INTERFACE |
 | ~~S-57~~ | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | 2026-12-11 | ACCOUNTS |
 | ~~S-58~~ | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | 2026-12-11 | DESIGN |
@@ -474,34 +474,6 @@ notifier, so quiet hours apply only if the user has not chosen it as a kind that
 receives the morning summary after a real run.
 
 **Out of scope** Metrics S-55.
-
-### S-55 — Metrics per account, split by config commit
-
-**Feature** F-15 — Metrics and config versioning.
-
-**Owns** new `Sources/CroisquesseinKit/Metrics/Metrics.swift`, `Metrics/MetricsQuery.swift`; new
-`Sources/CroisquesseinKit/Snapshot/MetricsState.swift` and its property in `CroisquesseinSnapshot.swift`; new
-`Tests/Fixtures/metrics/month.json` (session records), `Tests/Fixtures/scenarios/metrics.json`; new
-`Tests/CroisquesseinKitTests/MetricsTests.swift`.
-
-**Context** [Metrics and config versioning](SPEC.md#metrics-and-config-versioning): per account over 7 and 30 days:
-items completed per window by tier, first-attempt success rate, escalation and hand-off rates, tokens per completed
-item, time lost to cooldowns, runaway stops. Every session records its config commit (S-21), and metrics split by
-commit so a rules or skill change can be compared before and after. Compute from stored records (S-21, S-23, S-27,
-S-41, S-48), never from a model. A commit with too few items says so rather than showing a rate from one sample. The
-fixture month is about forty session records across two accounts and two commits: the smallest set that exercises every
-figure.
-
-**Tests** in `MetricsTests.swift`, Swift Testing, over the fixture month and `ManualClock`:
-- each figure for each account over 7 days and over 30 days equals the value worked out by hand in the fixture's notes;
-- first-attempt success counts an item that needed a hand-off or escalation as not first-attempt;
-- cooldown time sums only time inside the period;
-- the split by commit gives each commit its own figures, and a commit under the minimum count says "too few items";
-- sessions outside the period are excluded.
-
-**Demonstrate** A scenario run of `metrics`: the export lists both accounts' figures over both periods and per commit.
-
-**Out of scope** The view S-56.
 
 ### S-56 — The Metrics view and config history
 
