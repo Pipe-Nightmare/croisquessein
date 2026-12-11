@@ -1,6 +1,6 @@
 # Croisquessein — Slices
 
-These seventy-six slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
+These ninety-three slices build v1.0.0 — Claude and Codex, unattended: phases 1 to 4 of
 [SPEC.md](SPEC.md#phasing) for the two hooked accounts ([D-02](DECISIONS.md)). The stream stops with the app built:
 an unattended run works one repository's backlog across Claude Code and Codex, checkpoints and hands work between
 them, stops runaways, keeps its own usage rules, and shows all of it on a designed board, with an inbox, notifications
@@ -21,6 +21,11 @@ Apple's tools are fine. Each external command sits behind an adapter protocol wi
 ([Integration](SPEC.md#integration)): fake CLIs and fake commands live in `Tests/Fixtures/bin/` (S-09), and each
 command's contract is written down in `docs/ADAPTERS.md`. A check that needs a real CLI or a real machine is an
 **acceptance note** at the end of the brief's Demonstrate, never part of `./test/run.sh`.
+
+**Connected to the running app.** Until S-77 to S-93 were added on 2026-12-11, every engine part was put together only
+inside test scenarios: the window drew an empty snapshot and the background agent held no dispatcher, ledger or work
+source, so the built app could not start an item. S-77 to S-93 connect them. S-83 is the first point at which the
+installed app can start real work, and what it waits on comes first in each lane ([LANES.md](LANES.md#the-way-to-a-usable-app)).
 
 **A work of art.** [SPEC.md → UI](SPEC.md#ui) asks for it and the cut is ordered for it: the mark (S-02), the capture
 tool (S-03), the palette and type (S-04) and the motion vocabulary (S-05) come before any view, and every view is built
@@ -192,6 +197,23 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
+| S-77 | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | | FOUNDATION |
+| S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
+| S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
+| S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
+| S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
+| S-82 | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | | LOOP |
+| S-83 | A drop or Dispatch in the running app starts a real session | A fixture item dispatched through the running agent gets its worktree, its brief and a fake Codex session, its logged decision reads back, and the session ends captured with its lease released after the client has gone | S-78; S-79; S-80; S-81; S-82 | | FOUNDATION |
+| S-84 | The window shows the sessions the agent is running | While a fake session runs in the agent the state read back gives its item, account, elapsed time, growing tokens, output tail, diffstat and lease, and Stop cleanly ends it | S-35; S-83 | | FOUNDATION |
+| S-85 | Landed and abandoned worktrees are cleared | Once a fixture item is confirmed landed its clean worktree is gone and its branch kept, a dirty one stays with the reason logged, and one past the abandon time is snapshotted and removed | S-84 | | AGENTS |
+| S-86 | A restarted agent settles what it left running | An agent killed during a fake session comes back, stops what is left of that session, records it as crashed with its snapshot, and the item is free to be dispatched again | S-85 | | AGENTS |
+| S-87 | An unattended run lives in the background agent | A run of bound 2 started through the running agent works two fixture items to their outcomes after its client has disconnected, and the state read back gives the run, its items and its stop reason | S-43; S-45; S-84 | | FOUNDATION |
+| S-88 | Gates and the inbox are answered through the agent | A fixture run in the agent waits at its gate until the client's Continue, and an inbox Requeue sent by the client makes its parked item eligible in the state read back | S-52; S-87 | | FOUNDATION |
+| S-89 | Account cards act through the agent | Setting Codex's reserve to 70% from its card reads back from the running agent, and the next dispatch there at 72% is refused naming the reserve | S-57; S-83 | | ACCOUNTS |
+| S-90 | Notifications and the morning summary come from real runs | With the app's window closed, a fixture run finishing in the agent hands exactly one notification to the notifier, and the morning summary follows at its set time | S-54; S-88 | | REPORTING |
+| S-91 | Metrics and improvements are live | The state read back from the agent over the fixture month gives both accounts' figures and each improvement's verdict, and Accept on a candidate in the window files it through the fixture command | S-56; S-66; S-88 | | METRICS |
+| S-92 | The agent follows landings between runs | With no run going, a fixture pull request and a fixture merge queue entry that land are each closed by the agent's own checks, and one that fails makes a repair item | S-68; S-70; S-86 | | FORGE |
+| S-93 | The real service works a queue end to end | `./test/run.sh` drives the real run service with the fake CLIs through three fixture items, one handed off at a limit, to confirmed landings with no client connected, and no part of the state is left unfilled | S-46; S-49; S-74; S-87; S-89; S-90; S-91; S-92 | | FOUNDATION |
 
 ### S-43 — An unattended run stops for the right reason
 
@@ -1072,6 +1094,510 @@ Tests/Fixtures/replay/reserve-70.json --export <dir>/out.json`: the export lists
 Greg replays a real night against a changed reserve.
 
 **Out of scope** A view for replay; simulating later decisions forward.
+
+### S-77 — The window shows the agent's live queue
+
+**Feature** F-10 — Board, accounts and sessions.
+
+**Owns** new `Sources/CroisquesseinKit/Service/LiveState.swift` (assembles the snapshot); `ServiceProtocol.swift` (a
+`snapshot` request and answer); `RunService.swift`, `ServiceClient.swift`; `Sources/CroisquesseinUI/MainWindow.swift`,
+`MenuBar/MenuBarModel.swift`; `App/Croisquessein/CroisquesseinApp.swift`; new `Sources/croisquessein-dev/ServiceCommand.swift`
+and its line in `main.swift`; `docs/DEVELOPMENT.md`; new `Tests/CroisquesseinKitTests/LiveStateTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window), [Work source](SPEC.md#work-source); [D-06](DECISIONS.md): the agent owns
+the engine, the app holds a client. Today `MainWindow()` draws `CroisquesseinSnapshot.empty` and nothing outside `Scenario/`
+builds a `WorkSource` ([D-35](DECISIONS.md)). This is the thinnest path through every layer: `RunService` owns one
+`WorkSource` (S-31), updates it when its settings change, and answers with a `CroisquesseinSnapshot` holding what the store
+and the work source already know: accounts, config, queue, decisions (S-36) and `now`. Read the queue at start, on a
+settings change and every five minutes; the window asks every two seconds while it is open. A slow queue command must
+never hold up an answer: serve the last good state. Inject the process runner and home, as `WorkSource` takes them.
+`croisquessein-dev service` loads a built app's agent under its own label and store folder (S-10's launch arguments, S-59),
+sends one request from a JSON file, writes the answer and can boot the agent out. It opens no window, and every later
+slice here demonstrates with it. Never use the user's own label or store.
+
+**Tests** Swift Testing, with `ManualClock`, `FakeProcessRunner` and `InProcessServiceConnector`:
+- a set queue command's rows are in the snapshot; a changed answer shows after the interval, not before;
+- changing the command drops the old rows; a failing command keeps the last good rows and carries its error;
+- a queue command that has not answered does not delay a snapshot request;
+- a window model given a client shows the service's queue, and shows the service as unavailable when it is;
+- every property of `CroisquesseinSnapshot` is either filled by `LiveState` or named in a table with the slice that fills it,
+  so a part nobody connected fails here. The table starts with ledger, remoteCI and sessions.
+
+**Demonstrate** `croisquessein-dev service` sets the fixture queue and exports the snapshot; `capture --view board` of that
+export shows the fixture's rows; edit the fixture, export again, and the new row is there.
+
+**Out of scope** Usage and remote CI S-78; the Config view's buttons S-79; sessions S-84. S-93 empties the table.
+
+### S-78 — The window shows live usage and remote CI
+
+**Feature** F-09 — Usage ledger and session rules; F-21 — Remote CI capacity.
+
+**Owns** `Service/LiveState.swift`, `RunService.swift`, `ServiceProtocol.swift` (usage settings); `MenuBarModel.swift`,
+`MenuBarContent.swift` (given the live ledger); new `Sources/CroisquesseinUI/Settings/UsageSettingsSection.swift`,
+`Resources/UsageSettings.xcstrings` and its line in `SettingsView.swift`; `LiveStateTests.swift`; new
+`Tests/CroisquesseinUITests/UsageSettingsTests.swift`.
+
+**Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules). `Ledger` (S-26 to S-30) and `RemoteCI` (S-69) are
+built only in scenarios. The agent owns one of each. `UsageSettings` has a stored key, `usage.settings`, and no way to
+set it: add the request and the section, each path with its default shown. Refresh the ledger every minute and let
+`RemoteCI.run()` keep its own interval. Claude Code's figure comes from a file its status line writes
+(`docs/ADAPTERS.md`, Usage sources): until the user sets that up the windows read "no data", and the section says so
+rather than showing zero. Both actors keep the last good answer on a failure; pass that on, do not add a second cache.
+`LedgerState.bestAccount` needs a dispatcher and stays nil until S-83.
+
+**Tests** Swift Testing, with `ManualClock` and the usage and forge fixtures:
+- both accounts' reported windows are in the snapshot with their source and age;
+- a changed status file changes the figure after the interval, not before;
+- an unreadable source keeps the last figure with its failure; an unset one reads "no data";
+- a relaunched service keeps a cooling account cooling, from the store;
+- the fixture CI command's queue is in the snapshot; no command reads "no data", never zero;
+- the section reads and writes the stored paths; strings carry all five locales.
+Strike ledger and remoteCI from S-77's table.
+
+**Demonstrate** `croisquessein-dev service` with the usage fixtures, exported and drawn as `--view accounts` in both
+appearances; change the status file and export again.
+
+**Out of scope** The best account and refusals at dispatch S-83; holding work for a saturated queue S-70.
+
+### S-79 — Canaries and renders run from the running app
+
+**Feature** F-05 — Config rendering and canaries.
+
+**Owns** new `Sources/CroisquesseinKit/Service/EngineAdapters.swift` (both CLI adapters, from the stored settings);
+`ServiceProtocol.swift` (render now, run canaries), `RunService.swift`; new
+`Sources/CroisquesseinUI/Service/ServiceConfigActions.swift`; `MainWindow.swift` (passes `\.configActions`); new
+`Tests/CroisquesseinKitTests/EngineAdaptersTests.swift`; `RunServiceTests.swift`.
+
+**Context** [Canary check](SPEC.md#canary-check); [D-35](DECISIONS.md), whose "whichever slice first gives the window live
+state" is this one for the Config view; D-27. Nothing in the app runs a canary today, and an account whose canary is
+due takes no work (S-28), so **until this lands every real dispatch would be refused**. Build the adapters in one
+place, because S-83 needs the same two: the executable `CLILocator` finds on the stored search path, the environment
+policy (S-25), the stop settings (S-18). A changed setting rebuilds them, never under a running session. Checks keep
+S-13's 30-minute limit. A render that leaves a canary due starts it without being asked, once, inside that limit: each
+one costs tokens. The trap: the agent runs under launchd, whose environment is nearly empty, so a CLI that works in
+Terminal can be missing its folder or `node` here; the reason must name what was not found.
+
+**Tests** Swift Testing, with `ManualClock`, the fake CLIs and a temporary home:
+- each stored setting reaches its adapter: search path, added variables and paths, grace period, stop command;
+- a CLI not on the path gives no adapter, and its account's reason names the CLI;
+- run canaries moves both tools from due to configured; a wrong answer reads unconfigured with the reason;
+- a second run inside 30 minutes launches nothing;
+- a settled source edit renders, then runs each due canary once;
+- the window's Re-render and Re-run canaries send their requests; with no service they stay dimmed.
+
+**Demonstrate** `croisquessein-dev service` with the fake CLIs: export, run canaries, export again, both drawn as `--view
+config`. Acceptance note: both real CLIs pass a canary from the installed app.
+
+**Out of scope** Launching work S-83; the account card's Run canary S-89.
+
+### S-80 — Each repository's checkout is set in Settings
+
+**Feature** F-11 — Manual dispatch.
+
+**Owns** new `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`; `ServiceProtocol.swift`, `RunService.swift`,
+`MenuBarModel.swift` (the setting); new `Sources/CroisquesseinUI/Settings/CheckoutSettingsSection.swift`,
+`Resources/CheckoutSettings.xcstrings` and its line in `SettingsView.swift`; `docs/ADAPTERS.md` (the queue contract's
+repository name); new `Tests/CroisquesseinKitTests/CheckoutSettingsTests.swift`.
+
+**Context** [Work source](SPEC.md#work-source). The queue names a repository as `owner/name`; worktrees are made from a
+local main checkout; nothing maps one to the other, so `Dispatcher`'s resolver has no real answer.
+[D-42](DECISIONS.md) left the setting until something could use it, and S-83 can. Store a list of name and folder as
+JSON under `workSource.checkouts`. The user types the folder: D-42 rejected finding it by matching `origin` URLs, and
+that stands. `origin` is only compared to warn, by its last two path parts with any `.git` removed, since a mirror or a
+fork can be right. Croisquessein never changes the main checkout: worktrees go under S-19's root. Any repository the live queue
+(S-77) names with no folder is listed with an empty field, so the user sees what is missing before a drop is refused.
+
+**Tests** Swift Testing, with `TempRepo`:
+- a stored folder answers for its repository after the store reopens; another repository answers nil;
+- a missing folder, a file and a folder that is no git checkout are each refused with the reason and not stored;
+- a linked worktree is refused, naming its main checkout;
+- a checkout whose `origin` names another repository is stored with a warning giving both names;
+- a path starting `~/` resolves against the given home;
+- a repository in the queue with no folder is listed as missing; strings carry all five locales.
+
+**Demonstrate** `croisquessein-dev service` sets a folder for the fixture repository, boots the agent out, loads it again
+and exports the setting; a folder that is no checkout comes back refused.
+
+**Out of scope** Cloning a repository; using the folder S-83.
+
+### S-81 — Runaway rules are set in Settings
+
+**Feature** F-08 — Runaway detection and environment.
+
+**Owns** `ServiceProtocol.swift`, `RunService.swift`, `MenuBarModel.swift` (the setting); new
+`Sources/CroisquesseinUI/Settings/RunawaySettingsSection.swift`, `Resources/RunawaySettings.xcstrings` and its line in
+`SettingsView.swift`; `Safety/RunawayMonitor.swift` (the ranges); new
+`Tests/CroisquesseinUITests/RunawaySettingsTests.swift`; `docs/ADAPTERS.md` (lease status: where it is set).
+
+**Context** [Safety](SPEC.md#safety). `RunawaySettings` (S-23, S-24) is stored under `runaway.settings` and nothing but a
+test can set it ([D-46](DECISIONS.md), [D-51](DECISIONS.md)). It matters before any real session runs: with no lease
+status command, a worker waiting its turn for a build for 15 minutes while spending tokens is stopped as stuck, and on
+a Mac that queues its builds that is an ordinary wait. The section sets the command, the quiet minutes, the repeat
+limit and the burn multiple, with SPEC's defaults shown, and says in plain words what an empty command means. Each
+account's maximum length, turns and child agents belong to its card (S-57, S-89): show them here read only, "not set"
+when unset, never an invented default.
+
+**Tests** Swift Testing, with `InProcessServiceConnector`:
+- every field stored through the service reads back after the store reopens;
+- an empty command gives no lease adapter; a set one gives S-23's command adapter with `{worktree}` filled in;
+- quiet minutes under 1, a repeat limit under 1 and a burn multiple of 1 or less are refused with the reason;
+- setting one field leaves the others and each account's limits as they were;
+- strings carry all five locales, with plural minutes.
+
+**Demonstrate** `croisquessein-dev service` sets the fixture `lease-status` command, boots the agent out, loads it again and
+exports the settings; a burn multiple of 0 comes back refused.
+
+**Out of scope** Running sessions under the rules S-82; the per-account limits S-57.
+
+### S-82 — The run loop watches every session it starts
+
+**Feature** F-08 — Runaway detection and environment; F-12 — The unattended work loop.
+
+**Owns** new `Sources/CroisquesseinKit/Loop/ItemWorker.swift` (`UnattendedRun`'s private `work`, moved out);
+`Loop/RunLoop.swift`; new `Tests/Fixtures/scenarios/unattended-runaway.json`; new
+`Tests/CroisquesseinKitTests/ItemWorkerTests.swift`; `RunLoopTests.swift`.
+
+**Context** [Runaway detection](SPEC.md#safety), [Execution](SPEC.md#execution-checkpoints-and-hand-off). S-23 and S-24
+built the rules and S-42 landed without them, so **no session the loop starts is watched or snapshotted while it
+runs** ([D-51](DECISIONS.md), Consequences). `ItemWorker` takes a `Dispatched` item to its end: supervise under
+`RunawayMonitor` with the stored settings, resume at a limit (S-22, S-50), act on the outcome (S-41), release the
+lease. It is a type of its own because S-83 runs a hand-dispatched item through the same code. The traps: the
+supervision reads the session's events itself, so nothing else may, and it captures the exit itself, so capturing
+again would store the session twice. A resumed session is supervised too. A runaway stop is parked by the monitor and
+never reaches S-41's outcomes. The lease is released on every way out, thrown errors included.
+
+**Tests** Swift Testing, with `ManualClock` and the fake CLIs:
+- a session repeating a call is stopped, parked with the rule and released, and the run takes the next item;
+- a session that goes quiet while the fixture lease is waited on keeps running;
+- an interval snapshot exists while a session of two intervals is still running;
+- a session resumed on the other account is supervised there;
+- each session is stored once; a failure after launch still releases the lease;
+- S-42's own run tests pass unchanged.
+
+**Demonstrate** A scenario run of `unattended-runaway`: the export shows the first item parked with its rule and the
+second taken.
+
+**Out of scope** Running it in the agent S-83; two workers S-46.
+
+### S-83 — A drop or Dispatch in the running app starts a real session
+
+**Feature** F-11 — Manual dispatch.
+
+**Owns** new `Sources/CroisquesseinKit/Service/Engine.swift` (the one dispatcher and the items in hand);
+`ServiceProtocol.swift` (dispatch, drop, set tier, park, with their answers), `RunService.swift`, `ServiceClient.swift`,
+`LiveState.swift` (best account, departures); new `Sources/CroisquesseinUI/Service/ServiceWorkActions.swift`;
+`MainWindow.swift` (passes `\.dispatchActions` and `\.boardActions`); new `Tests/CroisquesseinKitTests/EngineTests.swift`.
+
+**Context** [Dispatcher](SPEC.md#work-model-and-dispatcher); D-42 and [D-44](DECISIONS.md). The engine joins what the
+earlier slices left in the agent: the work source (S-77), ledger (S-78), adapters (S-79), checkouts (S-80), runaway
+settings (S-81) and `ItemWorker` (S-82), with a run folder per agent launch and S-48's tier rule if it has landed. A
+started item belongs to the agent, not to the request that asked. The trap: `ServiceClient` sends a request again when
+its connection drops, and every request so far was safe to repeat. A dispatch is not: give each an id, and answer a
+repeat with the first answer. Refusals keep S-34's text. Prompt templates are empty until the user writes them, and a
+headless CLI can do only what the user's own CLI settings allow it unasked: add no permission flag (D-42, S-25).
+
+**Tests** Swift Testing, with `TempRepo`, the fake CLIs and `InProcessServiceConnector`:
+- a drop on Codex makes the worktree and brief, launches the fake Codex and logs "chosen by hand";
+- Dispatch picks D-08's account; with none free it answers with the wait and starts nothing;
+- the client disconnecting mid-session changes nothing: the session is captured and its lease released;
+- the same request id twice starts one session and gives one answer;
+- no checkout, no template, a due canary and a paused account each refuse with their reason and write nothing;
+- a tier change and a park read back in the snapshot's next decision; the best account is in the snapshot.
+
+**Demonstrate** `croisquessein-dev service` dispatches a fixture item, then exports until it has ended. Acceptance note:
+Greg drops one real tier-1 item on an account and it lands.
+
+**Out of scope** Showing the session live S-84; runs S-87; recovering after a crash S-86.
+
+### S-84 — The window shows the sessions the agent is running
+
+**Feature** F-10 — Board, accounts and sessions.
+
+**Owns** new `Sources/CroisquesseinKit/Service/LiveSessions.swift`; `Loop/ItemWorker.swift` (reports progress);
+`Service/Engine.swift`, `LiveState.swift`, `ServiceProtocol.swift` (stop cleanly), `RunService.swift`; new
+`Sources/CroisquesseinUI/Service/ServiceSessionActions.swift`; `MainWindow.swift` (passes `\.sessionActions`),
+`MenuBarModel.swift` (live sessions for the icon); new `Tests/CroisquesseinKitTests/LiveSessionsTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window), Sessions; S-35's `LiveSession`, S-38's hand-off and S-39's icon states,
+which have only ever been drawn from fixtures. Everything needed is already measured: tokens and the output tail on
+the `AgentSession`, checks, leases and rule states from the supervision's `progress`. That stream has one reader, so
+`LiveSessions` is it and everyone else asks `LiveSessions`. The diffstat comes from git: read it at the monitor's
+minute check, not on each of the window's two-second reads. Keep a bounded tail. A parked or handed-off session stays
+in the list as S-35 and S-38 draw it; a finished one leaves with its capture. Stop cleanly is S-18's, through the
+account's adapter.
+
+**Tests** Swift Testing, with `ManualClock` and the fake CLIs:
+- a running session is in the snapshot with item, account, start, worktree and tail; tokens rise as events arrive;
+- the diffstat changes at the check after an edit and git is not run between checks;
+- a lease the fixture command reports shows as held, then waited on;
+- a hand-off names the account it is going to, then the session shows there;
+- Stop cleanly ends the session, captured as stopped, its lease released; an unknown item is refused;
+- the menu bar icon reads running with one session and idle after it ends. Strike sessions from S-77's table.
+
+**Demonstrate** `croisquessein-dev service` dispatches a slow fake session and exports twice while it runs: `--view sessions`
+of each, in both appearances, then Stop cleanly and a third export.
+
+**Out of scope** Sessions left by a crashed agent S-86.
+
+### S-85 — Landed and abandoned worktrees are cleared
+
+**Feature** F-07 — Worktrees, snapshots and hand-off.
+
+**Owns** new `Sources/CroisquesseinKit/Worktrees/WorktreeSweeper.swift`; `Loop/ItemWorker.swift` (after an outcome);
+`Service/Engine.swift` (at start, then daily); new `Tests/CroisquesseinKitTests/WorktreeSweeperTests.swift`.
+
+**Context** [Execution](SPEC.md#execution-checkpoints-and-hand-off): a worktree is removed once its item is confirmed
+landed and it is clean, or after the configured time once abandoned, and its branch is kept. S-19 wrote both removals,
+`WorktreeManager.removeIfLanded` and `removeIfAbandoned`, and no code outside a scenario calls either, so every item
+ever run would leave its worktree on the disk. "Landed" is S-41's `closed` step and nothing weaker: a worker's own
+"landed" and an unconfirmed landing both keep the worktree. One with a live lease, a running session or a dependent
+stacked on its branch (S-41's `stackBase`) stays. Only worktrees in Croisquessein's own store are considered; never list the
+folder and remove what is found there. An abandoned one is snapshotted before it is removed, as S-19 does.
+
+**Tests** Swift Testing, with `TempRepo` and `ManualClock`:
+- an item closed as landed loses its clean worktree and keeps its branch;
+- a dirty one stays, with the reason logged; an unconfirmed landing stays;
+- one with a live lease stays past the abandon time;
+- one a built item's dependent is stacked on stays until the dependent has closed;
+- one past the abandon time is snapshotted, then removed; a day before, it stays;
+- a folder under the root that the store does not know is untouched.
+
+**Demonstrate** `croisquessein-dev service` works a fixture item to a confirmed landing: `git worktree list` in the fixture
+clone no longer names it, and its branch is still there.
+
+**Out of scope** Deleting branches; snapshots' hidden refs.
+
+### S-86 — A restarted agent settles what it left running
+
+**Feature** F-07 — Worktrees, snapshots and hand-off; F-01 — Native foundation.
+
+**Owns** new `Sources/CroisquesseinKit/Service/Recovery.swift`; new `Store/Migrations/M00xRunningSessions.swift` and its line in
+`Schema.swift`; `Loop/ItemWorker.swift` (records each session's process as it starts watching it);
+`Service/Engine.swift`; new `Tests/CroisquesseinKitTests/RecoveryTests.swift`.
+
+**Context** [D-06](DECISIONS.md) and S-59: launchd brings the agent back after a crash. What it comes back to is
+unhandled: the item's lease is live in the store for ever, so the item can never be dispatched again, and its CLI,
+in a process group of its own, may still be running with nobody reading it. Store each session's process group and
+start time in a table of their own, keyed by item and repository. At start, before anything is dispatched: for each live lease, stop what is left of its group,
+take a snapshot, record the session as crashed, release the lease. The resume policy (S-50) then decides as for any
+other stop. The trap: process ids are reused, so a group is stopped only when its leader's start time and executable
+also match; anything else is left alone and logged. An agent booted out on purpose stops its sessions cleanly first.
+
+**Tests** Swift Testing, with `TempRepo`, the fake CLIs and `ManualClock`:
+- a live lease whose process has gone is recorded as crashed and released, and the item dispatches again;
+- a surviving fake session is stopped, and a sibling process outside its group is not;
+- a process group whose leader started at another time is never signalled, and the lease is still released;
+- uncommitted work in the worktree is in the snapshot taken at recovery;
+- a run with no stop recorded is stored as stopped, "agent restarted", naming its item;
+- recovery finishes before the first dispatch is accepted; running it twice changes nothing.
+
+**Demonstrate** `croisquessein-dev service` dispatches a slow fake session; kill the agent; once launchd has brought it
+back, export: the session reads crashed, the item has no lease, and it dispatches again.
+
+**Out of scope** Carrying an unattended run on after a restart: it stops with its reason, and the user starts another.
+
+### S-87 — An unattended run lives in the background agent
+
+**Feature** F-12 — The unattended work loop.
+
+**Owns** new `Sources/CroisquesseinKit/Service/RunHost.swift`; `ServiceProtocol.swift` (start, schedule, stop a run),
+`RunService.swift`, `Service/Engine.swift`, `LiveState.swift` (the run's state); `RunControl/RunControlModel.swift` (drives
+the service); `MenuBarModel.swift` (Start unattended); new `Tests/CroisquesseinKitTests/RunHostTests.swift`;
+`RunControlTests.swift`.
+
+**Context** [Gates and modes](SPEC.md#gates-and-modes), [D-06](DECISIONS.md): runs survive the app quitting. S-42 to S-46
+build the run and S-45 the control, on fixtures; nothing starts an `UnattendedRun` for real ([D-48](DECISIONS.md)). The
+agent holds one run at a time, over the engine's own dispatcher and `ItemWorker`, so a run and a hand dispatch share one
+set of leases and one ledger, and an item in hand is passed over by the run. S-45's scheduled start moves to the agent
+too: a schedule kept by the app would not fire with the app closed. Stopping a run ends it at the item boundary by
+default; stopping now is a clean stop of the session. The merge queue and outcome commands run with the agent's bare
+environment, as in S-79. Keep the Mac awake while a run is going, and only then.
+
+**Tests** Swift Testing, with `ManualClock`, the fake CLIs and `InProcessServiceConnector`:
+- a run of bound 2 works two items after the client has disconnected, and its stop reads back;
+- a second start while a run is going is refused, naming the run;
+- an item dispatched by hand is not taken by the run, nor the other way round;
+- stop finishes the item in hand and takes no other; stop now ends its session cleanly;
+- a run scheduled for a reset starts with no client connected, and survives a relaunch of the service;
+- the sleep assertion is held from start to stop and released on every stop reason.
+
+**Demonstrate** `croisquessein-dev service` starts `unattended.json` with bound 2, disconnects, and exports when it has
+stopped. Acceptance note: Greg leaves a real run of bound 2 overnight.
+
+**Out of scope** Answering its gates S-88; telling anyone it finished S-90.
+
+### S-88 — Gates and the inbox are answered through the agent
+
+**Feature** F-12 — The unattended work loop; F-14 — Inbox, notifications and morning summary.
+
+**Owns** new `Sources/CroisquesseinKit/Service/HumanAnswers.swift`; `ServiceProtocol.swift` (answer a gate, act on an inbox
+entry), `RunService.swift`, `Service/RunHost.swift`, `LiveState.swift` (the open gate or digest, the inbox); new
+`Sources/CroisquesseinUI/Service/ServiceInboxActions.swift`; `MainWindow.swift` (presents the sheets, passes the actions); new
+`Tests/CroisquesseinKitTests/HumanAnswersTests.swift`.
+
+**Context** [Gates and modes](SPEC.md#gates-and-modes), [Inbox](SPEC.md#inbox-notifications-and-morning-summary). S-44's
+sheets and S-51 and S-52's inbox are built on fixtures and scenarios; this puts them in front of the agent's run. An
+attended run waits in the agent, so the app can be closed and reopened with the gate still open. An unattended run
+never waits: it logs the digest and goes on. Carry an inbox action as one request holding the action's own value, so
+that S-63's Accept and Drop need no request of their own later (S-91 passes them). As in S-83 an answer is not safe to
+send twice: each names the gate or entry it answers, and one for something already settled is refused, not applied to
+the next gate. The decision tool writes the ruling, never Croisquessein.
+
+**Tests** Swift Testing, with `ManualClock`, the fixture commands and `InProcessServiceConnector`:
+- an attended run starts nothing until its gate is answered; Continue starts it and Stop ends it;
+- an open gate reads back for a client that connects later;
+- an answer to a gate already settled is refused and leaves the next gate open;
+- an unattended run's digest is in the snapshot and the run does not wait;
+- Requeue makes a parked item eligible; Answer runs the decision tool once, even when the request is repeated;
+- a failing decision tool keeps its entry, with the tool's error.
+
+**Demonstrate** `croisquessein-dev service` starts an attended fixture run, exports the open gate, answers Continue and
+exports again; then requeues a parked fixture item.
+
+**Out of scope** Notifying S-90; improvement candidates S-91.
+
+### S-89 — Account cards act through the agent
+
+**Feature** F-10 — Board, accounts and sessions.
+
+**Owns** new `Sources/CroisquesseinUI/Service/ServiceAccountActions.swift`; `MainWindow.swift` (passes the card's actions);
+`Accounts/AccountsViewModel.swift`; `ServiceProtocol.swift` and `RunService.swift` (one account's canary); new
+`Tests/CroisquesseinUITests/ServiceAccountActionsTests.swift`.
+
+**Context** [Main window](SPEC.md#main-window), Accounts; S-57 builds the card's Pause, Resume, Set rules and Run canary
+against fixtures. Their requests mostly exist: pause (S-08), account rules (S-28), runaway limits (S-81), canaries
+(S-79, for both tools at once). A card writes one account's values, and the stored rules hold every account's, so send
+a change to one account and let the service merge it: two windows, or the card and Settings, must not undo each other.
+A rule changed while a session runs applies to the next decision and does not stop the session (S-57).
+
+**Tests** Swift Testing, with `InProcessServiceConnector`, `ManualClock` and the fake CLIs:
+- a reserve of 70% set from the card reads back, and a dispatch there at 72% is refused naming the reserve;
+- a change to Codex's rules leaves a change Settings made to Claude Code's in place;
+- a maximum session length set from the card reaches the next session's supervision, and not the running one;
+- Run canary asks only that account's CLI, and inside 30 minutes launches nothing and says when it may;
+- Pause refuses new work and leaves the running session alone;
+- with no service the card's actions are dimmed.
+
+**Demonstrate** `croisquessein-dev service` sends the card's requests with Codex at 72%, dispatches, and exports: `--view
+accounts` shows the reserve and the answer names it.
+
+**Out of scope** Rules SPEC does not name.
+
+### S-90 — Notifications and the morning summary come from real runs
+
+**Feature** F-14 — Inbox, notifications and morning summary.
+
+**Owns** new `Sources/CroisquesseinKit/Service/NotificationHost.swift`; `ServiceProtocol.swift` (what is waiting to be
+posted, and that it was), `RunService.swift`; `Notify/UserNotifier.swift`; `App/Croisquessein/CroisquesseinApp.swift` or
+`App/CroisquesseinAgent/main.swift`, whichever posts; new `Tests/CroisquesseinKitTests/NotificationHostTests.swift`.
+
+**Context** [Notifications](SPEC.md#inbox-notifications-and-morning-summary). S-53 and S-54 decide what to post, with a
+fake notifier; the run they report on is in the agent (S-87). Settle first which process may post: macOS ties
+notifications to an app's bundle, and the agent is a bare executable inside one. Check on a built app and record the
+finding as a decision. If the agent may not, it keeps what is due in the store and the app posts it, at once while the
+menu bar item is up and on its next launch otherwise; say in Settings that nothing arrives while the app is quit. Each
+is marked posted only once it was, so a restart neither loses nor repeats one. Permission is still asked only by the
+Settings button.
+
+**Tests** Swift Testing, with `FakeNotifier` and `ManualClock`:
+- a run finishing with no window open posts one notification, and a relaunch posts no second;
+- a new inbox entry and all accounts cooling each post one;
+- one raised while no process could post is posted when one can, with the time it happened;
+- quiet hours hold across a relaunch;
+- the summary posts once at its time from the agent's records, and once late if the Mac was asleep at that time;
+- nothing asks for permission but the Settings action.
+Delivery by macOS is not testable here; the notifier's record stands in for it.
+
+**Demonstrate** `croisquessein-dev service` runs a fixture run to its end and exports the posted record. Acceptance note:
+Greg gets the morning summary after a real overnight run.
+
+**Out of scope** Phone delivery, an open question in SPEC.
+
+### S-91 — Metrics and improvements are live
+
+**Feature** F-15 — Metrics and config versioning; F-19 — Continuous improvement.
+
+**Owns** new `Sources/CroisquesseinKit/Service/ImprovementHost.swift`; `LiveState.swift` (metrics, improvements),
+`ServiceProtocol.swift` (mark landed), `RunService.swift`; `Sources/CroisquesseinUI/Service/ServiceInboxActions.swift` (Accept
+and Drop); new `Sources/CroisquesseinUI/Service/ServiceMetricsActions.swift`; `MainWindow.swift`; new
+`Tests/CroisquesseinKitTests/ImprovementHostTests.swift`.
+
+**Context** [Metrics](SPEC.md#metrics-and-config-versioning), [Continuous improvement](SPEC.md#continuous-improvement).
+S-55's figures, S-60's flags, S-61's notes, S-62's candidates and S-65's checks are computed from stored records, and so
+far only scenarios ask for them. The agent does: flags and notes when a session is captured, candidates at a
+milestone, checks and figures when an item closes. They read weeks of sessions, so compute on those events and keep the
+answer; never on the window's two-second read. A note or flag that cannot be read is recorded as such and never holds
+up the item it came from. Accept runs the filing command in the agent with S-88's rule against a repeated request: a
+second Accept must not file a second row.
+
+**Tests** Swift Testing, over S-55's fixture month, with the fixture commands:
+- the snapshot's figures equal S-55's, and its verdicts S-65's, for the same records;
+- closing an item changes the figures; reading the snapshot twice computes them once;
+- a captured session with a notes section has its notes stored; an unreadable one is recorded and the item closes;
+- Accept files once when the request is repeated, and a failing command keeps the entry with its error;
+- Mark landed moves an improvement to waiting for its items.
+
+**Demonstrate** `croisquessein-dev service` over a store seeded with the fixture month, exported and drawn as `--view
+metrics` in both appearances; Accept a candidate and show the fixture command's one recorded call.
+
+**Out of scope** New figures or categories.
+
+### S-92 — The agent follows landings between runs
+
+**Feature** F-20 — Pull request landings; F-12 — The unattended work loop.
+
+**Owns** new `Sources/CroisquesseinKit/Service/LandingWatch.swift`; `Service/Engine.swift`, `LiveState.swift` (items awaiting
+their merge); new `Tests/CroisquesseinKitTests/LandingWatchTests.swift`.
+
+**Context** [Pull request landings](SPEC.md#pull-request-landings), [Outcomes](SPEC.md#outcomes): a waiting pull request is
+checked every few minutes and holds no worker. S-41's `followQueue` and S-67's follower have to be called by something,
+and the run loop is there only during a run: an item dispatched by hand, or the last item of a run, would wait for
+ever. `LandingWatch` calls both on a timer in the agent, whether or not a run is going, and is the only caller, so the
+two never act on one landing twice; the run reads its results. It sleeps when nothing is waiting. One slow or failing
+command must not stop the others' checks, and a forge that cannot be reached is "unconfirmed", never a failed landing
+([D-43](DECISIONS.md)). What closes an item also lets its worktree go (S-85).
+
+**Tests** Swift Testing, with `ManualClock` and the fixture commands:
+- with no run, a fixture pull request that merges closes its item, and a landed queue entry closes its own;
+- a failed check and a rejected queue entry each make one repair item;
+- during a run each landing is acted on once;
+- an unreachable forge leaves the item waiting, and the other item's check still happens;
+- nothing waiting runs no command, and the first waiting item starts the checks;
+- waiting items survive a relaunch of the service.
+
+**Demonstrate** `croisquessein-dev service` dispatches a fixture item whose receipt names a pull request; the forge fixture
+moves to merged, and the next export shows the item closed with no run ever started.
+
+**Out of scope** What counts as merged S-67; updating a stalled branch S-68.
+
+### S-93 — The real service works a queue end to end
+
+**Feature** F-12 — The unattended work loop; F-01 — Native foundation.
+
+**Owns** new `Tests/CroisquesseinKitTests/EndToEndTests.swift`; new `Tests/Fixtures/queues/end-to-end.json`;
+`LiveStateTests.swift` (the table, emptied and removed); `README.md` (the Development preview section);
+`docs/DEVELOPMENT.md`.
+
+**Context** [Phasing](SPEC.md#phasing), phase 4's exit. Every engine part was built and proved in a scenario that puts the
+parts together itself, which is how 47 slices landed while the running app could not start anything. This is the check
+that holds it shut: the real `RunService`, as the agent makes it, with only the CLIs, commands, clock and home
+replaced. If it needs a part handed to it that `App/CroisquesseinAgent/main.swift` does not hand over, that part is not
+connected: connect it, do not pass it in the test. Remove S-77's table, so a later snapshot part must be filled in the
+slice that adds it. The README still says Croisquessein does not dispatch real work; change that here and not before. The
+whole check stays within seconds on `ManualClock`: three items, no sleeps, no soak.
+
+**Tests** in `EndToEndTests.swift`, Swift Testing, with `TempRepo`, the fake CLIs and `ManualClock`:
+- three items run to confirmed landings with no client connected, one of them handed off at a limit;
+- every dispatch, hand-off, outcome and stop is in the decision log with its reason;
+- afterwards no lease is live, no session is running and each landed worktree is gone;
+- a client that connects at the end reads all of it, and every snapshot part is filled;
+- each action the window offers reaches the service: none of its environment actions is nil with a service.
+
+**Demonstrate** `./test/run.sh`, then the same queue through a built app's agent with `croisquessein-dev service`, and the
+board, sessions and decision log captured from its export. Acceptance note: one real overnight run on one repository
+across both accounts (phase 4's exit).
+
+**Out of scope** A soak run; releasing anything.
 
 ---
 
