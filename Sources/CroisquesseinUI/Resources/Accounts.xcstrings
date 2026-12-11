@@ -253,6 +253,42 @@
         }
       }
     },
+    "accounts.handoff.token" : {
+      "comment" : "VoiceOver label of a hand-off token travelling between account cards. %1$@ is the item, %2$@ the account it leaves, %3$@ the account it goes to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wird von %2$@ an %3$@ übergeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ handing off from %2$@ to %3$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pasa de %2$@ a %3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ transmis de %2$@ à %3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ を %2$@ から %3$@ へ引き継ぎ中"
+          }
+        }
+      }
+    },
     "accounts.remoteCI.failed" : {
       "comment" : "Remote CI whose command has failed every time.",
       "extractionState" : "manual",

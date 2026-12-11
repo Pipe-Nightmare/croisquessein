@@ -3,7 +3,7 @@ import Foundation
 /// The sessions Croisquessein has started, as the views read them. S-39 adds the least the menu bar
 /// needs, each session's item, account and status ([D-41](DECISIONS.md)); S-35 adds the rest of a
 /// Sessions row to `LiveSession`: its start and end, tokens, output tail, diffstat, lease state and
-/// worktree.
+/// worktree. S-38 adds the hand-off a session is part of.
 public struct SessionsState: Codable, Equatable, Sendable {
     /// Newest first, as the engine lists them.
     public var sessions: [LiveSession]
@@ -65,11 +65,14 @@ public struct LiveSession: Codable, Equatable, Sendable {
     public var lease: SessionLease
     /// The session's worktree folder. Nil when not recorded.
     public var worktree: String?
+    /// The hand-off S-22 recorded for this session, moving its item to another account (S-38).
+    /// Nil when the session is not being handed off.
+    public var handoff: SessionHandoff?
 
     public init(
         item: String, provider: Provider, status: Status, startedAt: Date? = nil, endedAt: Date? = nil,
         tokens: Int? = nil, tail: [String] = [], diffstat: SessionDiffstat? = nil,
-        lease: SessionLease = .none, worktree: String? = nil
+        lease: SessionLease = .none, worktree: String? = nil, handoff: SessionHandoff? = nil
     ) {
         self.item = item
         self.provider = provider
@@ -81,10 +84,11 @@ public struct LiveSession: Codable, Equatable, Sendable {
         self.diffstat = diffstat
         self.lease = lease
         self.worktree = worktree
+        self.handoff = handoff
     }
 
     private enum CodingKeys: String, CodingKey {
-        case item, provider, status, startedAt, endedAt, tokens, tail, diffstat, lease, worktree
+        case item, provider, status, startedAt, endedAt, tokens, tail, diffstat, lease, worktree, handoff
     }
 
     /// `item`, `provider` and `status` are required; the rest is optional, so S-39's state files
@@ -105,6 +109,7 @@ public struct LiveSession: Codable, Equatable, Sendable {
         diffstat = try container.decodeIfPresent(SessionDiffstat.self, forKey: .diffstat)
         lease = try container.decodeIfPresent(SessionLease.self, forKey: .lease) ?? .none
         worktree = try container.decodeIfPresent(String.self, forKey: .worktree)
+        handoff = try container.decodeIfPresent(SessionHandoff.self, forKey: .handoff)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -119,6 +124,7 @@ public struct LiveSession: Codable, Equatable, Sendable {
         try container.encodeIfPresent(diffstat, forKey: .diffstat)
         if lease != .none { try container.encode(lease, forKey: .lease) }
         try container.encodeIfPresent(worktree, forKey: .worktree)
+        try container.encodeIfPresent(handoff, forKey: .handoff)
     }
 }
 
@@ -167,4 +173,50 @@ public struct SessionLease: Codable, Equatable, Sendable {
 
     /// No lease held or waited for.
     public static let none = SessionLease(state: .none)
+}
+
+/// A hand-off of a session's item to another account (S-22), as the views draw it (S-38): on its
+/// way, arrived, or failed and parked.
+public struct SessionHandoff: Codable, Equatable, Sendable {
+    public enum State: String, Codable, CaseIterable, Sendable {
+        /// S-22 recorded the hand-off and the item is on its way to `to`.
+        case travelling
+        /// The item has relaunched on `to`.
+        case arrived
+        /// The hand-off could not be made: the item does not travel, it parks.
+        case failed
+    }
+
+    /// The account the item is handed to.
+    public var to: Provider
+    public var state: State
+    /// When S-22 recorded the hand-off: the travel's start. Nil when not recorded.
+    public var startedAt: Date?
+
+    public init(to: Provider, state: State, startedAt: Date? = nil) {
+        self.to = to
+        self.state = state
+        self.startedAt = startedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case to, state, startedAt
+    }
+
+    /// `to` and `state` are required; `startedAt` is ISO 8601 text.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        to = try container.decode(Provider.self, forKey: .to)
+        state = try container.decode(State.self, forKey: .state)
+        startedAt = try container.decodeIfPresent(String.self, forKey: .startedAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.startedAt, in: container)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(to, forKey: .to)
+        try container.encode(state, forKey: .state)
+        try container.encodeIfPresent(startedAt.map(ISO8601Text.text), forKey: .startedAt)
+    }
 }
