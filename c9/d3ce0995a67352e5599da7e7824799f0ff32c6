@@ -1,0 +1,72 @@
+Tests/CroisquesseinKitTests/BriefWriterTests.swift
+  s_bfb6fda0a9194a::t_f7ea121045e61b 42-56
+ROADMAP.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 42
+Tests/CroisquesseinUITests/HeldSettingsTests.swift
+  s_bfb6fda0a9194a::t_b2027bc743f271 1-33
+Sources/CroisquesseinKit/Store/Migrations/M012Held.swift
+  s_bfb6fda0a9194a::t_56f0563f5f9d63 1-20
+Sources/CroisquesseinKit/Dispatch/BriefWriter.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 97-98,101-103,105,107,111-113,116-120
+Tests/Fixtures/receipts/held.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 1-9
+SLICES.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 191
+Tests/Fixtures/scenarios/held.json
+  s_bfb6fda0a9194a::t_419b6e4bd2a5d7 1-15
+Tests/CroisquesseinKitTests/HeldResultsTests.swift
+  s_bfb6fda0a9194a::t_2dfc499d443660 1-116,118-213
+  s_bfb6fda0a9194a::t_e454e449df1d13 117
+Sources/CroisquesseinKit/Loop/Outcome.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 10-11,30-31,45,55,65,76,90,214-216,300-301,307-308,314,343-345
+LANES.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 55,75
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 53-54,104-105,115-116,136
+Sources/CroisquesseinKit/Store/Schema.swift
+  s_bfb6fda0a9194a::t_6d8c4ec44199cd 19
+Tests/CroisquesseinKitTests/AccountChooserTests.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 161-162
+Sources/CroisquesseinUI/Settings/HeldSettingsSection.swift
+  s_bfb6fda0a9194a::t_d8ccd9c5959e89 1-49
+Sources/CroisquesseinKit/Dispatch/Dispatcher.swift
+  s_bfb6fda0a9194a::t_df9a87a7f484ce 155
+Tests/CroisquesseinKitTests/DispatcherTests.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 112-114,272-273
+Sources/CroisquesseinKit/Scenario/OutcomeScenario.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 15-17,19,23,94-105
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 26,81
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 1470-1510
+Sources/CroisquesseinUI/Resources/HeldSettings.xcstrings
+  s_bfb6fda0a9194a::t_e454e449df1d13 1-186
+Sources/CroisquesseinKit/Loop/HeldResults.swift
+  s_bfb6fda0a9194a::t_a58aa114ed7991 1-202
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 98,155,173,185
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_e454e449df1d13 31
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_f5281fbb4e0535 239-245
+Sources/CroisquesseinUI/Resources/RunSettings.xcstrings
+  s_bfb6fda0a9194a::t_e454e449df1d13 544-579
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_e454e449df1d13 857,863-873,894-896,899,910-914
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c9d3ce0995a67352e5599da7e7824799f0ff32c6",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
