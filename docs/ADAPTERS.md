@@ -1016,6 +1016,49 @@ prints one line per step, such as `outcome S-901 (landed.md): landed → closed:
 fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
 croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
 
+### Unattended run
+
+`UnattendedRun` (`Loop/RunLoop.swift`, S-42) works the queue to a bound, one worker at a time. At each item boundary
+it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()`), then checks the bound
+(`Loop/RunBound.swift`): `{"items": n}` counts items started, `{"until": "<ISO 8601>"}` is a wall-clock time. The bound
+is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
+eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand (S-37)
+or by a runaway rule (S-23), and whose latest outcome step is none or `failed landing`, and gives it to Dispatch
+(S-37).
+
+| Dispatch gives | The run |
+|---|---|
+| started | Captures each session on exit (S-21). A `limit reached` cools the account (S-27) and asks the resume policy; a resume hands off to the account it names (S-22) and captures again. Otherwise acts on the outcome (S-41), releases the lease and records the item |
+| refused | Passes over the row for the rest of the run |
+| waiting, with a known reset | Waits until the reset, or the wall-clock bound when that comes first, then goes on |
+| waiting, no known reset | Stops: `no account` |
+
+With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Dispatches and waits are in the
+decision log (`decisions.jsonl`); every item, hand-off, outcome and the stop are in the run folder's `ledger.jsonl`,
+one JSON object per line, with paths relative to the run folder:
+
+```json
+{"accounts":["claude-code","codex"],"at":"2026-12-10T12:20:00Z","brief":"S-901/brief-1.md","exit":"completed","item":"S-901","number":1,"outcomes":["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"],"reason":"origin/master..HEAD counts 0 after a fetch","resumes":["S-901: resume on codex (blocks S-902; …)"],"sessions":["S-901/20261210T120000Z-claude-code","S-901/20261210T120000Z-codex"],"step":"closed"}
+{"accounts":[],"at":"2026-12-10T12:40:00Z","outcomes":[],"reason":"the bound is reached: 2 of 2 items taken","resumes":[],"sessions":[],"step":"stopped"}
+```
+
+A refused row's line has `step` `refused`, and a wait's `waiting`. The store keeps each run in `runs` (bound, start,
+stop kind and reason, items taken) and each item in `run_items` (`M013Runs`).
+
+**Doubles.** [`queues/unattended.json`](../Tests/Fixtures/queues/unattended.json) holds three tier-1 rows, and
+`streams/claude-landed.jsonl` and `codex-landed.jsonl` end with an `Outcome: landed` receipt. A scenario's
+`unattended` step runs the loop over a queue file, each account replaying its stream, each session taking
+`sessionSeconds` on the clock, and each account's five-hour figure read from `usage` in turn at each boundary:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/unattended-bound.json --export <tmp>/out.json
+```
+
+prints the two dispatch decisions, `S-901 → Claude Code, …; Codex passed over: tied in the cost order with 40% of its
+tightest window left, against 80%` and `S-902 → Codex, …`, then one line per item, `unattended 2 items item 1 S-901 on
+Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
+items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
+
 ## Remote CI queue
 
 The remote CI adapter runs a command the user sets that prints the account's remote CI queue: per runner kind, the

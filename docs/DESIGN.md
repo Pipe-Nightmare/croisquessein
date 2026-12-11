@@ -179,6 +179,23 @@ swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/bo
 and the same with `--appearance dark`, and with `board-empty.json` and no `--focus`, give the
 board's capture pairs.
 
+A landing **lands** only once the remote confirms it (S-41's check; `QueueState.landings`). The
+confirmed card leaves its column for the landed place, the board's last column ("Landed"), on
+`Motion.land`: it travels the columns between, passes its place once by about 10% and rests there
+in `statusLanded` with its symbol and the word "Landed". Its old slot stays open until it rests, so
+no card slides under it; then the column closes up. One settle, no loop, nothing else moves. A
+worker's "landed" report that the remote has not confirmed stays in its column, still, with
+"Landing unconfirmed" in `textSecondary` and an hourglass. A focused card keeps its focus and its
+lines while it lands.
+
+```sh
+swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/board-landing.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+
+and the same with `--appearance dark`, and with `board-unconfirmed.json` and no `--frames`, give
+the landing's strips and the unconfirmed board standing still.
+
 ## The Config view
 
 The Config view ([`Config/`](../Sources/CroisquesseinUI/Config/)) draws `ConfigState` alone and
@@ -237,6 +254,19 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 ```
 
 and the same with `--appearance dark` give the remote CI capture pair: macOS saturated, Ubuntu idle, the reading stale.
+A hand-off **travels** between the cards (`HandoffTravel.swift`): while S-22's hand-off is travelling, the item's
+token, its ID in bold `surface` text on its tier's role (the untiered role when the queue gives none), follows S-05's
+travel curve above the cards along a quiet dashed track in `textSecondary`. It leaves and arrives at the middle of each
+card's bottom edge (`HandoffAnchorKey`, [D-49](../DECISIONS.md)), so at rest it covers no figure; `AccountAnchorKey`
+keeps the centre for drops. A capture takes the phase from its frame; the window takes it from the snapshot, the time
+from the hand-off's start to `now`. An arrived hand-off draws nothing, and a failed one does not travel: its Sessions
+row parks. While the token travels, the item's Sessions row reads "Handing off to Codex" behind an arrow in the
+destination's role, and names the new account once it has arrived.
+```sh
+swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state/handoff-midway.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+and the same with `--appearance dark` give the hand-off's frame strips; `handoff-failed.json` draws no token.
 ## The sessions
 The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/)) draws the snapshot's `SessionsState` alone, one
 row per session in the engine's order, newest first. Each row wears its account's role down its leading edge and on
@@ -257,6 +287,27 @@ swift run croisquessein-dev capture --view sessions --state Tests/Fixtures/state
 ```
 and the same with `--appearance dark` give the Sessions capture pair and frame strips: S-36 holding the build lease
 and breathing, S-23 waiting for it and still, S-31 parked and S-15 finished.
+
+## The decision log
+The decision log ([`DecisionLog/`](../Sources/CroisquesseinUI/DecisionLog/)) draws the snapshot's `DecisionsState`
+alone: every decision S-34's `DecisionLog` recorded, newest first, each reason exactly as logged, never rewritten.
+Each entry wears its account's role down its leading edge and on a dot beside the account's name, or `textSecondary`
+for a decision that sent the item nowhere ("No account"). The time (`2026-12-11 09:40:00Z`, UTC, the same in every
+locale) and the item are in the monospaced detail style; what was decided (Dispatched, Waiting, Tier changed, Parked,
+Unparked) is body semibold; the reason is body in `textPrimary`. Above the entries, three chips filter by run, item
+and account, each reading "All" on `surface` until set and its value on `raised` once it is; set filters combine, and
+Clear filters turns them all off. The count reads "7 decisions", or "2 of 7 shown" while a filter is set. An empty log
+and a filter matching nothing each have their own empty state. Choosing an entry shows its item on the board through
+the window's `Navigation` (`Navigation.swift`), the selection model later views share. An entry is never drawn
+disabled, so the log reads at full strength in a capture too.
+```sh
+swift run croisquessein-dev capture --view decisions --state Tests/Fixtures/state/decisions-run.json \
+  --appearance light --out /tmp/captures/all
+swift run croisquessein-dev capture --view decisions --state Tests/Fixtures/state/decisions-run.json \
+  --appearance light --out /tmp/captures/codex --filter account=codex
+```
+and the same with `--appearance dark` give the decision log's capture pairs, unfiltered and filtered to Codex. A capture
+has no menus, so `--filter` takes `run=`, `item=` and `account=` (`claude-code` or `codex`), comma-separated.
 
 ## The menu bar
 

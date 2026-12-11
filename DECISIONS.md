@@ -1321,6 +1321,64 @@ each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limi
 
 **Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.
 
+## D-48 · How does S-42's unattended run pick, wait and stop, and where do its outcomes and stops go while the decision log is S-75's? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The run is `UnattendedRun` in `Loop/RunLoop.swift`, as Foundation already has a
+> `RunLoop`. At each boundary it takes the first row the order makes eligible that it has not taken or passed over this
+> run, holds no live lease, is not parked by hand or by S-23 and whose latest outcome step is none or `failed landing`.
+> A count bound counts items started. A row Dispatch refuses is passed over for the rest of the run; a row no account
+> may take waits for the earliest reset, or the wall-clock bound when that comes first; with no known reset the run
+> stops (`no account`), and with no row left it stops (`nothing eligible`). Only a `limit reached` exit asks the resume
+> policy (S-50); every other exit goes to S-41's outcomes. Dispatches and waits are in the decision log as S-34 and S-37
+> write them; each item's hand-offs and outcome, and the stop, are in the run folder's `ledger.jsonl` and the store's
+> `runs` and `run_items`, not yet in the decision log. [B-02](ISSUES.md) adds `outcome`, `resume` and `stop` decisions
+> once S-75 has landed.
+
+**Context.** S-42's brief asks for every dispatch, outcome and stop in the decision log, but `Decision.Kind` lives in
+`Dispatch/DecisionLog.swift`, which DISPATCH holds and S-75 (PR #40) is changing; LANES.md lets S-42 take it only when
+no DISPATCH slice touching it is in flight. S-75 in turn waits for S-42, the lower ID, on the `Schema.swift` and
+`docs/ADAPTERS.md` hubs. The brief does not say which rows a run takes again, what a refused row does, how a count is
+counted, or what happens when no account may take the next row; S-43 owns every stop but the bound.
+
+**Options considered.** For the decision log: (1) the run's own ledger now, with a follow-up for the three decision
+kinds once S-75 lands (chosen); (2) wait for S-75, which waits for S-42, so neither lands; (3) log outcomes and stops
+under an existing kind such as `dispatch` with no account, which misreads in S-36's view and S-76's replay. For a
+refused row: (a) pass it over for the run (chosen); (b) stop the run, which one missing template would end. For no
+account: (x) wait for S-30's earliest reset, as SPEC.md's reset-aware scheduling says (chosen), stopping only when
+none is known; (y) stop at once, which S-43's wait would undo.
+
+**Reasons.** (1) keeps both slices moving and changes no other lane's file; every outcome and stop is still written,
+with its reason, beside the run's briefs and receipts. (a) and (x) keep an unattended run going as long as there is
+work an account may take, and the bound is still checked at every boundary.
+
+**Consequences.** Until B-02, S-36's decision log view shows a run's dispatches and waits but not its outcomes and
+stops; the ledger and the store hold them. A row that fails its landing may be taken again in a later run. The app
+does not start a run yet: the run control is S-45's.
+
+**Affected items.** S-42; B-02 (the decision kinds); S-75 (lands after S-42); S-43 (stop conditions and the wait on
+nothing eligible); S-46 (a second worker); S-36 (shows the log); S-45 (starts a run).
+
+**Reconsider** when S-75 lands (B-02), or when Greg wants a refused row to stop a run.
+## D-49 · Where does S-38's hand-off token leave and arrive on an account card? — UNATTENDED AGENT DECISION
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The token travels between the middle of each card's bottom edge, published under
+> a new `HandoffAnchorKey`. `AccountAnchorKey` keeps S-33's centre, which S-34's drops and the anchor tests read.
+**Context.** S-38's brief has the token leave "the source card's anchor (S-33)", which S-33 published at each card's
+centre. Drawn there, the token at rest sits on the card's weekly figure and hides its digits in the first and last
+frames of the strip, the two a reader looks at longest. The brief does not say the anchor must stay the centre.
+**Options considered.** (1) Travel between the centres, as published: the token covers a figure at both ends. (2) Move
+`AccountAnchorKey` itself to the bottom edge: changes S-33's documented contract for every reader. (3) A second
+anchor per card, at its bottom edge, for the hand-off alone (chosen). (4) The top edge: the curve, bowed upwards by
+S-05's 22%, leaves the window above the cards.
+**Reasons.** (3) keeps every figure readable at rest, keeps the curve inside the window, and leaves S-33's anchor as
+it was. Below each card is empty ground, so the token straddling the edge reads as on the card without covering it.
+**Consequences.** Two anchors per account card: the centre for drops, the bottom edge for hand-offs. A view that
+draws another motion between cards picks the one that suits it.
+**Affected items.** S-38; S-33 (its anchor is unchanged); S-34 (unchanged).
+**Reconsider** when Greg wants the token to arrive somewhere else on the card, or the cards' layout changes so the
+bottom edge is no longer clear.
+
 ## D-51 · How does S-24 learn an account's normal rate, find a child agent, count a turn and subtract lease waits, and where are the limits kept? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
@@ -1350,9 +1408,10 @@ change. (i) keeps the change inside the SAFETY lane, and S-57 can move the limit
 **Consequences.** A new account is learning until it has completed five sessions of a minute or more. A session that
 spends heavily early and then idles can be stopped at its first checks and not later. Lease waiting is counted by the
 minute, so a wait that starts between checks is counted from the next one. Until S-57 adds them to the card, the limits
-are set only through the store, and until S-42 supervises its sessions, no rule runs in the app.
+are set only through the store. S-42's unattended run reads S-23's parks but does not yet run its sessions under
+`RunawayMonitor`, so no rule runs in the app until a loop slice wires it in.
 
-**Affected items.** S-24; S-42 (supervises each session); S-51 (lists these stops); S-55 and S-60 (read the same
+**Affected items.** S-24; S-43 and S-46 (`RunLoop.swift`, where sessions could be supervised); S-51 (lists these stops); S-55 and S-60 (read the same
 session records); S-57 (sets the limits from the card).
 
 **Reconsider when** Greg names default limits, or when S-57 lands.

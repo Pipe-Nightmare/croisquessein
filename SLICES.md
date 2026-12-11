@@ -151,18 +151,18 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-33~~ | One card per account | The Accounts capture pair shows each account's usage per window with its source, reset countdown, workers in use and config status, with a cooling account visibly cooling | S-04; S-13; S-27 | 2026-12-11 | ACCOUNTS |
 | ~~S-34~~ | An item dropped on an account starts there | Dropping a fixture item on the Codex card creates its worktree, writes its brief, launches the fake Codex and logs that Codex was chosen by hand | S-17; S-19; S-32; S-33 | 2026-12-11 | DISPATCH |
 | ~~S-35~~ | Live sessions breathe | The Sessions capture pair shows each live session's item, account, elapsed time, tokens, output tail, diffstat and lease state, its mark breathing across the frame strip | S-05; S-18; S-34 | 2026-12-11 | INTERFACE |
-| S-36 | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | | INTERFACE |
+| ~~S-36~~ | The decision log | The decision log capture pair lists every decision with its reason, filtered by run, item or account, and choosing one selects its item | S-04; S-34 | 2026-12-11 | INTERFACE |
 | ~~S-37~~ | Dispatch lets Croisquessein choose the account | Dispatch sends a fixture item to the account D-08's rule picks and logs why the other was passed over; a tier change or park by hand is logged and changes the next choice | S-30; S-34 | 2026-12-11 | DISPATCH |
-| S-38 | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | | ACCOUNTS |
+| ~~S-38~~ | A hand-off travels between account cards | The hand-off frame strip shows the item's token leaving the Claude card and arriving on Codex's, with its Sessions row following | S-05; S-22; S-33; S-35 | 2026-12-11 | ACCOUNTS |
 | ~~S-39~~ | The menu bar item reads at a glance | Menu bar captures show the running, idle, needs-attention and all-cooling states, each account's usage and next reset, the session count and Pause all | S-07; S-30; S-33 | 2026-12-11 | INTERFACE |
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
-| S-42 | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | | LOOP |
+| ~~S-42~~ | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | 2026-12-11 | LOOP |
 | S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
-| S-47 | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | | INTERFACE |
+| ~~S-47~~ | A landing lands on the board | The frame strip of a confirmed landing shows the item's card settling into its landed place, and an unconfirmed "landed" report does not move | S-05; S-32; S-41 | 2026-12-11 | INTERFACE |
 | S-48 | Tiers decide eligibility and failures escalate | An untiered item is treated as tier 2, an item failing twice at a tier moves up one with the reason logged, and no account is given a tier it is not allowed | S-37; S-41; S-42 | | LOOP |
 | S-49 | An item goes only where its size fits | An item estimated above an account's remaining budget is not sent there, its estimate is refined after each completed item, and the reason is logged | S-29; S-48 | | DISPATCH |
 | ~~S-50~~ | Stopped items resume by policy | A stopped item others depend on resumes on any eligible account at once, one nothing depends on waits for its own account's reset, and the fourth hand-off parks it | S-22; S-30; S-40 | 2026-12-11 | LOOP |
@@ -192,91 +192,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-
-### S-36 — The decision log
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/DecisionLog/DecisionLogView.swift`, `DecisionLog/DecisionLogViewModel.swift`,
-`Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings`; new `Sources/CroisquesseinUI/Navigation.swift` (the selection model
-shared by views); its line in `ViewCatalog.swift`; new `Tests/Fixtures/state/decisions-run.json`; new
-`Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), Decision log row: every decision and its reason, filterable by run, item
-and account, with a jump to the item or session. The log is S-34's `DecisionLog`; this view never rewrites a reason,
-because the log is the record ("every decision logged" is F-12's acceptance). Newest first. Jumping uses a small
-navigation model (selected view and item) in `Navigation.swift`, which later views reuse rather than each inventing
-their own. Monospaced detail style for item IDs and times, body for reasons.
-
-**Tests** in `DecisionLogViewModelTests.swift`, Swift Testing:
-- entries are newest first and each reason is shown verbatim;
-- filtering by run, by item and by account each keeps exactly the matching entries, and filters combine;
-- choosing an entry sets the navigation model to the Board with that item selected;
-- an empty log, and a filter matching nothing, each give their own empty state;
-- strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view decisions --state Tests/Fixtures/state/decisions-run.json`, unfiltered and
-filtered to one account.
-
-**Out of scope** Writing decisions is S-34's and S-42's.
-
-### S-38 — A hand-off travels between account cards
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinUI/Accounts/HandoffTravel.swift`; `AccountsView.swift` (the overlay);
-`SessionRow.swift` (a "handing off to …" state); `SessionsState.swift` (a hand-off in progress); new
-`Tests/Fixtures/state/handoff-midway.json`, `handoff-failed.json`; new
-`Tests/CroisquesseinUITests/HandoffTravelTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a hand-off visibly travels from one account to the next. This
-is where Croisquessein's promise ("no lost work") becomes something you can see, so make it the most considered motion in the
-app: the item's token, in its tier's hue, leaves the source card's anchor (S-33), follows S-05's travel curve, and
-arrives on the destination card, while its Sessions row reads "handing off to Codex". It runs when S-22 records a
-hand-off and never otherwise; a failed hand-off does not travel, it parks. The capture pins the phase from the snapshot,
-so frames are reproducible.
-
-**Tests** in `HandoffTravelTests.swift`, Swift Testing:
-- the path starts at the source card's anchor and ends at the destination's;
-- the token carries the item's ID and its tier's colour role;
-- the Sessions row reads "handing off to <account>" during the hand-off and the new account after it;
-- a failed hand-off produces no travel and a parked row;
-- strings carry all five locales.
-
-**Demonstrate** The capture pair of `--view accounts --state Tests/Fixtures/state/handoff-midway.json --frames
-0,0.25,0.5,0.75,1`: the token crossing from Claude Code's card to Codex's.
-
-**Out of scope** The resume policy S-50.
-
-
-### S-42 — An unattended run works the queue to its bound
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/RunLoop.swift`, `Loop/RunBound.swift`; `RunFolder.swift` (the run's ledger,
-briefs and receipts); new `Store/Migrations/M00xRuns.swift` and its line in `Schema.swift`; new
-`Tests/Fixtures/scenarios/unattended-bound.json`; new `Tests/CroisquesseinKitTests/RunLoopTests.swift`.
-
-**Context** [Unattended dispatch](SPEC.md#work-model-and-dispatcher): re-derive the queue (S-31) and take the first
-eligible item (S-40); choose the account (S-37); create the worktree, write the brief, launch and take the lease (S-34);
-on return act on the outcome (S-41), resuming a stopped item by hand-off where S-22 applies; repeat. The bound is a
-count or wall clock. Every decision goes to the log, and the run's ledger, briefs and receipts are also plain files in
-its run folder, so a crashed run can be resumed by hand. One worker at a time in this slice; two are S-46's. The gate
-and digests are S-44's; stop conditions other than the bound are S-43's.
-
-**Tests** in `RunLoopTests.swift`, Swift Testing, with fake CLIs, fixture commands, `TempRepo` and `ManualClock`:
-- a three-item queue with bound 2 takes exactly two items, then stops naming the bound;
-- with fixture usage making each account cheaper in turn, the two items run on different accounts;
-- every dispatch, outcome and stop is in the decision log with its reason;
-- the run folder holds the ledger and each item's brief and receipt;
-- a queue changed between items is honoured at the next boundary;
-- a wall-clock bound stops the run at the boundary after it passes, never mid-item.
-
-**Demonstrate** A scenario run of `unattended-bound`: the export shows two items across both accounts, the log and the
-run folder's files. Acceptance note: an overnight real run on one repository across both accounts finishes with every
-decision logged, every landing confirmed and nothing lost (F-12's acceptance, with S-43 and S-44).
-
-**Out of scope** Other stop conditions S-43; gates S-44; two workers S-46; tiers S-48.
 
 ### S-43 — An unattended run stops for the right reason
 
@@ -388,31 +303,6 @@ still takes its own lease and worktree.
 waiting reason).
 
 **Out of scope** Per-account concurrency is not in SPEC; do not add it.
-
-### S-47 — A landing lands on the board
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** `Sources/CroisquesseinUI/Board/ItemCard.swift` (the landed state and its settle), `BoardView.swift` (the landed
-place); `QueueState.swift` (confirmed landings with their phase); new `Tests/Fixtures/state/board-landing.json`,
-`board-unconfirmed.json`; new `Tests/CroisquesseinUITests/LandingMotionTests.swift`.
-
-**Context** [Design direction](SPEC.md#design-direction): a landing lands. The moment SPEC cares most about is the
-confirmed one: a landing counts only when S-41 confirms it on the remote, so the card moves only then. On confirmation
-the card travels to its landed place and settles once with S-05's landing curve, in the landed role, and rests; a
-worker's "landed" report that has not been confirmed stays where it is, with its waiting word. Make it feel like an
-arrival, not a celebration: one settle, no confetti, no loop.
-
-**Tests** in `LandingMotionTests.swift`, Swift Testing:
-- a confirmed landing moves the card from its column to the landed place, on S-05's landing curve;
-- at phase 1 the card rests in the landed role, and it overshoots exactly once on the way;
-- an unconfirmed landed report produces no motion and shows its waiting word;
-- a landing confirmed while the card is focused keeps the focus on it.
-
-**Demonstrate** The capture pair of `--view board --state Tests/Fixtures/state/board-landing.json --frames
-0,0.25,0.5,0.75,1`, and `board-unconfirmed.json` standing still.
-
-**Out of scope** Notifications about landings S-53.
 
 ### S-48 — Tiers decide eligibility and failures escalate
 
