@@ -179,6 +179,23 @@ swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/bo
 and the same with `--appearance dark`, and with `board-empty.json` and no `--focus`, give the
 board's capture pairs.
 
+A landing **lands** only once the remote confirms it (S-41's check; `QueueState.landings`). The
+confirmed card leaves its column for the landed place, the board's last column ("Landed"), on
+`Motion.land`: it travels the columns between, passes its place once by about 10% and rests there
+in `statusLanded` with its symbol and the word "Landed". Its old slot stays open until it rests, so
+no card slides under it; then the column closes up. One settle, no loop, nothing else moves. A
+worker's "landed" report that the remote has not confirmed stays in its column, still, with
+"Landing unconfirmed" in `textSecondary` and an hourglass. A focused card keeps its focus and its
+lines while it lands.
+
+```sh
+swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/board-landing.json \
+  --appearance light --out /tmp/captures --frames 0,0.25,0.5,0.75,1
+```
+
+and the same with `--appearance dark`, and with `board-unconfirmed.json` and no `--frames`, give
+the landing's strips and the unconfirmed board standing still.
+
 ## The Config view
 
 The Config view ([`Config/`](../Sources/CroisquesseinUI/Config/)) draws `ConfigState` alone and
