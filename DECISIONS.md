@@ -1321,6 +1321,42 @@ each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limi
 
 **Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.
 
+## D-47 · What does S-75 record for a decision that is not an account choice, how does a drop read the accounts it did not use, and how are tier rules stored before S-48? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Every decision the dispatcher logs carries a versioned `DecisionInputs`. A
+> dispatch or a wait records the queue's rows in rank order with their eligibility and skip reasons, any departure,
+> every account's refusals and window figures, and the settings read. A tier change, park or unpark records only the
+> item as it stood (`mode: by hand`), since it reads no account or setting. A drop by hand reads each account it was
+> not dropped on through the ledger's usual question, after every check has passed, so the record holds both accounts.
+> Tier rules are recorded as each account's allowed tiers from 1 to 3, as `Dispatcher.allowsTier` answers them.
+> Inputs are a JSON column added to `decisions` and a key of each `decisions.jsonl` line. A row without inputs reads
+> `inputs not recorded`.
+
+**Context.** S-75's brief asks for every decision's inputs and names the order, the accounts and the settings, but
+S-37's overrides are decisions too and read none of those. A drop judges only the account it was dropped on, while
+the brief asks a drop to store "the same" as an automatic dispatch. Tier rules are S-48's and today exist only as a
+closure, which cannot be stored.
+
+**Options considered.** For overrides: (1) only the item (chosen); (2) no inputs, which would read `inputs not
+recorded` and look like an old row; (3) the full record, reading the ledger for a change that uses none of it. For a
+drop: (a) read every account once the start is allowed (chosen); (b) record only the dropped-on account, which is not
+"the same". For tiers: (i) the closure's answer for each tier (chosen); (ii) nothing until S-48, leaving S-76 unable
+to replay a tier rule.
+
+**Reasons.** (1) records the truth without side effects. (a) uses the same question Dispatch asks of every account,
+and asks it only after nothing refuses the start, so a refused drop changes nothing. Asking can run a usage probe the
+ledger already owes. (i) holds every value a tier rule can have under S-37's interface, and S-48 can keep the same
+shape.
+
+**Consequences.** A drop's decision costs one ledger question per other account. Override decisions say what the hand
+changed and nothing else, so S-76 lists them as nothing to replay. When S-48 lands, its rules fill `tierRules` the same way.
+
+**Affected items.** S-75; S-76 (replays dispatch and wait decisions from these records); S-48 (its tier rules feed
+`allowsTier`, recorded unchanged).
+
+**Reconsider** when S-48 gives tier rules a stored form of their own, or when S-76 needs an override's context.
+
 ## D-48 · How does S-42's unattended run pick, wait and stop, and where do its outcomes and stops go while the decision log is S-75's? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
