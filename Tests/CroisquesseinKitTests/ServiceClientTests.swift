@@ -22,6 +22,7 @@ import Testing
         .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
         .setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "Run /fix-issue {id}."])),
         .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
+        .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
     ]
 
     static func sampleState() -> ServiceState {
@@ -75,6 +76,7 @@ import Testing
             case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
             case .setPromptSettings(let settings): #expect(answer.promptSettings == settings)
             case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
+            case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             }
         }
         #expect(await client.connections == 1)

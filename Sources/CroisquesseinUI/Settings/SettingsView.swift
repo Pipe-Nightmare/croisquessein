@@ -27,6 +27,7 @@ public struct SettingsView: View {
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
             PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
             RunOutcomeSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) }) // S-41
+            RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

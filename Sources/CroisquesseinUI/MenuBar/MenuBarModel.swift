@@ -42,6 +42,8 @@ public final class MenuBarModel {
     public private(set) var promptSettings = PromptSettings()
     /// Settings → Runs, how an outcome is read (S-41).
     public private(set) var outcomeSettings = OutcomeSettings()
+    /// Settings → Runs, when a stopped item resumes (S-50).
+    public private(set) var resumeSettings = ResumeSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
 
@@ -126,6 +128,7 @@ public final class MenuBarModel {
             captureSettings = answer.captureSettings
             promptSettings = answer.promptSettings
             outcomeSettings = answer.outcomeSettings
+            resumeSettings = answer.resumeSettings
         }
     }
 
@@ -222,6 +225,13 @@ public final class MenuBarModel {
     public func setOutcomeSettings(_ settings: OutcomeSettings) -> Task<Void, Never> {
         outcomeSettings = settings
         return write(.setOutcomeSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runs' resume settings at once, then stores them (S-50).
+    @discardableResult
+    public func setResumeSettings(_ settings: ResumeSettings) -> Task<Void, Never> {
+        resumeSettings = settings
+        return write(.setResumeSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.
