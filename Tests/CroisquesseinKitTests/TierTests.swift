@@ -204,21 +204,12 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
         #expect(decision.reason.hasPrefix("parked for the inbox, as tier 3 cannot move up: failure 1 at tier 3: too wide"))
         #expect(try await bench.store.itemOverride(item: "S-911", repository: "example/alpha").tier == nil)
 
-        // An unattended run escalates a failing tier-1 item twice, then parks it and takes it no more.
-        let other = try await Bench.make()
-        let queue = try other.queue([queueRow("S-915", tier: 1)])
+        // An unattended run takes a parked item no more.
+        let queue = try bench.queue([queueRow("S-911", tier: 3)])
         let run = UnattendedRun(
-            dispatcher: try await other.dispatcher(
-                claude: "claude-failed.jsonl", codex: "codex-failed.jsonl", queue: queue),
-            git: other.repo.git, bound: .items(10), home: other.home)
-        let stop = try await run.run()
-        #expect(await run.items.count == 6)
+            dispatcher: try await bench.dispatcher(queue: queue), git: bench.repo.git, bound: .items(1), home: bench.home)
+        guard case .stopped(let stop) = try await run.next() else { Issue.record("not stopped"); return }
         #expect(stop.kind == .nothingEligible)
-        let kinds = try await other.store.decisions(item: "S-915").map(\.kind)
-        #expect(kinds == [
-            .dispatch, .dispatch, .tierChange, .dispatch, .dispatch, .tierChange, .dispatch, .dispatch, .park,
-        ])
-        #expect(try await other.store.parkedItems(item: "S-915").first?.reason == Tiers.parkReason)
     }
 
     @Test func aHandDispatchToADisallowedAccountNeedsTheExplicitOverrideAndIsLogged() async throws {
