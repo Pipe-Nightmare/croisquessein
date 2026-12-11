@@ -1,0 +1,11 @@
+{
+  "account": "claude-code",
+  "item": "S-934",
+  "prompt": "Migrate the settings file.",
+  "stream": "../streams/ceiling.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "capture": { "tailLines": 3 },
+  "runaway": { "lease": "../leases/idle.json", "limits": { "maxMinutes": 10, "maxTurns": 40 } },
+  "steps": [{ "worktree": "S-934" }, { "supervise": 1200 }]
+}

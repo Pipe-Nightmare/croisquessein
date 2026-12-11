@@ -1,0 +1,20 @@
+{
+  "account": "claude-code",
+  "item": "S-932",
+  "prompt": "Make the build pass.",
+  "stream": "../streams/runaway-burn.jsonl",
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "capture": { "tailLines": 3 },
+  "runaway": {
+    "lease": "../leases/idle.json",
+    "history": [
+      { "tokens": 10000, "minutes": 10 },
+      { "tokens": 9000, "minutes": 10 },
+      { "tokens": 11000, "minutes": 10 },
+      { "tokens": 20000, "minutes": 20 },
+      { "tokens": 5000, "minutes": 5 }
+    ]
+  },
+  "steps": [{ "worktree": "S-932" }, { "supervise": 600 }]
+}
