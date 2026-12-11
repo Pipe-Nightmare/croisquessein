@@ -167,7 +167,7 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
         guard case .stopped(let stop) = try await run.next() else { Issue.record("not stopped"); return }
         #expect(stop.kind == .nothingEligible)
         #expect(try await bench.store.itemOverride(item: "S-911", repository: "example/alpha") == .none)
-        #expect(try await bench.store.decisions(item: "S-911").map(\.kind) == [.dispatch, .dispatch])
+        #expect(try await bench.store.decisions(item: "S-911").map(\.kind) == [.dispatch, .outcome, .dispatch, .outcome])
     }
 
     @Test func anAccountAllowedOnlyTierOneIsNeverChosenForATierTwoItemAndTheLogSaysWhy() async throws {
@@ -259,7 +259,7 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
         let run = try #require(export.unattended?.first)
         #expect(run.items.map(\.step) == ["marked", "marked", "closed"])
         #expect(run.items.map(\.accounts) == [[.codex], [.codex], [.claudeCode]])
-        let decisions = try #require(export.decisions)
+        let decisions = try #require(export.decisions?.filter { $0.kind != .outcome && $0.kind != .stop })
         #expect(decisions.map(\.kind) == [.dispatch, .dispatch, .tierChange, .dispatch])
         #expect(decisions[2].reason == "escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at "
             + "tier 1: the tests still fail; failure 2 at tier 1: the tests still fail")
