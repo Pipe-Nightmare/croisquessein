@@ -102,6 +102,8 @@ import Foundation
 /// message is in, the clock moves to each no-progress check in turn, for the step's seconds. A
 /// session still running then is stopped cleanly, but not parked. The export's `runaways` holds
 /// the checks, the rule that fired, the lease the session held or waited on and the item's parks.
+/// S-24's `runaway.history` gives the account completed sessions first, `runaway.limits` its session
+/// limits, and the export's `rules` how every rule read.
 public struct Scenario: Codable, Equatable, Sendable {
     /// One step, in order, setting exactly one field: move the clock forward `advance` seconds,
     /// `run` a session to its exit, make the `worktree` of an item, or report an item `landed`
@@ -225,16 +227,39 @@ public struct Scenario: Codable, Equatable, Sendable {
     }
 
     /// Runaway detection for `supervise` steps (S-23): Settings → Runaway detection's thresholds,
-    /// SPEC.md's by default, and the lease fixture the fake `lease-status` prints.
+    /// SPEC.md's by default, and the lease fixture the fake `lease-status` prints. S-24 adds the
+    /// burn-rate multiple, the scenario account's session limits and its completed sessions so far.
     public struct RunawayScenario: Codable, Equatable, Sendable {
         /// The lease JSON fixture, relative to the scenario file. Absent: no lease command is set.
         public var lease: String?
         public var noProgressMinutes: Double?
         public var repeatLimit: Int?
-        public init(lease: String? = nil, noProgressMinutes: Double? = nil, repeatLimit: Int? = nil) {
+        public var burnMultiple: Double?
+        /// The scenario account's session limits. Absent: none set.
+        public var limits: SessionLimits?
+        /// Completed sessions the account ran before the scenario, stored before the first
+        /// `supervise` step so the burn rule has a normal rate. Absent: none, so it is learning.
+        public var history: [HistorySession]?
+        public init(
+            lease: String? = nil, noProgressMinutes: Double? = nil, repeatLimit: Int? = nil,
+            burnMultiple: Double? = nil, limits: SessionLimits? = nil, history: [HistorySession]? = nil
+        ) {
             self.lease = lease
             self.noProgressMinutes = noProgressMinutes
             self.repeatLimit = repeatLimit
+            self.burnMultiple = burnMultiple
+            self.limits = limits
+            self.history = history
+        }
+    }
+
+    /// One completed session from before the scenario (S-24): its tokens and minutes.
+    public struct HistorySession: Codable, Equatable, Sendable {
+        public var tokens: Int
+        public var minutes: Double
+        public init(tokens: Int, minutes: Double) {
+            self.tokens = tokens
+            self.minutes = minutes
         }
     }
 
@@ -525,6 +550,8 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
         /// The order over a queue holding the item and one other row after the step: a parked item
         /// is skipped, never offered again.
         public var order: OrderDecision
+        /// Every rule as it read for the scenario's account (S-24).
+        public var rules: [RunawayRuleStatus]? = nil
     }
 
     /// A `handoff` step's result (S-22).
@@ -1254,6 +1281,17 @@ public struct ScenarioRunner: Sendable {
         if let runaway = scenario.runaway {
             settings.noProgressMinutes = runaway.noProgressMinutes ?? settings.noProgressMinutes
             settings.repeatLimit = runaway.repeatLimit ?? settings.repeatLimit
+            settings.burnMultiple = runaway.burnMultiple ?? settings.burnMultiple
+            if let limits = runaway.limits { settings.setLimits(limits, for: adapter.provider) }
+            if try await store.sessions(of: adapter.provider, endedAfter: .distantPast).isEmpty {
+                for (index, past) in (runaway.history ?? []).enumerated() {
+                    let ended = scenario.start.addingTimeInterval(-3600 * Double(index + 1))
+                    _ = try await store.recordSession(SessionRecord(
+                        item: "history-\(index + 1)", account: adapter.provider,
+                        startedAt: ended.addingTimeInterval(-past.minutes * 60), endedAt: ended, exit: .completed,
+                        worktree: worktree.path, tokens: TokenCounts(input: past.tokens)))
+                }
+            }
             if let lease = runaway.lease, let bin = scenario.bin {
                 settings.leaseStatusCommand = [
                     folder.appendingPathComponent(bin).appendingPathComponent("lease-status"),
@@ -1313,7 +1351,7 @@ public struct ScenarioRunner: Sendable {
             ScenarioExport.RunawayStepRecord(
                 step: label, item: item, checks: outcome.checks, stopped: outcome.stop, stillRunning: stillRunning,
                 stopSteps: outcome.stopReport?.steps.map(\.step), exit: outcome.record.exit, lease: outcome.record.lease,
-                parked: try await store.parkedItems(item: item), order: order))
+                parked: try await store.parkedItems(item: item), order: order, rules: outcome.rules))
     }
 
     /// A session a `start` step launched, waiting for its `stop` step.

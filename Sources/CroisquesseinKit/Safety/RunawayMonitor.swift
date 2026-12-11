@@ -3,7 +3,8 @@ import os
 
 /// Settings → Runaway detection (S-23): the no-progress quiet period, how often one tool call may
 /// repeat in a row, and the lease status command. SPEC.md gives the two thresholds; the command
-/// is empty, so none is set, until the user names one.
+/// is empty, so none is set, until the user names one. S-24 adds the burn-rate multiple (SPEC's
+/// three times) and each account's session limits, unset until the user sets them.
 public struct RunawaySettings: Codable, Equatable, Sendable {
     /// The `settings` key the value is stored under, as JSON.
     public static let settingKey = "runaway.settings"
@@ -19,18 +20,35 @@ public struct RunawaySettings: Codable, Equatable, Sendable {
     /// The lease status command template, `{worktree}` standing for the session's worktree
     /// (`docs/ADAPTERS.md#lease-status`). Empty means none is set: no lease to wait on.
     public var leaseStatusCommand: String
+    /// How many times its account's normal token rate a session may spend before it is stopped (S-24).
+    public var burnMultiple: Double
+    /// Each account's session limits, by provider raw value (S-24). An account not listed has none set.
+    public var accounts: [String: SessionLimits]
 
     public init(
         noProgressMinutes: Double = RunawaySettings.defaultNoProgressMinutes,
-        repeatLimit: Int = RunawaySettings.defaultRepeatLimit, leaseStatusCommand: String = ""
+        repeatLimit: Int = RunawaySettings.defaultRepeatLimit, leaseStatusCommand: String = "",
+        burnMultiple: Double = BurnRateRule.defaultMultiple, accounts: [String: SessionLimits] = [:]
     ) {
         self.noProgressMinutes = noProgressMinutes
         self.repeatLimit = repeatLimit
         self.leaseStatusCommand = leaseStatusCommand
+        self.burnMultiple = burnMultiple
+        self.accounts = accounts
+    }
+
+    /// `provider`'s session limits; all unset when none were set.
+    public func limits(for provider: Provider) -> SessionLimits {
+        accounts[provider.rawValue] ?? SessionLimits()
+    }
+
+    /// Sets `provider`'s session limits.
+    public mutating func setLimits(_ limits: SessionLimits, for provider: Provider) {
+        accounts[provider.rawValue] = limits
     }
 
     private enum CodingKeys: String, CodingKey {
-        case noProgressMinutes, repeatLimit, leaseStatusCommand
+        case noProgressMinutes, repeatLimit, leaseStatusCommand, burnMultiple, accounts
     }
 
     /// Each field is optional, so a stored value missing one keeps its default.
@@ -40,6 +58,8 @@ public struct RunawaySettings: Codable, Equatable, Sendable {
             ?? Self.defaultNoProgressMinutes
         repeatLimit = try container.decodeIfPresent(Int.self, forKey: .repeatLimit) ?? Self.defaultRepeatLimit
         leaseStatusCommand = try container.decodeIfPresent(String.self, forKey: .leaseStatusCommand) ?? ""
+        burnMultiple = try container.decodeIfPresent(Double.self, forKey: .burnMultiple) ?? BurnRateRule.defaultMultiple
+        accounts = try container.decodeIfPresent([String: SessionLimits].self, forKey: .accounts) ?? [:]
     }
 
     /// The quiet period in seconds, never under a minute.
@@ -54,7 +74,8 @@ public struct RunawaySettings: Codable, Equatable, Sendable {
 
 /// A runaway rule that fired: its name, what it saw, and when.
 public struct RunawayStop: Codable, Equatable, Sendable {
-    /// `repetition` or `no progress` (S-23); S-24 adds its own.
+    /// `repetition` or `no progress` (S-23); `burn rate`, `child agents`, `maximum length` or
+    /// `maximum turns` (S-24).
     public var rule: String
     public var at: Date
     public var detail: String
@@ -95,6 +116,23 @@ public struct RunawayCheck: Codable, Equatable, Sendable {
     public var quietSeconds: Double
     /// The rule that fired at this check, if one did.
     public var fired: String?
+    /// The session's tokens a minute since it started (S-24).
+    public var tokensPerMinute: Double? = nil
+    /// The agent CLIs below the session, when a child-agent maximum is set and they could be read (S-24).
+    public var childAgents: Int? = nil
+    /// Seconds the session has run, time waiting on a lease subtracted (S-24).
+    public var activeSeconds: Double? = nil
+}
+
+/// One runaway rule and how it reads for a session's account: its threshold, "learning" or "not set".
+public struct RunawayRuleStatus: Codable, Equatable, Sendable {
+    public var rule: String
+    public var status: String
+
+    public init(rule: String, status: String) {
+        self.rule = rule
+        self.status = status
+    }
 }
 
 /// What a supervised session's watcher reports as it goes, for a scenario or test to step with.
@@ -122,12 +160,16 @@ public struct RunawayOutcome: Sendable {
     public var parked: ParkedItem?
     public var checks: [RunawayCheck]
     public var events: [SessionEvent]
+    /// Every rule as it read for the session's account (S-24).
+    public var rules: [RunawayRuleStatus]
 }
 
 /// Runaway detection for one session (SPEC.md, Safety → Runaway detection). It reads the
-/// session's events through the repetition rule as they come, and every `interval` checks the
-/// worktree's content (S-20's snapshot tree), the tokens spent and the lease status through the
-/// no-progress rule. When a rule fires the session is cleanly stopped (S-18) through its adapter,
+/// session's events through the repetition and turn rules as they come, and every `interval`
+/// checks the worktree's content (S-20's snapshot tree), the tokens spent and the lease status
+/// through the no-progress rule, the token rate through the burn-rate rule, the agent CLIs below
+/// the session through the child-agent rule and the time run, lease waits subtracted, through the
+/// maximum-length rule (S-24). When a rule fires the session is cleanly stopped (S-18) through its adapter,
 /// captured on exit (S-21) with the lease it held or waited on and the rule named, snapshotted,
 /// logged and parked, never requeued.
 public struct RunawayMonitor: Sendable {
@@ -138,17 +180,22 @@ public struct RunawayMonitor: Sendable {
     public let capture: ExitCapture
     public let settings: RunawaySettings
     public let lease: (any LeaseStatusAdapter)?
+    /// Reads the agent CLIs below a session for the child-agent rule (S-24); only run when the
+    /// account has a child-agent maximum.
+    public let processes: ProcessTree
     public let interval: Duration
     /// Where each stop is logged. By default the unified log.
     public let log: @Sendable (String) -> Void
 
     public init(
         capture: ExitCapture, settings: RunawaySettings = RunawaySettings(), lease: (any LeaseStatusAdapter)? = nil,
-        interval: Duration = RunawayMonitor.checkInterval, log: (@Sendable (String) -> Void)? = nil
+        processes: ProcessTree = ProcessTree(), interval: Duration = RunawayMonitor.checkInterval,
+        log: (@Sendable (String) -> Void)? = nil
     ) {
         self.capture = capture
         self.settings = settings
         self.lease = lease
+        self.processes = processes
         self.interval = interval
         self.log = log ?? { message in RunawayMonitor.logger.notice("\(message, privacy: .public)") }
     }
@@ -206,6 +253,12 @@ public final class RunawaySupervision: Sendable {
             let clock = monitor.capture.clock
             let item = session.item
             let start = clock.now
+            let limits = monitor.settings.limits(for: adapter.provider)
+            let history = (try? await monitor.capture.store.sessions(of: adapter.provider, endedAfter: .distantPast)) ?? []
+            watch.configure(
+                start: start,
+                burn: BurnRateRule(baseline: BurnRateRule.baseline(from: history), multiple: monitor.settings.burnMultiple),
+                children: ChildAgentRule(maximum: limits.maxChildAgents), ceiling: SessionCeilingRule(limits: limits))
             let checker = Task {
                 let baseline = await monitor.content(item: item, worktree: worktree)
                 watch.begin(NoProgressRule(quiet: monitor.settings.quiet, start: start, content: baseline), content: baseline)
@@ -217,9 +270,15 @@ public final class RunawaySupervision: Sendable {
                     if Task.isCancelled || watch.stopping { return }
                     let content = await monitor.content(item: item, worktree: worktree)
                     let status = await monitor.lease?.status(worktree: worktree) ?? .notSet
+                    var agents: [ProcessEntry]?
+                    if limits.maxChildAgents != nil,
+                       case .success(let descendants) = await monitor.processes.descendants(ofGroup: session.processGroup) {
+                        agents = ChildAgentRule.agents(in: descendants)
+                    }
                     if Task.isCancelled { return }
                     let tokens = max(session.usage?.counts.total ?? 0, watch.eventTokens)
-                    let (check, fired) = watch.check(at: clock.now, content: content, tokens: tokens, lease: status)
+                    let (check, fired) = watch.check(
+                        at: clock.now, content: content, tokens: tokens, lease: status, agents: agents)
                     continuation.yield(.check(check))
                     if let fired {
                         if watch.requestStop(fired) { continuation.yield(.fired(fired)) }
@@ -254,7 +313,8 @@ public final class RunawaySupervision: Sendable {
                 parked = park
             }
             return RunawayOutcome(
-                record: record, stop: fired, stopReport: report, parked: parked, checks: watch.checks, events: events)
+                record: record, stop: fired, stopReport: report, parked: parked, checks: watch.checks, events: events,
+                rules: watch.rules(noProgress: monitor.settings))
         }
     }
 
@@ -278,6 +338,13 @@ private final class Watch: Sendable {
     private struct State {
         var repetition: RepetitionRule
         var noProgress: NoProgressRule?
+        var start: Date?
+        var burn: BurnRateRule?
+        var children = ChildAgentRule(maximum: nil)
+        var ceiling = SessionCeilingRule(limits: SessionLimits())
+        var turns = 0
+        var lastCheck: Date?
+        var leaseWaiting: TimeInterval = 0
         var content: String?
         var eventTokens = 0
         var lease = LeaseRecord()
@@ -301,6 +368,32 @@ private final class Watch: Sendable {
     var checks: [RunawayCheck] { state.withLock { $0.checks } }
     var eventTokens: Int { state.withLock { $0.eventTokens } }
 
+    /// Sets the rules read from the account's history and limits (S-24), before any event is read.
+    func configure(start: Date, burn: BurnRateRule, children: ChildAgentRule, ceiling: SessionCeilingRule) {
+        state.withLock { state in
+            state.start = start
+            state.lastCheck = start
+            state.burn = burn
+            state.children = children
+            state.ceiling = ceiling
+        }
+    }
+
+    /// Every rule as it reads for the session's account.
+    func rules(noProgress settings: RunawaySettings) -> [RunawayRuleStatus] {
+        state.withLock { state in
+            [
+                RunawayRuleStatus(rule: RepetitionRule.name, status: "more than \(state.repetition.limit) in a row"),
+                RunawayRuleStatus(
+                    rule: NoProgressRule.name, status: "\(BurnRateRule.format(settings.quiet / 60)) quiet minutes"),
+                RunawayRuleStatus(rule: BurnRateRule.name, status: state.burn?.status ?? "not read"),
+                RunawayRuleStatus(rule: ChildAgentRule.name, status: state.children.status),
+                RunawayRuleStatus(rule: SessionCeilingRule.lengthName, status: state.ceiling.lengthStatus),
+                RunawayRuleStatus(rule: SessionCeilingRule.turnsName, status: state.ceiling.turnsStatus),
+            ]
+        }
+    }
+
     /// Starts no-progress from the worktree's content at the start.
     func begin(_ rule: NoProgressRule, content: String?) {
         state.withLock { state in
@@ -309,27 +402,45 @@ private final class Watch: Sendable {
         }
     }
 
-    /// Takes one event through the repetition rule, and keeps any token report.
+    /// Takes one event through the repetition and turn rules, and keeps any token report.
     func observe(_ event: SessionEvent, at time: Date) -> RunawayStop? {
         state.withLock { state in
             if case .tokens(let counts) = event { state.eventTokens += counts.total }
-            return state.repetition.observe(event, at: time)
+            let repeated = state.repetition.observe(event, at: time)
+            guard case .toolCall = event else { return repeated }
+            state.turns += 1
+            return repeated ?? state.ceiling.check(at: time, turns: state.turns)
         }
     }
 
-    /// Takes one no-progress check, and keeps the strongest lease use seen.
-    func check(at now: Date, content: String?, tokens: Int, lease: LeaseStatus) -> (RunawayCheck, RunawayStop?) {
+    /// Takes one check through the no-progress, burn-rate, child-agent and maximum-length rules,
+    /// and keeps the strongest lease use seen. The interval since the last check counts as lease
+    /// waiting when this reading shows a lease waited on. `agents` is nil when they were not read.
+    func check(
+        at now: Date, content: String?, tokens: Int, lease: LeaseStatus, agents: [ProcessEntry]? = nil
+    ) -> (RunawayCheck, RunawayStop?) {
         state.withLock { state in
+            let leases: [Lease] = if case .read(let read) = lease { read } else { [] }
             if lease.use > state.lease.use {
-                let leases: [Lease] = if case .read(let read) = lease { read } else { [] }
                 state.lease = LeaseRecord(use: lease.use, leases: leases, at: now)
             }
+            let start = state.start ?? now
+            if leases.contains(where: { $0.state == .waiting }) {
+                state.leaseWaiting += now.timeIntervalSince(state.lastCheck ?? start)
+            }
+            state.lastCheck = now
+            let elapsed = now.timeIntervalSince(start)
             let changed = content.map { $0 != state.content }
             if let content { state.content = content }
             let fired = state.noProgress?.check(at: now, content: content, tokens: tokens, lease: lease)
+                ?? state.burn?.check(at: now, start: start, tokens: tokens)
+                ?? agents.flatMap { state.children.check(at: now, agents: $0) }
+                ?? state.ceiling.check(at: now, elapsed: elapsed, leaseWaiting: state.leaseWaiting)
             let check = RunawayCheck(
                 at: now, contentChanged: changed, tokens: tokens, lease: lease.description,
-                quietSeconds: state.noProgress?.quietFor(at: now) ?? 0, fired: fired?.rule)
+                quietSeconds: state.noProgress?.quietFor(at: now) ?? 0, fired: fired?.rule,
+                tokensPerMinute: BurnRateRule.rate(at: now, start: start, tokens: tokens),
+                childAgents: agents?.count, activeSeconds: max(0, elapsed - state.leaseWaiting))
             state.checks.append(check)
             return (check, fired)
         }
