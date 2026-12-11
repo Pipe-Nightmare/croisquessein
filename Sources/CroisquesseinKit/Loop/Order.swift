@@ -5,13 +5,18 @@ import Foundation
 /// decides eligibility on top of it. Croisquessein reads the queue's placement flags, waits and current
 /// version as the work-source command prints them and never infers them (D-17 in DECISIONS.md).
 public enum Order {
-    /// The order over `items`, given the slice version the command names as current.
-    public static func decide(_ items: [QueueItem], currentVersion: String?) -> OrderDecision {
+    /// The order over `items`, given the slice version the command names as current. `parked`
+    /// holds each parked item's reason, by id (S-23): a parked item is never eligible again until
+    /// a human acts.
+    public static func decide(
+        _ items: [QueueItem], currentVersion: String?, parked: [String: String] = [:]
+    ) -> OrderDecision {
         let ranked = QueueItem.ranked(items)
         var eligible: [QueueItem] = []
         var skipped: [OrderSkip] = []
         for item in ranked {
-            let reasons = skipReasons(item, currentVersion: currentVersion)
+            let reasons = parked[item.id].map { [SkipReason(.parked, [$0])] }
+                ?? skipReasons(item, currentVersion: currentVersion)
             if reasons.isEmpty {
                 eligible.append(item)
             } else {
@@ -124,6 +129,8 @@ public struct SkipReason: Codable, Equatable, Sendable, CustomStringConvertible 
         case otherVersion
         /// A slice, and the queue names no current version, so no slice can be placed.
         case noCurrentVersion
+        /// Parked until a human acts (S-23): `names` holds the reason, such as the runaway rule.
+        case parked
     }
     public var kind: Kind
     /// The items, decisions or versions the reason names.
@@ -143,6 +150,7 @@ public struct SkipReason: Codable, Equatable, Sendable, CustomStringConvertible 
         case .otherVersion:
             "a slice of \(names.first ?? "another version"), not of the current version \(names.dropFirst().first ?? "")"
         case .noCurrentVersion: "a slice, and the queue names no current version"
+        case .parked: "parked: \(names.first ?? "until a human acts")"
         }
     }
 

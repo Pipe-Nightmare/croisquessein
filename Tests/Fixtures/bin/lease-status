@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Fake lease status command for Croisquessein's tests: prints the lease JSON in the fixture file named by its
+# first argument, and appends every argument to $HOME/lease-status.log. Never the maintainer's real tool.
+# Directives and exit statuses: Tests/Fixtures/bin/README.md.
+set -u
+name=lease-status
+fixture="${1:-}"
+if [[ -n "${HOME:-}" ]]; then printf '%s\n' "$*" >> "$HOME/lease-status.log"; fi
+if [[ -z "$fixture" ]]; then
+  printf '%s (fixture): no fixture file named\n' "$name" >&2
+  exit 64
+fi
+if [[ ! -r "$fixture" ]]; then
+  printf '%s (fixture): cannot read %s\n' "$name" "$fixture" >&2
+  exit 66
+fi
+while IFS= read -r line || [[ -n "$line" ]]; do
+  case "$line" in
+    '#exit '*) exit "${line#'#exit '}" ;;
+    '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
+    '#'*)
+      printf '%s (fixture): unknown directive: %s\n' "$name" "$line" >&2
+      exit 65
+      ;;
+    *) printf '%s\n' "$line" ;;
+  esac
+done < "$fixture"
+exit 0
