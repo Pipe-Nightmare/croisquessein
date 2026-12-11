@@ -1,0 +1,41 @@
+Tests/CroisquesseinUITests/DecisionLogViewModelTests.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 159
+docs/DESIGN.md
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 317
+DECISIONS.md
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 1458,1541-1576
+  s_bfb6fda0a9194a::t_94dd94abbc7231 1577
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 1757,1802
+Sources/CroisquesseinKit/Dispatch/DecisionLog.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 8-9,20-25
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 1058-1065
+Sources/CroisquesseinUI/Resources/DecisionLog.xcstrings
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 490-525,562-633
+Tests/CroisquesseinKitTests/TierTests.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 170,262
+Tests/CroisquesseinKitTests/RunLoopTests.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 191,195,197-199,202-207,289-293,300-314,342,354-355,363-364,379
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 70-75,131,138,143,157,225-227,238-241,249-255,293-295,299-302,307-320
+  s_bfb6fda0a9194a::t_fc0ec62f0a7e47 321-322
+Sources/CroisquesseinUI/DecisionLog/DecisionLogViewModel.swift
+  s_bfb6fda0a9194a::t_f1acdd8fbe38cf 57-58,76-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6c9990a137c052ef5d121d4d819a24ba5b3199d7",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
