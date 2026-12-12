@@ -17,6 +17,8 @@ public struct RunStop: Codable, Equatable, Sendable {
         /// An item's receipt asks for a hard ask: money, permanent deletion, publishing or a product
         /// ruling with no precedent (S-43).
         case hardAsk = "hard ask"
+        /// The maintainer stopped at a checkpoint.
+        case maintainer
     }
 
     public var kind: Kind
@@ -68,6 +70,8 @@ public enum RunStep: Equatable, Sendable {
     /// Nothing was eligible while rows wait on a ruling; the run waited until `until` to read the
     /// queue again (S-43).
     case rechecked(until: Date, reason: String)
+    /// This attended run is waiting at a gate or digest.
+    case checkpoint(RunCheckpoint)
     /// The run stopped.
     case stopped(RunStop)
 }
@@ -92,6 +96,7 @@ public actor UnattendedRun {
     public let dispatcher: Dispatcher
     public let git: Git
     public let bound: RunBound
+    public let mode: RunMode
     private let runner: any ProcessRunner
     private let home: URL
     /// Waits until a time: the clock's `sleep(until:)` unless a test gives its own.
@@ -100,7 +105,16 @@ public actor UnattendedRun {
     private let watch: (@Sendable (RunawaySupervision) async -> Void)?
     public private(set) var items: [RunItem] = []
     public private(set) var stop: RunStop?
+    public private(set) var checkpoint: RunCheckpoint?
     private var begun = false
+    private var stepping = false
+    private var needsGate: Bool
+    private var checkpointNumber = 0
+    private var checkpointQueue: QueueState?
+    private var lastGateCount = 0
+    private var reportedVersions: Set<String> = []
+    private var terminal: RunStop?
+    private var terminalReviewed = false
     /// Rows Dispatch refused this run: not offered again until the next run.
     private var passedOver: Set<String> = []
     /// Escalations in a row and failed landings so far (S-43).
@@ -115,12 +129,14 @@ public actor UnattendedRun {
         dispatcher: Dispatcher, git: Git, bound: RunBound, runner: any ProcessRunner = SystemProcessRunner(),
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         sleep: (@Sendable (Date) async throws -> Void)? = nil,
-        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil
+        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended
     ) {
         self.watch = watch
         self.dispatcher = dispatcher
         self.git = git
         self.bound = bound
+        self.mode = mode
+        self.needsGate = mode == .attended
         self.runner = runner
         self.home = home
         let clock = dispatcher.clock
@@ -135,35 +151,92 @@ public actor UnattendedRun {
     /// The run's name: its run folder's, such as `run-20261210T120000Z`.
     public var run: String { log.run }
 
-    /// Steps the run to its stop, and returns why it stopped.
+    /// Steps an unattended run to its stop. Attended callers drive `next()` and `answer(_:at:)`.
     @discardableResult
     public func run() async throws -> RunStop {
         while true {
-            if case .stopped(let stop) = try await next() { return stop }
+            switch try await next() {
+            case .stopped(let stop): return stop
+            case .checkpoint(let checkpoint): throw RunCheckpointError.answerRequired(checkpoint)
+            default: continue
+            }
         }
     }
 
-    /// One boundary: re-derive the queue and read usage, check the bound, then take the first row
-    /// left and run it to its end. Once stopped, it returns the stop again and does nothing.
+    /// Records the response to the current sheet. An out-of-date response leaves the run waiting.
+    @discardableResult
+    public func answer(_ answer: RunCheckpoint.Answer, at number: Int) -> Bool {
+        guard let checkpoint, checkpoint.number == number, checkpoint.answers.contains(answer) else { return false }
+        switch answer {
+        case .proceed:
+            break
+        case .replan:
+            needsGate = true
+            checkpointQueue = nil
+            if terminal?.kind == .nothingEligible || terminal?.kind == .noAccount {
+                terminal = nil
+                terminalReviewed = false
+                nothingEligible.reset()
+            }
+        case .stop:
+            if terminal == nil {
+                terminal = proposal(.maintainer, "the maintainer stopped at a checkpoint")
+            }
+            terminalReviewed = true
+        }
+        self.checkpoint = nil
+        return true
+    }
+
+    /// One boundary: reread the work source, show any checkpoint, then take the first eligible row.
     public func next() async throws -> RunStep {
         if let stop { return .stopped(stop) }
+        if let checkpoint { return .checkpoint(checkpoint) }
+        guard !stepping else { throw RunCheckpointError.boundaryInProgress }
+        stepping = true
+        defer { stepping = false }
         if !begun {
             try await store.recordRunStart(run: run, bound: bound, at: clock.now)
             begun = true
         }
-        guard let workSource = dispatcher.workSource else {
-            return .stopped(try await stopRun(.nothingEligible, "no work source is set", queue: nil))
+        let source = dispatcher.workSource
+        let queue: QueueState
+        if let approved = checkpointQueue {
+            queue = approved
+            checkpointQueue = nil
+        } else {
+            queue = await source?.itemBoundary() ?? QueueState()
         }
-        let queue = await workSource.itemBoundary()
+        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+        if needsGate {
+            let plan = try await candidates(in: queue, order: order)
+            let acceptance = try await awaitingAcceptance(in: queue)
+            let maintainerRows = queue.maintainerRows + acceptance.filter { held in
+                !queue.maintainerRows.contains { $0.id == held.id && $0.repository == held.repository }
+            }
+            needsGate = false
+            lastGateCount = items.count
+            return ask(.gate(RunGate(
+                decisions: queue.decisions, maintainerRows: maintainerRows, plan: plan.map { GateRow($0) }, bound: bound)),
+                queue: queue)
+        }
+        if terminal == nil {
+            if let reason = bound.reached(taken: items.count, at: clock.now) {
+                terminal = proposal(.bound, reason)
+            } else if source == nil {
+                terminal = proposal(.nothingEligible, "no work source is set")
+            }
+        }
+        if terminal != nil {
+            return try await finish(queue, order: order)
+        }
+        guard let row = try await candidates(in: queue, order: order, limit: 1).first else {
+            return try await nothingToTake(queue, order: order)
+        }
+        if let step = try await milestone(queue, order: order) { return step }
         await ledger.setItemTiers(Dictionary(
             queue.items.map { ($0.id, Tiers.judged($0).tier) }, uniquingKeysWith: { first, _ in first }))
         await ledger.refresh()
-        if let reason = bound.reached(taken: items.count, at: clock.now) {
-            return .stopped(try await stopRun(.bound, reason, queue: queue))
-        }
-        guard let row = try await pick(from: queue) else {
-            return try await nothingToTake(queue)
-        }
         nothingEligible.reset()
         let dispatchedAt = clock.now
         let result = try await dispatcher.dispatch(item: row)
@@ -172,7 +245,7 @@ public actor UnattendedRun {
             let (taken, action) = try await work(dispatched, startedAt: dispatchedAt, queue: queue.items)
             let hardAsk = try await store.runStopSettings().hardAsk(in: taken.sessions.last?.receipt)
             if let (kind, reason) = conditions.after(item: taken.item, action: action, hardAsk: hardAsk) {
-                try await stopRun(kind, reason, queue: queue)
+                terminal = proposal(kind, reason)
             }
             return .took(taken)
         case .refused(let refusals):
@@ -182,7 +255,8 @@ public actor UnattendedRun {
             return .passed(item: row.id, reason: reason)
         case .waiting(let decision, let wait):
             guard case .held(let until, _) = wait else {
-                return .stopped(try await stopRun(.noAccount, decision.reason, queue: queue))
+                terminal = proposal(.noAccount, decision.reason)
+                return try await finish(queue, order: order)
             }
             try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "waiting", reason: decision.reason))
             // Wait for the reset, or only to the wall-clock bound when it comes first.
@@ -196,11 +270,11 @@ public actor UnattendedRun {
     /// Nothing is left to take: while rows wait on a ruling, wait for the next recheck (or the
     /// wall-clock bound, when it comes first) and read the queue again; otherwise, or once the wait
     /// has lasted 12 hours, stop (S-43). Each recheck is a `wait` in the log under the run's name.
-    private func nothingToTake(_ queue: QueueState) async throws -> RunStep {
-        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+    private func nothingToTake(_ queue: QueueState, order: OrderDecision) async throws -> RunStep {
         let waiting = NothingEligible.waiting(in: order)
         let rows = waiting.map(\.description).joined(separator: "; ")
         if let recheck = nothingEligible.recheck(at: clock.now, waiting: waiting, settings: try await store.runStopSettings()) {
+            if let step = try await milestone(queue, order: order) { return step }
             var wake = recheck
             if case .until(let deadline) = bound, deadline < wake { wake = deadline }
             let reason = "nothing eligible; rechecking at \(ISO8601Text.text(wake)): \(rows)"
@@ -212,33 +286,78 @@ public actor UnattendedRun {
             try await sleep(wake)
             return .rechecked(until: wake, reason: reason)
         }
-        if !waiting.isEmpty {
-            return .stopped(try await stopRun(
-                .nothingEligible, "nothing eligible after 12 hours of rechecks: \(rows)", queue: queue))
+        if waiting.isEmpty {
+            let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
+            terminal = proposal(.nothingEligible, "nothing eligible: no row of the queue is left to take" + why)
+        } else {
+            terminal = proposal(.nothingEligible, "nothing eligible after 12 hours of rechecks: \(rows)")
         }
-        let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
-        return .stopped(try await stopRun(
-            .nothingEligible, "nothing eligible: no row of the queue is left to take" + why, queue: queue))
+        return try await finish(queue, order: order)
     }
 
-    /// The first row the order makes eligible that the run has not passed over, holds no live lease,
-    /// is not parked by hand (S-37) or by a runaway rule or tier escalation (S-23, S-48), and has no
-    /// outcome that settles it, read with no tier as tier 2. A row the run took already goes again
-    /// only to retry a failure.
-    private func pick(from queue: QueueState) async throws -> QueueItem? {
-        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+    private func proposal(_ kind: RunStop.Kind, _ reason: String) -> RunStop {
+        RunStop(kind: kind, reason: reason, at: clock.now, taken: items.count)
+    }
+
+    /// Preserves an automatic stop through the milestone. A continue acknowledges the digest.
+    private func finish(_ queue: QueueState, order: OrderDecision) async throws -> RunStep {
+        if !terminalReviewed, let step = try await milestone(queue, order: order) { return step }
+        guard let terminal else { preconditionFailure("finish needs a stop") }
+        return .stopped(try await stopRun(terminal, queue: queue))
+    }
+
+    private func ask(_ content: RunCheckpoint.Content, queue: QueueState) -> RunStep {
+        checkpointNumber += 1
+        let question = RunCheckpoint(number: checkpointNumber, content: content)
+        checkpoint = question
+        checkpointQueue = queue
+        return .checkpoint(question)
+    }
+
+    private func milestone(_ queue: QueueState, order: OrderDecision) async throws -> RunStep? {
+        let sinceGate = items.count - lastGateCount
+        let settings = try await store.milestoneSettings()
+        let intervalReached = sinceGate >= settings.itemInterval
+        let version = order.newCutOwed.flatMap { reportedVersions.contains($0) ? nil : $0 }
+        let imminentStop = terminalReviewed ? nil : terminal
+        guard intervalReached || version != nil || imminentStop != nil else { return nil }
+        let digest = MilestoneDigest(
+            taken: items.count, sinceGate: sinceGate, intervalReached: intervalReached, emptiedVersion: version,
+            imminentStop: imminentStop, decisions: queue.decisions, awaitingAcceptance: try await awaitingAcceptance(in: queue))
+        try runFolder.append(digest: digest)
+        lastGateCount = items.count
+        if let version { reportedVersions.insert(version) }
+        if imminentStop != nil { terminalReviewed = true }
+        return mode == .attended ? ask(.digest(digest), queue: queue) : nil
+    }
+
+    private func awaitingAcceptance(in queue: QueueState) async throws -> [GateRow] {
+        try await store.latestOutcomes().filter { $0.step == .heldForAcceptance }.map { action in
+            if let row = queue.items.first(where: { $0.id == action.item }) {
+                return GateRow(row, nextAction: action.reason)
+            }
+            let repository = items.last(where: { $0.item == action.item })?.repository ?? ""
+            return GateRow(id: action.item, title: action.item, repository: repository, nextAction: action.reason)
+        }
+    }
+
+    /// The rows in dispatch order, with leases, parks and settled outcomes omitted.
+    private func candidates(in queue: QueueState, order: OrderDecision, limit: Int? = nil) async throws -> [QueueItem] {
+        let rows = Dictionary(queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var candidates: [QueueItem] = []
         for id in order.eligible {
-            guard !passedOver.contains(id), let row = queue.items.first(where: { $0.id == id }) else { continue }
+            guard !passedOver.contains(id), let row = rows[id] else { continue }
             if try await store.liveLease(item: row.id, repository: row.repository) != nil { continue }
             if try await store.itemOverride(item: row.id, repository: row.repository).parked { continue }
             if try await !store.parkedItems(item: row.id).isEmpty { continue }
             let latest = try await store.latestOutcome(item: row.id)
             if let latest, !Self.retries(latest) { continue }
-            // Taken already this run: only a retry goes again, never a wait or a park of the resume policy.
+            // Taken already this run: only a retry goes again.
             if items.contains(where: { $0.item == id }), latest.map(Self.retries) != true { continue }
-            return Tiers.judged(row)
+            candidates.append(Tiers.judged(row))
+            if candidates.count == limit { break }
         }
-        return nil
+        return candidates
     }
 
     /// Whether an item whose latest action is `action` is taken again: after a failed outcome, which
@@ -274,14 +393,13 @@ public actor UnattendedRun {
     /// Stops the run: writes the ledger's last line, stores the stop and logs it under the run's
     /// name, with the queue it read last, if any, as its inputs.
     @discardableResult
-    private func stopRun(_ kind: RunStop.Kind, _ reason: String, queue: QueueState?) async throws -> RunStop {
-        let stop = RunStop(kind: kind, reason: reason, at: clock.now, taken: items.count)
-        try runFolder.append(RunLedgerEntry(at: stop.at, item: nil, step: "stopped", reason: reason))
+    private func stopRun(_ stop: RunStop, queue: QueueState) async throws -> RunStop {
+        try runFolder.append(RunLedgerEntry(at: stop.at, item: nil, step: "stopped", reason: stop.reason))
         try await store.recordRunStop(stop, run: run)
         try await log.record(Decision(
-            at: stop.at, run: run, item: run, repository: "", kind: .stop, account: nil, reason: reason,
+            at: stop.at, run: run, item: run, repository: "", kind: .stop, account: nil, reason: stop.reason,
             inputs: DecisionInputs(
-                mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: queue.map(QueueInputs.init))))
+                mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: QueueInputs(queue))))
         self.stop = stop
         return stop
     }

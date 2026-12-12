@@ -104,6 +104,7 @@ public struct QueueReading: Equatable, Sendable {
     public var refused: [Refusal]
     /// The slice version the command names as current, or nil when it names none (S-40).
     public var currentVersion: String?
+    public var maintainerRows: [GateRow] = []
 }
 
 /// The work-source adapter: runs the queue command and reads its JSON (`docs/ADAPTERS.md#work-source`).
@@ -128,12 +129,14 @@ public struct WorkSourceAdapter: Sendable {
             let format: Int
             let currentVersion: String?
             let items: [RowSlot<QueueItem>]
+            let maintainerRows: [GateRow]?
         }
         return decodeDocument(Document.self, from: output, format: \.format).map { document in
             let (items, refused) = RowSlot.split(document.items)
             let current = document.currentVersion?.trimmingCharacters(in: .whitespaces)
             return QueueReading(
-                items: QueueItem.ranked(items), refused: refused, currentVersion: current?.isEmpty == false ? current : nil)
+                items: QueueItem.ranked(items), refused: refused, currentVersion: current?.isEmpty == false ? current : nil,
+                maintainerRows: document.maintainerRows ?? [])
         }
     }
 }
@@ -254,6 +257,7 @@ public actor WorkSource {
         if settings.queueCommand != self.settings.queueCommand {
             state.items = []
             state.refusedItems = []
+            state.maintainerRows = []
             state.currentVersion = nil
             state.order = nil
             state.queueRead = CommandRead(isSet: Self.isSet(settings.queueCommand))
@@ -282,7 +286,7 @@ public actor WorkSource {
                 state.items = reading.items
                 state.refusedItems = reading.refused
                 state.currentVersion = reading.currentVersion
-                state.order = Order.decide(reading.items, currentVersion: reading.currentVersion)
+                state.maintainerRows = reading.maintainerRows
                 state.queueRead = CommandRead(isSet: true, readAt: clock.now)
             case .failure(let problem):
                 state.queueRead.failure = CommandFailure(at: clock.now, problem: problem)
@@ -299,7 +303,23 @@ public actor WorkSource {
                 state.decisionsRead.failure = CommandFailure(at: clock.now, problem: problem)
             }
         }
+        if state.queueRead.readAt != nil {
+            state.order = order()
+        }
         return state
+    }
+
+    /// D-17: only the queue command can remove a declared wait. The decisions command supplies
+    /// the gate's owed list, even when the two commands briefly see different remote revisions.
+    private func order() -> OrderDecision {
+        let rows = state.items
+        let rowsByID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.repository) })
+        let parked = Dictionary(
+            state.maintainerRows.compactMap { row -> (String, String)? in
+                guard rowsByID[row.id] == row.repository else { return nil }
+                return (row.id, row.nextAction ?? "the maintainer owns the next action")
+            }, uniquingKeysWith: { first, _ in first })
+        return Order.decide(rows, currentVersion: state.currentVersion, parked: parked)
     }
 
     /// Checks a dispatch of `id` against the order over the last good queue. A departure from the

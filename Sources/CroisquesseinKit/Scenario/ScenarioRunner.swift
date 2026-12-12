@@ -1018,7 +1018,7 @@ public struct ScenarioRunner: Sendable {
             } else if step.resume != nil {
                 // A wait or a park: decided above, nothing launched.
             } else if let run = step.unattended {
-                let label = "unattended \(run.bound)"
+                let label = "\((run.mode ?? .unattended).rawValue) \(run.bound)"
                 steps.append(.init(step: label, clock: clock.now))
                 if repository == nil {
                     repository = try await ScratchRepository.make(in: scratch, clock: clock)
@@ -1029,11 +1029,15 @@ public struct ScenarioRunner: Sendable {
                                                          clock: clock, home: home)
                 }
                 guard let (_, source) = dropBench else { continue }
-                let command = [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent("queue"),
-                               folder.appendingPathComponent(run.queue)]
-                    .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
-                    .joined(separator: " ")
-                await source.update(WorkSourceSettings(queueCommand: command))
+                func command(_ executable: String, fixture: String) -> String {
+                    [folder.appendingPathComponent(scenario.bin ?? "").appendingPathComponent(executable),
+                     folder.appendingPathComponent(fixture)]
+                        .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+                        .joined(separator: " ")
+                }
+                await source.update(WorkSourceSettings(
+                    queueCommand: command("queue", fixture: run.queue),
+                    decisionsCommand: run.decisions.map { command("decisions", fixture: $0) } ?? ""))
                 var adapters: [any AgentAdapter] = []
                 for (name, stream) in run.streams.sorted(by: { $0.key < $1.key }) {
                     guard let provider = Provider(rawValue: name) else { continue }

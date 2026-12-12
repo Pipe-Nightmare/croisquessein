@@ -59,7 +59,7 @@ private struct TimedAdapter: AgentAdapter {
 
 /// A repository, a store whose accounts have both passed their canary, both fake CLIs, a work
 /// source over a queue file the test may rewrite, and a run folder, on one `ManualClock` at noon.
-private struct Bench {
+struct RunLoopBench {
     let repo: TempRepo
     let clock: ManualClock
     let store: Store
@@ -71,7 +71,7 @@ private struct Bench {
 
     static func make(
         queue: String = "queues/unattended.json", order: AccountOrder = .standard
-    ) async throws -> Bench {
+    ) async throws -> RunLoopBench {
         let repo = try await TempRepo.make()
         let store = try Store(folder: repo.folder.appendingPathComponent("store", isDirectory: true))
         let value = CanaryValue("cq-current")
@@ -85,7 +85,7 @@ private struct Bench {
         try await store.setAccountOrder(order)
         let queueFile = repo.folder.appendingPathComponent("queue.json")
         try FileManager.default.copyItem(at: Repository.fixture(queue), to: queueFile)
-        return Bench(
+        return RunLoopBench(
             repo: repo, clock: ManualClock(now: noon), store: store,
             runFolder: RunFolder(root: repo.folder.appendingPathComponent("runs", isDirectory: true), startedAt: noon),
             queueFile: queueFile)
@@ -115,11 +115,12 @@ private struct Bench {
 
     /// A run whose waits move the clock straight to the time waited for.
     func loop(
-        _ bound: RunBound, adapters: [any AgentAdapter]? = nil, usage: [any UsageSource] = []
+        _ bound: RunBound, adapters: [any AgentAdapter]? = nil, usage: [any UsageSource] = [],
+        mode: RunMode = .unattended, decisionsCommand: String = ""
     ) async throws -> UnattendedRun {
         let source = WorkSource(
             settings: WorkSourceSettings(queueCommand: "\(quoted(fixtureBin.appendingPathComponent("queue").path)) "
-                + quoted(queueFile.path)),
+                + quoted(queueFile.path), decisionsCommand: decisionsCommand),
             runner: SystemProcessRunner(), clock: clock, home: home)
         let clone = repo.clone
         let dispatcher = Dispatcher(
@@ -129,7 +130,7 @@ private struct Bench {
             adapters: adapters ?? self.adapters(), checkout: { _ in clone }, runFolder: runFolder, clock: clock)
         let clock = clock
         return UnattendedRun(
-            dispatcher: dispatcher, git: repo.git, bound: bound, home: home, sleep: { clock.advance(to: $0) })
+            dispatcher: dispatcher, git: repo.git, bound: bound, home: home, sleep: { clock.advance(to: $0) }, mode: mode)
     }
 
     /// Rewrites the queue file with the rows of `fixture` whose ids are in `ids`, in that order.
@@ -150,7 +151,7 @@ private struct Bench {
 /// must not crowd them on CI's runner.
 @Suite(.serialized) struct RunLoopTests {
     @Test func aThreeItemQueueWithBoundTwoTakesExactlyTwoItemsThenStopsNamingTheBound() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         let loop = try await bench.loop(.items(2))
         let stop = try await loop.run()
         #expect(stop.kind == .bound)
@@ -172,7 +173,7 @@ private struct Bench {
     }
 
     @Test func withFixtureUsageMakingEachAccountCheaperInTurnTheTwoItemsRunOnDifferentAccounts() async throws {
-        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
+        let bench = try await RunLoopBench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
         let usage: [any UsageSource] = [
             ScriptedUsage(.claudeCode, [20, 60], clock: bench.clock), ScriptedUsage(.codex, [60, 20], clock: bench.clock),
         ]
@@ -189,7 +190,7 @@ private struct Bench {
     }
 
     @Test func everyDispatchOutcomeAndStopIsInTheDecisionLogAndTheRunsLedgerWithItsReason() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         let loop = try await bench.loop(.items(2))
         try await loop.run()
         let run = await loop.run
@@ -219,7 +220,7 @@ private struct Bench {
     }
 
     @Test func theRunFolderHoldsTheLedgerAndEachItemsBriefAndReceipt() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         let loop = try await bench.loop(.items(2))
         try await loop.run()
         let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
@@ -244,7 +245,7 @@ private struct Bench {
     }
 
     @Test func aQueueChangedBetweenItemsIsHonouredAtTheNextBoundary() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         let loop = try await bench.loop(.items(3))
         guard case .took(let first) = try await loop.next() else { Issue.record("no first item"); return }
         #expect(first.item == "S-901")
@@ -259,7 +260,7 @@ private struct Bench {
     }
 
     @Test func aWallClockBoundStopsTheRunAtTheBoundaryAfterItPassesNeverMidItem() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         let deadline = noon.addingTimeInterval(30 * 60)
         // Each session takes 40 minutes, so the bound passes while the first item runs.
         let loop = try await bench.loop(.until(deadline), adapters: bench.adapters(duration: .seconds(40 * 60)))
@@ -274,7 +275,7 @@ private struct Bench {
     }
 
     @Test func aStopAtALimitIsHandedOffWhereTheResumePolicySays() async throws {
-        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
+        let bench = try await RunLoopBench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
         // S-902 waits on S-901, so S-901 blocks others and resumes at once on Codex.
         try bench.writeQueue(["S-901", "S-902"], waits: ["S-902": ["S-901"]])
         let loop = try await bench.loop(.items(1), adapters: bench.adapters(claude: "claude-limit.jsonl"))
@@ -298,7 +299,7 @@ private struct Bench {
     }
 
     @Test func aStopAtALimitTheResumePolicyHoldsIsLoggedAsItsWait() async throws {
-        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
+        let bench = try await RunLoopBench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
         // Nothing waits on S-901, so it waits for its own account rather than handing off.
         try bench.writeQueue(["S-901"])
         let loop = try await bench.loop(.items(1), adapters: bench.adapters(claude: "claude-limit.jsonl"))
@@ -313,7 +314,7 @@ private struct Bench {
     }
 
     @Test func aRefusedRowIsPassedOverAndAParkedOneIsNotTaken() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         // S-901 is parked by hand (S-37) and S-903 by a runaway rule (S-23); S-902 has no template.
         try await bench.store.setItemOverride(ItemOverride(parked: true), item: "S-901", repository: "example/alpha", at: noon)
         try await bench.store.park(ParkedItem(item: "S-903", reason: "no progress", detail: "", parkedAt: noon))
@@ -328,7 +329,7 @@ private struct Bench {
     }
 
     @Test func aRowNoAccountMayTakeWaitsForTheEarliestResetOrStopsWithNoneKnown() async throws {
-        let bench = try await Bench.make()
+        let bench = try await RunLoopBench.make()
         try await bench.store.setCooldowns([
             .claudeCode: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(3600), basis: .stated),
             .codex: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(1800), basis: .stated),
@@ -342,7 +343,7 @@ private struct Bench {
         #expect(try await bench.store.decisions().map(\.kind) == [.wait, .dispatch, .outcome])
 
         // A wall-clock bound before the reset: the run wakes at the bound, and stops there.
-        let bounded = try await Bench.make()
+        let bounded = try await RunLoopBench.make()
         try await bounded.store.setCooldowns([
             .claudeCode: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(3600), basis: .stated),
             .codex: Cooldown(window: .fiveHour, since: noon, until: noon.addingTimeInterval(1800), basis: .stated),
@@ -355,7 +356,7 @@ private struct Bench {
         #expect(try await bounded.store.decisions().last?.reason == stop.reason)
         #expect(try RunFolder.ledger(runFolder: bounded.runFolder.url).map(\.step) == ["waiting", "stopped"])
 
-        let paused = try await Bench.make()
+        let paused = try await RunLoopBench.make()
         for provider in Provider.allCases { try await paused.store.setPaused(true, for: provider) }
         let stopped = try await paused.loop(.items(1)).run()
         #expect(stopped.kind == .noAccount)
@@ -381,7 +382,7 @@ private struct Bench {
     }
 
     @Test func aSessionRepeatingACallIsParkedWithItsRuleAndReleasedAndTheRunTakesTheNextItem() async throws {
-        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
+        let bench = try await RunLoopBench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
         let usage: [any UsageSource] = [
             ScriptedUsage(.claudeCode, [20, 60], clock: bench.clock), ScriptedUsage(.codex, [60, 20], clock: bench.clock),
         ]

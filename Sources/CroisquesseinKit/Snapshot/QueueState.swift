@@ -7,6 +7,8 @@ public struct QueueState: Codable, Equatable, Sendable {
     public var items: [QueueItem]
     /// Rows the last good read could not use, with why.
     public var refusedItems: [Refusal]
+    /// The work-source envelope’s optional `maintainerRows`, separate from work it can dispatch.
+    public var maintainerRows: [GateRow]
     /// How the queue command last went.
     public var queueRead: CommandRead
     /// The last good list of owed decisions, in the command's order.
@@ -28,7 +30,7 @@ public struct QueueState: Codable, Equatable, Sendable {
         items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
         decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead(),
         currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = [],
-        landings: [ItemLanding] = []
+        landings: [ItemLanding] = [], maintainerRows: [GateRow] = []
     ) {
         self.items = items
         self.refusedItems = refusedItems
@@ -40,6 +42,7 @@ public struct QueueState: Codable, Equatable, Sendable {
         self.order = order
         self.departures = departures
         self.landings = landings
+        self.maintainerRows = maintainerRows
     }
 
     /// The landing reported for `item`, or nil when none is.
@@ -54,7 +57,7 @@ public struct QueueState: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
-        case currentVersion, order, departures, landings
+        case currentVersion, order, departures, landings, maintainerRows
     }
 
     /// Every part is optional, so a hand-written state file names only what it shows.
@@ -70,6 +73,7 @@ public struct QueueState: Codable, Equatable, Sendable {
         order = try container.decodeIfPresent(OrderDecision.self, forKey: .order)
         departures = try container.decodeIfPresent([OrderDeparture].self, forKey: .departures) ?? []
         landings = try container.decodeIfPresent([ItemLanding].self, forKey: .landings) ?? []
+        maintainerRows = try container.decodeIfPresent([GateRow].self, forKey: .maintainerRows) ?? []
     }
 }
 

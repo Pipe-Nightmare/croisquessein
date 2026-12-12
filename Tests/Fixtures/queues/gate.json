@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-901",
+      "title": "Index the audit records",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-902",
+      "title": "Show waits on the board",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-903",
+      "title": "Record manual hand-offs",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-904",
+      "title": "Show the last queue refresh",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-905",
+      "title": "Link results to their source",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-906",
+      "title": "Export the run summary",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-907",
+      "title": "Choose the watcher cadence",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "waitsOnDecisions": [
+        "D-90"
+      ]
+    },
+    {
+      "id": "B-91",
+      "title": "Confirm the hardware target",
+      "repository": "example/alpha",
+      "class": 1,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    }
+  ],
+  "maintainerRows": [
+    {
+      "id": "B-91",
+      "title": "Confirm the hardware target",
+      "repository": "example/alpha",
+      "nextAction": "Choose the device for the first native run."
+    }
+  ]
+}
