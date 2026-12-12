@@ -8,13 +8,18 @@ import SwiftUI
 /// `Resources/<Section>Settings.xcstrings` (D-12).
 public struct SettingsView: View {
     private let model: MenuBarModel
+    private let notifications: NotificationAppIntegration?
 
-    public init(model: MenuBarModel) {
+    public init(model: MenuBarModel, notifications: NotificationAppIntegration? = nil) {
         self.model = model
+        self.notifications = notifications
     }
 
     public var body: some View {
         Form {
+            if let notifications {
+                NotificationSettingsSection(notifier: notifications.notifier)
+            }
             CLISettingsSection(searchPath: binding(\.cliSearchPathText) { _ = model.setCLISearchPath($0) }) // S-09
             ConfigSettingsSection(settings: binding(\.configSettings) { _ = model.setConfigSettings($0) }) // S-11
             WorkSourceSettingsSection(settings: binding(\.workSourceSettings) { _ = model.setWorkSourceSettings($0) }) // S-31

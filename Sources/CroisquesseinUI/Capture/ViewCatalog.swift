@@ -36,6 +36,10 @@ public struct CatalogEntry: Identifiable {
 public enum ViewCatalog {
     public static var entries: [CatalogEntry] {
         [
+            CatalogEntry("notification-settings") { _ in NotificationSettingsCapture(settings: .init()) },
+            CatalogEntry("notification-quiet-hours") { _ in
+                NotificationSettingsCapture(settings: .init(quietHoursEnabled: true, allowedDuringQuietHours: [.allAccountsCooling]))
+            },
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
             CatalogEntry("specimen") { _ in Specimen() },
             CatalogEntry("motion") { _ in MotionSpecimen() },

@@ -21,6 +21,7 @@ public struct InboxView: View {
     private let actionStatus: [String: InboxActionStatus]
     private let captureDraft: String?
     @Environment(\.inboxActionHandler) private var act
+    @Environment(\.navigation) private var navigation
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     public init(snapshot: CroisquesseinSnapshot) {
@@ -51,7 +52,12 @@ public struct InboxView: View {
             if drawsForCapture {
                 rows
             } else {
-                ScrollView { rows.textSelection(.enabled) }
+                ScrollViewReader { proxy in
+                    ScrollView { rows.textSelection(.enabled) }
+                        .onChange(of: navigation?.item, initial: true) { _, item in
+                            if let item { proxy.scrollTo(item, anchor: .center) }
+                        }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -71,6 +77,14 @@ public struct InboxView: View {
                     entry: entry, needsAttention: model.needsAttention(entry), status: actionStatus[entry.id],
                     showActions: drawsForCapture || act != nil, act: act,
                     captureDraft: entry.kind == .deferredDecision ? captureDraft : nil)
+                    .id(entry.id)
+                    .overlay {
+                        if navigation?.item == entry.id {
+                            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
             }
         }
         .padding(.horizontal, 22)
