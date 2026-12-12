@@ -93,6 +93,35 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         }
     }
 
+    @Test func theRepairFollowsTheTemplateAndTrapsAndCarriesTheQueueEvidence() throws {
+        let writer = BriefWriter(
+            settings: PromptSettings(templates: [.slice: "Run {id}."]), improvementNotes: disabledNotes)
+        let repair = RepairItem(
+            id: "repair-S-14-1", item: item.id, branch: "croisquessein/S-14", blocker: "gate rejected the branch",
+            log: "/logs/red.log", failingTests: ["Suite/first", "Suite/second"], createdAt: noon)
+        let base = "Run S-14.\n\n" + traps
+        #expect(try writer.brief(for: item, traps: traps) == base)
+        let brief = try writer.brief(for: item, traps: traps, repair: repair)
+        #expect(brief.hasPrefix(base + "\n\n## Repair\n\n"))
+        #expect(brief.contains("- Branch: croisquessein/S-14"))
+        #expect(brief.contains("- Blocker: gate rejected the branch"))
+        #expect(brief.contains("- Failing tests: Suite/first, Suite/second"))
+        #expect(brief.contains("- Log: /logs/red.log"))
+        #expect(brief.hasSuffix("For a merge queue, enqueue it again and report outcome queued."))
+    }
+
+    @Test func aRepairWithoutFailingTestsStillExplainsItsBlockerAndUnpublishedLog() throws {
+        let writer = BriefWriter(
+            settings: PromptSettings(templates: [.slice: "Run {id}."]), improvementNotes: disabledNotes)
+        let repair = RepairItem(
+            id: "repair-S-14-1", item: item.id, branch: "croisquessein/S-14", blocker: "merge conflict",
+            log: "", createdAt: noon)
+        let brief = try writer.brief(for: item, traps: "", repair: repair)
+        #expect(brief.contains("- Blocker: merge conflict"))
+        #expect(brief.contains("- Log: not published by the queue"))
+        #expect(!brief.contains("Failing tests:"))
+    }
+
     @Test func aClassWithNoTemplateIsRefusedWithThatReason() {
         let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "  \n"]))
         var chore = item

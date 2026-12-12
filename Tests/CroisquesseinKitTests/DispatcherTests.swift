@@ -139,6 +139,17 @@ private struct Bench {
         #expect(line.hasSuffix("}\n"))
     }
 
+    @Test func aDropCannotStartAnItemStillFollowingTheMergeQueue() async throws {
+        let bench = try await Bench.make()
+        let item = slice()
+        try await bench.store.recordOutcomes([OutcomeAction(
+            item: item.id, outcome: .queued, step: .followingQueue, reason: "Lockkeeper reports gating",
+            repository: item.repository, at: noon)])
+        let result = try await bench.dispatcher().dispatch(item: item, account: .codex, reason: .byHand)
+        #expect(result.refusals == [.followingQueue])
+        try await bench.expectNothingStarted(item)
+    }
+
     @Test func aDropOnAPausedAccountStartsNothingAndNamesWhy() async throws {
         let bench = try await Bench.make()
         try await bench.store.setPaused(true, for: .codex)

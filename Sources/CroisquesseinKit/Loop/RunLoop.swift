@@ -556,11 +556,10 @@ public actor UnattendedRun {
         return candidates
     }
 
-    /// Whether an item whose latest action is `action` is taken again: after a failed outcome, which
-    /// counts toward moving it up a tier (S-48), or a failed landing (S-43 stops a run when one fails
-    /// twice), or after a human requeues it from the inbox.
+    /// A rejected branch needs a repair dispatch (S-97). Failed outcomes, failed landings and
+    /// items requeued from the inbox also go again. An item still following the queue stays there.
     static func retries(_ action: OutcomeAction) -> Bool {
-        action.step == .failedLanding || action.step == .requeued
+        action.step == .repair || action.step == .failedLanding || action.step == .requeued
             || (action.step == .marked && action.outcome == .failed)
     }
 

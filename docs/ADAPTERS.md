@@ -955,7 +955,7 @@ is Dispatch's (below); releasing the lease once the session's outcome is acted o
 
 | | |
 | --- | --- |
-| **Checks** | All before the lease, worktree or launch, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), [size against remaining budget](#sizing), a live lease, a known main checkout, an adapter for the account, and a prompt template for the item's class |
+| **Checks** | All before the lease, worktree or launch, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), [size against remaining budget](#sizing), a live lease, an item still following the merge queue (S-97), a known main checkout, an adapter for the account, and a prompt template for the item's class |
 | **Lease** | One `leases` row per dispatch (`M009Decisions`); a partial unique index allows one live lease per repository and item, so an item cannot be dispatched twice while it runs. `Dispatcher.release(_:)` ends it |
 | **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Settings → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
 | **Launch** | The item's worktree (S-19), then the account's adapter `launch` there with the brief as its prompt |
@@ -1091,6 +1091,19 @@ The scenario closes S-921 from the status file, makes one repair for S-903 with 
 and records S-922 in the `run` stage of `batch-1`. Its expired follow-up leaves the previous journey in place.
 The export includes these journeys and repairs.
 
+**Repair dispatch (S-97).** An eligible item whose latest step is `repair` returns to its own branch and
+worktree. After the class template and previous traps, the brief names the branch, blocker, failing test
+IDs when available and log path. An empty path reads “not published by the queue.” A worker using a merge
+queue enqueues the repaired candidate and reports `queued`. The item waits for Lockkeeper to confirm landing.
+A repair adds neither a tier failure nor a failed landing.
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/repair.json --export <tmp>/repair.json
+```
+
+The fake Codex dispatches S-903 a second time after rejection. Its second brief carries both tests and the
+log. S-922 remains gating, and S-903 closes when the fixture status reports it landed.
+
 ### Pull request status
 
 A receipt identifies the request on its outcome line, for example `Outcome: pull request #12`.
@@ -1143,8 +1156,9 @@ it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()
 is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
 eligible (S-40) that it has not passed over this run, that holds no live lease, is not parked (by hand, S-37, or by a
 runaway rule or a tier-3 escalation, S-23 and S-48), and whose latest outcome is none, a `failed landing` or a
-`failed` outcome, and gives it to Dispatch (S-37) with no tier read as tier 2. A row it has taken this run goes again
-only after one of those two failures. A `failed` outcome counts at the item's tier ([Tiers](#tiers)).
+`failed` outcome, a repair, or an inbox requeue. Dispatch (S-37) treats an item with no tier as tier 2.
+A row already taken this run can go again after one of these retryable steps. A `failed` outcome counts
+at the item's tier ([Tiers](#tiers)).
 
 | Dispatch gives | The run |
 |---|---|

@@ -1,0 +1,43 @@
+{
+  "bin": "../bin",
+  "start": "1970-01-01T00:18:20Z",
+  "timeZone": "UTC",
+  "prompts": { "slice": "Run /do-slice {id} ({title})." },
+  "accountOrder": { "codex": 1, "claude-code": 2 },
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/repair.json",
+        "bound": { "items": 2 },
+        "streams": { "codex": "../streams/codex-queued.jsonl" }
+      }
+    },
+    {
+      "outcomes": {
+        "statusFolders": {
+          "example/alpha": { "key": "example", "home": "../lockkeeper/scenarios/rejected" },
+          "example/protected": { "key": "example", "home": "../lockkeeper/scenarios/gating" }
+        },
+        "receipts": []
+      }
+    },
+    { "advance": 1 },
+    {
+      "unattended": {
+        "queue": "../queues/repair.json",
+        "bound": { "items": 2 },
+        "streams": { "codex": "../streams/codex-repair-queued.jsonl" }
+      }
+    },
+    { "advance": 1 },
+    {
+      "outcomes": {
+        "statusFolders": {
+          "example/alpha": { "key": "example", "home": "../lockkeeper/scenarios/repair-landed" },
+          "example/protected": { "key": "example", "home": "../lockkeeper/scenarios/gating" }
+        },
+        "receipts": []
+      }
+    }
+  ]
+}

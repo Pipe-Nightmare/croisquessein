@@ -1,0 +1,58 @@
+{
+  "schema": "lockkeeper-observation/v2",
+  "source": {
+    "key": "example",
+    "repo": "/example/repo",
+    "remote": "origin",
+    "remote_url": "https://example.com/repo.git",
+    "target": "master",
+    "machine": "example.local",
+    "version": "0.1.0",
+    "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "authority": {
+    "session": "example-session",
+    "pid": 123,
+    "started_at": 1000
+  },
+  "generation": "example-generation",
+  "observed_at": 1102,
+  "expires_at": 1220,
+  "membership": {
+    "complete": true,
+    "observed_at": 1102,
+    "refs": {}
+  },
+  "runner": {
+    "state": "running"
+  },
+  "items": [
+    {
+      "branch": "croisquessein/S-903",
+      "submitted_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "member": false,
+      "state": "landed",
+      "status_code": 0,
+      "detail": "landed",
+      "position": null
+    }
+  ],
+  "history": [
+    {
+      "branch": "croisquessein/S-903",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "landed",
+      "time": 1102,
+      "detail": "landed"
+    }
+  ],
+  "errors": [],
+  "batch": null,
+  "waiting": [],
+  "held": [],
+  "last_red": null,
+  "prose_lane": {
+    "state": "idle",
+    "branch": null
+  }
+}
