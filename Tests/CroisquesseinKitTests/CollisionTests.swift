@@ -3,6 +3,48 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
+/// Controls when each Codex child finishes, through the adapter's normal process interface.
+private struct CollisionProcesses: ProcessRunner {
+    struct Child: Sendable {
+        let group: Int32
+        let lines = AsyncStream.makeStream(of: String.self)
+        let exit = ProcessExitPromise()
+
+        func finish(_ result: ProcessExit = ProcessExit(.exited(0))) {
+            lines.continuation.finish()
+            exit.resolve(result)
+        }
+    }
+
+    let launches = AsyncStream.makeStream(of: String.self)
+    let children: [String: Child]
+    let output: [String]
+
+    init(items: [String]) throws {
+        children = Dictionary(uniqueKeysWithValues: items.enumerated().map {
+            ($0.element, Child(group: Int32(90_001 + $0.offset)))
+        })
+        output = try String(contentsOf: Repository.fixture("streams/codex-landed.jsonl"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+    }
+
+    func start(_ request: ProcessRequest) throws -> RunningProcess {
+        guard let folder = request.workingDirectory?.lastPathComponent,
+              let (item, child) = children.first(where: { folder.hasSuffix("-" + $0.key) }) else {
+            throw ProcessRunnerError.couldNotStart(path: request.executable.path, reason: "unexpected worker")
+        }
+        output.forEach { child.lines.continuation.yield($0) }
+        launches.continuation.yield(item)
+        return RunningProcess(
+            processID: child.group, processGroup: child.group, lines: child.lines.stream,
+            exit: { await child.exit.value() }, signal: { child.finish(ProcessExit(.signalled($0))) })
+    }
+
+    func finishAll() {
+        for child in children.values { child.finish() }
+    }
+}
+
 @Suite(.serialized) struct CollisionTests {
     @Test func collisionClaimsComparePathComponentsAndLandings() {
         let alpha = row(paths: ["Sources/Alpha/**"], landing: "first")
@@ -31,18 +73,29 @@ import Testing
         #expect(CollisionTest.reason(known, against: unknown) == "one item has no usable owned paths")
     }
 
-    @Test func defaultTwoShareTheSameAccountAndTheThirdWaits() async throws {
+    @Test(.timeLimit(.minutes(3))) func defaultTwoShareTheSameAccountAndTheThirdWaits() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
-        // Prepare real worktrees before starting the bounded FIFO handshake. The test measures
-        // worker admission and lease ownership, while the scenarios cover creating worktrees
-        // during dispatch.
-        let worktrees = WorktreeManager(git: bench.repo.git, store: bench.store, root: bench.repo.worktreeRoot, clock: bench.clock)
-        for item in ["S-901", "S-902", "S-903"] {
-            _ = try await worktrees.worktree(for: item, in: bench.repo.clone)
+        let ids = ["S-901", "S-902", "S-903"]
+        let processes = try CollisionProcesses(items: ids)
+        let codex = CodexAdapter(
+            executable: Repository.fixture("bin/codex"), runner: processes, clock: bench.clock, environment: [:])
+        let adapters = [codex] + bench.adapters().filter { $0.provider != .codex }
+        let loop = try await bench.loop(.items(3), adapters: adapters)
+        async let result: RunStop = {
+            defer { processes.launches.continuation.finish() }
+            return try await loop.run()
+        }()
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try #require(await launches.next() == "S-902")
+
+        // Wait for the run to record its admission decision while both processes are held open.
+        // The adapter has already launched both children, so Git and CLI startup are off this path.
+        while await loop.workerWaitReason(item: "S-903") == nil {
+            try #require(await loop.activeSessions.count <= 2)
+            try await Task.sleep(for: .milliseconds(5))
         }
-        let loop = try await bench.loop(.items(3), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"))
-        async let result = loop.run()
-        let gates = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-902"], waiting: "S-903"), in: loop)
         let live = await loop.activeSessions
         #expect(live.map(\.item) == ["S-901", "S-902"])
         #expect(Set(live.map(\.processGroup)).count == 2)
@@ -53,16 +106,25 @@ import Testing
         }
         #expect(try await bench.store.liveLease(item: "S-903", repository: "example/alpha") == nil)
         #expect(await loop.workerWaitReason(item: "S-903")?.contains("2-worker") == true)
-        // Let the later start complete first. The next free slot is usable while S-901 remains live.
-        try openGate(gates[1])
-        let third = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-903"]), in: loop)
-        try openGate(third[1])
-        try openGate(gates[0])
+
+        // The later start exits first. The next launch event follows exit capture and lease release.
+        let first = try #require(processes.children["S-901"])
+        let second = try #require(processes.children["S-902"])
+        #expect(first.exit.current == nil && second.exit.current == nil)
+        second.finish()
+        try #require(await launches.next() == "S-903")
+        #expect(await loop.items.map(\.item) == ["S-902"])
+        #expect(try await bench.store.liveLease(item: "S-902", repository: "example/alpha") == nil)
+        #expect(try await bench.store.liveLease(item: "S-903", repository: "example/alpha")?.account == .codex)
+        #expect(first.exit.current == nil)
+        let third = try #require(processes.children["S-903"])
+        third.finish()
+        first.finish()
         let stop = try await result
         #expect(stop.kind == .bound && stop.taken == 3)
-        #expect(await loop.items.map(\.item) == ["S-901", "S-902", "S-903"])
+        #expect(await loop.items.map(\.item) == ids)
         #expect(await loop.items.map(\.number) == [1, 2, 3])
-        #expect(try await bench.store.runItems(run: await loop.run).map(\.item) == ["S-901", "S-902", "S-903"])
+        #expect(try await bench.store.runItems(run: await loop.run).map(\.item) == ids)
         #expect(try await bench.store.decisions(item: "S-904").isEmpty)
         #expect(try await bench.store.decisions() == DecisionLog.read(runFolder: bench.runFolder.url))
     }
