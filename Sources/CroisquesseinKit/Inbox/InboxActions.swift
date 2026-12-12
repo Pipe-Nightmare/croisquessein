@@ -77,7 +77,8 @@ public struct InboxActions: Sendable {
             let filing = try await inbox.store.beginFilingCandidate(entryID: entryID)
             switch await self.filing.file(filing.request, command: filing.command) {
             case .success(let rowID):
-                try await inbox.store.finishFilingCandidate(filing.candidate, request: filing.request, rowID: rowID, at: clock.now)
+                try await inbox.store.finishFilingCandidate(
+                    filing.candidate, request: filing.request, rowID: rowID, at: clock.now, queue: queue)
             case .failure(let problem):
                 let failure = CommandFailure(at: clock.now, problem: problem)
                 try await inbox.store.failFilingCandidate(filing.candidate, failure: failure)

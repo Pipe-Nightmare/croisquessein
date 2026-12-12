@@ -30,6 +30,7 @@ public actor LiveState {
     public static let unconnected: [String: String] = [
         "sessions": "S-84", "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
         "journeys": "S-92",
+        "improvements": "S-91",
     ]
 
     private let runner: any ProcessRunner

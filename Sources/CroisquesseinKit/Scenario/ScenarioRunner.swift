@@ -151,6 +151,8 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var metrics: MetricsStep?
         /// Stores fixture receipts and exports the saved results (S-61).
         public var improvementNotes: [String]?
+        /// A file of accepted improvements and their surrounding sessions (S-65).
+        public var improvementEffects: String?
         var inboxAnswer: InboxAnswerScenario?
         var morningSummary: MorningSummaryInput?
         var inboxFiling: FilingScenario?
@@ -565,6 +567,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// Each `metrics` step's figures (S-55). Absent when the scenario has none.
     public var metrics: [MetricsStepRecord]? = nil
     public var improvementNotes: [ImprovementNotesScenario.Receipt]? = nil
+    public var improvementEffects: [ImprovementEffect]? = nil
     public var morningSummaries: [MorningSummaryRecord]? = nil
     public var heldBatches: [HeldBatchScenario.Result]? = nil
     public var refusedPush: [RefusedPushScenario.Result]? = nil
@@ -676,7 +679,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
                 + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer, heldBatch, morningSummary, "
-                + "refusedPush and inboxFiling"
+                + "refusedPush, inboxFiling and improvementEffects"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -768,6 +771,7 @@ public struct ScenarioRunner: Sendable {
         var runControlEvents: [RunControlEvent] = []
         var metrics: [ScenarioExport.MetricsStepRecord] = []
         var improvementNotes: [ImprovementNotesScenario.Receipt]?
+        var improvementEffects: [ImprovementEffect] = []
         var heldBatches: [HeldBatchScenario.Result] = []
         var refusedPush: [RefusedPushScenario.Result] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
@@ -779,7 +783,7 @@ public struct ScenarioRunner: Sendable {
                 step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
                 step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil, step.heldBatch != nil,
-                step.morningSummary != nil, step.refusedPush != nil, step.inboxFiling != nil,
+                step.morningSummary != nil, step.refusedPush != nil, step.inboxFiling != nil, step.improvementEffects != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1136,6 +1140,11 @@ public struct ScenarioRunner: Sendable {
                 let label = "metrics \(month.month)"
                 steps.append(.init(step: label, clock: clock.now))
                 metrics.append(try await MetricsScenario.run(month, folder: folder, scratch: scratch, label: label))
+            } else if let effects = step.improvementEffects {
+                steps.append(.init(step: "improvement effects", clock: clock.now))
+                improvementEffects += try await ImprovementEffectsScenario.run(
+                    file: folder.appendingPathComponent(effects), scratch: scratch.appendingPathComponent("effects-\(index)"),
+                    clock: clock)
             } else if let answer = step.inboxAnswer {
                 guard let bin = scenario.bin else {
                     throw ScenarioError.unreadable(path: file.path, reason: "an inboxAnswer step needs the fixture bin")
@@ -1336,7 +1345,8 @@ public struct ScenarioRunner: Sendable {
             unattended: unattended.isEmpty ? nil : unattended,
             runControlEvents: runControlEvents.isEmpty ? nil : runControlEvents,
             runaways: runaways.isEmpty ? nil : runaways, metrics: metrics.isEmpty ? nil : metrics,
-            improvementNotes: improvementNotes, morningSummaries: morningSummaries.isEmpty ? nil : morningSummaries,
+            improvementNotes: improvementNotes, improvementEffects: improvementEffects.isEmpty ? nil : improvementEffects,
+            morningSummaries: morningSummaries.isEmpty ? nil : morningSummaries,
             heldBatches: heldBatches.isEmpty ? nil : heldBatches, refusedPush: refusedPush.isEmpty ? nil : refusedPush)
     }
 

@@ -26,6 +26,8 @@ public struct ImprovementSettingsSection: View {
         public static let filingCommandKey = "improvementSettings.filingCommand"
         public static let turnsPerMilestoneKey = "improvementSettings.turnsPerMilestone"
         public static let muteDaysKey = "improvementSettings.muteDays"
+        public static let effectItemsKey = "improvementSettings.effectItems"
+        public static let effectMarginKey = "improvementSettings.effectMargin"
         public static let instructionKey = "improvementSettings.instruction"
         public static let limitKey = "improvementSettings.noteLimit"
         public static let headingKey = "improvementSettings.heading"
@@ -39,7 +41,7 @@ public struct ImprovementSettingsSection: View {
             titleKey, factorKey, footerKey, sightingsKey, windowKey, consecutiveKey, filingCommandKey, muteDaysKey,
             turnsPerMilestoneKey,
             instructionKey, limitKey, pushPatternsKey, instructionFilesKey, headingKey, categoryKey, observationKey,
-            evidenceKey, proposalKey, targetKey, placeholderHelpKey,
+            evidenceKey, proposalKey, targetKey, placeholderHelpKey, effectItemsKey, effectMarginKey,
         ]
 
         /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
@@ -94,6 +96,7 @@ public struct ImprovementSettingsSection: View {
             Stepper(value: $settings.muteDays, in: 1...Int.max) {
                 LabeledContent(Strings.string(Strings.muteDaysKey), value: settings.muteDays.formatted())
             }
+            effectControls
             VStack(alignment: .leading, spacing: 6) {
                 Text(Strings.string(Strings.instructionKey))
                     .accessibilityHidden(true)
@@ -121,6 +124,17 @@ public struct ImprovementSettingsSection: View {
             refusedPushControls
         } header: {
             Text(Strings.string(Strings.titleKey))
+        }
+    }
+
+    @ViewBuilder private var effectControls: some View {
+        Stepper(value: $settings.effectItems, in: 1...Int.max) {
+            LabeledContent(Strings.string(Strings.effectItemsKey), value: settings.effectItems.formatted())
+        }
+        Stepper(value: $settings.effectMarginPercent, in: 0...100) {
+            LabeledContent(
+                Strings.string(Strings.effectMarginKey),
+                value: (Double(settings.effectMarginPercent) / 100).formatted(.percent))
         }
     }
 
