@@ -50,7 +50,14 @@ import Testing
                 lastRun: Date(timeIntervalSince1970: 1_800_000_000), nextAllowed: Date(timeIntervalSince1970: 1_800_001_800))]))
     }
 
-    @Test(arguments: requests)
+    static let workRequests: [ServiceRequest] = [
+        .work(.dispatch(item: "S-10"), requestID: UUID()),
+        .work(.drop(item: "S-10", repository: "example/alpha", account: .codex), requestID: UUID()),
+        .work(.setTier(item: "S-10", tier: 3), requestID: UUID()),
+        .work(.setParked(item: "S-10", parked: true), requestID: UUID()),
+    ]
+
+    @Test(arguments: requests + workRequests)
     func eachRequestRoundTripsOnTheWireUnchanged(request: ServiceRequest) throws {
         #expect(try ServiceWire.decode(ServiceRequest.self, from: ServiceWire.encode(request)) == request)
     }
@@ -61,7 +68,16 @@ import Testing
         refusedStore.accounts.store = .newerDatabase(found: 9, supported: 1)
         let snapshot = CroisquesseinSnapshot(
             accounts: newer.accounts, now: Date(timeIntervalSince1970: 1_800_000_000), config: newer.config)
-        for response in [ServiceResponse.state(newer), .state(refusedStore), .snapshot(snapshot), .refused("unknown request")] {
+        let decision = Decision(
+            at: newer.lastHeartbeat, run: "run-test", item: "S-10", repository: "example/alpha",
+            account: .codex, reason: "chosen by hand")
+        let responses: [ServiceResponse] = [
+            .state(newer), .state(refusedStore), .snapshot(snapshot), .refused("unknown request"),
+            .work(.started(decision)), .work(.changed(decision)),
+            .work(.waiting(decision, wait: "held: no known reset")),
+            .work(.refused(["paused"])), .work(.failed("disk full")),
+        ]
+        for response in responses {
             #expect(try ServiceWire.decode(ServiceResponse.self, from: ServiceWire.encode(response)) == response)
         }
     }
@@ -78,7 +94,7 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries: break
+            case .state, .snapshot, .renderConfig, .runCanaries, .work: break
             case .setPaused(let provider, let paused):
                 #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)

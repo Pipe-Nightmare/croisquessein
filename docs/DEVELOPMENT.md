@@ -166,9 +166,19 @@ app's launch arguments do, sends it the one request in the file and writes its a
 window. It refuses the app's own label and your own store folder, so it never meets your agent or
 your state. A request is a `ServiceRequest` as JSON (`Sources/CroisquesseinKit/Service/ServiceProtocol.swift`):
 `{"snapshot":{}}` asks for what the window shows, and its answer is a state file that `capture --state`
-reads; any other request answers with the service's state. `--boot-out` removes the agent from
-launchd when you are done. Exit statuses: 1 when the agent could not be reached or refused, 64 for
-bad arguments, 65 for a request that does not decode, 66 for one it cannot read.
+reads. Settings requests answer with the service's state. A `work` request answers with the
+dispatch, wait, override or refusal. For example, send this request to dispatch a row in the agent's
+current queue:
+
+```json
+{"work":{"_0":{"dispatch":{"item":"S-14"}},"requestID":"171e77f9-0406-4b55-afaf-87662d89d158"}}
+```
+
+Use a new request ID for each action, and reuse that ID to retry the same action. Once the agent
+starts an item it continues through client disconnects. `--boot-out` removes the isolated agent
+from launchd when you are done. Exit statuses: 1 when the agent could not be reached or refused
+the request itself, 64 for bad arguments, 65 for a request that does not decode, 66 for one it
+cannot read.
 
 The window reads the same snapshot ([D-06](../DECISIONS.md)): the agent reads the queue command when
 it starts, whenever Settings → Work source is set (sending `/tmp/set-queue.json` again reads an edited

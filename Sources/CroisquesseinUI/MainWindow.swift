@@ -40,6 +40,11 @@ public final class MainWindowModel {
         return ServiceConfigActions(client: client) { [weak self] in await self?.reload() }
     }
 
+    var workActions: ServiceWorkActions? {
+        guard hasSnapshot, unavailable == nil else { return nil }
+        return ServiceWorkActions(client: client) { [weak self] in await self?.reload() }
+    }
+
     /// Asks now and every `interval` after, until the task is cancelled: the window's `task`
     /// runs this while it is open.
     public func watch() async {
@@ -105,6 +110,8 @@ public struct MainWindow: View {
         }
         .environment(\.navigation, navigation)
         .environment(\.configActions, model?.configActions)
+        .environment(\.dispatchActions, model?.workActions)
+        .environment(\.boardActions, model?.workActions)
         .task { await model?.watch() }
     }
 

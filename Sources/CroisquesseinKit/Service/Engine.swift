@@ -1,0 +1,180 @@
+import Foundation
+
+/// The operations sent by a board card or an account drop. The service resolves each ID in its
+/// own work source. A drop also names the repository the client saw on the card.
+public enum WorkAction: Codable, Equatable, Sendable {
+    case dispatch(item: String)
+    case drop(item: String, repository: String, account: Provider)
+    case setTier(item: String, tier: Int)
+    case setParked(item: String, parked: Bool)
+
+    var item: String {
+        switch self {
+        case .dispatch(let item), .drop(let item, _, _), .setTier(let item, _), .setParked(let item, _): item
+        }
+    }
+}
+
+/// The answer recorded for one request ID, independent of later changes to the queue or accounts.
+public enum WorkAnswer: Codable, Equatable, Sendable {
+    case started(Decision)
+    case waiting(Decision, wait: String)
+    case changed(Decision)
+    case refused([String])
+    case failed(String)
+}
+
+/// The agent's manual dispatcher. It holds the first answer to each request in this agent launch,
+/// and holds the worker tasks separately from the connections that asked it to start them.
+actor Engine {
+    private let store: Store
+    private let support: URL
+    private let home: URL
+    private let runner: any ProcessRunner
+    private let clock: any CroisquesseinClock
+    private let git: Git
+    private let identity: EngineIdentity
+    private let live: LiveState
+    private var folder: RunFolder?
+    private var answers: [UUID: Task<WorkAnswer, Never>] = [:]
+    private var lastRequest: Task<WorkAnswer, Never>?
+    private var working: [UUID: Task<Void, Never>] = [:]
+    private var stopping = false
+
+    init(
+        store: Store, support: URL, home: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
+        git: Git, identity: EngineIdentity, live: LiveState
+    ) {
+        self.store = store
+        self.support = support
+        self.home = home
+        self.runner = runner
+        self.clock = clock
+        self.git = git
+        self.identity = identity
+        self.live = live
+    }
+
+    func perform(_ action: WorkAction, requestID: UUID) async -> WorkAnswer {
+        if let previous = answers[requestID] { return await previous.value }
+        guard !stopping else { return .refused(["the background service is stopping"]) }
+        let predecessor = lastRequest
+        let task = Task {
+            _ = await predecessor?.value
+            return await apply(action, requestID: requestID)
+        }
+        answers[requestID] = task
+        lastRequest = task
+        return await task.value
+    }
+
+    /// Let dispatched workers finish capturing and releasing their leases before closing the store.
+    func finish() async {
+        stopping = true
+        _ = await lastRequest?.value
+        for task in working.values { await task.value }
+    }
+
+    func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {
+        guard let eligible = queue.order?.eligible, !eligible.isEmpty else { return nil }
+        let byID = Dictionary(queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let items = eligible.compactMap { byID[$0] }
+        do {
+            let dispatcher = try await dispatcher(source: nil, ledger: ledger, adapters: [])
+            return try await dispatcher.bestAccount(next: items)
+        } catch {
+            return nil
+        }
+    }
+
+    private func apply(_ action: WorkAction, requestID: UUID) async -> WorkAnswer {
+        let (source, ledger) = await live.dispatchContext
+        let queue = await source.state
+        guard let item = queue.items.first(where: { $0.id == action.item }) else {
+            return .refused(["\(action.item) is not in the queue"])
+        }
+        if case .drop(_, let repository, _) = action, item.repository != repository {
+            return .refused(["\(action.item) is not in the queue for \(repository)"])
+        }
+        guard let ledger else { return .failed("the usage ledger is unavailable") }
+        do {
+            let adapters: [any AgentAdapter]
+            switch action {
+            case .dispatch, .drop:
+                let settings = try await EngineAdapters.Settings(store: store)
+                let loaded = await EngineAdapters.load(settings, home: home, runner: runner, clock: clock)
+                adapters = Array(loaded.adapters.values)
+            case .setTier, .setParked:
+                adapters = []
+            }
+            let dispatcher = try await dispatcher(source: source, ledger: ledger, adapters: adapters, forWork: true)
+            let result: DispatchResult
+            switch action {
+            case .dispatch:
+                result = try await dispatcher.dispatch(item: Tiers.judged(item))
+            case .drop(_, _, let account):
+                let tiers = try await store.accountTiers()
+                switch try await Tiers.dispatchByHand(Tiers.judged(item), to: account, through: dispatcher, tiers: tiers) {
+                case .asked(let asked): result = asked
+                case .refused(let refusal): return .refused([refusal.description])
+                }
+            case .setTier(_, let tier):
+                return .changed(try await dispatcher.setTier(item, to: tier))
+            case .setParked(_, let parked):
+                return .changed(try await dispatcher.setParked(item, parked))
+            }
+            switch result {
+            case .refused(let refusals):
+                return .refused(refusals.map(\.description))
+            case .waiting(let decision, let wait):
+                return .waiting(decision, wait: wait.description)
+            case .started(let dispatched):
+                supervise(dispatched, requestID: requestID, dispatcher: dispatcher, queue: queue.items)
+                if let departure = dispatched.departure { await live.recordDeparture(departure) }
+                return .started(dispatched.decision)
+            }
+        } catch {
+            return .failed(String(describing: error))
+        }
+    }
+
+    private func dispatcher(
+        source: WorkSource?, ledger: Ledger, adapters: [any AgentAdapter], forWork: Bool = false
+    ) async throws -> Dispatcher {
+        let worktreeSettings = try await store.worktreeSettings()
+        let checkouts = try await store.checkoutSettings()
+        let tiers = try await store.accountTiers()
+        let runFolder: RunFolder
+        if let folder {
+            runFolder = folder
+        } else {
+            let capture = try await store.captureSettings()
+            let root = capture.runsRoot(support: support, home: home)
+            let name = "run-\(RunFolder.stamp(identity.startedAt))-\(identity.id.uuidString.lowercased())"
+            runFolder = RunFolder(url: root.appendingPathComponent(name, isDirectory: true))
+            if forWork { folder = runFolder }
+        }
+        return Dispatcher(
+            store: store, ledger: ledger, workSource: source,
+            worktrees: WorktreeManager(
+                git: git, store: store, root: worktreeSettings.rootFolder(support: support, home: home), clock: clock),
+            adapters: adapters, checkout: checkouts.resolver(home: home), runFolder: runFolder, clock: clock,
+            allowsTier: Tiers.rule(tiers))
+    }
+
+    private func supervise(_ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]) {
+        let worker = ItemWorker(dispatcher: dispatcher, git: git, runner: runner, home: home)
+        let startedAt = clock.now
+        working[requestID] = Task {
+            defer { working[requestID] = nil }
+            do {
+                _ = try await worker.work(dispatched, startedAt: startedAt, queue: queue)
+            } catch {
+                // An error before capture began can leave the CLI running. Use its normal clean stop.
+                if let adapter = dispatcher.adapters[dispatched.account] { await adapter.stop(dispatched.session) }
+                NSLog("Croisquessein could not finish item %@: %@", dispatched.item.id, String(describing: error))
+            }
+            await live.itemEnded()
+        }
+    }
+}

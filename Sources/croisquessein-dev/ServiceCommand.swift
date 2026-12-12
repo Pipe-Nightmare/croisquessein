@@ -17,7 +17,7 @@ enum ServiceCommand {
           --out       where to write the answer as JSON (its folder is created); standard output without it
           --boot-out  remove the agent with this label from launchd
         Loads the agent if launchd does not hold it yet. A snapshot answer is written as a state file that
-        `capture --state` reads; any other answer as the service's state. Exits 0 on an answer, 1 when the
+        `capture --state` reads; a work request writes its answer, other requests write the service's state. Exits 0 on an answer, 1 when the
         agent could not be reached or refused, 64 on a usage error, 65 for a request it cannot decode and 66
         for a request file it cannot read.
         """
@@ -75,10 +75,14 @@ enum ServiceCommand {
         let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
         let out = options["--out"].map(absolute)
         return wait { () async throws -> Int32 in
-            let answer: Data = if decoded == .snapshot {
-                try encoder.encode(try await client.snapshot())
-            } else {
-                try encoder.encode(try await client.send(decoded))
+            let answer: Data
+            switch decoded {
+            case .snapshot:
+                answer = try encoder.encode(try await client.snapshot())
+            case .work(let action, let requestID):
+                answer = try encoder.encode(try await client.work(action, requestID: requestID))
+            default:
+                answer = try encoder.encode(try await client.send(decoded))
             }
             await client.disconnect()
             guard let out else {

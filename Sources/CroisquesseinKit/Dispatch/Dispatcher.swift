@@ -228,9 +228,15 @@ public struct Dispatcher: Sendable {
             let request = SessionRequest(
                 item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true))
             let session = try adapter.launch(request)
-            let decision = try await log.record(Decision(
-                at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
-                reason: loggedReason, inputs: inputs))
+            let decision: Decision
+            do {
+                decision = try await log.record(Decision(
+                    at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
+                    reason: loggedReason, inputs: inputs))
+            } catch {
+                await adapter.stop(session)
+                throw error
+            }
             let departure = try? await workSource?.dispatch(item.id, reason: reason.text)
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,

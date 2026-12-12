@@ -23,6 +23,7 @@ public actor RunService {
     private var pipeline: ConfigPipeline?
     private let live: LiveState
     private let checkouts: CheckoutValidator
+    private let workEngine: Engine?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
@@ -38,19 +39,28 @@ public actor RunService {
         self.fileEvents = fileEvents
         self.home = home
         self.processRunner = processRunner
-        checkouts = CheckoutValidator(git: checkoutGit ?? Git(environment: Git.environment(home: home)), home: home)
-        live = LiveState(runner: processRunner, clock: clock, home: home)
+        let git = checkoutGit ?? Git(environment: Git.environment(home: home))
+        checkouts = CheckoutValidator(git: git, home: home)
+        let live = LiveState(runner: processRunner, clock: clock, home: home)
+        self.live = live
         let now = clock.now
-        engine = EngineIdentity(processID: processID, startedAt: now)
+        let identity = EngineIdentity(processID: processID, startedAt: now)
+        engine = identity
         lastHeartbeat = now
         do {
-            store = try Store(folder: folder)
+            let opened = try Store(folder: folder)
+            store = opened
+            workEngine = Engine(
+                store: opened, support: folder, home: home, runner: processRunner, clock: clock,
+                git: git, identity: identity, live: live)
             storeStatus = .open
         } catch let StoreError.newerDatabase(found, supported) {
             store = nil
+            workEngine = nil
             storeStatus = .newerDatabase(found: found, supported: supported)
         } catch {
             store = nil
+            workEngine = nil
             storeStatus = .failed(String(describing: error))
         }
     }
@@ -84,6 +94,7 @@ public actor RunService {
         await live.stop()
         await pipeline?.stop()
         pipeline = nil
+        await workEngine?.finish()
         await store?.close()
     }
 
@@ -99,11 +110,17 @@ public actor RunService {
         if case .setRunawaySettings(let settings) = request, !settings.refusals.isEmpty { // S-81: stores nothing
             return .refused(settings.refusals.map(\.reason).joined(separator: "; "))
         }
+        if case .work(let action, let requestID) = request {
+            guard let workEngine, storeStatus == .open else {
+                return .work(.failed("the background service's store is unavailable"))
+            }
+            return .work(await workEngine.perform(action, requestID: requestID))
+        }
         var refusal: String?
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot: break
+                case .state, .snapshot, .work: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
                 case .setConfigSettings(let settings):
@@ -241,7 +258,11 @@ public actor RunService {
                 accounts = AccountsState(store: storeStatus)
             }
         }
-        return await live.snapshot(accounts: accounts, config: state.config, decisions: decisions)
+        var snapshot = await live.snapshot(accounts: accounts, config: state.config, decisions: decisions)
+        if let workEngine, storeStatus == .open, let ledger = await live.dispatchContext.1 {
+            snapshot.ledger.bestAccount = await workEngine.bestAccount(in: snapshot.queue, using: ledger)
+        }
+        return snapshot
     }
 
     /// The main checkout Settings → Checkouts gives `repository`, resolved against the home, or nil when none is

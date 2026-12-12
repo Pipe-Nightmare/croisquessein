@@ -40,6 +40,7 @@ public actor LiveState {
     /// Counts settings changes, so a read of an older source is dropped when it answers.
     private var generation = 0
     private var queue: QueueState
+    private var departures: [OrderDeparture] = []
     private var started = false
     private var reading: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
@@ -212,7 +213,23 @@ public actor LiveState {
     }
 
     /// The queue as last read: the last good rows, with any later failure beside them.
-    public var queueState: QueueState { queue }
+    public var queueState: QueueState {
+        var state = queue
+        state.departures = departures
+        return state
+    }
+
+    /// The current work source and ledger shared by the snapshot and manual dispatcher.
+    var dispatchContext: (WorkSource, Ledger?) { (source, ledger) }
+
+    func recordDeparture(_ departure: OrderDeparture) {
+        departures.append(departure)
+    }
+
+    /// Starting another item uses the re-derived queue from this boundary once it answers.
+    func itemEnded() {
+        if started { read() }
+    }
 
     /// Waits for the read in flight, if any, to answer. Tests use it; nothing else needs to.
     public func settled() async {
@@ -228,7 +245,7 @@ public actor LiveState {
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
-        let queue = queue
+        let queue = queueState
         let ledger = await ledgerState
         let remoteCI = await remoteCIState
         return CroisquesseinSnapshot(

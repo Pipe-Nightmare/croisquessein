@@ -1,0 +1,271 @@
+import CroisquesseinTestSupport
+import Darwin
+import Foundation
+import Testing
+@testable import CroisquesseinKit
+
+@Suite struct EngineTests {
+    @Test func aDropIsCapturedAfterDisconnectAndRetriesReuseTheFirstAnswer() async throws {
+        let bench = try await EngineBench.make(hold: true)
+        let requestID = UUID()
+        let action = WorkAction.drop(item: "S-902", repository: EngineBench.repository, account: .codex)
+        let second = ServiceClient(connector: bench.connector)
+        async let firstAnswer = bench.client.work(action, requestID: requestID)
+        async let secondAnswer = second.work(action, requestID: requestID)
+        let (first, repeatWhileStarting) = try await (firstAnswer, secondAnswer)
+        #expect(first == repeatWhileStarting)
+        guard case .started(let decision) = first else {
+            Issue.record("Expected a started item, got \(first)")
+            return
+        }
+        #expect(decision.line == "S-902 → Codex, chosen by hand")
+
+        let worktrees = try await bench.store.worktrees()
+        let worktree = try #require(worktrees.first)
+        let checkout = URL(fileURLWithPath: worktree.path)
+        #expect(try await bench.repo.head(of: checkout) == bench.repo.head(of: bench.repo.clone))
+
+        let brief = bench.runs.appendingPathComponent(decision.run).appendingPathComponent("S-902/brief-1.md")
+        let briefText = try String(contentsOf: brief, encoding: .utf8)
+        #expect(briefText.split(separator: "\n").first == "Work on S-902: The second item of an unattended run.")
+        let snapshot = try await bench.client.snapshot()
+        #expect(snapshot.queue.departures.map(\.chosen) == ["S-902"])
+        #expect(snapshot.decisions.decisions.first == LoggedDecision(decision))
+        #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) != nil)
+        #expect(try await bench.store.sessions(item: "S-902").isEmpty)
+        bench.connector.invalidateAll()
+        try bench.releaseWorker()
+        try await waitFor {
+            try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) == nil
+        }
+
+        let sessions = try await bench.store.sessions(item: "S-902")
+        let session = try #require(sessions.first)
+        #expect(sessions.count == 1)
+        #expect(session.session == "0199a213-81c0-7800-8aa1-fixture00001")
+        #expect(session.exit == .completed)
+        #expect(session.receipt?.contains("Outcome: built") == true)
+        let files = try #require(session.folder)
+        #expect(try RunFolder.read(sessionFolder: URL(fileURLWithPath: files)) == session)
+        #expect(try await bench.client.work(action, requestID: requestID) == first)
+        #expect(await bench.client.connections == 2)
+        #expect(try await bench.store.leaseCount(item: "S-902", repository: EngineBench.repository) == 1)
+        #expect(try DecisionLog.read(runFolder: brief.deletingLastPathComponent().deletingLastPathComponent())
+            .filter { $0.kind == .dispatch } == [decision])
+        await bench.service.stop()
+    }
+
+    @Test func dispatchUsesConfiguredCostOrderAndReportsTheWaitWhenNeitherAccountCanStart() async throws {
+        let bench = try await EngineBench.make()
+        _ = try await bench.client.send(.setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 2])))
+        #expect(try await bench.client.snapshot().ledger.bestAccount == .claudeCode)
+        let first = try await bench.client.work(.dispatch(item: "S-901"))
+        guard case .started(let chosen) = first else {
+            Issue.record("Expected a started item, got \(first)")
+            return
+        }
+        #expect(chosen.account == .claudeCode)
+        #expect(chosen.inputs?.mode == .automatic)
+        _ = try await bench.client.send(.setPaused(.claudeCode, paused: true))
+        _ = try await bench.client.send(.setPaused(.codex, paused: true))
+        let requestID = UUID()
+        let action = WorkAction.dispatch(item: "S-902")
+        let answer = try await bench.client.work(action, requestID: requestID)
+        guard case .waiting(let decision, let wait) = answer else {
+            Issue.record("Expected a wait, got \(answer)")
+            return
+        }
+        #expect(wait == ItemWait.noKnownReset.description)
+        #expect(decision.kind == .wait)
+        #expect(decision.reason.contains("paused"))
+        #expect(decision.run == chosen.run)
+        #expect(try await bench.client.snapshot().ledger.bestAccount == nil)
+        #expect(try await bench.store.leaseCount(item: "S-902", repository: EngineBench.repository) == 0)
+        #expect(try await bench.client.work(action, requestID: requestID) == answer)
+        #expect(try await bench.store.decisions(item: "S-902") == [decision])
+        await bench.service.stop()
+    }
+
+    @Test func aRefusedDropReturnsEveryReasonAndWritesNothing() async throws {
+        let bench = try await EngineBench.make()
+        _ = try await bench.client.send(.setCheckout(repository: EngineBench.repository, folder: ""))
+        _ = try await bench.client.send(.setPromptSettings(PromptSettings()))
+        _ = try await bench.client.send(.setPaused(.codex, paused: true))
+        try await bench.store.recordCanaryRender(CanaryValue("cq-new"), for: .codex, at: bench.clock.now)
+        let action = WorkAction.drop(item: "S-901", repository: EngineBench.repository, account: .codex)
+        let answer = try await bench.client.work(action)
+        #expect(answer == .refused(["paused", "canary due", "no checkout of example/alpha is known",
+                                   "no prompt template for class slice"]))
+        let stale = try await bench.client.work(.drop(item: "S-901", repository: "different/repo", account: .codex))
+        #expect(stale == .refused(["S-901 is not in the queue for different/repo"]))
+        #expect(try await bench.client.work(.dispatch(item: "S-999")) == .refused(["S-999 is not in the queue"]))
+        #expect(try await bench.store.decisions().isEmpty)
+        #expect(try await bench.store.worktrees().isEmpty)
+        #expect(try await bench.store.leaseCount(item: "S-901", repository: EngineBench.repository) == 0)
+        #expect(!FileManager.default.fileExists(atPath: bench.runs.path))
+        await bench.service.stop()
+    }
+
+    @Test func tierAndParkChangeTheNextAccountAndAreInTheDecisionSnapshot() async throws {
+        let bench = try await EngineBench.make()
+        try await bench.store.setAccountTiers(AccountTiers(allowed: [.codex: [1]]))
+        #expect(try await bench.client.snapshot().ledger.bestAccount == .codex)
+        let tierAnswer = try await bench.client.work(.setTier(item: "S-901", tier: 3))
+        guard case .changed(let tier) = tierAnswer else {
+            Issue.record("Expected a tier change, got \(tierAnswer)")
+            return
+        }
+        let afterTier = try await bench.client.snapshot()
+        #expect(afterTier.decisions.decisions.last == LoggedDecision(tier))
+        #expect(afterTier.ledger.bestAccount == .claudeCode)
+
+        let action = WorkAction.drop(item: "S-901", repository: EngineBench.repository, account: .codex)
+        let tierRefusal = try await bench.client.work(action)
+        #expect(tierRefusal == .refused([TierRefusal(account: .codex, tier: 3, allowed: [1]).description]))
+        let parkAnswer = try await bench.client.work(.setParked(item: "S-901", parked: true))
+        guard case .changed(let park) = parkAnswer else {
+            Issue.record("Expected a park, got \(parkAnswer)")
+            return
+        }
+        #expect(park.kind == .park)
+        let afterPark = try await bench.client.snapshot()
+        #expect(afterPark.decisions.decisions.last == LoggedDecision(park))
+        #expect(afterPark.ledger.bestAccount == .codex)
+        #expect(try await bench.client.work(.dispatch(item: "S-901")) == .refused(["parked by hand"]))
+        let saved = try await bench.store.itemOverride(item: "S-901", repository: EngineBench.repository)
+        #expect(saved == ItemOverride(tier: 3, parked: true))
+        #expect(try await bench.store.worktrees().isEmpty)
+        await bench.service.stop()
+    }
+
+    @Test func aDecisionFileFailureStopsTheLaunchedProcessAndReleasesTheLease() async throws {
+        let runner = RecordingWorkerRunner()
+        let bench = try await EngineBench.make(hold: true, runner: runner)
+        let answer = try await bench.client.work(.setTier(item: "S-901", tier: 1))
+        guard case .changed(let decision) = answer else {
+            Issue.record("Expected a tier change, got \(answer)")
+            return
+        }
+        let file = bench.runs.appendingPathComponent(decision.run).appendingPathComponent(DecisionLog.fileName)
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let result = try await bench.client.work(.drop(item: "S-901", repository: EngineBench.repository, account: .codex))
+        guard case .failed = result else {
+            Issue.record("Expected a failed log write, got \(result)")
+            return
+        }
+        let worker = try #require(runner.worker)
+        #expect(kill(worker.processID, 0) == -1)
+        #expect(try await bench.store.leaseCount(item: "S-901", repository: EngineBench.repository) == 1)
+        #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository) == nil)
+        #expect(try await bench.store.sessions(item: "S-901").isEmpty)
+        await bench.service.stop()
+    }
+
+    private func waitFor(_ condition: () async throws -> Bool) async throws {
+        let clock = ContinuousClock()
+        let limit = clock.now + .seconds(10)
+        while clock.now < limit {
+            if try await condition() { return }
+            try await clock.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Timed out waiting for the fixture session")
+        throw CancellationError()
+    }
+
+}
+
+private struct EngineBench {
+    static let repository = "example/alpha"
+    let repo: TempRepo
+    let store: Store
+    let clock: ManualClock
+    let service: RunService
+    let connector: InProcessServiceConnector
+    let client: ServiceClient
+
+    var runs: URL { repo.folder.appendingPathComponent("store/Runs") }
+
+    /// The file is safe to write even if the spawned wrapper has yet to start executing.
+    func releaseWorker() throws {
+        try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
+    }
+
+    static func make(hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner()) async throws -> EngineBench {
+        let repo = try await TempRepo.make()
+        let home = repo.folder.appendingPathComponent("home")
+        let bin = repo.folder.appendingPathComponent("bin")
+        let folder = repo.folder.appendingPathComponent("store")
+        let store = try Store(folder: folder)
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let manager = FileManager.default
+        try manager.createDirectory(at: bin, withIntermediateDirectories: true)
+        for provider in Provider.allCases {
+            let executable = provider.executableName
+            let fixture = provider == .codex ? "codex-landed" : "claude-landed"
+            let original = try String(contentsOf: Repository.fixture("streams/\(fixture).jsonl"), encoding: .utf8)
+            let stream = repo.folder.appendingPathComponent("\(executable).jsonl")
+            let text = original.replacingOccurrences(of: "Outcome: landed", with: "Outcome: built")
+            try Data(text.utf8).write(to: stream)
+            let wrapper = bin.appendingPathComponent(executable)
+            let waitForRelease = hold ? """
+                attempts=0
+                while [ ! -f "$HOME/release-worker" ]; do
+                    [ "$attempts" -lt 400 ] || exit 75
+                    /bin/sleep 0.025
+                    attempts=$((attempts + 1))
+                done
+                """ : ""
+            let script = """
+                #!/bin/sh
+                if [ "${1:-}" != "--version" ]; then
+                    :
+                    \(waitForRelease)
+                fi
+                export CROISQUESSEIN_FIXTURE=\(quote(stream.path))
+                exec \(quote(Repository.fixture("bin/\(executable)").standardizedFileURL.path)) "$@"
+                """
+            try Data(script.utf8).write(to: wrapper)
+            try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: wrapper.path)
+            let value = CanaryValue("cq-fixture")
+            try await store.recordCanaryRender(value, for: provider, at: clock.now - 600)
+            try await store.recordCanaryResult(
+                CanaryResult(ranAt: clock.now - 300, asked: value.value, answer: value.value, passed: true, reason: nil),
+                for: provider)
+        }
+
+        let queue = quote(Repository.fixture("bin/queue").standardizedFileURL.path) + " "
+            + quote(Repository.fixture("queues/unattended.json").standardizedFileURL.path)
+        let service = RunService(folder: folder, clock: clock, home: home, processRunner: runner, checkoutGit: repo.git)
+        let connector = InProcessServiceConnector(service: service)
+        let client = ServiceClient(connector: connector)
+        _ = try await client.send(.setCLISearchPath(CLISearchPath(folders: [bin.path])))
+        _ = try await client.send(.setWorktreeSettings(WorktreeSettings(root: repo.worktreeRoot.path)))
+        _ = try await client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: queue)))
+        _ = try await client.send(.setCheckout(repository: repository, folder: repo.clone.path))
+        _ = try await client.send(.setPromptSettings(PromptSettings(templates: [.slice: "Work on {id}: {title}."])))
+        await service.start()
+        await service.liveState().settled()
+        return EngineBench(repo: repo, store: store, clock: clock, service: service, connector: connector, client: client)
+    }
+
+    private static func quote(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+}
+
+/// Records the exact child the fixture launched, so a failed answer proves it has already stopped.
+private final class RecordingWorkerRunner: ProcessRunner, @unchecked Sendable {
+    private let lock = NSLock()
+    private var started: RunningProcess?
+
+    var worker: RunningProcess? { lock.withLock { started } }
+
+    func start(_ request: ProcessRequest) throws -> RunningProcess {
+        let process = try SystemProcessRunner().start(request)
+        if request.executable.lastPathComponent == "codex", request.arguments.first == "exec" {
+            lock.withLock { started = process }
+        }
+        return process
+    }
+}
