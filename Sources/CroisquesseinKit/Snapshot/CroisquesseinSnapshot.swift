@@ -36,6 +36,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var metrics: MetricsState
     /// The gate or digest the window shows. S-88 connects this to the agent’s run.
     public var runCheckpoint: RunCheckpoint?
+    /// The run control's presentation, when supplied by a capture.
+    public var runControl: RunControlState?
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
@@ -43,7 +45,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState(),
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
-        runCheckpoint: RunCheckpoint? = nil
+        runCheckpoint: RunCheckpoint? = nil, runControl: RunControlState? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -57,6 +59,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.rules = rules
         self.metrics = metrics
         self.runCheckpoint = runCheckpoint
+        self.runControl = runControl
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -72,6 +75,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case rules
         case metrics
         case runCheckpoint
+        case runControl
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -91,6 +95,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         rules = try container.decodeIfPresent(AccountRulesState.self, forKey: .rules) ?? AccountRulesState()
         metrics = try container.decodeIfPresent(MetricsState.self, forKey: .metrics) ?? MetricsState()
         runCheckpoint = try container.decodeIfPresent(RunCheckpoint.self, forKey: .runCheckpoint)
+        runControl = try container.decodeIfPresent(RunControlState.self, forKey: .runControl)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -107,6 +112,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(rules, forKey: .rules)
         try container.encode(metrics, forKey: .metrics)
         try container.encodeIfPresent(runCheckpoint, forKey: .runCheckpoint)
+        try container.encodeIfPresent(runControl, forKey: .runControl)
     }
 
     /// The state before any work source is set: nothing to show yet.

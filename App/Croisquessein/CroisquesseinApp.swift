@@ -7,15 +7,16 @@ struct CroisquesseinApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate // S-10: closing the window keeps the app
     // Connects to the background agent (S-10), which owns the runtime store (S-08); finds the CLIs (S-09).
     @State private var menuBar = MenuBarModel.launch()
+    @State private var runControl = RunControlModel.launch()
 
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
-            MainWindow(model: menuBar.window) // S-77: the agent's live queue, asked for while open
+            MainWindow(model: menuBar.window, runControl: runControl) // S-77: the agent's live queue, asked for while open
         }
         MenuBarExtra {
             MenuBarContent(
                 accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config,
-                ledger: menuBar.ledger, now: menuBar.window.snapshot.now // S-78: the agent's live ledger
+                ledger: menuBar.ledger, now: menuBar.window.snapshot.now, runControl: runControl // S-78: the agent's live ledger
             ) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }

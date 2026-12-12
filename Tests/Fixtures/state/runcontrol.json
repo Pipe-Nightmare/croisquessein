@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "now": "2026-12-10T12:00:00Z",
+  "runControl": {
+    "mode": "unattended",
+    "boundKind": "items",
+    "itemCount": 4
+  },
+  "ledger": {
+    "accounts": [
+      { "provider": "codex", "nextReset": "2026-12-10T17:00:00Z" }
+    ]
+  }
+}

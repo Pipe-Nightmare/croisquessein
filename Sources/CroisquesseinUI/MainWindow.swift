@@ -51,6 +51,7 @@ public final class MainWindowModel {
 public struct MainWindow: View {
     private let fixed: CroisquesseinSnapshot
     private let model: MainWindowModel?
+    private let runControl: RunControlModel?
     @State private var navigation = Navigation()
 
     /// The sidebar column's width, shared with the capture body so both draw the same window.
@@ -60,12 +61,14 @@ public struct MainWindow: View {
     public init(snapshot: CroisquesseinSnapshot = .empty) {
         fixed = snapshot
         model = nil
+        runControl = nil
     }
 
     /// The app's window: it draws what `model` reads from the service.
-    public init(model: MainWindowModel) {
+    public init(model: MainWindowModel, runControl: RunControlModel? = nil) {
         fixed = .empty
         self.model = model
+        self.runControl = runControl
     }
 
     public var snapshot: CroisquesseinSnapshot { model?.snapshot ?? fixed }
@@ -80,6 +83,13 @@ public struct MainWindow: View {
             VStack(spacing: 0) {
                 if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
                 Detail(snapshot: snapshot, selection: navigation.view)
+            }
+        }
+        .toolbar {
+            if let runControl {
+                ToolbarItem {
+                    RunControl(model: runControl, ledger: snapshot.ledger)
+                }
             }
         }
         .environment(\.navigation, navigation)

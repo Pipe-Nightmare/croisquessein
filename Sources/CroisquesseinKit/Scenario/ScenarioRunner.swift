@@ -105,6 +105,7 @@ import Foundation
 /// S-24's `runaway.history` gives the account completed sessions first, `runaway.limits` its session
 /// limits, and the export's `rules` how every rule read.
 ///
+/// A `runAtReset` step waits for the named account’s next reset before starting its fixture run.
 /// A `metrics` step (S-55, `MetricsScenario.swift`) stores a month file's records in a fresh store
 /// and exports every account's figures at the month's `now` in the export's `metrics`.
 public struct Scenario: Codable, Equatable, Sendable {
@@ -145,6 +146,7 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var supervise: Double?
         /// Runs an unattended run to its bound (S-42).
         public var unattended: UnattendedStep?
+        public var runAtReset: RunAtResetStep?
         /// Works out the figures from a month of stored records (S-55).
         public var metrics: MetricsStep?
         /// Stores fixture receipts and exports the saved results (S-61).
@@ -155,8 +157,8 @@ public struct Scenario: Codable, Equatable, Sendable {
             edit: EditStep? = nil, exit: String? = nil, readRemoteCI: String? = nil, handoff: HandoffStep? = nil,
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
             tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil,
-            supervise: Double? = nil, unattended: UnattendedStep? = nil, metrics: MetricsStep? = nil,
-            improvementNotes: [String]? = nil
+            supervise: Double? = nil, unattended: UnattendedStep? = nil, runAtReset: RunAtResetStep? = nil,
+            metrics: MetricsStep? = nil, improvementNotes: [String]? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -179,9 +181,15 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.park = park
             self.resume = resume
             self.unattended = unattended
+            self.runAtReset = runAtReset
             self.metrics = metrics
             self.improvementNotes = improvementNotes
         }
+    }
+
+    public struct RunAtResetStep: Codable, Equatable, Sendable {
+        public var account: Provider
+        public var run: UnattendedStep
     }
 
     /// A `dispatch` step (S-37): the queue file, the row dispatched, and the stream each account's
@@ -499,6 +507,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     public var bestAccount: Provider? = nil
     /// Each `unattended` step's run (S-42). Absent when the scenario has none.
     public var unattended: [UnattendedStepRecord]? = nil
+    public var runControlEvents: [RunControlEvent]? = nil
 
     /// A `dispatch` step's result (S-37).
     public struct DispatchStepRecord: Codable, Equatable, Sendable {
@@ -643,6 +652,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
     case badDrop(index: Int)
     /// A `supervise` step needs an earlier `worktree` step for the scenario's item.
     case nothingToSupervise(index: Int)
+    case noScheduledStart(Provider)
 
     public var description: String {
         switch self {
@@ -650,7 +660,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
-                + "unattended, metrics and improvementNotes"
+                + "unattended, runAtReset, metrics and improvementNotes"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -659,6 +669,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .missingForRemoteCI(let field): "a readRemoteCI step needs the scenario's \(field)"
         case .nothingToHandOff(let index): "step \(index + 1) hands off an item, but no captured run step ran it"
         case .badDrop(let index): "step \(index + 1) drops an item its queue file does not hold"
+        case .noScheduledStart(let provider): "the scheduled run did not start at \(provider.displayName)'s reset"
         case .nothingToSupervise(let index): "step \(index + 1) supervises an item, but no worktree step made its worktree"
         }
     }
@@ -732,6 +743,7 @@ public struct ScenarioRunner: Sendable {
         var dispatcherUsed: Dispatcher?
         var runaways: [ScenarioExport.RunawayStepRecord] = []
         var unattended: [ScenarioExport.UnattendedStepRecord] = []
+        var runControlEvents: [RunControlEvent] = []
         var metrics: [ScenarioExport.MetricsStepRecord] = []
         var improvementNotes: [ImprovementNotesScenario.Receipt]?
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
@@ -741,8 +753,8 @@ public struct ScenarioRunner: Sendable {
                 step.readUsage != nil, step.start != nil, step.stop != nil, step.edit != nil, step.exit != nil,
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
-                step.resume != nil, step.supervise != nil, step.unattended != nil, step.metrics != nil,
-                step.improvementNotes != nil,
+                step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
+                step.metrics != nil, step.improvementNotes != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1024,9 +1036,8 @@ public struct ScenarioRunner: Sendable {
                 drops.append(record)
             } else if step.resume != nil {
                 // A wait or a park: decided above, nothing launched.
-            } else if let run = step.unattended {
+            } else if let run = step.unattended ?? step.runAtReset?.run {
                 let label = "\((run.mode ?? .unattended).rawValue) \(run.bound)"
-                steps.append(.init(step: label, clock: clock.now))
                 if repository == nil {
                     repository = try await ScratchRepository.make(in: scratch, clock: clock)
                 }
@@ -1060,11 +1071,34 @@ public struct ScenarioRunner: Sendable {
                     store: repository.manager.store,
                     sources: UnattendedScenario.usageSources(run.usage, clock: clock, start: scenario.start), probes: [],
                     clock: clock)
+                if let account = step.runAtReset?.account {
+                    let scheduler = RunScheduler(store: repository.manager.store, clock: clock)
+                    let ledgerState = await ledger.refresh()
+                    guard let reset = RunReset.choices(in: ledgerState, at: clock.now).first(where: {
+                        $0.provider == account
+                    }) else { throw ScenarioError.noScheduledStart(account) }
+
+                    let request = RunRequest(mode: run.mode ?? .unattended, bound: run.bound)
+                    let saved = try await scheduler.schedule(request, at: reset)
+                    steps.append(.init(step: "schedule \(account.displayName) reset", clock: clock.now))
+                    async let start = scheduler.waitForStart(saved)
+                    await clock.waitForSleepers()
+                    clock.advance(by: max(0, saved.reset.at.timeIntervalSince(clock.now) - 1))
+                    guard try await scheduler.pending() == saved else { throw ScenarioError.noScheduledStart(account) }
+                    steps.append(.init(step: "waiting for reset", clock: clock.now))
+                    clock.advance(by: saved.reset.at.timeIntervalSince(clock.now))
+                    guard let event = try await start, event.kind == .started, event.at == reset.at else {
+                        throw ScenarioError.noScheduledStart(account)
+                    }
+                    runControlEvents = try await scheduler.history()
+                }
+                steps.append(.init(step: label, clock: clock.now))
+                let runStart = step.runAtReset == nil ? scenario.start : clock.now
                 let clone = repository.clone
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: adapters, checkout: { _ in clone },
-                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock,
+                    runFolder: RunFolder(root: runsRoot, startedAt: runStart), clock: clock,
                     allowsTier: Tiers.rule(scenario.accountTiers ?? .standard))
                 dispatcherUsed = dispatcher
                 unattended.append(try await UnattendedScenario.run(
@@ -1237,10 +1271,11 @@ public struct ScenarioRunner: Sendable {
             resumes: resumes.isEmpty ? nil : resumes,
             drops: drops.isEmpty ? nil : drops,
             decisions: drops.isEmpty && dispatcherUsed == nil
-                ? nil : try Self.decisions(in: RunFolder(root: runsRoot, startedAt: scenario.start)),
+                ? nil : try Self.decisions(in: dispatcherUsed?.runFolder ?? RunFolder(root: runsRoot, startedAt: scenario.start)),
             dispatches: dispatches.isEmpty ? nil : dispatches,
             bestAccount: dispatches.isEmpty ? nil : try await Self.bestAccount(dispatcherUsed),
             unattended: unattended.isEmpty ? nil : unattended,
+            runControlEvents: runControlEvents.isEmpty ? nil : runControlEvents,
             runaways: runaways.isEmpty ? nil : runaways, metrics: metrics.isEmpty ? nil : metrics,
             improvementNotes: improvementNotes)
     }
