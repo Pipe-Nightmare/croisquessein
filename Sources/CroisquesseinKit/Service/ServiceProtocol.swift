@@ -54,6 +54,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setResumeSettings(ResumeSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
+    /// Settings → Usage: Claude Code's status file and Codex's sessions folder (S-78).
+    case setUsageSettings(UsageSettings)
     /// Settings → Improvements: the factor a figure must exceed its median by to be flagged (S-60).
     case setImprovementSettings(ImprovementSettings)
     /// Read what the window shows, answered with `.snapshot` (S-77).
@@ -114,6 +116,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var resumeSettings: ResumeSettings
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
+    /// Settings → Usage (S-78).
+    public var usageSettings: UsageSettings
     /// Settings → Checkouts (S-80): every stored row, then each repository the live queue names with none.
     public var checkouts: [Checkout]
     /// Settings → Improvements (S-60).
@@ -129,8 +133,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(),
-        heldSettings: HeldSettings = HeldSettings(), checkouts: [Checkout] = [],
-        improvementSettings: ImprovementSettings = ImprovementSettings()
+        heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
+        checkouts: [Checkout] = [], improvementSettings: ImprovementSettings = ImprovementSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -152,6 +156,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.heldSettings = heldSettings
+        self.usageSettings = usageSettings
         self.checkouts = checkouts
         self.improvementSettings = improvementSettings
     }
