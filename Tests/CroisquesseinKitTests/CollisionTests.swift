@@ -33,6 +33,13 @@ import Testing
 
     @Test func defaultTwoShareTheSameAccountAndTheThirdWaits() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
+        // Prepare real worktrees before starting the bounded FIFO handshake. The test measures
+        // worker admission and lease ownership, while the scenarios cover creating worktrees
+        // during dispatch.
+        let worktrees = WorktreeManager(git: bench.repo.git, store: bench.store, root: bench.repo.worktreeRoot, clock: bench.clock)
+        for item in ["S-901", "S-902", "S-903"] {
+            _ = try await worktrees.worktree(for: item, in: bench.repo.clone)
+        }
         let loop = try await bench.loop(.items(3), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"))
         async let result = loop.run()
         let gates = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-902"], waiting: "S-903"), in: loop)
