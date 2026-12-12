@@ -1,0 +1,8 @@
+{
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    { "heldBatch": "clean" },
+    { "heldBatch": "conflict" }
+  ]
+}

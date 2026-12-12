@@ -21,8 +21,14 @@ public struct HeldSettingsSection: View {
         public static let instructionKey = "heldSettings.instruction"
         public static let instructionPromptKey = "heldSettings.instruction.prompt"
         public static let patternsKey = "heldSettings.patterns"
+        public static let batchSizeKey = "heldSettings.batchSize"
+        public static let landingPromptKey = "heldSettings.landingPrompt"
+        public static let batchFooterKey = "heldSettings.batchFooter"
         public static let footerKey = "heldSettings.footer"
-        public static let keys = [titleKey, instructionKey, instructionPromptKey, patternsKey, footerKey]
+        public static let keys = [
+            titleKey, instructionKey, instructionPromptKey, patternsKey, footerKey,
+            batchSizeKey, landingPromptKey, batchFooterKey,
+        ]
 
         /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
         public static func string(_ key: String, bundle: Bundle? = nil) -> String {
@@ -44,6 +50,17 @@ public struct HeldSettingsSection: View {
             Text(Strings.string(Strings.titleKey))
         } footer: {
             Text(Strings.string(Strings.footerKey))
+        }
+        Section {
+            Stepper(value: $settings.batchSize, in: 1...Int.max) {
+                LabeledContent(Strings.string(Strings.batchSizeKey), value: settings.batchSize.formatted())
+            }
+            TextField(
+                Strings.string(Strings.landingPromptKey), text: $settings.landingPrompt,
+                prompt: Text(HeldSettings.defaultLandingPrompt), axis: .vertical)
+                .lineLimit(2...5)
+        } footer: {
+            Text(Strings.string(Strings.batchFooterKey))
         }
     }
 }

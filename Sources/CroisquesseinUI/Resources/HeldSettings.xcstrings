@@ -1,6 +1,114 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "heldSettings.batchFooter" : {
+      "comment" : "Explains the milestone trigger and the template placeholders.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Meilenstein fasst auch kleinere Gruppen zusammen. Platzhalter: {branch}, {items}, {repository}, {id}, {tier}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A milestone also combines smaller batches. Placeholders: {branch}, {items}, {repository}, {id}, {tier}."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un hito también combina lotes más pequeños. Marcadores: {branch}, {items}, {repository}, {id}, {tier}."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un jalon regroupe aussi les lots plus petits. Marqueurs : {branch}, {items}, {repository}, {id}, {tier}."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイルストーンでは最小件数未満の結果もまとめます。プレースホルダー：{branch}、{items}、{repository}、{id}、{tier}。"
+          }
+        }
+      }
+    },
+    "heldSettings.batchSize" : {
+      "comment" : "Label of the minimum number of held results that starts a batch.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestgröße der Gruppe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimum batch size"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño mínimo del lote"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille minimale du lot"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バッチの最小件数"
+          }
+        }
+      }
+    },
+    "heldSettings.landingPrompt" : {
+      "comment" : "Label of the prompt template for a worker asked to land a held branch.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorlage für den Integrationsauftrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landing brief template"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plantilla del encargo de integración"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle de mission d’intégration"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み指示のテンプレート"
+          }
+        }
+      }
+    },
     "heldSettings.footer" : {
       "comment" : "Explains how a held result is checked, under the held results section.",
       "extractionState" : "manual",

@@ -152,6 +152,8 @@ public struct Scenario: Codable, Equatable, Sendable {
         /// Stores fixture receipts and exports the saved results (S-61).
         public var improvementNotes: [String]?
         var inboxAnswer: InboxAnswerScenario?
+        /// Combines held tracker commits in a standalone scratch repository (S-74).
+        public var heldBatch: HeldBatchScenario.Kind?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
@@ -159,7 +161,8 @@ public struct Scenario: Codable, Equatable, Sendable {
             stream: String? = nil, drop: DropStep? = nil, outcomes: OutcomesStep? = nil, dispatch: DispatchStep? = nil,
             tier: TierStep? = nil, park: ParkStep? = nil, resume: ResumeStep? = nil,
             supervise: Double? = nil, unattended: UnattendedStep? = nil, runAtReset: RunAtResetStep? = nil,
-            metrics: MetricsStep? = nil, improvementNotes: [String]? = nil
+            metrics: MetricsStep? = nil, improvementNotes: [String]? = nil,
+            heldBatch: HeldBatchScenario.Kind? = nil
         ) {
             self.advance = advance
             self.run = run
@@ -185,6 +188,7 @@ public struct Scenario: Codable, Equatable, Sendable {
             self.runAtReset = runAtReset
             self.metrics = metrics
             self.improvementNotes = improvementNotes
+            self.heldBatch = heldBatch
         }
     }
 
@@ -555,6 +559,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// Each `metrics` step's figures (S-55). Absent when the scenario has none.
     public var metrics: [MetricsStepRecord]? = nil
     public var improvementNotes: [ImprovementNotesScenario.Receipt]? = nil
+    public var heldBatches: [HeldBatchScenario.Result]? = nil
 
     /// A `supervise` step's result (S-23).
     public struct RunawayStepRecord: Codable, Equatable, Sendable {
@@ -662,7 +667,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
-                + "unattended, runAtReset, metrics, improvementNotes and inboxAnswer"
+                + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer and heldBatch"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -749,6 +754,7 @@ public struct ScenarioRunner: Sendable {
         var runControlEvents: [RunControlEvent] = []
         var metrics: [ScenarioExport.MetricsStepRecord] = []
         var improvementNotes: [ImprovementNotesScenario.Receipt]?
+        var heldBatches: [HeldBatchScenario.Result] = []
         let runsRoot = runsFolder ?? scratch.appendingPathComponent("runs", isDirectory: true)
         for (index, step) in scenario.steps.enumerated() {
             let set = [
@@ -757,7 +763,7 @@ public struct ScenarioRunner: Sendable {
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
-                step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil,
+                step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil, step.heldBatch != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1119,6 +1125,10 @@ public struct ScenarioRunner: Sendable {
                     bin: folder.appendingPathComponent(bin).standardizedFileURL,
                     scratch: scratch.appendingPathComponent("inbox-\(index)"), clock: clock, runner: runner))
                 steps.append(.init(step: "inbox answer", clock: clock.now))
+            } else if let kind = step.heldBatch {
+                steps.append(.init(step: "held batch \(kind.rawValue)", clock: clock.now))
+                let folder = scratch.appendingPathComponent("held-batch-\(index)", isDirectory: true)
+                heldBatches.append(try await HeldBatchScenario.run(kind, in: folder, clock: clock))
             } else if let fixtures = step.improvementNotes {
                 steps.append(.init(step: "improvement notes", clock: clock.now))
                 let stored = try await ImprovementNotesScenario.run(fixtures, folder: folder, scratch: scratch, now: clock.now)
@@ -1288,7 +1298,7 @@ public struct ScenarioRunner: Sendable {
             unattended: unattended.isEmpty ? nil : unattended,
             runControlEvents: runControlEvents.isEmpty ? nil : runControlEvents,
             runaways: runaways.isEmpty ? nil : runaways, metrics: metrics.isEmpty ? nil : metrics,
-            improvementNotes: improvementNotes)
+            improvementNotes: improvementNotes, heldBatches: heldBatches.isEmpty ? nil : heldBatches)
     }
 
     /// The best account now (S-37) through `dispatcher`, for its work source's eligible rows in order.
