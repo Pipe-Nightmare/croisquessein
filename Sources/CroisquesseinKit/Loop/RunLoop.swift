@@ -379,6 +379,9 @@ public actor UnattendedRun {
         if terminal == nil, let (kind, reason) = conditions.after(item: taken.item, action: worked.action, hardAsk: hardAsk) {
             terminal = proposal(kind, reason)
         }
+        if hardAsk == nil, terminal?.kind != .hardAsk {
+            try await HeldBatch(manager: dispatcher.worktrees, log: log).run(atMilestone: false)
+        }
         return .took(taken)
     }
 
@@ -451,6 +454,9 @@ public actor UnattendedRun {
         let version = order.newCutOwed.flatMap { reportedVersions.contains($0) ? nil : $0 }
         let imminentStop = terminalReviewed ? nil : terminal
         guard intervalReached || version != nil || imminentStop != nil else { return nil }
+        if imminentStop?.kind != .hardAsk {
+            try await HeldBatch(manager: dispatcher.worktrees, log: log).run(atMilestone: true)
+        }
         let candidates = try await store.refreshImprovementCandidates(at: clock.now).map(\.summary)
         let digest = MilestoneDigest(
             taken: items.count, sinceGate: sinceGate, intervalReached: intervalReached, emptiedVersion: version,

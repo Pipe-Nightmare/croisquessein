@@ -12,6 +12,10 @@ public struct HeldSettings: Codable, Equatable, Sendable {
     public static let defaultInstruction = "If your only change records tracker state, such as a blocker you found, "
         + "commit it on your branch, do not open a pull request, and end with outcome held."
 
+    public static let defaultBatchSize = 3
+    public static let defaultLandingPrompt = "Land branch {branch} using the repository’s own landing procedure. "
+        + "It contains held tracker updates for {items}. Report the landing outcome."
+
     private static let legacyTrackerPatterns = [
         "ISSUES.md", "DECISIONS.md", "SLICES.md", "ROADMAP.md", "ROADMAP-LINKS.md", "LANES.md", "FIX-BACKLOG.md",
     ].joined(separator: "\n")
@@ -28,17 +32,23 @@ public struct HeldSettings: Codable, Equatable, Sendable {
     /// `fnmatch` does without flags: `ISSUES.md` matches only the root file, `backlog/*` every
     /// path under `backlog/`.
     public var trackerPatterns: String
+    public var batchSize: Int
+    public var landingPrompt: String
 
     public init(
         instruction: String = HeldSettings.defaultInstruction,
-        trackerPatterns: String = HeldSettings.defaultTrackerPatterns
+        trackerPatterns: String = HeldSettings.defaultTrackerPatterns,
+        batchSize: Int = HeldSettings.defaultBatchSize,
+        landingPrompt: String = HeldSettings.defaultLandingPrompt
     ) {
         self.instruction = instruction
         self.trackerPatterns = trackerPatterns
+        self.batchSize = max(1, batchSize)
+        self.landingPrompt = landingPrompt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case instruction, trackerPatterns
+        case instruction, trackerPatterns, batchSize, landingPrompt
     }
 
     /// Settings stored before a field existed read it as its default.
@@ -49,6 +59,8 @@ public struct HeldSettings: Codable, Equatable, Sendable {
         trackerPatterns = savedPatterns == Self.legacyTrackerPatterns
             ? Self.defaultTrackerPatterns
             : savedPatterns ?? Self.defaultTrackerPatterns
+        batchSize = max(1, try container.decodeIfPresent(Int.self, forKey: .batchSize) ?? Self.defaultBatchSize)
+        landingPrompt = try container.decodeIfPresent(String.self, forKey: .landingPrompt) ?? Self.defaultLandingPrompt
     }
 
     /// The instruction trimmed, or nil when it is empty or only white space.
