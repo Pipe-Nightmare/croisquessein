@@ -61,6 +61,47 @@ import Testing
         await bench.service.stop()
     }
 
+    @Test func stopsTheLiveSessionThroughTheServiceAndWaitsForCaptureAndRelease() async throws {
+        let bench = try await EngineBench.make(hold: true)
+        defer { try? bench.releaseWorker() }
+        let item = "S-902"
+        let answer = try await bench.client.work(.drop(item: item, repository: EngineBench.repository, account: .codex))
+        guard case .started = answer else {
+            Issue.record("Expected a started item, got \(answer)")
+            return
+        }
+        var live: LiveSession?
+        for _ in 0..<250 {
+            live = try await bench.client.snapshot().sessions.running.first
+            if live != nil { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let row = try #require(live)
+        #expect(row.item == item)
+        #expect(row.provider == .codex)
+        #expect(row.startedAt == bench.clock.now)
+        #expect(row.worktree == (try await bench.store.worktrees()).first?.path)
+        let wrongAccount = ServiceRequest.stopSession(item: item, provider: .claudeCode, requestID: UUID())
+        await #expect(throws: ServiceConnectionError.refused("no stoppable session for S-902 on Claude Code")) {
+            try await bench.client.send(wrongAccount)
+        }
+        #expect(try await bench.store.liveLease(item: item, repository: EngineBench.repository) != nil)
+
+        let stop = ServiceRequest.stopSession(item: item, provider: .codex, requestID: UUID())
+        try await bench.client.send(stop)
+        #expect(try await bench.client.snapshot().sessions.running.isEmpty)
+        #expect(try await bench.store.sessions(item: item).map(\.exit) == [.killed])
+        #expect(try await bench.store.liveLease(item: item, repository: EngineBench.repository) == nil)
+
+        bench.connector.invalidateAll()
+        try await bench.client.send(stop)
+        let secondStop = ServiceRequest.stopSession(item: item, provider: .codex, requestID: UUID())
+        await #expect(throws: ServiceConnectionError.refused("no stoppable session for S-902 on Codex")) {
+            try await bench.client.send(secondStop)
+        }
+        await bench.service.stop()
+    }
+
     @Test func dispatchUsesConfiguredCostOrderAndReportsTheWaitWhenNeitherAccountCanStart() async throws {
         let bench = try await EngineBench.make()
         _ = try await bench.client.send(.setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 2])))

@@ -41,7 +41,7 @@ public actor RunService {
         self.processRunner = processRunner
         let git = checkoutGit ?? Git(environment: Git.environment(home: home))
         checkouts = CheckoutValidator(git: git, home: home)
-        let live = LiveState(runner: processRunner, clock: clock, home: home)
+        let live = LiveState(runner: processRunner, clock: clock, home: home, sessions: LiveSessions(git: git))
         self.live = live
         let now = clock.now
         let identity = EngineIdentity(processID: processID, startedAt: now)
@@ -116,11 +116,20 @@ public actor RunService {
             }
             return .work(await workEngine.perform(action, requestID: requestID))
         }
+        if case .stopSession(let item, let provider, let requestID) = request {
+            guard let workEngine, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            if let reason = await workEngine.stopSession(item: item, provider: provider, requestID: requestID) {
+                return .refused(reason)
+            }
+            return .state(await state())
+        }
         var refusal: String?
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot, .work: break
+                case .state, .snapshot, .work, .stopSession: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
                 case .setConfigSettings(let settings):

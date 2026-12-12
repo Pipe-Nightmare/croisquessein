@@ -38,7 +38,8 @@ actor Engine {
     private var folder: RunFolder?
     private var answers: [UUID: Task<WorkAnswer, Never>] = [:]
     private var lastRequest: Task<WorkAnswer, Never>?
-    private var working: [UUID: Task<Void, Never>] = [:]
+    private var working: [UUID: Task<Bool, Never>] = [:]
+    private var stopAnswers: [UUID: Task<String?, Never>] = [:]
     private var stopping = false
 
     init(
@@ -68,11 +69,32 @@ actor Engine {
         return await task.value
     }
 
+    /// A retry keeps the original answer and can never stop a later run of the same item.
+    func stopSession(item: String, provider: Provider, requestID: UUID) async -> String? {
+        if let previous = stopAnswers[requestID] { return await previous.value }
+        let workers = working
+        let sessions = live.sessions
+        let task = Task<String?, Never> {
+            guard let (id, report) = await sessions.stop(item: item, provider: provider) else {
+                return "no stoppable session for \(item) on \(provider.displayName)"
+            }
+            guard report.exit != nil else {
+                return "\(item) did not exit during clean stop"
+            }
+            if await workers[id]?.value == false {
+                return "\(item) stopped, but the worker could not finish capture or release its lease"
+            }
+            return nil
+        }
+        stopAnswers[requestID] = task
+        return await task.value
+    }
+
     /// Let dispatched workers finish capturing and releasing their leases before closing the store.
     func finish() async {
         stopping = true
         _ = await lastRequest?.value
-        for task in working.values { await task.value }
+        for task in working.values { _ = await task.value }
     }
 
     func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {
@@ -163,18 +185,23 @@ actor Engine {
     }
 
     private func supervise(_ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]) {
-        let worker = ItemWorker(dispatcher: dispatcher, git: git, runner: runner, home: home)
+        let worker = ItemWorker(
+            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: live.sessions)
         let startedAt = clock.now
         working[requestID] = Task {
             defer { working[requestID] = nil }
+            let finished: Bool
             do {
-                _ = try await worker.work(dispatched, startedAt: startedAt, queue: queue)
+                _ = try await worker.work(dispatched, startedAt: startedAt, queue: queue, liveID: requestID)
+                finished = true
             } catch {
                 // An error before capture began can leave the CLI running. Use its normal clean stop.
                 if let adapter = dispatcher.adapters[dispatched.account] { await adapter.stop(dispatched.session) }
+                finished = false
                 NSLog("Croisquessein could not finish item %@: %@", dispatched.item.id, String(describing: error))
             }
             await live.itemEnded()
+            return finished
         }
     }
 }

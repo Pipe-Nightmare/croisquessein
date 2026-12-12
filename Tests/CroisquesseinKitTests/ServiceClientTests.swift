@@ -94,7 +94,7 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries, .work: break
+            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession: break
             case .setPaused(let provider, let paused):
                 #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)

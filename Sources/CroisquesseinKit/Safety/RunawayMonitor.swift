@@ -333,6 +333,7 @@ public final class RunawaySupervision: Sendable {
                 }
                 if case .message = event { continuation.yield(.message) }
             }
+            watch.endEvents()
             checker.cancel()
             await checker.value
             let report = await watch.stopReport()
@@ -355,6 +356,14 @@ public final class RunawaySupervision: Sendable {
                 record: record, stop: fired, stopReport: report, parked: parked, checks: watch.checks, events: events,
                 rules: watch.rules(noProgress: monitor.settings))
         }
+    }
+
+    /// The content tree and lease from the latest interval check, as read by the live session.
+    var liveReading: LiveReading? { watch.liveReading }
+
+    struct LiveReading: Sendable {
+        var content: String?
+        var lease: LeaseStatus
     }
 
     /// Stops the session cleanly for a reason that is not a runaway rule, such as a scenario's
@@ -388,6 +397,8 @@ private final class Watch: Sendable {
         var eventTokens = 0
         var lease = LeaseRecord()
         var checks: [RunawayCheck] = []
+        var liveReading: RunawaySupervision.LiveReading?
+        var eventsEnded = false
         var fired: RunawayStop?
         var stopping = false
         var stopTask: Task<StopReport, Never>?
@@ -406,6 +417,9 @@ private final class Watch: Sendable {
     var lease: LeaseRecord { state.withLock { $0.lease } }
     var checks: [RunawayCheck] { state.withLock { $0.checks } }
     var eventTokens: Int { state.withLock { $0.eventTokens } }
+    var liveReading: RunawaySupervision.LiveReading? { state.withLock { $0.liveReading } }
+
+    func endEvents() { state.withLock { $0.eventsEnded = true } }
 
     /// Sets the rules read from the account's history and limits (S-24), before any event is read.
     func configure(start: Date, burn: BurnRateRule, children: ChildAgentRule, ceiling: SessionCeilingRule) {
@@ -481,6 +495,7 @@ private final class Watch: Sendable {
                 tokensPerMinute: BurnRateRule.rate(at: now, start: start, tokens: tokens),
                 childAgents: agents?.count, activeSeconds: max(0, elapsed - state.leaseWaiting))
             state.checks.append(check)
+            state.liveReading = RunawaySupervision.LiveReading(content: content, lease: lease)
             return (check, fired)
         }
     }
@@ -490,7 +505,7 @@ private final class Watch: Sendable {
     func requestStop(_ fired: RunawayStop?) -> Bool {
         let stop = stop
         return state.withLock { state in
-            guard !state.stopping else { return false }
+            guard !state.stopping, !state.eventsEnded else { return false }
             state.stopping = true
             state.fired = fired
             state.stopTask = Task { await stop() }
