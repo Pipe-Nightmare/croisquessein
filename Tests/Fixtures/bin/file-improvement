@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Capture exactly what reached stdin. The diagnostic before the id tests the last-line contract.
+cat > "$1"
+if [ "${2:-}" = '#fail' ]; then
+    printf '%s\n' 'fixture filing refused' >&2
+    exit 1
+fi
+printf '%s\n' 'fixture captured filing request' B-901

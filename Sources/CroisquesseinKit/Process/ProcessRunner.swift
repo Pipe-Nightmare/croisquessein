@@ -11,14 +11,17 @@ public struct ProcessRequest: Equatable, Sendable {
     public var environment: [String: String]
     /// The child's working folder, or nil for Croisquessein's own.
     public var workingDirectory: URL?
+    public var standardInput: Data?
 
     public init(
-        executable: URL, arguments: [String] = [], environment: [String: String] = [:], workingDirectory: URL? = nil
+        executable: URL, arguments: [String] = [], environment: [String: String] = [:],
+        workingDirectory: URL? = nil, standardInput: Data? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
         self.workingDirectory = workingDirectory
+        self.standardInput = standardInput
     }
 }
 
@@ -106,13 +109,22 @@ extension ProcessRunner {
 }
 
 /// Starts real processes with `posix_spawn`, each in a new process group of its own, with only
-/// the environment the request names, standard input from `/dev/null` and no other inherited
-/// file descriptors.
+/// the environment the request names, optional input bytes (otherwise `/dev/null`) and no
+/// other inherited file descriptors.
 public struct SystemProcessRunner: ProcessRunner {
     public init() {}
 
     public func start(_ request: ProcessRequest) throws -> RunningProcess {
         let path = request.executable.path
+        let input = try request.standardInput.map { _ in try Self.inputPipe(path) }
+        var writerHandedOff = false
+        defer {
+            if let input {
+                close(input[0])
+                if !writerHandedOff { close(input[1]) }
+            }
+        }
+
         let out = try Self.pipe(path)
         let err: [Int32]
         do { err = try Self.pipe(path) } catch {
@@ -128,7 +140,11 @@ public struct SystemProcessRunner: ProcessRunner {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        if let input {
+            posix_spawn_file_actions_adddup2(&actions, input[0], 0)
+        } else {
+            posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        }
         posix_spawn_file_actions_adddup2(&actions, out[1], 1)
         posix_spawn_file_actions_adddup2(&actions, err[1], 2)
         if let folder = request.workingDirectory {
@@ -162,6 +178,14 @@ public struct SystemProcessRunner: ProcessRunner {
             close(out[0])
             close(err[0])
             throw ProcessRunnerError.couldNotStart(path: path, reason: String(cString: strerror(code)))
+        }
+
+        if let bytes = request.standardInput, let input {
+            let fd = input[1]
+            writerHandedOff = true
+            // A command can write output before consuming input. Drain both output streams
+            // while feeding the request, and tolerate a child that closes stdin early.
+            Thread.detachNewThread { Self.writeInput(bytes, to: fd) }
         }
 
         let child = pid
@@ -202,6 +226,30 @@ public struct SystemProcessRunner: ProcessRunner {
         // Keep the parent's ends out of any other child started at the same moment.
         fds.forEach { _ = fcntl($0, F_SETFD, FD_CLOEXEC) }
         return fds
+    }
+
+    private static func inputPipe(_ path: String) throws -> [Int32] {
+        let fds = try pipe(path)
+        guard fcntl(fds[1], F_SETNOSIGPIPE, 1) != -1 else {
+            let reason = String(cString: strerror(errno))
+            fds.forEach { close($0) }
+            throw ProcessRunnerError.couldNotStart(path: path, reason: reason)
+        }
+        return fds
+    }
+
+    private static func writeInput(_ data: Data, to fd: Int32) {
+        defer { close(fd) }
+        data.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return }
+            var offset = 0
+            while offset < bytes.count {
+                let count = write(fd, start + offset, bytes.count - offset)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { return }
+                offset += count
+            }
+        }
     }
 
     /// Reads `fd` to its end, handing over each line without its newline, then closes it.

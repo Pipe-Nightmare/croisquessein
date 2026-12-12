@@ -3,7 +3,7 @@ import Foundation
 /// The user's decision command. The template supplies the executable and fixed arguments;
 /// each placeholder expands a quoted positional parameter, with the data passed outside the shell program.
 public struct DecisionToolAdapter: Sendable {
-    private let command: WorkSourceCommand
+    let command: WorkSourceCommand
 
     public init(command: WorkSourceCommand) {
         self.command = command

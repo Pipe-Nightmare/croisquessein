@@ -19,7 +19,7 @@ public extension EnvironmentValues {
 public struct InboxView: View {
     private let model: InboxViewModel
     private let actionStatus: [String: InboxActionStatus]
-    private let captureDraft: String?
+    private let captureDraft: (kind: InboxItem.Kind, text: String)?
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
     @Environment(\.drawsForCapture) private var drawsForCapture
@@ -28,14 +28,18 @@ public struct InboxView: View {
         self.init(snapshot: snapshot, captureDraft: nil)
     }
 
-    private init(snapshot: CroisquesseinSnapshot, captureDraft: String?) {
+    private init(snapshot: CroisquesseinSnapshot, captureDraft: (kind: InboxItem.Kind, text: String)?) {
         model = InboxViewModel(inbox: snapshot.inbox)
         actionStatus = snapshot.inbox.actionStatus
         self.captureDraft = captureDraft
     }
 
     static func answerEditorCapture(_ snapshot: CroisquesseinSnapshot) -> Self {
-        Self(snapshot: snapshot, captureDraft: "Use the short retry window for the fixture.")
+        Self(snapshot: snapshot, captureDraft: (.deferredDecision, "Use the short retry window for the fixture."))
+    }
+
+    static func dropEditorCapture(_ snapshot: CroisquesseinSnapshot) -> Self {
+        Self(snapshot: snapshot, captureDraft: (.improvementCandidate, "The picker is being replaced."))
     }
 
     public var body: some View {
@@ -76,7 +80,7 @@ public struct InboxView: View {
                 InboxRow(
                     entry: entry, needsAttention: model.needsAttention(entry), status: actionStatus[entry.id],
                     showActions: drawsForCapture || act != nil, act: act,
-                    captureDraft: entry.kind == .deferredDecision ? captureDraft : nil)
+                    captureDraft: captureDraft?.kind == entry.kind ? captureDraft?.text : nil)
                     .id(entry.id)
                     .overlay {
                         if navigation?.item == entry.id {
@@ -141,23 +145,36 @@ private struct InboxRow: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
-                .typeStyle(.body)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 16) {
-                    output.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
-                    diff.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+            if entry.kind == .improvementCandidate {
+                if !entry.reason.isEmpty {
+                    Text(entry.reason).typeStyle(.body)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    output
-                    diff
+                evidence(
+                    InboxStrings.sightings(entry.sightingCount ?? 0), text: entry.lastOutput,
+                    missing: InboxStrings.string("inbox.noOutput"))
+            } else {
+                Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
+                    .typeStyle(.body)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        output.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                        diff.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        output
+                        diff
+                    }
                 }
             }
-            if showActions && entry.repository != nil {
-                if entry.kind == .deferredDecision {
-                    decisionActions
-                } else if entry.id == "item:\(entry.subject)" {
-                    itemActions
+            if showActions {
+                if entry.kind == .improvementCandidate {
+                    candidateActions
+                } else if entry.repository != nil {
+                    if entry.kind == .deferredDecision {
+                        decisionActions
+                    } else if entry.id == "item:\(entry.subject)" {
+                        itemActions
+                    }
                 }
                 if let message = error ?? refusal {
                     Label(message, systemImage: StatusRole.failed.symbol)
@@ -180,7 +197,7 @@ private struct InboxRow: View {
 
     @ViewBuilder private var decisionActions: some View {
         switch status ?? answerStatus {
-        case .answering:
+        case .answering, .filing:
             actionLabel("inbox.answer.sending", symbol: "clock")
         case .waitingForDecisionSource:
             actionLabel("inbox.answer.waiting", symbol: "clock")
@@ -191,7 +208,7 @@ private struct InboxRow: View {
                 .foregroundStyle(StatusRole.failed.role)
         case .refused, nil:
             if editing || captureDraft != nil {
-                rulingField
+                actionField("inbox.answer.ruling", capturedText: captureDraft)
                 HStack {
                     Button(InboxStrings.string("inbox.answer.send")) { submit(.answer(ruling)) }
                         .buttonStyle(InboxButtonStyle(prominent: true))
@@ -212,16 +229,54 @@ private struct InboxRow: View {
         }
     }
 
-    private var rulingField: some View {
+    @ViewBuilder private var candidateActions: some View {
+        switch status ?? answerStatus {
+        case .filing:
+            actionLabel("inbox.candidate.filing", symbol: "clock")
+        case .uncertain(let message):
+            actionLabel("inbox.candidate.unconfirmed", symbol: StatusRole.failed.symbol)
+            Text(message)
+                .typeStyle(.detail)
+                .foregroundStyle(StatusRole.failed.role)
+        default:
+            let showsEditor = editing || captureDraft != nil
+            if showsEditor { actionField("inbox.candidate.dropReason", capturedText: captureDraft) }
+            HStack {
+                if showsEditor {
+                    Button(InboxStrings.string("inbox.drop")) { submit(.dropCandidate(ruling)) }
+                        .buttonStyle(InboxButtonStyle(prominent: true))
+                        .disabled((captureDraft ?? ruling).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(InboxStrings.string("inbox.answer.cancel")) {
+                        editing = false
+                        ruling = ""
+                        error = nil
+                    }
+                    .buttonStyle(InboxButtonStyle())
+                } else {
+                    Button(InboxStrings.string("inbox.candidate.accept")) { submit(.acceptCandidate) }
+                        .buttonStyle(InboxButtonStyle(prominent: true))
+                    Button(InboxStrings.string("inbox.drop")) {
+                        editing = true
+                        error = nil
+                    }
+                    .buttonStyle(InboxButtonStyle())
+                }
+                if running { ProgressView().controlSize(.small) }
+            }
+            .disabled(running)
+        }
+    }
+
+    private func actionField(_ key: String, capturedText: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            let title = InboxStrings.string("inbox.answer.ruling")
+            let title = InboxStrings.string(key)
             Text(title)
                 .typeStyle(.detail)
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
             Group {
-                if let captureDraft {
-                    Text(captureDraft)
+                if let capturedText {
+                    Text(capturedText)
                 } else {
                     TextField(title, text: $ruling, axis: .vertical)
                         .textFieldStyle(.plain)
@@ -285,19 +340,19 @@ private struct InboxRow: View {
     }
 
     private var output: some View {
-        evidence("inbox.output", text: entry.lastOutput, missing: "inbox.noOutput")
+        evidence(InboxStrings.string("inbox.output"), text: entry.lastOutput, missing: InboxStrings.string("inbox.noOutput"))
     }
 
     private var diff: some View {
-        evidence("inbox.diff", text: entry.snapshotDiff, missing: "inbox.noDiff")
+        evidence(InboxStrings.string("inbox.diff"), text: entry.snapshotDiff, missing: InboxStrings.string("inbox.noDiff"))
     }
 
     private func evidence(_ label: String, text: String?, missing: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(InboxStrings.string(label))
+            Text(label)
                 .typeStyle(.detail)
                 .foregroundStyle(Palette.textSecondary)
-            Text(text ?? InboxStrings.string(missing))
+            Text(text ?? missing)
                 .typeStyle(.detail)
                 .foregroundStyle(text == nil ? Palette.textSecondary : Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)

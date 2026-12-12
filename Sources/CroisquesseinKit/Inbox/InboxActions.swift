@@ -6,10 +6,13 @@ public enum InboxAction: Codable, Equatable, Sendable {
     case requeue
     case retier(Int)
     case drop
+    case acceptCandidate
+    case dropCandidate(String)
 }
 
 public enum InboxActionStatus: Codable, Equatable, Sendable {
     case answering
+    case filing
     case waitingForDecisionSource
     case uncertain(String)
     case refused(String)
@@ -21,6 +24,9 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
     case decisionToolNotSet
     case invalidDecisionTool
     case alreadySubmitted
+    case filingCommandNotSet
+    case missingDropReason
+    case filingAlreadySubmitted
     case command(CommandFailure)
 
     public var description: String {
@@ -30,6 +36,9 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
         case .decisionToolNotSet: "Set the decision tool command in Settings."
         case .invalidDecisionTool: "Use {repository}, {decision}, and {ruling} once each as separate command arguments."
         case .alreadySubmitted: "An answer was already sent. Wait for the decisions source to confirm it."
+        case .filingCommandNotSet: "Set the filing command in Improvements settings."
+        case .missingDropReason: "Enter a reason to drop the improvement candidate."
+        case .filingAlreadySubmitted: "The filing command was already submitted for this candidate."
         case .command(let failure): failure.description
         }
     }
@@ -41,11 +50,16 @@ public struct InboxActions: Sendable {
     public let inbox: Inbox
     private let tool: DecisionToolAdapter
     private let clock: any CroisquesseinClock
+    private let filing: any FilingAdapter
 
-    public init(inbox: Inbox, tool: DecisionToolAdapter, clock: any CroisquesseinClock = SystemClock()) {
+    public init(
+        inbox: Inbox, tool: DecisionToolAdapter, clock: any CroisquesseinClock = SystemClock(),
+        filing: (any FilingAdapter)? = nil
+    ) {
         self.inbox = inbox
         self.tool = tool
         self.clock = clock
+        self.filing = filing ?? CommandFilingAdapter(command: tool.command)
     }
 
     /// A successful command stays visible until a fresh decisions read confirms its absence.
@@ -58,6 +72,26 @@ public struct InboxActions: Sendable {
     public func perform(
         _ action: InboxAction, entryID: String, queue: QueueState, settings: WorkSourceSettings
     ) async throws -> InboxActionStatus? {
+        switch action {
+        case .acceptCandidate:
+            let filing = try await inbox.store.beginFilingCandidate(entryID: entryID)
+            switch await self.filing.file(filing.request, command: filing.command) {
+            case .success(let rowID):
+                try await inbox.store.finishFilingCandidate(filing.candidate, request: filing.request, rowID: rowID, at: clock.now)
+            case .failure(let problem):
+                let failure = CommandFailure(at: clock.now, problem: problem)
+                try await inbox.store.failFilingCandidate(filing.candidate, failure: failure)
+                throw InboxActionError.command(failure)
+            }
+            return nil
+        case .dropCandidate(let reason):
+            let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !reason.isEmpty else { throw InboxActionError.missingDropReason }
+            try await inbox.store.dropCandidate(entryID: entryID, reason: reason, at: clock.now)
+            return nil
+        case .answer, .requeue, .retier, .drop: break
+        }
+
         let entries = try await inbox.state(queue: queue).entries
         guard let entry = entries.first(where: { $0.id == entryID }), let repository = entry.repository else {
             throw InboxActionError.staleEntry
@@ -82,6 +116,8 @@ public struct InboxActions: Sendable {
                 try await inbox.store.failInboxAnswer(entry, failure: failure)
                 throw InboxActionError.command(failure)
             }
+        case .acceptCandidate, .dropCandidate:
+            throw InboxActionError.staleEntry
         case .requeue, .retier, .drop:
             guard entry.id == "item:\(entry.subject)",
                   let row = queue.items.first(where: { $0.id == entry.subject && $0.repository == repository }) else {
@@ -144,7 +180,7 @@ extension Store {
 
     fileprivate func inboxAnswerState(_ current: InboxState, queue: QueueState) throws -> InboxState {
         var entries = current.entries
-        var actionStatus: [String: InboxActionStatus] = [:]
+        var actionStatus = current.actionStatus
         let present = Set(entries.map(\.id))
         let rows = try open().query(
             "SELECT value FROM settings WHERE key LIKE ?", [.text(InboxAnswerRecord.prefix + "%")])
@@ -189,7 +225,7 @@ extension Store {
             let kind: Decision.Kind
             let reason: String
             switch action {
-            case .answer:
+            case .answer, .acceptCandidate, .dropCandidate:
                 throw InboxActionError.staleEntry
             case .requeue:
                 override.parked = false
@@ -222,12 +258,13 @@ extension Store {
         try insertOutcome(action)
     }
 
-    private func inboxTransaction(_ body: () throws -> Void) throws {
+    func inboxTransaction<Result>(_ body: () throws -> Result) throws -> Result {
         let connection = try open()
         try connection.execute("BEGIN IMMEDIATE")
         do {
-            try body()
+            let result = try body()
             try connection.execute("COMMIT")
+            return result
         } catch {
             try? connection.execute("ROLLBACK")
             throw error

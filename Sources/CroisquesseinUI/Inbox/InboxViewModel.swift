@@ -25,6 +25,7 @@ extension InboxItem.Kind {
         case .handoffLimit: "arrow.left.arrow.right"
         case .tierFailure: "exclamationmark.octagon"
         case .failedCanary: "exclamationmark.shield"
+        case .improvementCandidate: "lightbulb"
         case .awaitingMerge: "arrow.triangle.branch"
         }
     }
@@ -32,7 +33,7 @@ extension InboxItem.Kind {
     var role: PaletteRole {
         switch self {
         case .deferredDecision, .handoffLimit, .awaitingMerge: StatusRole.waiting.role
-        case .gateDigest: StatusRole.running.role
+        case .gateDigest, .improvementCandidate: StatusRole.running.role
         case .built: StatusRole.built.role
         case .runawayStop, .tierFailure, .failedCanary: StatusRole.failed.role
         }
@@ -52,6 +53,10 @@ public enum InboxStrings {
 
     public static func count(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: string("inbox.count", bundle: bundle), locale: locale, count)
+    }
+
+    static func sightings(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: string("inbox.candidate.sightings", bundle: bundle), locale: locale, count)
     }
 
     static func blocked(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {

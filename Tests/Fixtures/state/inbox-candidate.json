@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "now": "2026-12-12T12:05:00Z",
+  "inbox": {
+    "entries": [{
+      "id": "improvement:2026-12-12T12:00:02Z:code-health|sources/picker.swift",
+      "kind": "improvementCandidate",
+      "subject": "sources/picker.swift",
+      "repository": "orchard/harvest",
+      "at": "2026-12-12T12:00:02Z",
+      "reason": "Document the helper’s entry point",
+      "lastOutput": "S-910 · PickerTests.swift:12\nOutput: \"short retry\" left $HOME and {target} literal.\n\nS-911 · PickerTests.swift:24\nExit: 1 after the retry window.\n\nS-912 · PickerTests.swift:31\nThe same fallback ran twice.",
+      "sightingCount": 3
+    }]
+  }
+}

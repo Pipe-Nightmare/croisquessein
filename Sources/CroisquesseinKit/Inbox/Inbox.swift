@@ -37,7 +37,7 @@ public struct Inbox: Sendable {
     }
 
     public func state(queue: QueueState, digests: [Digest] = []) async throws -> InboxState {
-        let (outcomes, parks, canaries) = try await store.inboxSources()
+        let (outcomes, parks, canaries, candidates, status) = try await store.inboxSources()
         let rows = Dictionary(queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let outcomeByItem = Dictionary(uniqueKeysWithValues: outcomes.map { ($0.item, $0) })
         var latestParks: [String: ParkedItem] = [:]
@@ -95,7 +95,28 @@ public struct Inbox: Sendable {
                 id: "canary:\(provider.rawValue)", kind: .failedCanary, subject: provider.displayName, at: result.ranAt,
                 reason: result.reason ?? "", lastOutput: result.answer))
         }
-        return InboxState(entries: entries)
+        entries += candidates.map { candidate in
+            let request = FilingRequest(candidate)
+            let evidence = request.sightings.map { sighting in
+                let detail: String
+                switch sighting.evidence {
+                case .note(let note):
+                    detail = note.evidence
+                case .flag(let flag):
+                    if let figure = flag.figure, let median = flag.median {
+                        detail = "\(flag.signal): \(figure) / \(median)"
+                    } else {
+                        detail = flag.signal
+                    }
+                }
+                return "\(sighting.item) · \(detail)"
+            }.joined(separator: "\n\n")
+            return InboxItem(
+                id: candidate.inboxID, kind: .improvementCandidate, subject: request.target,
+                repository: request.repository, at: candidate.raisedAt, reason: request.proposal,
+                lastOutput: evidence, sightingCount: request.sightings.count)
+        }
+        return InboxState(entries: entries, actionStatus: status)
     }
 
     private func entry(
@@ -130,14 +151,16 @@ public struct Inbox: Sendable {
 
 extension Store {
     /// Reads these sources on the same store turn, before any snapshot diff is fetched.
-    fileprivate func inboxSources() throws -> ([OutcomeAction], [ParkedItem], [(Provider, CanaryResult)]) {
+    fileprivate func inboxSources() throws
+        -> ([OutcomeAction], [ParkedItem], [(Provider, CanaryResult)], [ImprovementCandidate], [String: InboxActionStatus])
+    {
         let outcomes = try latestOutcomes()
         let parks = try parkedItems()
         let failed = try Provider.allCases.compactMap { provider -> (Provider, CanaryResult)? in
             guard let last = try canaryRecord(provider).last, !last.passed else { return nil }
             return (provider, last)
         }
-        return (outcomes, parks, failed)
+        return try (outcomes, parks, failed, improvementCandidates(), candidateActionStatuses())
     }
 
     /// A runaway record names its exact folder. Other sources attach the last session before the

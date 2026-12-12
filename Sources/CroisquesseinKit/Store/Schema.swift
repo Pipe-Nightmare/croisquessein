@@ -27,6 +27,7 @@ public enum Schema {
         M020Inbox.migration, // S-51
         M021Candidates.migration, // S-62
         M022PullRequests.migration, // S-67
+        M023FiledImprovements.migration, // S-63
     ]
 
     /// The version a fully migrated file is at.

@@ -153,6 +153,7 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var improvementNotes: [String]?
         var inboxAnswer: InboxAnswerScenario?
         var morningSummary: MorningSummaryInput?
+        var inboxFiling: FilingScenario?
         /// Combines held tracker commits in a standalone scratch repository (S-74).
         public var heldBatch: HeldBatchScenario.Kind?
         /// Replays captured tool results for push-refusal evidence (S-72).
@@ -484,6 +485,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// Absent until an account has a capacity profile to show.
     public var capacityLog: [CapacityStepRecord]? = nil
     public var inboxAnswers: [InboxAnswerScenarioExport]? = nil
+    public var inboxFilings: [FilingScenarioExport]? = nil
 
     /// The ledger's windows and capacity profiles after one step (S-29).
     public struct CapacityStepRecord: Codable, Equatable, Sendable {
@@ -673,7 +675,8 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
-                + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer, heldBatch, morningSummary and refusedPush"
+                + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer, heldBatch, morningSummary, "
+                + "refusedPush and inboxFiling"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -747,6 +750,7 @@ public struct ScenarioRunner: Sendable {
         var repairs: [RepairItem]?
         var capacityLog: [ScenarioExport.CapacityStepRecord] = []
         var inboxAnswers: [InboxAnswerScenarioExport] = []
+        var inboxFilings: [FilingScenarioExport] = []
         // The ledger's store, which captured sessions share when there is no scratch repository (S-29).
         var usageStore: Store?
         func ledgerStore() throws -> Store {
@@ -775,7 +779,7 @@ public struct ScenarioRunner: Sendable {
                 step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
                 step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil, step.heldBatch != nil,
-                step.morningSummary != nil, step.refusedPush != nil,
+                step.morningSummary != nil, step.refusedPush != nil, step.inboxFiling != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1140,6 +1144,14 @@ public struct ScenarioRunner: Sendable {
                     bin: folder.appendingPathComponent(bin).standardizedFileURL,
                     scratch: scratch.appendingPathComponent("inbox-\(index)"), clock: clock, runner: runner))
                 steps.append(.init(step: "inbox answer", clock: clock.now))
+            } else if let filing = step.inboxFiling {
+                guard let bin = scenario.bin else {
+                    throw ScenarioError.unreadable(path: file.path, reason: "an inboxFiling step needs the fixture bin")
+                }
+                inboxFilings.append(try await filing.run(
+                    bin: folder.appendingPathComponent(bin).standardizedFileURL,
+                    scratch: scratch.appendingPathComponent("filing-\(index)"), clock: clock, runner: runner))
+                steps.append(.init(step: "inbox filing", clock: clock.now))
             } else if let kind = step.heldBatch {
                 steps.append(.init(step: "held batch \(kind.rawValue)", clock: clock.now))
                 let folder = scratch.appendingPathComponent("held-batch-\(index)", isDirectory: true)
@@ -1313,7 +1325,8 @@ public struct ScenarioRunner: Sendable {
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
             capacityLog: capacityLog.isEmpty ? nil : capacityLog,
-            inboxAnswers: inboxAnswers.isEmpty ? nil : inboxAnswers, outcomes: outcomes, repairs: repairs,
+            inboxAnswers: inboxAnswers.isEmpty ? nil : inboxAnswers,
+            inboxFilings: inboxFilings.isEmpty ? nil : inboxFilings, outcomes: outcomes, repairs: repairs,
             resumes: resumes.isEmpty ? nil : resumes,
             drops: drops.isEmpty ? nil : drops,
             decisions: drops.isEmpty && dispatcherUsed == nil

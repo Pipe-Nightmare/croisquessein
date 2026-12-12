@@ -18,12 +18,15 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public var noteSightings: Int
     public var sightingWindowDays: Int
     public var consecutiveFlagItems: Int
+    public var filingCommand: String
+    public var muteDays: Int
 
     public init(
         flagFactor: Double = ImprovementSettings.defaultFlagFactor,
         receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings(),
         refusedPush: RefusedPushSettings = RefusedPushSettings(),
-        noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3
+        noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3,
+        filingCommand: String = "", muteDays: Int = 30
     ) {
         self.flagFactor = flagFactor
         self.receiptNotes = receiptNotes
@@ -31,10 +34,13 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
         self.noteSightings = max(1, noteSightings)
         self.sightingWindowDays = max(1, sightingWindowDays)
         self.consecutiveFlagItems = max(1, consecutiveFlagItems)
+        self.filingCommand = filingCommand
+        self.muteDays = max(1, muteDays)
     }
 
     private enum CodingKeys: String, CodingKey {
         case flagFactor, receiptNotes, refusedPush, noteSightings, sightingWindowDays, consecutiveFlagItems
+        case filingCommand, muteDays
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
@@ -48,7 +54,9 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
                 ?? RefusedPushSettings(),
             noteSightings: container.decodeIfPresent(Int.self, forKey: .noteSightings) ?? 3,
             sightingWindowDays: container.decodeIfPresent(Int.self, forKey: .sightingWindowDays) ?? 30,
-            consecutiveFlagItems: container.decodeIfPresent(Int.self, forKey: .consecutiveFlagItems) ?? 3)
+            consecutiveFlagItems: container.decodeIfPresent(Int.self, forKey: .consecutiveFlagItems) ?? 3,
+            filingCommand: container.decodeIfPresent(String.self, forKey: .filingCommand) ?? "",
+            muteDays: container.decodeIfPresent(Int.self, forKey: .muteDays) ?? 30)
     }
 }
 

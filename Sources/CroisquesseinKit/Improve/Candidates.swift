@@ -116,9 +116,14 @@ extension Store {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         for fingerprint in fingerprints {
             let previous = try connection.query(
-                "SELECT record, muted_until FROM improvement_candidates WHERE fingerprint = ?",
+                """
+                SELECT c.record, c.muted_until, f.row_id
+                FROM improvement_candidates AS c LEFT JOIN filed_improvements AS f USING (fingerprint)
+                WHERE c.fingerprint = ?
+                """,
                 [.text(fingerprint.key)]
             ).first
+            if case .text = previous?[2] { continue }
             let muteEnd = previous.flatMap { row -> Date? in
                 guard case .integer(let seconds) = row[1] else { return nil }
                 return Date(timeIntervalSince1970: TimeInterval(seconds))
