@@ -207,7 +207,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
 | S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
 | S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
-| S-82 | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | | LOOP |
+| ~~S-82~~ | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | 2026-12-12 | LOOP |
 | S-83 | A drop or Dispatch in the running app starts a real session | A fixture item dispatched through the running agent gets its worktree, its brief and a fake Codex session, its logged decision reads back, and the session ends captured with its lease released after the client has gone | S-78; S-79; S-80; S-81; S-82 | | FOUNDATION |
 | S-84 | The window shows the sessions the agent is running | While a fake session runs in the agent the state read back gives its item, account, elapsed time, growing tokens, output tail, diffstat and lease, and Stop cleanly ends it | S-35; S-83 | | FOUNDATION |
 | S-85 | Landed and abandoned worktrees are cleared | Once a fixture item is confirmed landed its clean worktree is gone and its branch kept, a dirty one stays with the reason logged, and one past the abandon time is snapshotted and removed | S-84 | | AGENTS |
@@ -1078,36 +1078,6 @@ when unset, never an invented default.
 exports the settings; a burn multiple of 0 comes back refused.
 
 **Out of scope** Running sessions under the rules S-82; the per-account limits S-57.
-
-### S-82 — The run loop watches every session it starts
-
-**Feature** F-08 — Runaway detection and environment; F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/ItemWorker.swift` (`UnattendedRun`'s private `work`, moved out);
-`Loop/RunLoop.swift`; new `Tests/Fixtures/scenarios/unattended-runaway.json`; new
-`Tests/CroisquesseinKitTests/ItemWorkerTests.swift`; `RunLoopTests.swift`.
-
-**Context** [Runaway detection](SPEC.md#safety), [Execution](SPEC.md#execution-checkpoints-and-hand-off). S-23 and S-24
-built the rules and S-42 landed without them, so **no session the loop starts is watched or snapshotted while it
-runs** ([D-51](DECISIONS.md), Consequences). `ItemWorker` takes a `Dispatched` item to its end: supervise under
-`RunawayMonitor` with the stored settings, resume at a limit (S-22, S-50), act on the outcome (S-41), release the
-lease. It is a type of its own because S-83 runs a hand-dispatched item through the same code. The traps: the
-supervision reads the session's events itself, so nothing else may, and it captures the exit itself, so capturing
-again would store the session twice. A resumed session is supervised too. A runaway stop is parked by the monitor and
-never reaches S-41's outcomes. The lease is released on every way out, thrown errors included.
-
-**Tests** Swift Testing, with `ManualClock` and the fake CLIs:
-- a session repeating a call is stopped, parked with the rule and released, and the run takes the next item;
-- a session that goes quiet while the fixture lease is waited on keeps running;
-- an interval snapshot exists while a session of two intervals is still running;
-- a session resumed on the other account is supervised there;
-- each session is stored once; a failure after launch still releases the lease;
-- S-42's own run tests pass unchanged.
-
-**Demonstrate** A scenario run of `unattended-runaway`: the export shows the first item parked with its rule and the
-second taken.
-
-**Out of scope** Running it in the agent S-83; two workers S-46.
 
 ### S-83 — A drop or Dispatch in the running app starts a real session
 
