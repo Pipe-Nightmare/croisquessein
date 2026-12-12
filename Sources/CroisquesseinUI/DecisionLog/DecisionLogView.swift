@@ -20,7 +20,8 @@ public struct DecisionLogView: View {
     }
 
     public var body: some View {
-        let model = DecisionLogViewModel(decisions: snapshot.decisions, filter: chosen ?? captureFilter)
+        let linkedRun = navigation?.item.map { DecisionLogFilter(run: $0) }
+        let model = DecisionLogViewModel(decisions: snapshot.decisions, filter: chosen ?? linkedRun ?? captureFilter)
         let content = VStack(alignment: .leading, spacing: DecisionLogLayout.sectionGap) {
             DecisionLogHeader(model: model)
             if model.total > 0 {
@@ -49,6 +50,7 @@ public struct DecisionLogView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
+        .onChange(of: navigation?.item) { _, _ in chosen = nil }
     }
 }
 

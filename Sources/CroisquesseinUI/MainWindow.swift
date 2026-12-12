@@ -59,20 +59,24 @@ public struct MainWindow: View {
     private let fixed: CroisquesseinSnapshot
     private let model: MainWindowModel?
     private let runControl: RunControlModel?
-    @State private var navigation = Navigation()
+    @State private var navigation: Navigation
 
     /// The sidebar column's width, shared with the capture body so both draw the same window.
     static let sidebarWidth: CGFloat = 220
 
     /// A window that draws `snapshot` and never changes.
-    public init(snapshot: CroisquesseinSnapshot = .empty) {
+    public init(snapshot: CroisquesseinSnapshot = .empty, navigation: Navigation = Navigation()) {
+        _navigation = State(initialValue: navigation)
         fixed = snapshot
         model = nil
         runControl = nil
     }
 
     /// The app's window: it draws what `model` reads from the service.
-    public init(model: MainWindowModel, runControl: RunControlModel? = nil) {
+    public init(
+        model: MainWindowModel, runControl: RunControlModel? = nil, navigation: Navigation = Navigation()
+    ) {
+        _navigation = State(initialValue: navigation)
         fixed = .empty
         self.model = model
         self.runControl = runControl
@@ -82,7 +86,7 @@ public struct MainWindow: View {
 
     public var body: some View {
         NavigationSplitView {
-            List(ViewCatalog.mainViews, selection: $navigation.view) { entry in
+            List(ViewCatalog.mainViews, selection: sidebarSelection) { entry in
                 SidebarRow(entry: entry)
             }
             .navigationSplitViewColumnWidth(Self.sidebarWidth)
@@ -102,6 +106,14 @@ public struct MainWindow: View {
         .environment(\.navigation, navigation)
         .environment(\.configActions, model?.configActions)
         .task { await model?.watch() }
+    }
+
+    private var sidebarSelection: Binding<String?> {
+        Binding(get: { navigation.view }, set: { selection in
+            guard selection != navigation.view else { return }
+            navigation.view = selection
+            navigation.item = nil
+        })
     }
 
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its

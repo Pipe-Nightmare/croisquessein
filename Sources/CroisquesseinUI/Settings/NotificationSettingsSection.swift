@@ -1,0 +1,166 @@
+import CroisquesseinKit
+import SwiftUI
+
+@MainActor @Observable
+final class NotificationPermission {
+    enum Status: String {
+        case idle, requested, allowed, denied, failed
+    }
+
+    private let notifier: any Notifier
+    private(set) var status: Status = .idle
+
+    init(notifier: any Notifier) {
+        self.notifier = notifier
+    }
+
+    /// The Settings button is the only caller that can trigger an OS permission prompt.
+    func allow() async {
+        guard status != .requested else { return }
+        status = .requested
+        do {
+            status = try await notifier.requestPermission() ? .allowed : .denied
+        } catch {
+            status = .failed
+        }
+    }
+}
+
+/// The app posts notifications under its own macOS identity, so these preferences are local to it.
+struct NotificationSettingsSection: View {
+    @AppStorage("notifications.settings") private var stored = Data()
+    @State private var permission: NotificationPermission
+    private let settingsChanged: (NotificationSettings) -> Void
+    private let fixtureAction: (() -> Void)?
+
+    init(
+        notifier: any Notifier, settingsChanged: @escaping (NotificationSettings) -> Void = { _ in },
+        fixtureAction: (() -> Void)? = nil
+    ) {
+        _permission = State(initialValue: NotificationPermission(notifier: notifier))
+        self.settingsChanged = settingsChanged
+        self.fixtureAction = fixtureAction
+    }
+
+    private var settings: NotificationSettings {
+        (try? JSONDecoder().decode(NotificationSettings.self, from: stored)) ?? .init()
+    }
+
+    var body: some View {
+        Section(NotifyStrings.string("notify.settings.title")) {
+            Button(NotifyStrings.string("notify.settings.allow")) {
+                Task { await permission.allow() }
+            }
+            .disabled(permission.status == .requested)
+            if permission.status != .idle {
+                Text(NotifyStrings.string("notify.settings.permission.\(permission.status.rawValue)"))
+                    .foregroundStyle(.secondary)
+            }
+            NotificationQuietHours(settings: Binding(get: { settings }, set: { value in
+                guard let encoded = try? JSONEncoder().encode(value) else { return }
+                stored = encoded
+                settingsChanged(value)
+            }))
+            if let fixtureAction {
+                Button(NotifyStrings.string("notify.settings.postFixture"), action: fixtureAction)
+                    .disabled(permission.status != .allowed)
+            }
+        }
+        .onAppear { settingsChanged(settings) }
+    }
+}
+
+private struct NotificationQuietHours: View {
+    @Binding var settings: NotificationSettings
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        option("notify.settings.quietHours", isOn: $settings.quietHoursEnabled)
+        if settings.quietHoursEnabled {
+            hour("notify.settings.start", key: \.startMinute)
+            hour("notify.settings.end", key: \.endMinute)
+            Text(NotifyStrings.string("notify.settings.exceptions")).foregroundStyle(.secondary)
+            ForEach(NotificationKind.allCases, id: \.self) { kind in
+                option("notify.title.\(kind.rawValue)", isOn: Binding(
+                    get: { settings.allowedDuringQuietHours.contains(kind) },
+                    set: { allowed in
+                        if allowed { settings.allowedDuringQuietHours.insert(kind) }
+                        else { settings.allowedDuringQuietHours.remove(kind) }
+                    }))
+            }
+        }
+    }
+
+    @ViewBuilder private func option(_ label: String, isOn: Binding<Bool>) -> some View {
+        if drawsForCapture {
+            Label(NotifyStrings.string(label), systemImage: isOn.wrappedValue ? "checkmark.square.fill" : "square")
+        } else {
+            Toggle(NotifyStrings.string(label), isOn: isOn)
+        }
+    }
+
+    @ViewBuilder private func hour(_ label: String, key: WritableKeyPath<NotificationSettings, Int>) -> some View {
+        let selection = time(key)
+        if drawsForCapture {
+            LabeledContent(NotifyStrings.string(label), value: selection.wrappedValue.formatted(date: .omitted, time: .shortened))
+        } else {
+            DatePicker(NotifyStrings.string(label), selection: selection, displayedComponents: .hourAndMinute)
+        }
+    }
+
+    private func time(_ key: WritableKeyPath<NotificationSettings, Int>) -> Binding<Date> {
+        let calendar = Calendar.current
+        // Use a fixed day that has no local daylight-saving transition. The preference is a daily
+        // wall-clock time, independent of the date used to display it.
+        let date = calendar.date(from: DateComponents(year: 2026, month: 1, day: 15)) ?? .now
+        return Binding(
+            get: {
+                let minute = min(max(settings[keyPath: key], 0), 1439)
+                return calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: date) ?? date
+            },
+            set: {
+                let parts = calendar.dateComponents([.hour, .minute], from: $0)
+                settings[keyPath: key] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            })
+    }
+}
+
+/// Runs the same Settings section in the isolated debug app, with no background service.
+public struct NotificationFixtureSettings: View {
+    public let notifications: NotificationAppIntegration
+
+    public init(notifications: NotificationAppIntegration) {
+        self.notifications = notifications
+    }
+
+    public var body: some View {
+        Form {
+            NotificationSettingsSection(
+                notifier: notifications.notifier, settingsChanged: notifications.settingsChanged,
+                fixtureAction: notifications.fixtureAction)
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 520, minHeight: 360)
+    }
+}
+
+struct NotificationSettingsCapture: View {
+    let settings: NotificationSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(NotifyStrings.string("notify.settings.title")).typeStyle(.title)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(NotifyStrings.string("notify.settings.allow"))
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                NotificationQuietHours(settings: .constant(settings))
+            }
+            .padding(16)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}

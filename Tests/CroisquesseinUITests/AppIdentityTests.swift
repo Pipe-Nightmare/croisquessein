@@ -21,7 +21,7 @@ import Testing
     @Test func theAppTitlesItsScenesFromAppScenes() throws {
         let source = try String(contentsOf: Repository.url("App/Croisquessein/CroisquesseinApp.swift"), encoding: .utf8)
         #expect(source.contains("WindowGroup(AppScenes.windowTitle"))
-        #expect(source.contains("MenuBarExtra {"))
+        #expect(source.contains(/\bMenuBarExtra\s*[({]/))
         #expect(source.contains("Label(AppScenes.menuBarTitle"))
         #expect(!source.contains("\"\(AppIdentity.name)\""))
     }
