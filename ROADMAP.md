@@ -1,6 +1,6 @@
 ---
 roadmap:
-  updated: 2026-12-11
+  updated: 2026-12-12
   milestone: "v1.0.0 — Claude and Codex, unattended"
   state: in-progress
   target: null
@@ -52,6 +52,19 @@ Phase 5. Work from these accounts stops at `built` ([D-03](DECISIONS.md)).
 | Antigravity | F-16; Adapter and render target, with quota per model group. | F-16: not sliced; acceptance: not-required. |
 | Kiro | F-17; Adapter and render target, with monthly credits and copied steering. | F-17: not sliced; acceptance: not-required. |
 | Cursor | F-18; Adapter and render target, with estimated usage and a strict child-process limit. | F-18: not sliced; acceptance: not-required. |
+
+## v1.2.0 — Native remote control
+
+Open Croisquessein from a MacBook or iPad while one Mac Studio keeps the queue, agents
+and worktrees. The Mac uses the existing native window; the iPad shares the views and adapts
+navigation for touch. See [Native remote control](SPEC.md#native-remote-control) for the
+connection, visible state and controls.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| Private connection to the Studio | F-25; The existing Mac window and a native iPad app open the Studio's Board over an authenticated private connection and show when their last reading is stale. | F-25: 0/3 slices; open: S-98, S-99, S-100; acceptance: not-required |
+| Live work on Mac and iPad | F-26; The Board shows recent outcomes; Sessions and Accounts show the Studio's active work and account capacity. | F-26: 0/3 slices; open: S-101, S-102, S-103; acceptance: not-required |
+| Remote pause and clean stop | F-27; Pause or resume new work on an account, and stop one identified session through the Studio's existing clean-stop path. | F-27: 0/2 slices; open: S-104, S-105; acceptance: not-required |
 
 ## Deliberately not doing
 

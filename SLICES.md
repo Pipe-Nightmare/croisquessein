@@ -10,6 +10,8 @@ replayed against new settings. No slice releases, notarises or uploads anything.
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
+The v1.2.0 cut adds the native clients and Studio connection described in [the spec](SPEC.md#native-remote-control).
+
 Every path below is proposed by the slice that creates it until that slice lands, and binding on the slices after it.
 S-01 lays the shape: one Swift package at the root (`CroisquesseinKit` for the engine, which never imports SwiftUI;
 `CroisquesseinUI` for views; `CroisquesseinTestSupport` for test doubles; the `croisquessein-dev` tool) and a thin app in
@@ -1485,6 +1487,247 @@ file naming the failing tests, and the item closed once the fixture file says la
 **Out of scope** Following the item between runs S-92; a stalled pull request S-68.
 
 ---
+
+## v1.2.0 — Native remote control
+
+The existing Mac app and an iPad client show one Studio's work. The authenticated
+connection comes first, then the live Board and the shared iPad view, then the views and
+controls in [the spec](SPEC.md#native-remote-control). [Lane order](LANES.md#native-remote-control)
+leaves the earlier milestones in place.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+| S-98 | The Mac connects to the Studio | The Mac app's remote mode names the authenticated agent while the host app window is closed | S-59 | | REMOTE-HOST |
+| S-99 | The Mac Board shows the Studio's queue | A fixture row appears in the existing Board and its last update is marked stale when the link drops | S-77; S-98 | | REMOTE-MAC |
+| S-100 | The iPad opens the Studio's Board | The iPad app shows the same fixture queue as the Mac in a touch layout | S-99 | | REMOTE-IPAD |
+| S-101 | Both Boards show recent outcomes | A worker's reported landing changes to confirmed only when the Studio verifies it | S-92; S-96; S-100 | | REMOTE-BOARD |
+| S-102 | Both clients show live Studio sessions | The same running session appears with its lease state and counters on Mac and iPad | S-84; S-100 | | REMOTE-SESSIONS |
+| S-103 | Both clients show Studio account capacity | Mac and iPad show the Studio's usage windows, source, reset and pause state for each account | S-78; S-84; S-100 | | REMOTE-ACCOUNTS |
+| S-104 | Either client pauses or resumes new account work | Pausing a Studio account from a client makes it ineligible for the next item while its current session continues | S-83; S-103 | | REMOTE-HOST |
+| S-105 | Either client stops one Studio session cleanly | Stop on a client ends that exact fixture session through the Studio's existing cleanup path | S-101; S-102; S-104 | | REMOTE-HOST |
+
+### S-98 — The Mac connects to the Studio
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `App/CroisquesseinAgent/main.swift`, `App/Croisquessein/CroisquesseinApp.swift`,
+`Package.swift`, new `Sources/CroisquesseinRemote/` (wire, client, credentials),
+`Sources/CroisquesseinKit/Remote/` (host listener and enrollment) and
+`Sources/CroisquesseinUI/Remote/` (Mac mode, enrollment and connection status).
+
+**Context** [Connection and visible state](SPEC.md#connection-and-visible-state). Start the
+listener beside XPC in the existing agent with the same `RunService`; it opens no store.
+Make the first authenticated exchange return only protocol version and host identity.
+Keep the endpoint opt-in and explicitly addressed. Host enablement, enrollment and
+revocation use a local-only admin surface. In remote mode the Mac scene neither launches
+a local agent nor shows its local menu and settings as though they belonged to the host.
+
+**Tests** Swift Testing in `Tests/CroisquesseinKitTests/RemoteListenerTests.swift` and
+`Tests/CroisquesseinUITests/RemoteModeTests.swift`, with a fixture identity and isolated credentials
+behind injectable storage and connection boundaries:
+- Loopback encrypted exchange reports the configured identity. Disabled listener, changed host
+  identity, absent or revoked credential, incompatible version and a raw XPC request each fail.
+- Credential lookup and revocation are per client. Diagnostic text excludes fixture secrets.
+  Switching to remote mode never calls the fake launcher. Local mode retains XPC.
+- Connection, refused and incompatible states and accessibility text resolve in en, es, de, fr and ja.
+
+**Demonstrate** Start the bundled agent with a fixture store using [the app launcher](docs/DEVELOPMENT.md#running-the-app).
+Close its app window, then connect from a separate remote-mode app. Capture the connected and
+refused Mac states in light and dark with the existing headless capture tool.
+
+**Out of scope** Adding the Board to remote mode (S-99). Work data and mutations are absent from this exchange.
+
+### S-99 — The Mac Board shows the Studio's queue
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `Sources/CroisquesseinKit/Remote/RemoteBoardProjection.swift`,
+`Sources/CroisquesseinRemote/RemoteBoardState.swift` and its read model, plus
+`Sources/CroisquesseinUI/MainWindow.swift`, `Board/BoardView.swift` and `Remote/`
+for explicit mode and Board action availability.
+
+**Context** Reuse `RunService`'s view snapshot and `LiveState.queueState` (S-77). The wire
+carries only Board fields; adapt them to the existing Board view, not the complete
+`CroisquesseinSnapshot`. Reuse `MainWindowModel`'s clock-driven refresh pattern and
+`BoardViewModel`'s status rules. Connection availability and the Studio work source's own
+staleness are separate readings.
+
+**Tests** Swift Testing in `RemoteBoardProjectionTests.swift` (Kit) and
+`RemoteBoardModelTests.swift` (UI), using the existing manual clock and S-98 connection seam:
+- Empty queue renders as empty. A changed fixture row refreshes in order; projection/encoding
+  excludes a planted local path, command, credential and decision field.
+- Link loss keeps the last rows visibly stale with their update time; reconnect refreshes them.
+  Switching host, trust loss or credential refusal clears old rows and disables controls.
+  A late reply from the old connection cannot repopulate them.
+- Board mutation actions are unavailable remotely through menu, shortcut and drop. Labels
+  for fresh/stale/empty resolve in all five locales. Existing local Board tests still pass.
+
+**Demonstrate** Open the Mac app as documented, connect to the fixture agent and change one row.
+Use the remote Board's capture entry to record fresh and stale states in both appearances.
+
+**Out of scope** iPad presentation (S-100), recent outcomes (S-101) and remote actions (S-104, S-105).
+
+### S-100 — The iPad opens the Studio's Board
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `Package.swift`, `App/Croisquessein.xcodeproj/` (iPad target and shared scheme),
+new `App/CroisquesseinPad/`, and a portable view target with the Board components reused
+by Mac, their presentation state, design tokens and resources. Add iPad build/test instructions
+to `docs/DEVELOPMENT.md` and a simulator app-build check to `test/run.sh` within its build lease.
+
+**Context** The current UI target imports the macOS engine and contains AppKit code.
+Move only the Board presentation and the design it needs across the dependency boundary;
+keep the Mac capture shell, agent/store, CLI adapters and Finder in Mac targets.
+Reuse S-98 credentials and S-99 reads; adapt the layout to regular and narrow iPad widths,
+with a tap for the dependency detail that the Mac reveals on hover.
+
+**Tests** iPad scheme in the repository's simulator stage; Swift Testing in
+`Tests/CroisquesseinRemoteUITests/RemoteBoardPresentationTests.swift` with a fake connection:
+- The iPad target links the remote client/shared presentation without the engine or agent.
+  Fresh/empty/stale and host trust errors match the Mac's fixture contract.
+- Putting the scene in the background ends reads; foreground refreshes. Row selection
+  exposes the expected dependency. New navigation/accessibility strings cover all five locales.
+- Existing Mac Board capture and interaction tests still pass using the shared presentation.
+
+**Demonstrate** Run the new iPad scheme with a fixture host and capture the Board in both
+widths and appearances. On a physical iPad, record enrollment and a refresh over the
+private route, including any system networking prompt. Record device evidence separately.
+
+**Out of scope** Porting Mac's Settings, menu bar and capture shell; Sessions and Accounts follow in S-102/S-103.
+
+### S-101 — Both Boards show recent outcomes
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** Board projection and wire fields from S-99; shared Board outcome presentation,
+Board resources and fixture tests. Keep any S-96 rendering changes in Board files.
+
+**Context** [Remote Board](SPEC.md#connection-and-visible-state). Source outcome and
+confirmation through the agent's existing landing state (S-47, S-92, S-96), preserving the
+difference between a report, a queued/gating item and a confirmed landing. Publish only a
+bounded recent set with item ID, status and date. Reuse the existing card status language
+and order by the Studio's event time.
+
+**Tests** Swift Testing in the S-99 projection and S-100 presentation suites:
+- Two fixture outcomes render in newest-first order. Worker-reported, queued/gating and
+  confirmed are distinct on the card, with confirmation advancing only after the host confirms.
+- Empty and overflow fixtures obey the recent-set limit, with no underlying path, raw log
+  or receipt in the wire reply. Status and accessibility strings resolve in all five locales.
+- Old or incompatible peers receive the S-98 version status when required fields differ.
+
+**Demonstrate** Update a fixture from reported to confirmed via the host landing check and
+capture the resulting Mac Board and iPad Board in light and dark. Include both status readings.
+
+**Out of scope** New forge/Lockkeeper reads, direct landing actions and streaming logs.
+
+### S-102 — Both clients show live Studio sessions
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** New session projection and wire state in `Remote/`, and portable Sessions row
+and view model files moved from `Sources/CroisquesseinUI/Sessions/` as needed. Keep
+`FinderWorktreeOpener` with the Mac-only actions. Register Sessions in each client shell.
+
+**Context** [Remote Sessions](SPEC.md#connection-and-visible-state). Use S-84's session
+snapshot, the existing `SessionsViewModel` and status marks. Send an opaque execution
+identity, display fields and counters. Raw output, diffs, command text and Studio paths
+stay on the host. Finder remains a local action on the Studio.
+
+**Tests** Swift Testing in new `RemoteSessionProjectionTests.swift` (Kit) and the shared
+`SessionsViewModelTests.swift` coverage for remote state:
+- One active session's elapsed, tokens, diffstat and lease state change with the fixture,
+  then the active list empties when it finishes. A stopped fixture never appears running.
+- Two executions of the same item have distinct identities. Raw output, worktree paths and
+  Finder/Stop controls are absent remotely. Local Finder action still opens the supplied fixture URL.
+- Empty and stale states use shared status and accessibility strings in all five locales.
+
+**Demonstrate** Let the fixture Studio agent produce one session while each native client's
+Sessions view is open. Capture the active and empty states in each client's light and dark appearances.
+
+**Out of scope** Clean stop (S-105), raw output browsing and remote filesystem access.
+
+### S-103 — Both clients show Studio account capacity
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** New account projection and wire state in `Remote/`, shared read-only
+Accounts cards and view-model portions from `Sources/CroisquesseinUI/Accounts/`,
+and the Accounts registration in both client shells.
+
+**Context** [Remote Accounts](SPEC.md#connection-and-visible-state). Reuse S-78's
+ledger and the current `AccountsViewModel`/card presentation. Feed active workers
+from the Studio session reading (S-84). The host sends usage figures and their source
+category, reset, cooldown, pause and worker count. Read time comes from the host.
+
+**Tests** Swift Testing in `RemoteAccountProjectionTests.swift` (Kit) and remote cases
+beside `AccountsViewModelTests.swift`:
+- Two fixture accounts retain their order; one known and one unavailable usage window
+  look distinct and the reset/worker count refresh on both clients.
+- Cooldown and pause remain distinct. Source category carries no path or command;
+  rules, canary and drag actions are unavailable remotely. Local behavior still passes.
+- New source, empty and accessibility text resolve in all five locales.
+
+**Demonstrate** Change a fixture usage window at the Studio and capture the same account
+cards on Mac and iPad in light and dark, including a paused and an unavailable account.
+
+**Out of scope** Remote pause/resume (S-104), host account rules, canaries and remote CI administration.
+
+### S-104 — Either client pauses or resumes new account work
+
+**Feature** F-27 — Remote pause and clean stop.
+
+**Owns** Remote account command in `Sources/CroisquesseinRemote/`, authenticated action
+handling in `Sources/CroisquesseinKit/Remote/`, account action wiring in the shared Accounts
+presentation, and receipt persistence in `Sources/CroisquesseinKit/Store/`.
+
+**Context** [Remote actions](SPEC.md#remote-actions). Route a desired-state pause/resume
+to the existing `RunService` pause behavior. Share the host's action receipt boundary
+with S-105: claim authenticated client ID plus request ID durably before the side
+effect, admit only typed actions and record the result. An interrupted acknowledgement
+leaves the client to show an unknown result and re-read. Local XPC retains its own behavior.
+
+**Tests** Swift Testing in `Tests/CroisquesseinKitTests/RemoteActionsTests.swift` and the
+shared Accounts model suite with fake connection and fixture store:
+- Pause bars the next eligible dispatch there and leaves the current worker alone; resume
+  restores normal eligibility. Duplicate request IDs record one effect, including after reconnect.
+- Unknown account, malformed or unlisted action and revoked credential produce no change.
+  A dropped reply never replays. Link loss disables actions; trust loss or credential refusal
+  clears the cached account view and its actions.
+- Audit receipt names client, target and result with no credential. Refusal, pending and
+  unknown-outcome strings and accessibility labels resolve in all five locales.
+
+**Demonstrate** Pause from one client, observe the Studio fixture's next dispatch avoid that
+account, then resume from the other client. Capture both control states in light and dark.
+
+**Out of scope** Pause-all, starting runs, changing rules and stopping an active session (S-105).
+
+### S-105 — Either client stops one Studio session cleanly
+
+**Feature** F-27 — Remote pause and clean stop.
+
+**Owns** Remote session command, atomic target lookup at the session owner, engine bridge
+to S-84's stop path, and shared Sessions action wiring. Add cross-device run steps to
+`docs/DEVELOPMENT.md` using the scoped fixture agent.
+
+**Context** [Remote actions](SPEC.md#remote-actions). Match S-102's immutable execution ID
+at the engine before stopping; item/provider alone can address a replacement worker.
+Use S-104's action receipt boundary. Keep S-84's checkpoint, stop and lease behavior;
+verify reconnect from fresh reads rather than inferring success from a vanished row.
+
+**Tests** Swift Testing in the S-104 action suite and shared Sessions model suite:
+- One stop reaches the existing clean-stop path once and the fixture lease is released.
+  Another session continues. An old identity for a replaced execution cannot stop the replacement.
+- Disconnect before the reply marks the result unknown, blocks stale controls and never
+  sends a second stop. Reconnect refreshes the state without starting another engine.
+- Stop progress, refused and finished states resolve in all five locales.
+
+**Demonstrate** With the Studio app closed, open both MacBook and physical iPad clients over
+the private route. Check the same queue, recent outcome, running session and account, drop
+and restore one link, then stop that isolated fixture session and check its lease on the Studio.
+Record host, Mac and iPad evidence separately from CI; capture stop states in both appearances.
+
+**Out of scope** Killing arbitrary processes, rebooting the host, and dispatch or host configuration over the network.
 
 ## Parked
 
