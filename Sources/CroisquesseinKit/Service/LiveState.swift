@@ -16,7 +16,9 @@ public actor LiveState {
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
-    public static let unconnected: [String: String] = ["ledger": "S-78", "remoteCI": "S-78", "sessions": "S-84"]
+    public static let unconnected: [String: String] = [
+        "ledger": "S-78", "remoteCI": "S-78", "sessions": "S-84", "rules": "S-89", "metrics": "S-91",
+    ]
 
     private let runner: any ProcessRunner
     private let clock: any CroisquesseinClock

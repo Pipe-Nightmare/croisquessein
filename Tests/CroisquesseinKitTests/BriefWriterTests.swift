@@ -39,6 +39,21 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         #expect(try ending.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
     }
 
+    @Test func theBriefEndsWithTheHeldInstructionAndAnEmptySettingAddsNothing() throws {
+        let prompts = PromptSettings(templates: [.slice: "Run /do-slice {id}."])
+        let held = BriefWriter(settings: prompts, held: HeldSettings())
+        #expect(try held.brief(for: item, traps: "") == "Run /do-slice S-14.\n\n" + HeldSettings.defaultInstruction)
+        #expect(try held.brief(for: item, traps: traps)
+            == "Run /do-slice S-14.\n\n" + traps + "\n\n" + HeldSettings.defaultInstruction)
+        let custom = BriefWriter(settings: prompts, held: HeldSettings(instruction: "  End with outcome held.\n"))
+        #expect(try custom.brief(for: item, traps: "") == "Run /do-slice S-14.\n\nEnd with outcome held.")
+        for empty in ["", " \n "] {
+            let none = BriefWriter(settings: prompts, held: HeldSettings(instruction: empty))
+            #expect(try none.brief(for: item, traps: "") == "Run /do-slice S-14.")
+            #expect(try none.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
+        }
+    }
+
     @Test func aClassWithNoTemplateIsRefusedWithThatReason() {
         let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "  \n"]))
         var chore = item

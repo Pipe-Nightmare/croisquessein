@@ -5,11 +5,12 @@ keeps product scope and prose; this file records which work fulfils that scope.
 IDs are never reused. Titles and milestone headings match ROADMAP.md after removing
 completion marks. Several features may require the same slice.
 
-v1.0.0's twenty features, F-01 to F-15 and F-19 to F-23, map to S-01..S-93 in [SLICES.md](SLICES.md) with no construction left
+v1.0.0's twenty-one features, F-01 to F-15 and F-19 to F-24, map to S-01..S-97 in [SLICES.md](SLICES.md) with no construction left
 unsliced. Feature acceptance is `not-required` ([D-34](DECISIONS.md)): each feature closes as soon as its slices land. S-18
 serves F-06 and F-08, and S-24 serves F-08 and F-09. S-77 to S-93 connect the engine to the running app; they reopened
 six features whose slices had landed with their work reachable only from test scenarios (F-01, F-05, F-07, F-08, F-09
-and F-11). F-19 to F-23 belong to v1.0.0 although their IDs follow v1.1.0's, since
+and F-11). S-94 to S-97 and F-24 follow Greg's merge-queue ruling of 2026-12-11 ([D-55](DECISIONS.md)); S-92 serves
+F-12, F-20 and F-24. F-19 to F-24 belong to v1.0.0 although their IDs follow v1.1.0's, since
 IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
 rows say "not sliced".
 
@@ -333,6 +334,22 @@ rows say "not sliced".
       "slices": [
         "S-75",
         "S-76"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "not-required"
+      }
+    },
+    {
+      "id": "F-24",
+      "milestone": "v1.0.0 \u2014 Claude and Codex, unattended",
+      "title": "Merge queue landings",
+      "slices": [
+        "S-92",
+        "S-94",
+        "S-95",
+        "S-96",
+        "S-97"
       ],
       "remaining": [],
       "acceptance": {

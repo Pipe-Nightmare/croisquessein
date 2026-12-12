@@ -1154,6 +1154,12 @@ templates for the reference setup's skills.
 
 ## D-43 · How does S-41 read an outcome from a receipt, what follows the merge queue, and where do its states and repair items live? — UNATTENDED AGENT DECISION
 
+> **Superseded in part 2026-12-11 by Greg's ruling [D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved):**
+> the merge queue is no longer read through a Settings → Runs command printing every entry. Croisquessein reads only
+> Lockkeeper's `queue-observation-v2.json`; S-94 replaces the command's reading and S-95 removes the command. The rest
+> of this decision (the receipt patterns, an unreachable remote, the `outcomes` and `repair_items` tables) stands as an
+> agent decision.
+
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
 > ruling and records no approval.** Each outcome's patterns are text, one per line, defaulting to `Outcome: <name>`;
 > the first receipt line containing any outcome's pattern (any case) decides, and a line matching two outcomes, no
@@ -1321,6 +1327,42 @@ each session and passes `parkedReasons()` to the order); S-50 (its hand-off-limi
 
 **Reconsider when** Greg wants a lease wait honoured without a command, or when S-42 or S-52 land.
 
+## D-47 · What does S-75 record for a decision that is not an account choice, how does a drop read the accounts it did not use, and how are tier rules stored before S-48? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Every decision the dispatcher logs carries a versioned `DecisionInputs`. A
+> dispatch or a wait records the queue's rows in rank order with their eligibility and skip reasons, any departure,
+> every account's refusals and window figures, and the settings read. A tier change, park or unpark records only the
+> item as it stood (`mode: by hand`), since it reads no account or setting. A drop by hand reads each account it was
+> not dropped on through the ledger's usual question, after every check has passed, so the record holds both accounts.
+> Tier rules are recorded as each account's allowed tiers from 1 to 3, as `Dispatcher.allowsTier` answers them.
+> Inputs are a JSON column added to `decisions` and a key of each `decisions.jsonl` line. A row without inputs reads
+> `inputs not recorded`.
+
+**Context.** S-75's brief asks for every decision's inputs and names the order, the accounts and the settings, but
+S-37's overrides are decisions too and read none of those. A drop judges only the account it was dropped on, while
+the brief asks a drop to store "the same" as an automatic dispatch. Tier rules are S-48's and today exist only as a
+closure, which cannot be stored.
+
+**Options considered.** For overrides: (1) only the item (chosen); (2) no inputs, which would read `inputs not
+recorded` and look like an old row; (3) the full record, reading the ledger for a change that uses none of it. For a
+drop: (a) read every account once the start is allowed (chosen); (b) record only the dropped-on account, which is not
+"the same". For tiers: (i) the closure's answer for each tier (chosen); (ii) nothing until S-48, leaving S-76 unable
+to replay a tier rule.
+
+**Reasons.** (1) records the truth without side effects. (a) uses the same question Dispatch asks of every account,
+and asks it only after nothing refuses the start, so a refused drop changes nothing. Asking can run a usage probe the
+ledger already owes. (i) holds every value a tier rule can have under S-37's interface, and S-48 can keep the same
+shape.
+
+**Consequences.** A drop's decision costs one ledger question per other account. Override decisions say what the hand
+changed and nothing else, so S-76 lists them as nothing to replay. When S-48 lands, its rules fill `tierRules` the same way.
+
+**Affected items.** S-75; S-76 (replays dispatch and wait decisions from these records); S-48 (its tier rules feed
+`allowsTier`, recorded unchanged).
+
+**Reconsider** when S-48 gives tier rules a stored form of their own, or when S-76 needs an override's context.
+
 ## D-48 · How does S-42's unattended run pick, wait and stop, and where do its outcomes and stops go while the decision log is S-75's? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
@@ -1379,6 +1421,47 @@ draws another motion between cards picks the one that suits it.
 **Reconsider** when Greg wants the token to arrive somewhere else on the card, or the cards' layout changes so the
 bottom edge is no longer clear.
 
+## D-50 · What does S-48 count as a failure at a tier, where are tiers and failures kept, and how does a hand dispatch override the rule? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** Each account's allowed tiers are `AccountTiers`, a setting under `accounts.tiers`;
+> an account it does not name allows every tier, so both do in version 1. A failure is a `failed` outcome (S-41) in an
+> unattended run, stored with the tier the item ran at in a new `tier_failures` table. The second at one tier moves the
+> item up one as its tier override (S-37's `item_overrides`), logged as a `tier change`; at tier 3 it is parked with
+> S-23's parks, reason `failed twice at tier 3`, logged as a `park`. An unattended run takes a failed item again in the
+> same run, which changes D-48's pick. The run gives Dispatch an untiered row as tier 2. A hand dispatch goes through
+> `Tiers.dispatchByHand`, which refuses an account that does not allow the tier unless the caller overrides the rule,
+> and then logs the override in the dispatch's reason.
+
+**Context.** S-48's brief says an item "that fails twice on one tier moves up" without saying which outcomes are
+failures, and an `outcomes` row records no tier. Allowed tiers belong to `Account.swift`, whose `accounts` table has no
+column for them. S-42's run took an item once per run and left a `failed` one marked, so nothing could fail twice.
+`Dispatch/Dispatcher.swift` and `DecisionLog.swift`, where a hand dispatch's check and a new decision kind would
+naturally go, are DISPATCH's and S-75 (PR #40) is changing both; `BriefWriter.swift`, which prints `{tier}`, is being
+changed by S-73 (PR #42).
+
+**Options considered.** For a failure: (1) the `failed` outcome only (chosen), as escalated is the worker asking for
+help and a failed landing is S-43's; (2) also crashes and limits, which S-22 and S-50 already hand off. For where:
+(a) a table of failures with their tier (chosen); (b) counting `outcomes` rows since the last tier change, which ties
+when two land in the same second. For allowed tiers: (x) a setting (chosen); (y) a column on `accounts`, a FOUNDATION
+migration for a value no one sets in version 1. For a hand override: (i) a wrapper beside the dispatcher (chosen);
+(ii) a new `StartRefusal` in `Dispatcher.swift`, which must wait for S-75. For an untiered brief: give the run's
+dispatch the row at tier 2, rather than edit `BriefWriter.swift`.
+
+**Reasons.** (1) and (a) make two failures at one tier exact and testable. (x) is undone by deleting one setting. (i)
+and the run's tier 2 change no file another lane has in flight, and both log through existing decision kinds.
+
+**Consequences.** The board's drop still calls `Dispatcher.dispatch` directly, so it does not yet check the tier rule;
+nothing differs in version 1, where every account allows every tier and no setting sets fewer. A hand drop of an
+untiered row still writes `untiered` into its brief. A failing item can take up to six runs (two per tier) before it
+is parked.
+
+**Affected items.** S-48; S-42 and D-48 (a failed item is retried); S-37 (`item_overrides` holds escalations); S-23
+(the tier-3 park); S-49 (adds size to the same choice); S-51 (shows the park); S-75 (where the hand check may move).
+
+**Reconsider** when S-75 has landed, so the hand check can move into `Dispatcher.dispatch` and the board's drop gets it,
+or when Greg wants crashes or escalations counted as failures.
+
 ## D-51 · How does S-24 learn an account's normal rate, find a child agent, count a turn and subtract lease waits, and where are the limits kept? — UNATTENDED AGENT DECISION
 
 > **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
@@ -1415,3 +1498,227 @@ are set only through the store. S-42's unattended run reads S-23's parks but doe
 session records); S-57 (sets the limits from the card).
 
 **Reconsider when** Greg names default limits, or when S-57 lands.
+
+## D-52 · How does S-57's card reach the stored rules and limits, how does a capture show its rules sheet open, and where are its presses logged? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** The card's Pause or Resume, Set rules and Run canary call an `AccountActions`
+> value the window puts in the environment, D-35's pattern. `AccountEngineActions` writes S-28's `usage.rules` and
+> S-24's per-account limits in `runaway.settings` straight to the store, which Settings → Account rules writes through
+> the run service, and asks S-13's `CanaryChecker.check(_:)`. The snapshot gains a `rules` part (`AccountRulesState`:
+> the usage rules, the limits and an optional `sheet`), so a state file can show set rules, and a state that names
+> `sheet` draws that account's rules sheet open in a capture. Every press is logged to the unified log, subsystem
+> `com.pipe-nightmare.croisquessein`, category `accounts`, as D-41 logs Pause all. Without a snapshot "now", Run
+> canary stays enabled and the checker keeps the 30-minute limit. Captures leave off S-34's drop target, whose AppKit
+> view `ImageRenderer` drew yellow behind each card's rounded corners.
+
+**Context.** S-57's brief asks for the rules and limits on the card, "logged" changes, and the capture of
+`--view accounts --state Tests/Fixtures/state/accounts-rules.json` with the rules sheet open; its **Owns** lists only
+ACCOUNTS' files. The snapshot carries no rules (`LedgerState` holds only the judged eligibility), the service protocol
+has no request for session limits or a canary, and the capture tool (INTERFACE's) has no flag for an open sheet.
+[D-51](#d-51--how-does-s-24-learn-an-accounts-normal-rate-find-a-child-agent-count-a-turn-and-subtract-lease-waits-and-where-are-the-limits-kept--unattended-agent-decision)
+kept the limits in `runaway.settings` and left setting them to this slice. The decision log records item decisions
+within a run, and a card press has neither.
+
+**Options considered.** For the engine: (1) an actions protocol over the store and the checker (chosen); (2) new
+`ServiceRequest` cases for the limits and the canary, a change to FOUNDATION's protocol. For the limits: (a) keep
+D-51's `runaway.settings` (chosen); (b) move them into `AccountRules`, LEDGER's type, with the stored values migrated.
+For the open sheet: (i) a `sheet` field in the state file's rules part (chosen); (ii) a `--sheet` capture flag, a
+change to INTERFACE's `Capture.swift` and the dev tool; (iii) a second catalog view, which changes the brief's command.
+For the log: (x) the unified log (chosen); (y) the decision log, which needs an item and a run.
+
+**Reasons.** (1), (a), (i) and (x) keep the change to ACCOUNTS' files and one snapshot property, the hub rule's
+smallest registration, and each is undone by deleting it. (i) keeps the brief's capture command as written; like
+`--focus`, it is state only a capture uses, and nothing in the window sets it. The actions are tested against a real
+store, ledger, run service and canary checker.
+
+**Consequences.** In the running app the card's buttons are dimmed with "Needs the background service" until the
+window reads live state and passes `AccountEngineActions`, and its empty snapshot shows the default reserve and every
+limit "not set". The sheet writes the store directly, so a Settings window already open shows the old value until it
+next reads the service. Captures draw no drop highlight, which they never could without a pointer.
+
+**Affected items.** S-57; S-24 and D-51 (the limits are now set from the card); S-28 (Settings edits the same rules);
+S-34 (its drop target is left off in captures); whichever slice first gives the window live state (passes
+`\.accountActions` and fills `rules`).
+
+**Reconsider** when the window reads the service's state, or when the service protocol gains requests for the limits
+and the canary.
+
+## D-53 · How does B-02 put an unattended run's hand-offs, outcomes and stop in the decision log, and what inputs do they record? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** `Decision.Kind` gains `outcome`, `resume` and `stop`. A hand-off is a `resume` to
+> the account handed to, reading `S-901 → Codex, handed off from Claude Code: <the policy's reason>`. Each step taken on
+> an outcome, the item's own and each dependent's, is an `outcome` with no account, reading as the step does in the
+> ledger: `S-901: landed → closed (…)`. When the resume policy holds a stopped item instead, the run logs the policy's
+> `wait` or `park` under the existing kinds, `S-901: wait until … (…)`. The stop is a `stop` whose item is the run's
+> name, with no repository and no account: `run-20261210T120000Z: the bound is reached: 2 of 2 items taken`. Every one
+> records inputs (S-75), made automatically: the item as judged with any change by hand, and for the stop the queue it
+> read last, when it read one. The decision log view names the new kinds Outcome, Handed off and Stopped.
+
+**Context.** B-02 asks for `outcome`, `resume` and `stop` kinds logged with their reasons and the stop under the run's
+name, now S-75 has landed ([D-48](#d-48--how-does-s-42s-unattended-run-pick-wait-and-stop-and-where-do-its-outcomes-and-stops-go-while-the-decision-log-is-s-75s--unattended-agent-decision)). It does not say whether an outcome names an
+account, how a hand-off reads, what the policy's wait or park is logged as, what the stop's repository is, or what
+inputs these decisions record; S-75 records inputs on every decision, and one without them reads "inputs not
+recorded", as if stored before S-75.
+
+**Options considered.** For an outcome's account: (1) none, so its line is the ledger's own (chosen); (2) the account
+that ran it, which reads `S-901 → Codex, landed → closed`, like a second dispatch. For the policy's wait or park: (a)
+the existing `wait` and `park` kinds (chosen); (b) an `outcome`, which hides that the item is held. For inputs: (x) the
+item as judged, and the queue for a stop (chosen); (y) none, which mislabels them as older than S-75; (z) the full
+queue and every account for each, which repeats the dispatch's inputs at every step.
+
+**Reasons.** (1) and (a) keep each line reading as what happened, and the account filter still finds the dispatch and
+the hand-off. (x) is the smallest record that is true: these decisions follow from the item and the receipt, not from
+a choice among accounts, and the stop's queue shows why nothing was left.
+
+**Consequences.** The decision log holds a run from its first dispatch to its stop; filtering by the run's name as the
+item shows only its stop. The run's ledger and the store's `runs` and `run_items` are unchanged. Replay (S-76) sees
+the new kinds; only `dispatch` and `wait` are choices it can judge again.
+
+**Affected items.** B-02; S-42 and D-48 (the decision log now holds what the ledger holds); S-36 (shows the new kinds);
+S-75 (their inputs); S-76 (replays the log); S-43 (its stops are logged the same way).
+
+**Reconsider** when Greg wants outcomes filed under the account that ran them, or S-76 needs more inputs on these.
+
+## D-54 · How does S-55 put each figure down to an account and a commit, read tiers and cooldowns, and how few items are too few? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-11, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A period is the time after now minus its days, up to and including now; a session
+> is in it when it ended in it, and an event when it happened in it. Each item event is put down to the item's latest
+> session that ended at or before it, and so to that session's account and commit: a completion to the session that
+> closed the item, a hand-off to the session that stopped, an escalation to the second failing session. A completion's
+> tier is the one its latest dispatch decision's inputs read (S-75), untiered or never dispatched as tier 2. A first
+> attempt is an item's first session; it succeeded when the item closed with no other session, hand-off or escalation.
+> Escalation and hand-off rates count items out of the items the account's sessions worked on. An escalation is the
+> failure that makes an item's second at one tier, so a tier-3 park counts too. A cooldown is each inferred full-window
+> figure S-27 stores, from its time to its reset, put down to the account's latest session before it began; only its
+> time inside the period counts, an overlap once. A set of figures with fewer than 3 items reads "too few items" for
+> every rate and for tokens per completed item, and still gives its counts.
+
+**Context.** SPEC names the figures but not how a figure that spans accounts is shared out (an item handed off from
+one account and closed on the other, or escalated off one and closed on the other), where an item's tier is stored, how
+a cooldown is kept after it ends, or what "too few items" means. Sessions record their account and commit (S-21), but
+not their tier; cooldowns are kept only while running, except for the inferred usage figure each one writes.
+
+**Options considered.** For sharing out: (1) each event to the session it follows (chosen); (2) everything to the
+account that closed the item, which credits the second account with the first one's hand-off; (3) each figure split
+pro rata, which no count can then be checked against. For tiers: (a) the dispatch decision's inputs (chosen); (b) the
+queue as read now, which forgets the tier an item had when it ran. For first attempts: (x) the item's first session
+(chosen); (y) completed items closed in one session, which never counts a first failure against the account that
+failed. For the minimum: (i) 3 items for a whole set of figures (chosen); (ii) 5, under which neither account's week
+in the fixture month shows a rate; (iii) a minimum per rate's own count, which shows one rate of a commit and hides the
+next.
+
+**Reasons.** (1), (a) and (x) each read a figure from one stored record with no guess, and put a failure or a hand-off
+on the account and commit that ran into it, which is what a comparison of commits needs. (i) is the smallest count
+that is not one or two samples, and one rule for the whole set reads plainly in the view.
+
+**Consequences.** A completion's account and commit can differ from those of the item's first attempt. A commit's
+figures can show counts but no rates. A cooldown with no session before it is in its account's figures but no
+commit's. S-60 takes its median and minimum from `MetricsQuery`, so its "too few sessions" uses the same 3.
+
+**Affected items.** S-55; S-56 (shows "too few items" as such); S-60 (the median and the minimum); S-65 (checks
+improvements against these figures); S-91 (computes them live).
+
+**Reconsider** when Greg names a minimum, or wants a hand-off or an escalation counted against the account that
+closed the item.
+
+## D-55 · Which merge-queue status does Croisquessein read, and what does it show of a queue? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: only Lockkeeper's status file, `queue-observation-v2.json` (schema
+> `lockkeeper-observation/v2`), which each Lockkeeper runner writes. No backwards compatibility:** Croisquessein reads
+> neither the old runners' `queue-owner-observation/v1` files nor any queue command, so a queue still on its old runner
+> is not followed through the file until it moves to Lockkeeper. In his words: "we haven't started using either of
+> these tools yet so let's not put too much work into making them backwards compatible." **The split between the
+> apps:** Signalbox Control shows the runners (state, batch, gate stage, lease slot, waiting and held members, last
+> red, prose lane; its S-75 to S-82). **Croisquessein shows only each item's journey to master**: queued, which batch,
+> gating with the stage, landed, or rejected with the failing test ids and log, and uses it to act: a rejected item
+> goes back to a worker with its branch, failing tests and log. It builds no runner panel.
+>
+> **What was rejected and why.** [D-43](#d-43--how-does-s-41-read-an-outcome-from-a-receipt-what-follows-the-merge-queue-and-where-do-its-states-and-repair-items-live--unattended-agent-decision)'s
+> Settings → Runs → Merge queue command printing every entry (an unattended agent decision by Kiro for S-41): a
+> second contract for a status Lockkeeper already publishes as a file, with no command anywhere to fill it. Reading
+> v1 from the old runners beside v2 from Lockkeeper until the last queue moves: two readers and two fixture sets kept
+> for tools nobody uses yet. Croisquessein drawing a runner (its batch, lease slot or prose lane): that is Control's
+> view (Signalbox D-39), and two apps drawing it would give two answers to one question.
+
+**Planned under this ruling** by the session that recorded it, not Greg's words. A repository whose queue is not on
+Lockkeeper (no status folder set for it) keeps only the check S-41 already makes: a queued item there is confirmed by
+a fetch and `git rev-list --count origin/master..HEAD` printing 0 in its worktree, and is otherwise left waiting,
+named "not followed: not on Lockkeeper". It is never a failed landing and never a repair item, since nothing reports
+a rejection. A queue that rebases a branch before landing it gives new commits, so this check confirms only a landing
+the runner fast-forwarded; such an item waits for a person (S-52 requeues or drops it). That is the cost of no
+backwards compatibility, accepted here. An item is matched to Lockkeeper's `items[]` by its branch
+(`croisquessein/<item>`, S-19), the key Lockkeeper's queue uses (`refs/queue/<branch>`).
+
+**What it supersedes.** D-43's merge queue clause; [SPEC.md](SPEC.md#outcomes)'s `queued` and `landed` rows and its
+Integration line on landing, rewritten the same day with a new [Merge queue landings](SPEC.md#merge-queue-landings)
+section. S-41 stays landed and unreworded while S-94 replaces its reading of the command and S-95 removes the command.
+
+**What it blocks:** nothing. It adds F-24 and S-94 to S-97, and S-92 now also waits on S-94. How each repository's
+status file is found is [D-56](#d-56--how-does-croisquessein-find-each-repositorys-lockkeeper-status-file--open); where
+a rejection's log comes from is [D-57](#d-57--where-does-a-rejected-items-log-come-from--open).
+
+**Affected items.** S-41 and D-43 (their command removed by S-94 and S-95); S-92 (follows a Lockkeeper status file,
+not a merge queue entry); S-67 (its failed-check repair items go back to a worker through S-97 too); S-85 (a landing
+the file confirms lets the worktree go, as any confirmed landing does).
+
+## D-56 · How does Croisquessein find each repository's Lockkeeper status file? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: A,** one row per repository in Settings → Runs → Merge queues, its Lockkeeper `key`
+> and `home` folder: the same shape as signalbox-control D-40, kept in Croisquessein's own settings.
+>
+> **What was rejected and why.** B, reading Signalbox's runner file: one list, but Croisquessein would depend on a file
+> Signalbox's setup owns. C, deriving it from the checkout: ties Croisquessein to a folder Lockkeeper has not fixed.
+
+**What it blocks:** `S-95`, setting each repository's status file. S-94 takes the folder as a value and does not wait.
+
+Croisquessein follows one item at a time, and knows its repository as the queue names it (`owner/name`) and its
+worktree, but not where that repository's runner writes `queue-observation-v2.json`. Lockkeeper's SPEC §7 places the
+file under the git common directory without fixing the folder (its §6.2 puts the event journal under
+`<common>/lockkeeper/`), and each publication names its queue in `source.key` (Lockkeeper D-12), a name like
+`glass-darkly`, not `owner/name`. Signalbox Control has the same question as its D-40, still open; the two answers
+should agree.
+
+- **A (recommended): one row per repository in Settings → Runs → Merge queues: the queue's repository name, its
+  Lockkeeper `key`, and `home`, the absolute folder holding `queue-observation-v2.json`.** The `{key, home}` pair is
+  the one Signalbox D-40 recommends, so one line of setup describes a queue to both apps. Croisquessein opens exactly
+  `<home>/queue-observation-v2.json`, read-only (no symlink, a regular file, at most 1 MiB plus one byte read), and a
+  publication whose `source.key` is not the row's key is an identity mismatch, never followed. A repository with no
+  row is not on Lockkeeper ([D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved)).
+  Cost: a row per queue as it moves. If Greg rules Signalbox D-40 another way, S-95 follows that ruling's shape.
+- **B: read Signalbox's runner configuration file**, named in Settings, plus a key per repository. One list for both
+  apps, but Croisquessein then depends on a Signalbox file and its format, which [D-01](#d-01--is-croisquessein-part-of-signalbox--resolved)
+  keeps apart.
+- **C: derive it from the repository's checkout** (S-80): its git common directory plus Lockkeeper's folder. Nothing
+  to set beyond the key, but it depends on an in-directory path Lockkeeper's spec has not fixed, the reason Signalbox
+  D-40 does not recommend it either.
+
+## D-57 · Where does a rejected item's log come from? — RESOLVED
+
+> **RESOLVED 2026-12-11 by Greg: A,** Lockkeeper's v2 names the red gate run's log, as an absolute path on `last_red`.
+> Lockkeeper's S-12 brief was amended the same day, before it was built, to carry the field.
+>
+> **What was rejected and why.** B, reading Lockkeeper's event journal: a second private format to depend on. C, no
+> log: every repair worker would rerun the gate to find what the queue already recorded.
+
+**What it blocks:** no slice. S-94 copies whatever log the file names and S-97 passes the repair item on as it is;
+this decides whether a repair worker gets a log at all.
+
+Greg's ruling ([D-55](#d-55--which-merge-queue-status-does-croisquessein-read-and-what-does-it-show-of-a-queue--resolved))
+sends a rejected item back to a worker with its branch, failing tests and log. Lockkeeper's SPEC §6.5 rejects a member
+"with the test ids and the log", but the v2 document its S-12 defines (not built yet) carries the failing test ids on
+`last_red` and a free-text `detail` per item, and no log or log path. Croisquessein reads only the status file; it
+never calls Lockkeeper.
+
+- **A (recommended): Lockkeeper's v2 names the red gate run's log with the rejection, as an absolute path on
+  `last_red` (for example `log`), before its S-12 lands.** Croisquessein copies it into the repair item. Cost: one
+  field on a schema nobody publishes yet, raised as a Lockkeeper item, since this repository cannot change it.
+- **B: Croisquessein reads the rejection event from Lockkeeper's event journal** under the git common directory. No
+  Lockkeeper change, but a second file whose format Lockkeeper has not fixed, against its SPEC §7 ("Croisquessein reads
+  the file").
+- **C: no log.** The repair worker gets the branch, the failing test ids and the item's `detail`, and reruns those
+  tests itself (the gate contract's `--only` makes that cheap). Nothing to change anywhere, but short of the ruling.
+
+Until this is answered, S-94 records an empty log, shown as "not published by the queue".

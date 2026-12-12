@@ -1,0 +1,19 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "accountTiers": { "codex": [1] },
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/tier-escalation.json",
+        "bound": { "items": 3 },
+        "streams": { "claude-code": "../streams/claude-landed.jsonl", "codex": "../streams/codex-failed.jsonl" },
+        "sessionSeconds": 600
+      }
+    }
+  ]
+}

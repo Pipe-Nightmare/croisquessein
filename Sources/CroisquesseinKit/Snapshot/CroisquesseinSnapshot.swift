@@ -30,12 +30,17 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var sessions: SessionsState
     /// The decision log (S-36). Absent: no decision logged.
     public var decisions: DecisionsState
+    /// Each account's rules and session limits, as its card shows them (S-57). Absent: the defaults.
+    public var rules: AccountRulesState
+    /// Each account's figures over 7 and 30 days, split by config commit (S-55). Absent: none worked out.
+    public var metrics: MetricsState
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
         queue: QueueState = QueueState(), now: Date? = nil, config: ConfigState = ConfigState(),
         ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState(),
-        sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState()
+        sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
+        rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState()
     ) {
         self.version = version
         self.accounts = accounts
@@ -46,6 +51,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.remoteCI = remoteCI
         self.sessions = sessions
         self.decisions = decisions
+        self.rules = rules
+        self.metrics = metrics
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -58,6 +65,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case remoteCI
         case sessions
         case decisions
+        case rules
+        case metrics
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -74,6 +83,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         remoteCI = try container.decodeIfPresent(RemoteCIState.self, forKey: .remoteCI) ?? RemoteCIState()
         sessions = try container.decodeIfPresent(SessionsState.self, forKey: .sessions) ?? SessionsState()
         decisions = try container.decodeIfPresent(DecisionsState.self, forKey: .decisions) ?? DecisionsState()
+        rules = try container.decodeIfPresent(AccountRulesState.self, forKey: .rules) ?? AccountRulesState()
+        metrics = try container.decodeIfPresent(MetricsState.self, forKey: .metrics) ?? MetricsState()
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -87,6 +98,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(remoteCI, forKey: .remoteCI)
         try container.encode(sessions, forKey: .sessions)
         try container.encode(decisions, forKey: .decisions)
+        try container.encode(rules, forKey: .rules)
+        try container.encode(metrics, forKey: .metrics)
     }
 
     /// The state before any work source is set: nothing to show yet.

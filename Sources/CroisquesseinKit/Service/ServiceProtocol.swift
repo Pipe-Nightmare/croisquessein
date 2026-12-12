@@ -52,6 +52,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setAccountOrder(AccountOrder)
     /// Settings → Runs: the resume wait limit and hand-off limit (S-50).
     case setResumeSettings(ResumeSettings)
+    /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
+    case setHeldSettings(HeldSettings)
     /// Read what the window shows, answered with `.snapshot` (S-77).
     case snapshot
 }
@@ -105,6 +107,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var accountOrder: AccountOrder
     /// Settings → Runs, when a stopped item resumes (S-50).
     public var resumeSettings: ResumeSettings
+    /// Settings → Held results (S-73).
+    public var heldSettings: HeldSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -115,7 +119,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
-        resumeSettings: ResumeSettings = ResumeSettings()
+        resumeSettings: ResumeSettings = ResumeSettings(),
+        heldSettings: HeldSettings = HeldSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -136,6 +141,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.outcomeSettings = outcomeSettings
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
+        self.heldSettings = heldSettings
     }
 }
 

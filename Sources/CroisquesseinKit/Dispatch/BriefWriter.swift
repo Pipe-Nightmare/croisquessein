@@ -94,22 +94,30 @@ public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
 
 /// Writes an item's worker brief (SPEC.md, Work model → Unattended dispatch): its class's prompt
 /// template filled with the item, then the previous receipt's traps for the same repository,
-/// unedited (S-21 keeps them). Croisquessein writes every word; nothing here asks a model.
+/// unedited (S-21 keeps them), then the held instruction (S-73). Croisquessein writes every word;
+/// nothing here asks a model.
 public struct BriefWriter: Sendable {
     public let settings: PromptSettings
+    /// Settings → Held results: the instruction to commit a tracker-only change and stop with
+    /// outcome held (S-73). Empty adds nothing.
+    public let held: HeldSettings
 
-    public init(settings: PromptSettings) {
+    public init(settings: PromptSettings, held: HeldSettings = HeldSettings(instruction: "")) {
         self.settings = settings
+        self.held = held
     }
 
     /// The brief for `item`: its class's template with every placeholder filled, then, when
-    /// `traps` holds any, a blank line and the traps exactly as the receipt had them. A class with
-    /// no template is refused, never guessed.
+    /// `traps` holds any, a blank line and the traps exactly as the receipt had them, then, when
+    /// the held instruction is set, a blank line and the instruction. A class with no template is
+    /// refused, never guessed.
     public func brief(for item: QueueItem, traps: String) throws(BriefRefusal) -> String {
         guard let template = settings.template(for: item.itemClass) else { throw .noTemplate(item.itemClass) }
-        let filled = Self.fill(template, with: item)
-        guard !traps.isEmpty else { return filled }
-        return (filled.hasSuffix("\n") ? filled : filled + "\n") + "\n" + traps
+        var brief = Self.fill(template, with: item)
+        for part in [traps, held.briefInstruction ?? ""] where !part.isEmpty {
+            brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part
+        }
+        return brief
     }
 
     /// `template` with each placeholder replaced by `item`'s field, in one pass, so a field whose

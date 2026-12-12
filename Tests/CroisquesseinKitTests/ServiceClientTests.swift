@@ -24,6 +24,7 @@ import Testing
         .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
+        .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
         .snapshot,
     ]
 
@@ -86,6 +87,7 @@ import Testing
             case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
+            case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
             }
         }
         #expect(await client.connections == 1)

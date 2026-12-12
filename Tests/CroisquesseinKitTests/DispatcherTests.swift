@@ -109,8 +109,9 @@ private struct Bench {
         #expect(started.worktree.baseCommit == (try await bench.repo.head(of: bench.repo.clone)))
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("README.md").path))
         #expect(try await bench.store.liveWorktree(item: "S-34", repository: bench.repo.clone.path) == started.worktree)
-        // The brief, given as the prompt and filed in the run folder.
-        let brief = "Run /do-slice S-34 (An item dropped on an account starts there). The brief is SLICES.md#s-34."
+        // The brief, given as the prompt and filed in the run folder, ending with the held instruction (S-73).
+        let brief = "Run /do-slice S-34 (An item dropped on an account starts there). The brief is SLICES.md#s-34.\n\n"
+            + HeldSettings.defaultInstruction
         #expect(started.brief == brief)
         #expect(started.request.prompt == brief)
         #expect(started.briefFile.path == bench.runFolder.url.path + "/S-34/brief-1.md")
@@ -129,7 +130,8 @@ private struct Bench {
         #expect(started.decision.line.hasSuffix("→ Codex, chosen by hand"))
         #expect(started.decision == Decision(
             at: noon, run: "run-20261210T120000Z", item: "S-34", repository: "example/alpha", account: .codex,
-            reason: "chosen by hand"))
+            reason: "chosen by hand", inputs: started.decision.inputs))
+        #expect(started.decision.inputs?.mode == .byHand)
         #expect(try await bench.store.decisions() == [started.decision])
         #expect(try DecisionLog.read(runFolder: bench.runFolder.url) == [started.decision])
         let line = try String(contentsOf: bench.runFolder.url.appendingPathComponent("decisions.jsonl"), encoding: .utf8)
@@ -268,7 +270,8 @@ private struct Bench {
         #expect(started.branch == "croisquessein/S-14")
         #expect(started.briefFile == "run-20261210T120000Z/S-14/brief-1.md")
         #expect(started.brief
-            == "Run /do-slice S-14 (The watcher snapshots every few minutes) in example/alpha. The brief is SLICES.md#s-14.")
+            == "Run /do-slice S-14 (The watcher snapshots every few minutes) in example/alpha. The brief is SLICES.md#s-14."
+            + "\n\n" + HeldSettings.defaultInstruction)
         #expect(started.prompt?.contains("/worktrees/repository-S-14\n") == true, "\(started.prompt ?? "")")
         #expect(started.prompt?.contains(started.brief ?? "-") == true)
         #expect(started.decision == "S-14 → Codex, chosen by hand")

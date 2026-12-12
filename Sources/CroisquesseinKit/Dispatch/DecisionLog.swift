@@ -2,9 +2,11 @@ import Foundation
 
 /// One decision of the dispatcher, with its reason (SPEC.md, Work model → Decision log). Its line
 /// reads like SPEC's example, `S-14 → Codex, tier 1, …`: here, for an item dropped on an account,
-/// `S-14 → Codex, chosen by hand`. The reason is kept verbatim; nothing rewrites it.
+/// `S-14 → Codex, chosen by hand`. The reason is kept verbatim; nothing rewrites it. Each decision
+/// carries what it was made from (S-75); one stored before S-75 reads "inputs not recorded".
 public struct Decision: Codable, Equatable, Sendable {
-    /// What was decided. S-34 records dispatches; S-37 adds the rest; S-42 adds its own.
+    /// What was decided. S-34 records dispatches; S-37 adds the rest; an unattended run (S-42) adds
+    /// its outcomes, hand-offs and stop (B-02).
     public enum Kind: String, Codable, Sendable {
         /// The item was sent to `account`.
         case dispatch
@@ -15,6 +17,12 @@ public struct Decision: Codable, Equatable, Sendable {
         /// The item was parked, or unparked, by hand (S-37).
         case park
         case unpark
+        /// The step an unattended run took on an item's outcome (S-41): `landed → closed (…)`.
+        case outcome
+        /// The resume policy handed a stopped item off to `account` (S-50).
+        case resume
+        /// The unattended run stopped; the decision's item is the run's name.
+        case stop
     }
 
     public var at: Date
@@ -27,10 +35,12 @@ public struct Decision: Codable, Equatable, Sendable {
     /// The account the item went to; nil for a decision that sent it nowhere.
     public var account: Provider?
     public var reason: String
+    /// What the decision was made from (S-75), or nil for one stored before it was recorded.
+    public var inputs: DecisionInputs?
 
     public init(
         at: Date, run: String, item: String, repository: String, kind: Kind = .dispatch, account: Provider?,
-        reason: String
+        reason: String, inputs: DecisionInputs? = nil
     ) {
         self.at = at
         self.run = run
@@ -39,6 +49,13 @@ public struct Decision: Codable, Equatable, Sendable {
         self.kind = kind
         self.account = account
         self.reason = reason
+        self.inputs = inputs
+    }
+
+    /// Whether the decision's inputs were recorded: "inputs recorded", or "inputs not recorded"
+    /// for a decision stored before S-75.
+    public var inputsNote: String {
+        inputs == nil ? DecisionInputs.notRecorded : "inputs recorded"
     }
 
     /// `S-14 → Codex, chosen by hand`, or `S-14: <reason>` when it went to no account.
@@ -48,7 +65,7 @@ public struct Decision: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case at, run, item, repository, kind, account, reason, line
+        case at, run, item, repository, kind, account, reason, line, inputs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -60,9 +77,16 @@ public struct Decision: Codable, Equatable, Sendable {
         kind = try container.decode(Kind.self, forKey: .kind)
         account = try container.decodeIfPresent(Provider.self, forKey: .account)
         reason = try container.decode(String.self, forKey: .reason)
+        // A decision without inputs is written as the text "inputs not recorded", or not at all.
+        if (try? container.decode(String.self, forKey: .inputs)) != nil {
+            inputs = nil
+        } else {
+            inputs = try container.decodeIfPresent(DecisionInputs.self, forKey: .inputs)
+        }
     }
 
     /// Encodes `line` too, so the run folder's file reads without the code; decoding works it out.
+    /// A decision without inputs writes `"inputs": "inputs not recorded"`.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(at, forKey: .at)
@@ -73,6 +97,11 @@ public struct Decision: Codable, Equatable, Sendable {
         try container.encodeIfPresent(account, forKey: .account)
         try container.encode(reason, forKey: .reason)
         try container.encode(line, forKey: .line)
+        if let inputs {
+            try container.encode(inputs, forKey: .inputs)
+        } else {
+            try container.encode(DecisionInputs.notRecorded, forKey: .inputs)
+        }
     }
 }
 
@@ -96,11 +125,13 @@ public struct DecisionLog: Sendable {
     public var file: URL { runFolder.url.appendingPathComponent(Self.fileName) }
 
     /// Stores `decision`, then appends it to the run folder's file. Its time is kept to the
-    /// whole second, as the store holds it, so the returned, stored and filed decisions are equal.
+    /// whole second, as the store holds it, and its inputs as they read back from their record, so
+    /// the returned, stored and filed decisions are equal.
     @discardableResult
     public func record(_ decision: Decision) async throws -> Decision {
         var kept = decision
         kept.at = Date(timeIntervalSince1970: decision.at.timeIntervalSince1970.rounded(.down))
+        kept.inputs = try decision.inputs.map { try DecisionInputs.decoded($0.encoded()) }
         try await store.recordDecision(kept)
         try FileManager.default.createDirectory(at: runFolder.url, withIntermediateDirectories: true)
         let line = try Self.encoded(kept) + Data("\n".utf8)
@@ -135,34 +166,41 @@ public struct DecisionLog: Sendable {
 // MARK: - Store
 
 extension Store {
-    /// Stores one decision.
+    /// Stores one decision, with its inputs as JSON (S-75).
     public func recordDecision(_ decision: Decision) throws {
+        let inputs: SQLValue = try decision.inputs.map { .text(String(decoding: try $0.encoded(), as: UTF8.self)) } ?? .null
         try open().query(
-            "INSERT INTO decisions (at, run, item, repository, kind, account, reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            """
+            INSERT INTO decisions (at, run, item, repository, kind, account, reason, inputs)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
             [
                 .integer(Int64(decision.at.timeIntervalSince1970.rounded(.down))), .text(decision.run), .text(decision.item),
                 .text(decision.repository), .text(decision.kind.rawValue),
-                decision.account.map { .text($0.rawValue) } ?? .null, .text(decision.reason),
+                decision.account.map { .text($0.rawValue) } ?? .null, .text(decision.reason), inputs,
             ])
     }
 
-    /// Every stored decision, oldest first, or only `item`'s.
+    /// Every stored decision, oldest first, or only `item`'s. A row stored before S-75 has no
+    /// inputs and reads "inputs not recorded"; so does one whose inputs no longer decode.
     public func decisions(item: String? = nil) throws -> [Decision] {
-        let select = "SELECT at, run, item, repository, kind, account, reason FROM decisions"
+        let select = "SELECT at, run, item, repository, kind, account, reason, inputs FROM decisions"
         let rows = if let item {
             try open().query(select + " WHERE item = ? ORDER BY at, id", [.text(item)])
         } else {
             try open().query(select + " ORDER BY at, id")
         }
         return rows.compactMap { row in
-            guard row.count == 7, case .integer(let at) = row[0], case .text(let run) = row[1],
+            guard row.count == 8, case .integer(let at) = row[0], case .text(let run) = row[1],
                   case .text(let item) = row[2], case .text(let repository) = row[3], case .text(let kindName) = row[4],
                   let kind = Decision.Kind(rawValue: kindName), case .text(let reason) = row[6] else { return nil }
             var account: Provider?
             if case .text(let name) = row[5] { account = Provider(rawValue: name) }
+            var inputs: DecisionInputs?
+            if case .text(let json) = row[7] { inputs = try? DecisionInputs.decoded(Data(json.utf8)) }
             return Decision(
                 at: Date(timeIntervalSince1970: TimeInterval(at)), run: run, item: item, repository: repository, kind: kind,
-                account: account, reason: reason)
+                account: account, reason: reason, inputs: inputs)
         }
     }
 }

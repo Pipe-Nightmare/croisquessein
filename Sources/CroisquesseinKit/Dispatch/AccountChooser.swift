@@ -100,8 +100,10 @@ public struct AccountPick: Equatable, Sendable {
 /// Picks the account an item goes to (SPEC.md, Unattended dispatch; [D-08](DECISIONS.md)): among
 /// the accounts that may take new work (S-28) and allow the item's tier, the first in the user's
 /// cost order; a tie in the order goes to the account with the larger share of its tightest window
-/// left. With none, the item waits for the earliest reset that frees an account (S-30). Tier rules
-/// are S-48's; until then every account allows every tier unless the caller says otherwise.
+/// left. With none, the item waits for the earliest reset that frees an account (S-30). The tier
+/// rule is the caller's: `Tiers.rule` over each account's `AccountTiers` (S-48), and every tier on
+/// every account when none is given. An account that does not allow the tier is passed over with
+/// "tier n not allowed" and is not waited for.
 public enum AccountChooser {
     /// The tier an item is judged at: its own, or 2 when it has none (SPEC.md, Complexity tiers).
     public static func tier(_ tier: QueueItem.Tier) -> Int {

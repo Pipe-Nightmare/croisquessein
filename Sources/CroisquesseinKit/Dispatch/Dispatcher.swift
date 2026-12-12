@@ -96,6 +96,7 @@ public enum DispatchResult: Sendable {
 /// source. Every reason not to start is found before anything is written, so a refused dispatch
 /// changes nothing and names every reason. Dispatch without an account lets `AccountChooser` pick
 /// one (S-37); a tier changed by hand and a parked item are overrides kept in the store, and logged.
+/// Every logged decision carries the inputs it was made from (S-75), read as the decision read them.
 public struct Dispatcher: Sendable {
     public let store: Store
     public let ledger: Ledger
@@ -131,20 +132,36 @@ public struct Dispatcher: Sendable {
 
     public var log: DecisionLog { DecisionLog(store: store, runFolder: runFolder) }
 
-    /// Dispatches `item` to `account` for `reason`. A refusal starts nothing; a failure after the
-    /// lease is taken (git, the brief's file, the launch) releases it and throws.
+    /// Dispatches `item` to `account` for `reason`, an account named by hand: its decision's inputs
+    /// say "by hand". A refusal starts nothing; a failure after the lease is taken (git, the
+    /// brief's file, the launch) releases it and throws.
     public func dispatch(item original: QueueItem, account: Provider, reason: DispatchReason) async throws -> DispatchResult {
+        try await start(item: original, account: account, reason: reason, chosen: nil)
+    }
+
+    /// Dispatches `item` to `account`. `chosen` is the chooser's judgement of every account and the
+    /// cost order it read, when Dispatch picked the account (S-37), recorded as the decision's
+    /// inputs; nil when it was named by hand, and each account is then read for the record once
+    /// nothing refuses the start.
+    private func start(
+        item original: QueueItem, account: Provider, reason: DispatchReason,
+        chosen: (candidates: [AccountCandidate], order: AccountOrder)?
+    ) async throws -> DispatchResult {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         let item = override.applied(to: original)
         var refusals: [StartRefusal] = override.parked ? [.parked] : []
+        var queueRead: QueueState?
+        var departure: OrderDeparture?
         if let workSource {
             let queue = await workSource.state
+            queueRead = queue
             let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
-            do { _ = try order.departure(dispatching: item.id, in: queue.items, reason: reason.text, at: clock.now) } catch {
+            do { departure = try order.departure(dispatching: item.id, in: queue.items, reason: reason.text, at: clock.now) } catch {
                 refusals.append(.order(error))
             }
         }
-        refusals += await ledger.accountEligibility(for: account).refusals.map(StartRefusal.account)
+        let eligibility = await ledger.accountEligibility(for: account)
+        refusals += eligibility.refusals.map(StartRefusal.account)
         if let lease = try await store.liveLease(item: item.id, repository: item.repository) {
             refusals.append(.leaseHeld(lease))
         }
@@ -152,7 +169,7 @@ public struct Dispatcher: Sendable {
         if checkout == nil { refusals.append(.noCheckout(repository: item.repository)) }
         let adapter = adapters[account]
         if adapter == nil { refusals.append(.noAdapter(account)) }
-        let writer = BriefWriter(settings: try await store.promptSettings())
+        let writer = BriefWriter(settings: try await store.promptSettings(), held: try await store.heldSettings())
         var traps = ""
         if let checkout { traps = try await store.previousTraps(repository: checkout.path) }
         var brief: String?
@@ -160,6 +177,19 @@ public struct Dispatcher: Sendable {
             refusals.append(.brief(error))
         }
         guard refusals.isEmpty, let checkout, let adapter, let brief else { return .refused(refusals) }
+        var candidates = chosen?.candidates ?? []
+        if chosen == nil {
+            for provider in Provider.allCases {
+                let judged = provider == account ? eligibility : await ledger.accountEligibility(for: provider)
+                candidates.append(AccountCandidate(
+                    provider: provider, eligibility: judged,
+                    usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider)))
+            }
+        }
+        let inputs = DecisionInputs(
+            mode: chosen == nil ? .byHand : .automatic, item: ItemInputs(item, override: override),
+            queue: queueRead.map(QueueInputs.init), departure: departure, accounts: candidates.map(AccountInputs.init),
+            settings: await settingsRead(order: chosen?.order))
 
         let lease = ItemLease(
             item: item.id, repository: item.repository, account: account, run: log.run, takenAt: clock.now)
@@ -178,7 +208,7 @@ public struct Dispatcher: Sendable {
             let session = try adapter.launch(request)
             let decision = try await log.record(Decision(
                 at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
-                reason: reason.text))
+                reason: reason.text, inputs: inputs))
             let departure = try? await workSource?.dispatch(item.id, reason: reason.text)
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,
@@ -196,18 +226,28 @@ public struct Dispatcher: Sendable {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         if override.parked { return .refused([.parked]) }
         let item = override.applied(to: original)
-        let pick = try await choose(for: item)
+        let (pick, candidates, order) = try await judge(item)
         guard let account = pick.chosen else {
+            let queue = await workSource?.state
+            let inputs = DecisionInputs(
+                mode: .automatic, item: ItemInputs(item, override: override), queue: queue.map(QueueInputs.init),
+                accounts: candidates.map(AccountInputs.init), settings: await settingsRead(order: order))
             let decision = try await log.record(Decision(
                 at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
-                reason: pick.reason))
+                reason: pick.reason, inputs: inputs))
             return .waiting(decision, pick.wait ?? .noKnownReset)
         }
-        return try await dispatch(item: item, account: account, reason: DispatchReason(pick.reason))
+        return try await start(
+            item: item, account: account, reason: DispatchReason(pick.reason), chosen: (candidates, order))
     }
 
     /// The chooser's pick for `item` now, with its tier override applied, under the stored cost order.
     public func choose(for item: QueueItem) async throws -> AccountPick {
+        try await judge(item).pick
+    }
+
+    /// The chooser's pick for `item`, with every account as it judged them and the cost order it read.
+    private func judge(_ item: QueueItem) async throws -> (pick: AccountPick, candidates: [AccountCandidate], order: AccountOrder) {
         let order = try await store.accountOrder()
         var candidates: [AccountCandidate] = []
         for provider in Provider.allCases {
@@ -215,9 +255,21 @@ public struct Dispatcher: Sendable {
                 provider: provider, eligibility: await ledger.accountEligibility(for: provider),
                 usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider)))
         }
-        return AccountChooser.choose(
+        let pick = AccountChooser.choose(
             tier: AccountChooser.tier(item.tier), candidates: candidates, order: order, allowsTier: allowsTier,
             at: clock.now)
+        return (pick, candidates, order)
+    }
+
+    /// The settings a decision read, for its inputs (S-75): each account's rule as the ledger reads
+    /// it (the defaults when the store cannot give them), the cost order (`order` when the chooser
+    /// read it; otherwise the stored one, or the standard order when the store cannot give it, so
+    /// recording never refuses a drop that reads no order) and the tiers each account takes.
+    private func settingsRead(order given: AccountOrder?) async -> SettingsInputs {
+        let rules = (try? await store.accountRules()) ?? AccountRules()
+        let order: AccountOrder
+        if let given { order = given } else { order = (try? await store.accountOrder()) ?? .standard }
+        return SettingsInputs(accountRules: rules, accountOrder: order, tierRules: SettingsInputs.tierRules(allowsTier))
     }
 
     /// The best account now (S-37): the chooser's pick for the first of `items` (the queue's
@@ -242,7 +294,8 @@ public struct Dispatcher: Sendable {
             ItemOverride(tier: tier, parked: override.parked), item: item.id, repository: item.repository, at: clock.now)
         return try await log.record(Decision(
             at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .tierChange, account: nil,
-            reason: "tier changed by hand from \(old) to tier \(tier)"))
+            reason: "tier changed by hand from \(old) to tier \(tier)",
+            inputs: DecisionInputs(mode: .byHand, item: ItemInputs(override.applied(to: item), override: override))))
     }
 
     /// Parks or unparks `item` by hand, stored as an override and logged. A parked item is skipped
@@ -254,7 +307,8 @@ public struct Dispatcher: Sendable {
             ItemOverride(tier: override.tier, parked: parked), item: item.id, repository: item.repository, at: clock.now)
         return try await log.record(Decision(
             at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: parked ? .park : .unpark,
-            account: nil, reason: parked ? "parked by hand" : "unparked by hand"))
+            account: nil, reason: parked ? "parked by hand" : "unparked by hand",
+            inputs: DecisionInputs(mode: .byHand, item: ItemInputs(override.applied(to: item), override: override))))
     }
 
     /// Releases `item`'s lease, once its session has ended and its outcome is acted on (S-41,

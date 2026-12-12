@@ -54,7 +54,8 @@ public struct DecisionEntryModel: Identifiable, Equatable, Sendable {
         account?.displayName ?? DecisionLogStrings.string("decisions.account.none", bundle: bundle)
     }
 
-    /// The kind as a word: "Dispatched", "Waiting", "Tier changed", "Parked", "Unparked".
+    /// The kind as a word: "Dispatched", "Waiting", "Tier changed", "Parked", "Unparked", and an
+    /// unattended run's "Outcome", "Handed off" and "Stopped".
     public func kindText(bundle: Bundle? = nil) -> String {
         DecisionLogStrings.string(Self.kindKey(kind), bundle: bundle)
     }
@@ -72,6 +73,9 @@ public struct DecisionEntryModel: Identifiable, Equatable, Sendable {
         case .tierChange: "decisions.kind.tierChange"
         case .park: "decisions.kind.park"
         case .unpark: "decisions.kind.unpark"
+        case .outcome: "decisions.kind.outcome"
+        case .resume: "decisions.kind.resume"
+        case .stop: "decisions.kind.stop"
         }
     }
 }

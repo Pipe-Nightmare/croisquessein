@@ -942,10 +942,11 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | | |
 | --- | --- |
 | **Order** | Settings → Account order (`dispatch.accountOrder`): each account's place, 1 the cheapest; Codex 1 and Claude Code 2 until the user sets one. Two accounts may share a place |
-| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (every tier until S-48; an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
+| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (`AccountTiers`, [Tiers](#tiers); an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
 | **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
+| **Inputs** | Every decision stores what it was made from (S-75), `DecisionInputs` (`Dispatch/DecisionInputs.swift`), versioned JSON in the `decisions` row's `inputs` column (`M015DecisionInputs`) and under `inputs` in `decisions.jsonl`: `mode` (`automatic` or `by hand`), the item's tier and overrides, the queue's rows in rank order each with `eligible` and its skip reasons, any departure from the order, each account's refusals with its windows' figures, cooldown and next reset, and the settings read (each account's rule, the cost order, each account's tiers). A tier change or park records only the item. A decision stored before S-75 reads `inputs not recorded`. Recording changes no choice |
 | **Best account now** | `Dispatcher.bestAccount(next:)`: the pick for the first of the queue's eligible rows that is not parked, or none; `LedgerState.bestAccount` carries it, and the menu reads `Best account now: Codex` |
 
 A board card's menu (`Board/BoardActions.swift`) offers Dispatch, Change tier, Park and Unpark through the window's
@@ -956,7 +957,27 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatc
 ```
 
 prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
-Codex`, each decision line, and `best account now: Codex`.
+Codex`, each decision line, and `best account now: Codex`; the export's `decisions` carry each decision's `inputs`.
+
+### Tiers
+
+`Dispatch/Tiers.swift` (S-48, [SPEC.md → Complexity tiers](../SPEC.md#complexity-tiers), [D-50](../DECISIONS.md)).
+
+| | |
+| --- | --- |
+| **Allowed tiers** | `AccountTiers` (`Accounts/Account.swift`), stored under `accounts.tiers` as `{"codex": [1], "claude-code": [1, 2, 3]}`. An account it does not name allows every tier, so in version 1 both allow 1 to 3 (SPEC's table). `Tiers.rule` hands it to `Dispatcher` as `allowsTier`, and the chooser passes over an account that does not allow the tier: `Codex passed over: tier 2 not allowed` |
+| **Untiered** | Tier 2: the chooser judges it so, a failure counts at tier 2, and an unattended run gives Dispatch the row as tier 2, so its brief reads `tier 2` |
+| **Failures** | A `failed` outcome (S-41) in an unattended run is a row of `tier_failures` (`M016TierFailures`) at the tier the item ran at. The second at one tier moves the item up one, stored as its tier override (S-37's `item_overrides`) and logged as a tier change: `escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at tier 1: <reason>; failure 2 at tier 1: <reason>`. At tier 3 it is parked instead, with S-23's parks, reason `failed twice at tier 3`, for the inbox (S-51), and logged as a park |
+| **By hand** | `Tiers.dispatchByHand` refuses an account that does not allow the item's tier, `Codex allows tier 1, not tier 2; dispatching it there overrides the tier rule`, starting and logging nothing. With `overridingTierRule` it dispatches, logging `S-14 → Codex, chosen by hand, overriding the tier rule: Codex allows tier 1, not tier 2` |
+
+A scenario's `accountTiers` sets the tiers for its `dispatch` and `unattended` steps:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/tier-escalation.json --export <tmp>/out.json
+```
+
+prints Codex failing `S-921` twice at tier 1, the decision `S-921: escalated from tier 1 to tier 2 after two failures
+at tier 1: …`, then `S-921 → Claude Code, tier 2, …; Codex passed over: tier 2 not allowed` and the item closed.
 ## Outcomes
 
 `Outcomes` (`Sources/CroisquesseinKit/Loop/Outcome.swift`) reads a finished session's outcome from its receipt (S-21's
@@ -1022,9 +1043,10 @@ croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `r
 it re-reads the queue (`WorkSource.itemBoundary()`) and usage (`Ledger.refresh()`), then checks the bound
 (`Loop/RunBound.swift`): `{"items": n}` counts items started, `{"until": "<ISO 8601>"}` is a wall-clock time. The bound
 is checked only at a boundary, so a started item always runs to its end. It then takes the first row the order makes
-eligible (S-40) that it has not taken or passed over this run, that holds no live lease, is not parked by hand (S-37)
-or by a runaway rule (S-23), and whose latest outcome step is none or `failed landing`, and gives it to Dispatch
-(S-37).
+eligible (S-40) that it has not passed over this run, that holds no live lease, is not parked (by hand, S-37, or by a
+runaway rule or a tier-3 escalation, S-23 and S-48), and whose latest outcome is none, a `failed landing` or a
+`failed` outcome, and gives it to Dispatch (S-37) with no tier read as tier 2. A row it has taken this run goes again
+only after one of those two failures. A `failed` outcome counts at the item's tier ([Tiers](#tiers)).
 
 | Dispatch gives | The run |
 |---|---|
@@ -1033,9 +1055,14 @@ or by a runaway rule (S-23), and whose latest outcome step is none or `failed la
 | waiting, with a known reset | Waits until the reset, or the wall-clock bound when that comes first, then goes on |
 | waiting, no known reset | Stops: `no account` |
 
-With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Dispatches and waits are in the
-decision log (`decisions.jsonl`); every item, hand-off, outcome and the stop are in the run folder's `ledger.jsonl`,
-one JSON object per line, with paths relative to the run folder:
+With no row left to take it stops: `nothing eligible` (S-43 turns this into a wait). Every dispatch, wait, hand-off,
+outcome and the stop is in the decision log (`decisions.jsonl`, B-02, [D-53](../DECISIONS.md)): a hand-off is a
+`resume` to the account handed to, `S-901 → Codex, handed off from Claude Code: blocks S-902; …`; each step taken on
+an outcome, the item's and its dependents', is an `outcome` with no account, `S-901: landed → closed (…)`; the resume
+policy holding a stopped item is a `wait` or `park`, `S-901: wait until … (…)`; and the stop is a `stop` whose item is
+the run's name, `run-20261210T120000Z: the bound is reached: 2 of 2 items taken`, its inputs the queue it read last.
+The run's own decisions record the item as judged as their inputs. Every item, hand-off, outcome and the stop are also
+in the run folder's `ledger.jsonl`, one JSON object per line, with paths relative to the run folder:
 
 ```json
 {"accounts":["claude-code","codex"],"at":"2026-12-10T12:20:00Z","brief":"S-901/brief-1.md","exit":"completed","item":"S-901","number":1,"outcomes":["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"],"reason":"origin/master..HEAD counts 0 after a fetch","resumes":["S-901: resume on codex (blocks S-902; …)"],"sessions":["S-901/20261210T120000Z-claude-code","S-901/20261210T120000Z-codex"],"step":"closed"}
@@ -1058,6 +1085,42 @@ prints the two dispatch decisions, `S-901 → Claude Code, …; Codex passed ove
 tightest window left, against 80%` and `S-902 → Codex, …`, then one line per item, `unattended 2 items item 1 S-901 on
 Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
 items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
+
+## Metrics
+
+`MetricsQuery` (`Sources/CroisquesseinKit/Metrics/`) works out each account's figures over 7 and 30 days, and the same
+figures split by the config commit each session ran under (S-55, [SPEC.md → Metrics and config
+versioning](../SPEC.md#metrics-and-config-versioning), [D-54](../DECISIONS.md)). It reads only stored records, never a
+model, and the snapshot's `metrics` carries the result (`MetricsState`).
+
+| Record | Read from |
+| --- | --- |
+| Sessions, their tokens, commit and runaway stop | `sessions` (S-21, S-23) |
+| Completions | each item's `closed` outcome step (S-41) |
+| Hand-offs | `handoffs`, with the account left (S-22) |
+| Escalations | `tier_failures`: the failure that makes an item's second at one tier (S-48) |
+| Tiers | the latest `dispatch` decision's inputs (S-75); untiered, or never dispatched, as tier 2 |
+| Cooldowns | each `inferred` usage figure at 100%, from its time to its reset (S-27) |
+
+A period is the time after now minus its days, up to and including now; a session is in it when it ended in it. Each
+event is put down to the item's latest session that ended at or before it, so to that session's account and commit: a
+completion to the session that closed the item, a hand-off to the session that stopped, an escalation to the second
+failing session. A first attempt is an item's first session, a success when the item closed with no other session.
+Escalation and hand-off rates count items out of the items the account's sessions worked on. A cooldown goes to the
+account's latest session before it began, and only its time inside the period counts, an overlap once. A set of
+figures with fewer than `MetricsQuery.minimumCount` (3) items shows "too few items" for every rate and for tokens per
+completed item; its counts still show. `MetricsQuery.median` is the median later figures share (S-60).
+
+**Doubles.** [`metrics/month.json`](../Tests/Fixtures/metrics/month.json) is a month of records, 29 sessions across
+both accounts and two commits, with the figures worked out by hand in its `notes`. A scenario's `metrics` step stores a
+month file in a fresh store and works out the figures at its `now`:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/metrics.json --export <tmp>/out.json
+```
+
+The export's `metrics` lists both accounts over both periods and per commit; Codex's `b2b2b2b`, with two items, reads
+"too few items".
 
 ## Remote CI queue
 

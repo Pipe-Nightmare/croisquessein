@@ -174,6 +174,8 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(LiveState.filled.isDisjoint(with: named))
         #expect(properties.subtracting(LiveState.filled).subtracting(named) == [], "connected by no slice")
         #expect(LiveState.filled.union(named).subtracting(properties) == [], "not a snapshot property")
-        #expect(LiveState.unconnected == ["ledger": "S-78", "remoteCI": "S-78", "sessions": "S-84"])
+        #expect(LiveState.unconnected == [
+            "ledger": "S-78", "remoteCI": "S-78", "sessions": "S-84", "rules": "S-89", "metrics": "S-91",
+        ])
     }
 }

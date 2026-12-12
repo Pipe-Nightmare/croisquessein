@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-fixture00001"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"I'll read the README first."}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"bash -lc 'cat README.md'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"bash -lc 'cat README.md'","aggregated_output":"# Fixture\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Adding the greeting."}}
+{"type":"item.completed","item":{"id":"item_4","type":"file_change","changes":[{"path":"README.md","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"The tests still fail.\nOutcome: failed: the tests still fail"}}
+{"type":"turn.completed","usage":{"input_tokens":1010,"cached_input_tokens":820,"cache_write_input_tokens":400,"output_tokens":113,"reasoning_output_tokens":24}}

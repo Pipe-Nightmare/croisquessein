@@ -26,6 +26,64 @@ public struct Account: Equatable, Codable, Sendable {
     }
 }
 
+/// The complexity tiers each account may take (SPEC.md, Complexity tiers; S-48): tier 1 goes to any
+/// account, tiers 2 and 3 to Claude Code or Codex, so in version 1 both allow every tier. Kept per
+/// account anyway, so 1.1's accounts plug in with their own. Stored as JSON under `accounts.tiers`,
+/// keyed by provider; an account it does not name allows every tier.
+public struct AccountTiers: Codable, Equatable, Sendable {
+    /// The `settings` key the tiers are stored under.
+    public static let settingKey = "accounts.tiers"
+    /// Every tier there is, 1 to 3.
+    public static let all: Set<Int> = Set(QueueItem.Tier.allowed)
+    /// Both accounts allow every tier: SPEC.md's table for Claude Code and Codex.
+    public static let standard = AccountTiers(allowed: [:])
+
+    /// Each named account's tiers.
+    public var allowed: [Provider: Set<Int>]
+
+    public init(allowed: [Provider: Set<Int>]) {
+        self.allowed = allowed
+    }
+
+    /// The tiers `provider` allows: its own, or every tier when it has none set.
+    public func tiers(_ provider: Provider) -> Set<Int> {
+        allowed[provider] ?? Self.all
+    }
+
+    /// Whether `provider` may take an item of `tier`.
+    public func allows(_ provider: Provider, _ tier: Int) -> Bool {
+        tiers(provider).contains(tier)
+    }
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(_ provider: Provider) { stringValue = provider.rawValue }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    /// `{"codex": [1], "claude-code": [1, 2, 3]}`; an unknown provider and a tier outside 1 to 3
+    /// are ignored.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: Key.self)
+        var allowed: [Provider: Set<Int>] = [:]
+        for provider in Provider.allCases {
+            if let tiers = try container.decodeIfPresent([Int].self, forKey: Key(provider)) {
+                allowed[provider] = Set(tiers).intersection(Self.all)
+            }
+        }
+        self.allowed = allowed
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: Key.self)
+        for provider in Provider.allCases {
+            if let tiers = allowed[provider] { try container.encode(tiers.sorted(), forKey: Key(provider)) }
+        }
+    }
+}
+
 /// Whether the runtime store could be opened, as the menu shows it ("Fail visible").
 public enum StoreStatus: Equatable, Codable, Sendable {
     case open
