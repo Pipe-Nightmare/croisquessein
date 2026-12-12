@@ -26,6 +26,7 @@ import Testing
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
         .snapshot,
+        .setCheckout(repository: "example/alpha", folder: ""), // S-80: an empty folder removes the row
     ]
 
     static func sampleState() -> ServiceState {
@@ -88,6 +89,7 @@ import Testing
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
+            case .setCheckout(let repository, _): #expect(!answer.checkouts.contains { $0.repository == repository })
             }
         }
         #expect(await client.connections == 1)

@@ -47,6 +47,10 @@ public final class MenuBarModel {
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
+    /// Settings → Checkouts as the service last answered (S-80): stored rows, then the queue's repositories with none.
+    public private(set) var checkouts: [Checkout] = []
+    /// Why the service refused the folder last given for each repository, until one is stored (S-80).
+    public private(set) var checkoutRefusals: [String: String] = [:]
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
@@ -137,6 +141,7 @@ public final class MenuBarModel {
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
+            checkouts = answer.checkouts
         }
     }
 
@@ -254,6 +259,30 @@ public final class MenuBarModel {
     public func setHeldSettings(_ settings: HeldSettings) -> Task<Void, Never> {
         heldSettings = settings
         return write(.setHeldSettings(settings)) {}
+    }
+
+    /// Stores `folder` as `repository`'s checkout, or removes it when empty (S-80). The folder is sent once, when
+    /// the user finishes typing it, since the service checks it: a refusal is kept in `checkoutRefusals`, never
+    /// read as the service being unavailable, and the rows are taken from the answer so a warning shows.
+    @discardableResult
+    public func setCheckout(repository: String, folder: String) -> Task<Void, Never> {
+        let previous = lastWrite
+        let client = client
+        let task = Task { @MainActor in
+            await previous?.value
+            do {
+                let answer = try await client.send(.setCheckout(repository: repository, folder: folder))
+                self.apply(answer, settings: false)
+                self.checkouts = answer.checkouts
+                self.checkoutRefusals[repository] = nil
+            } catch ServiceConnectionError.refused(let reason) {
+                self.checkoutRefusals[repository] = reason
+            } catch {
+                self.service = .unavailable(String(describing: error))
+            }
+        }
+        lastWrite = task
+        return task
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

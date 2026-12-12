@@ -866,6 +866,15 @@ The work-source adapter runs a command the user sets that prints one repository'
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
+- **The repository** is named as `owner/name`, and is matched as text against Settings → Checkouts
+  (S-80, `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`), stored as JSON under `workSource.checkouts`:
+  one row of repository and folder each, the folder typed by the user and a `~/` folder resolved against the home.
+  Nothing finds a checkout by its `origin` ([D-42](../DECISIONS.md)). A folder is stored only when it is the top of a
+  main git checkout: a missing folder, a file, a folder that is no checkout or inside one, and a linked worktree (its
+  main checkout named) are refused with the reason. An `origin` whose last two path parts, any `.git` removed, name
+  another repository is stored with a warning giving both, since a mirror or a fork can be right. Settings lists
+  every repository the live queue names with no folder, so the gap shows before a drop is refused. Git only reads
+  the checkout; worktrees go under Settings → Worktrees.
 - **A bad row is refused, the rest kept.** A row missing a required field, with a class outside 0 to 7, a tier
   outside 1 to 3, neither a brief nor a skill, or the id of an earlier row is listed in `refusedItems` with its
   position and the reason (`row 2: 'id' is missing`).

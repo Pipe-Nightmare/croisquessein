@@ -205,7 +205,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-77~~ | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | 2026-12-11 | FOUNDATION |
 | S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
-| S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
+| ~~S-80~~ | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | 2026-12-12 | DISPATCH |
 | S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
 | S-82 | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | | LOOP |
 | S-83 | A drop or Dispatch in the running app starts a real session | A fixture item dispatched through the running agent gets its worktree, its brief and a fake Codex session, its logged decision reads back, and the session ends captured with its lease released after the client has gone | S-78; S-79; S-80; S-81; S-82 | | FOUNDATION |
@@ -1019,36 +1019,6 @@ Terminal can be missing its folder or `node` here; the reason must name what was
 config`. Acceptance note: both real CLIs pass a canary from the installed app.
 
 **Out of scope** Launching work S-83; the account card's Run canary S-89.
-
-### S-80 — Each repository's checkout is set in Settings
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`; `ServiceProtocol.swift`, `RunService.swift`,
-`MenuBarModel.swift` (the setting); new `Sources/CroisquesseinUI/Settings/CheckoutSettingsSection.swift`,
-`Resources/CheckoutSettings.xcstrings` and its line in `SettingsView.swift`; `docs/ADAPTERS.md` (the queue contract's
-repository name); new `Tests/CroisquesseinKitTests/CheckoutSettingsTests.swift`.
-
-**Context** [Work source](SPEC.md#work-source). The queue names a repository as `owner/name`; worktrees are made from a
-local main checkout; nothing maps one to the other, so `Dispatcher`'s resolver has no real answer.
-[D-42](DECISIONS.md) left the setting until something could use it, and S-83 can. Store a list of name and folder as
-JSON under `workSource.checkouts`. The user types the folder: D-42 rejected finding it by matching `origin` URLs, and
-that stands. `origin` is only compared to warn, by its last two path parts with any `.git` removed, since a mirror or a
-fork can be right. Croisquessein never changes the main checkout: worktrees go under S-19's root. Any repository the live queue
-(S-77) names with no folder is listed with an empty field, so the user sees what is missing before a drop is refused.
-
-**Tests** Swift Testing, with `TempRepo`:
-- a stored folder answers for its repository after the store reopens; another repository answers nil;
-- a missing folder, a file and a folder that is no git checkout are each refused with the reason and not stored;
-- a linked worktree is refused, naming its main checkout;
-- a checkout whose `origin` names another repository is stored with a warning giving both names;
-- a path starting `~/` resolves against the given home;
-- a repository in the queue with no folder is listed as missing; strings carry all five locales.
-
-**Demonstrate** `croisquessein-dev service` sets a folder for the fixture repository, boots the agent out, loads it again
-and exports the setting; a folder that is no checkout comes back refused.
-
-**Out of scope** Cloning a repository; using the folder S-83.
 
 ### S-81 — Runaway rules are set in Settings
 
