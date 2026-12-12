@@ -56,7 +56,7 @@ struct NotificationSettingsSection: View {
                 Text(NotifyStrings.string("notify.settings.permission.\(permission.status.rawValue)"))
                     .foregroundStyle(.secondary)
             }
-            NotificationQuietHours(settings: Binding(get: { settings }, set: { value in
+            NotificationTiming(settings: Binding(get: { settings }, set: { value in
                 guard let encoded = try? JSONEncoder().encode(value) else { return }
                 stored = encoded
                 settingsChanged(value)
@@ -70,11 +70,12 @@ struct NotificationSettingsSection: View {
     }
 }
 
-private struct NotificationQuietHours: View {
+private struct NotificationTiming: View {
     @Binding var settings: NotificationSettings
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     var body: some View {
+        hour("notify.settings.morningSummaryTime", key: \.morningSummaryMinute)
         option("notify.settings.quietHours", isOn: $settings.quietHoursEnabled)
         if settings.quietHoursEnabled {
             hour("notify.settings.start", key: \.startMinute)
@@ -154,7 +155,7 @@ struct NotificationSettingsCapture: View {
                 Text(NotifyStrings.string("notify.settings.allow"))
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                NotificationQuietHours(settings: .constant(settings))
+                NotificationTiming(settings: .constant(settings))
             }
             .padding(16)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))

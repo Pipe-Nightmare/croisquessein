@@ -1,6 +1,7 @@
 // `croisquessein-dev run`: run a scenario against the fake CLIs and export what happened. See
 // docs/ADAPTERS.md, Claude Code sessions.
 import CroisquesseinKit
+import CroisquesseinUI
 import Foundation
 
 enum RunCommand {
@@ -39,7 +40,8 @@ enum RunCommand {
         Task {
             do {
                 outcome.export = try await ScenarioRunner().run(
-                    scenarioAt: scenarioFile, runsFolder: exportFile.deletingLastPathComponent().appendingPathComponent("runs"))
+                    scenarioAt: scenarioFile, runsFolder: exportFile.deletingLastPathComponent().appendingPathComponent("runs"),
+                    renderMorningSummary: { summary, zone in MorningSummaryText.body(summary, timeZone: zone) })
             } catch {
                 outcome.error = "\(error)"
             }

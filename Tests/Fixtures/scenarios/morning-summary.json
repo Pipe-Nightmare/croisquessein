@@ -1,0 +1,34 @@
+{
+  "start": "2026-12-12T07:59:59Z",
+  "timeZone": "UTC",
+  "steps": [
+    { "morningSummary": {} },
+    { "advance": 1 },
+    { "morningSummary": {
+        "outcomes": [
+          { "item": "S-01", "outcome": "landed", "step": "closed", "reason": "Verified on master",
+            "repository": "demo", "at": "2026-12-11T19:30:00Z" },
+          { "item": "S-02", "outcome": "deferred", "step": "parked", "reason": "Waiting for D-01",
+            "repository": "demo", "at": "2026-12-12T00:15:00Z" }
+        ],
+        "inbox": { "entries": [
+          { "id": "D-01", "kind": "deferredDecision", "subject": "D-01", "reason": "Choose a default" }
+        ] },
+        "cooldowns": ["codex",
+          { "window": "five-hour", "since": "2026-12-12T06:00:00Z",
+            "until": "2026-12-12T11:00:00Z", "basis": "stated" }
+        ],
+        "sessions": [
+          { "item": "S-01", "account": "claude-code", "startedAt": "2026-12-11T19:00:00Z",
+            "endedAt": "2026-12-11T19:30:00Z", "exit": { "class": "completed" }, "worktree": "fixture",
+            "tokens": { "input": 12, "output": 8, "cacheRead": 1, "cacheWrite": 0 } },
+          { "item": "S-02", "account": "codex", "startedAt": "2026-12-12T00:00:00Z",
+            "endedAt": "2026-12-12T00:15:00Z", "exit": { "class": "completed" }, "worktree": "fixture",
+            "tokens": { "input": 3, "output": 4, "cacheRead": 0, "cacheWrite": 0 } }
+        ]
+    } },
+    { "morningSummary": {} },
+    { "advance": 86400 },
+    { "morningSummary": {} }
+  ]
+}
