@@ -17,6 +17,8 @@ extension Scenario {
             /// The paths, from the repository's root, the worker's one commit changes (S-73's held
             /// results). Absent: `<item>.md`. Empty: the worker commits nothing.
             public var files: [String]?
+            /// A fixture forge sequence for the pull request named in this receipt.
+            public var pullRequest: PullRequestFixture?
 
             public init(
                 item: String, receipt: String, repository: String? = nil, pushed: Bool? = nil, files: [String]? = nil
@@ -27,6 +29,11 @@ extension Scenario {
                 self.pushed = pushed
                 self.files = files
             }
+        }
+
+        public struct PullRequestFixture: Codable, Equatable, Sendable {
+            public var states: [String]
+            public var squash: Bool?
         }
 
         public struct StatusFolder: Codable, Equatable, Sendable {
@@ -41,6 +48,8 @@ extension Scenario {
         public var statusFolders: [String: StatusFolder]?
         /// Settings → Runs' outcome patterns. Absent: the defaults.
         public var settings: OutcomeSettings?
+        /// A fixture script, relative to the scenario file. It never reads live forge state.
+        public var pullRequestCommand: String?
 
         public init(
             receipts: [Receipt], queue: String? = nil, statusFolders: [String: StatusFolder]? = nil,
@@ -67,6 +76,8 @@ extension ScenarioExport {
         public var next: String
         public var reason: String
         public var journey: QueueJourney?
+        public var pullRequestNumber: Int?
+        public var pullRequestStatus: PullRequestStatus?
     }
 }
 
@@ -84,15 +95,17 @@ enum OutcomeScenario {
             if case .success(let reading) = WorkSourceAdapter.parse(text) { queue = reading.items }
         }
         let store = repository.manager.store
+        let settings = step.settings ?? OutcomeSettings()
         let outcomes = Outcomes(
-            store: store, git: repository.git, clock: clock, settings: step.settings ?? OutcomeSettings(),
+            store: store, git: repository.git, clock: clock, settings: settings,
             queueLocations: locations)
         var records: [ScenarioExport.OutcomeStepRecord] = []
         func add(_ actions: [OutcomeAction], receipt: String?) {
             for action in actions {
                 records.append(.init(
                     item: action.item, receipt: action.item == actions.first?.item ? receipt : nil,
-                    outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason, journey: action.journey))
+                    outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason, journey: action.journey,
+                    pullRequestNumber: action.pullRequest?.number, pullRequestStatus: action.pullRequest?.status))
             }
         }
         for worker in step.receipts {
@@ -115,9 +128,17 @@ enum OutcomeScenario {
                 try await repository.git.run(["push", "--quiet", "origin", "HEAD:master"], in: worktree)
             }
             let file = folder.appendingPathComponent(worker.receipt)
+            let receipt = try String(contentsOf: file, encoding: .utf8)
+            if let fixture = worker.pullRequest {
+                guard let number = PullRequestFollow.number(in: settings.read(receipt).detail) else {
+                    throw ScenarioError.unreadable(path: file.path, reason: "the receipt needs a pull request number")
+                }
+                try await stage(fixture, number: number, branch: record.branch, worktree: worktree,
+                                folder: folder, repository: repository)
+            }
             let session = SessionRecord(
                 item: worker.item, account: .claudeCode, startedAt: clock.now, endedAt: clock.now, exit: .completed,
-                receipt: try String(contentsOf: file, encoding: .utf8), worktree: worktree.path,
+                receipt: receipt, worktree: worktree.path,
                 baseCommit: record.baseCommit)
             add(try await outcomes.act(on: session, queue: queue, repository: worker.repository),
                 receipt: file.lastPathComponent)
@@ -125,7 +146,38 @@ enum OutcomeScenario {
         for action in try await outcomes.followQueue() {
             add([action], receipt: nil)
         }
+        if let command = step.pullRequestCommand {
+            let path = folder.appendingPathComponent(command).standardizedFileURL.path
+            let commandLine = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            let adapter = PullRequestCommandAdapter(
+                commandLine: commandLine, runner: SystemProcessRunner(), clock: clock, home: repository.clone)
+            let follower = PullRequestFollower(store: store, git: repository.git, clock: clock, adapter: adapter)
+            for action in try await follower.pollDue() { add([action], receipt: nil) }
+        }
         return (records, try await store.repairItems())
+    }
+
+    private static func stage(
+        _ fixture: Scenario.OutcomesStep.PullRequestFixture, number: Int, branch: String, worktree: URL,
+        folder: URL, repository: ScratchRepository
+    ) async throws {
+        var mergeCommit = ""
+        if fixture.squash == true {
+            try await repository.git.run(["merge", "--quiet", "--squash", branch], in: repository.clone)
+            try await repository.git.run(
+                ["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "Squash pull request #\(number)"],
+                in: repository.clone)
+            try await repository.git.run(["push", "--quiet", "origin", "HEAD:master"], in: repository.clone)
+            mergeCommit = try await repository.git.commit("HEAD", in: repository.clone) ?? ""
+        }
+        let responses = worktree.appendingPathComponent(".pr-status/\(number)", isDirectory: true)
+        try FileManager.default.createDirectory(at: responses, withIntermediateDirectories: true)
+        for (index, name) in fixture.states.enumerated() {
+            let source = folder.appendingPathComponent(name)
+            let json = try String(contentsOf: source, encoding: .utf8)
+                .replacingOccurrences(of: "__MERGE_COMMIT__", with: mergeCommit)
+            try Data(json.utf8).write(to: responses.appendingPathComponent("\(index + 1).json"))
+        }
     }
 }
 

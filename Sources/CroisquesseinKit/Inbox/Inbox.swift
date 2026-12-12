@@ -50,11 +50,12 @@ public struct Inbox: Sendable {
             let kind: InboxItem.Kind
             switch action.step {
             case .heldForAcceptance: kind = .built
+            case .awaitingMerge where action.pullRequest?.needsAutoMerge == true: kind = .awaitingMerge
             case .parked where action.reason.hasPrefix(ResumePolicy.handoffLimitReason + ":"): kind = .handoffLimit
             default: continue
             }
             entries.append(try await entry(for: action.item, kind: kind, at: action.at, reason: action.reason,
-                                           rows: rows))
+                                           rows: rows, repository: action.repository))
         }
         for park in latestParks.values {
             if let outcome = outcomeByItem[park.item], outcome.at > park.parkedAt { continue }
@@ -99,12 +100,12 @@ public struct Inbox: Sendable {
 
     private func entry(
         for item: String, kind: InboxItem.Kind, at: Date, reason: String, rows: [String: QueueItem],
-        park: ParkedItem? = nil
+        park: ParkedItem? = nil, repository: String? = nil
     ) async throws -> InboxItem {
         let proof = try await evidence(for: item, at: at, park: park)
         let row = rows[item]
         return InboxItem(
-            id: "item:\(item)", kind: kind, subject: item, title: row?.title, repository: row?.repository,
+            id: "item:\(item)", kind: kind, subject: item, title: row?.title, repository: row?.repository ?? repository,
             at: at, reason: reason, lastOutput: proof.output, snapshotDiff: proof.diff,
             blockedItems: rows.values.count { $0.waitsOnItems.contains(item) })
     }

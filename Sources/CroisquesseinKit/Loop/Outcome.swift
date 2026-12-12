@@ -7,6 +7,7 @@ import Foundation
 public enum Outcome: String, Codable, CaseIterable, Sendable {
     case landed
     case queued
+    case pullRequest = "pull request"
     /// The only change records tracker state, committed on the branch for one combined landing (S-73).
     case held
     case built
@@ -27,6 +28,9 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
 
     public var landed: String
     public var queued: String
+    public var pullRequest: String
+    /// The read-only command prefix; the follower appends the pull request number.
+    public var pullRequestStatusCommand: String
     /// S-73's held outcome.
     public var held: String
     public var built: String
@@ -40,6 +44,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     public init(
         landed: String = OutcomeSettings.defaultPatterns(.landed),
         queued: String = OutcomeSettings.defaultPatterns(.queued),
+        pullRequest: String = OutcomeSettings.defaultPatterns(.pullRequest),
+        pullRequestStatusCommand: String = "",
         held: String = OutcomeSettings.defaultPatterns(.held),
         built: String = OutcomeSettings.defaultPatterns(.built),
         blocked: String = OutcomeSettings.defaultPatterns(.blocked),
@@ -50,6 +56,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     ) {
         self.landed = landed
         self.queued = queued
+        self.pullRequest = pullRequest
+        self.pullRequestStatusCommand = pullRequestStatusCommand
         self.held = held
         self.built = built
         self.blocked = blocked
@@ -61,6 +69,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case landed, queued, held, built, blocked, deferred, escalated, failed, mergeQueueCommand
+        case pullRequest, pullRequestStatusCommand
     }
 
     /// Settings stored before a field existed read it as its default.
@@ -71,6 +80,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         }
         landed = try patterns(.landed, .landed)
         queued = try patterns(.queued, .queued)
+        pullRequest = try patterns(.pullRequest, .pullRequest)
+        pullRequestStatusCommand = try container.decodeIfPresent(String.self, forKey: .pullRequestStatusCommand) ?? ""
         held = try patterns(.held, .held)
         built = try patterns(.built, .built)
         blocked = try patterns(.blocked, .blocked)
@@ -85,6 +96,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         switch outcome {
         case .landed: \.landed
         case .queued: \.queued
+        case .pullRequest: \.pullRequest
         case .held: \.held
         case .built: \.built
         case .blocked: \.blocked
@@ -206,6 +218,8 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         case landingRefused = "landing refused"
         /// Queued: followed through the Lockkeeper status file.
         case followingQueue = "following the merge queue"
+        /// A worker left a pull request. Poll the forge without reserving a worker.
+        case awaitingMerge = "awaiting merge"
         /// Rejected by the merge queue: a repair item holds the branch, blocker and log.
         case repair
         /// Held (S-73): only tracker files change; the branch and its commits are kept for one
@@ -243,12 +257,13 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     public var repository: String?
     /// The last current observation of the item's branch.
     public var journey: QueueJourney?
+    public var pullRequest: PullRequestFollow?
     public var at: Date
 
     public init(
         item: String, outcome: Outcome?, exit: String? = nil, step: Step, reason: String, branch: String? = nil,
         decision: String? = nil, cause: String? = nil, repair: RepairItem? = nil,
-        repository: String? = nil, journey: QueueJourney? = nil, at: Date
+        repository: String? = nil, journey: QueueJourney? = nil, pullRequest: PullRequestFollow? = nil, at: Date
     ) {
         self.item = item
         self.outcome = outcome
@@ -261,6 +276,7 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         self.repair = repair
         self.repository = repository
         self.journey = journey
+        self.pullRequest = pullRequest
         self.at = at
     }
 
@@ -341,6 +357,19 @@ public struct Outcomes: Sendable {
                 reason: repository.flatMap { queueLocations[$0] } == nil
                     ? "not followed: not on Lockkeeper" : "waiting for Lockkeeper status",
                 branch: branch, repository: repository, at: now)]
+        case .pullRequest?:
+            if let number = PullRequestFollow.number(in: reading.detail) {
+                let follow = PullRequestFollow(number: number, worktree: worktree.path, nextPollAt: now)
+                actions = [OutcomeAction(
+                    item: item, outcome: .pullRequest, step: .awaitingMerge,
+                    reason: "waiting for pull request #\(number)", branch: branch, repository: repository,
+                    pullRequest: follow, at: now)]
+            } else {
+                actions = [OutcomeAction(
+                    item: item, outcome: .pullRequest, step: .parked,
+                    reason: "the receipt names no valid pull request number", branch: branch,
+                    repository: repository, at: now)]
+            }
         case .held?:
             actions = [try await HeldResults(store: store, git: git, settings: held)
                 .hold(item, worktree: worktree, branch: branch, at: now)]

@@ -1091,6 +1091,50 @@ The scenario closes S-921 from the status file, makes one repair for S-903 with 
 and records S-922 in the `run` stage of `batch-1`. Its expired follow-up leaves the previous journey in place.
 The export includes these journeys and repairs.
 
+### Pull request status
+
+A receipt identifies the request on its outcome line, for example `Outcome: pull request #12`.
+Settings → Pull request landings stores the read-only status command in `runs.outcomes`. Set it to a wrapper
+such as `pr-status`. Croisquessein uses the same shell environment and 60-second process limit as the work-source
+commands. It runs the prefix in the item's worktree, appending the positive pull request number as one argument.
+The wrapper owns its authentication and prints one JSON object:
+
+```json
+{
+  "state": "open",
+  "mergeCommit": null,
+  "autoMerge": true,
+  "mergeState": "blocked",
+  "checks": [
+    {
+      "name": "test",
+      "state": "running",
+      "queuedAt": "2026-12-12T10:00:00Z",
+      "startedAt": "2026-12-12T10:01:00Z",
+      "logURL": "https://forge.example.invalid/checks/12"
+    }
+  ]
+}
+```
+
+`state` is `open`, `merged`, or `closed`. For a merged request, `mergeCommit` is the full commit ID
+to verify. `mergeState` is `clean`, `behind`, `blocked`, `dirty`, or `unknown`.
+Check state is `queued`, `running`, `passed`, `failed`, `cancelled`, `skipped`, or `unknown`.
+Check times are UTC ISO 8601. Times, the log URL and the merge commit may be omitted when unavailable.
+
+The worker returns before the first status check. The item waits for merge without holding its account or a worker slot.
+An active run checks due requests every three minutes on its clock. A request with auto-merge disabled appears in the
+Inbox until auto-merge is set or the request resolves. A failed check produces a repair item with the branch, the check
+names and the first failed check's log. A closed, unmerged request counts as one failed landing. A merged report closes
+only when a fresh fetch of the bare target branch shows its merge commit is an ancestor of `origin/master`.
+A nonzero exit, unreadable response or unconfirmed commit leaves the item waiting with the reason.
+
+The [pull request landing scenario](../Tests/Fixtures/scenarios/pr-landing.json) uses
+[`pr-status`](../Tests/Fixtures/bin/pr-status) and a local bare Git origin. The fixture command reads
+`.pr-status/<number>/1.json`, then `2.json` and so on, repeating the last available response. A matching
+`.error` file makes the command print its contents to standard error and exit nonzero. The scenario export
+includes the reported statuses, the confirmed squash merge, the failed landing, the repair and the request still waiting.
+
 ### Unattended run
 
 `UnattendedRun` (`Loop/RunLoop.swift`, S-42) works the queue to a bound, one worker at a time. At each item boundary

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Read the numbered PR's next response out of this fixture checkout. Repeat the final response.
+set -eu
+case "${1:-}" in ''|*[!0-9]*) exit 64 ;; esac
+directory=".pr-status/$1"
+index=1
+if [ -f "$directory/next" ]; then
+    read -r index < "$directory/next"
+fi
+if [ -f "$directory/$((index + 1)).json" ]; then
+    printf '%s\n' "$((index + 1))" > "$directory/next"
+fi
+cat "$directory/$index.json"
+if [ -f "$directory/$index.error" ]; then
+    cat "$directory/$index.error" >&2
+    exit 7
+fi

@@ -207,7 +207,7 @@ public actor UnattendedRun {
         } catch {
             // Already launched sessions keep their own supervision and release their leases.
             // Drain them before reporting an error, so no work is left running behind the caller.
-            while !pool.isEmpty { _ = try? await waitForWorker() }
+            while !pool.isEmpty { _ = try? await waitForWorker(followPullRequests: false) }
             throw error
         }
     }
@@ -245,13 +245,16 @@ public actor UnattendedRun {
             if let completion = pool.popCompletion() { return try await settle(completion) }
             try Task.checkCancellation()
             if terminal != nil || bound.reached(taken: started, at: clock.now) != nil || source == nil {
-                if !pool.isEmpty { return try await waitForWorker() }
+                if !pool.isEmpty { return try await waitForWorker(followPullRequests: false) }
                 if terminal == nil {
                     terminal = bound.reached(taken: started, at: clock.now).map { proposal(.bound, $0) }
                         ?? proposal(.nothingEligible, "no work source is set")
                 }
                 return try await finish(queue, order: order)
             }
+
+            try await pollPullRequests(queue: queue)
+            if terminal != nil { continue }
 
             // Drain workers already started before an upcoming checkpoint. Never start a worker
             // past the item interval or while a newly emptied version needs to be reviewed.
@@ -347,17 +350,21 @@ public actor UnattendedRun {
         waiter?.resume()
     }
 
-    private func waitForWorker() async throws -> RunStep {
+    private func waitForWorker(followPullRequests: Bool = true) async throws -> RunStep {
+        let deadline = followPullRequests ? try await nextPullRequestPoll() : nil
         if let completion = pool.popCompletion() { return try await settle(completion) }
+        let alarm = deadline.map(armPullRequestPoll(at:))
+        defer { alarm?.cancel() }
         await withCheckedContinuation { poolChanged = $0 }
-        guard let completion = pool.popCompletion() else {
-            preconditionFailure("a worker must finish before resuming the run")
-        }
-        return try await settle(completion)
+        if let completion = pool.popCompletion() { return try await settle(completion) }
+        guard let deadline else { preconditionFailure("a worker or pull request poll must wake the run") }
+        return .rechecked(until: deadline, reason: "checking pull request landings")
     }
 
     private func waitForWorkerOrRequest() async throws -> RunStep? {
         let changes = try await store.workerPoolChanges()
+        let alarm = try await nextPullRequestPoll().map(armPullRequestPoll(at:))
+        defer { alarm?.cancel() }
         if let completion = pool.popCompletion() { return try await settle(completion) }
         let observer = Task {
             for await settings in changes where settings.allowThirdWorker {
@@ -370,6 +377,54 @@ public actor UnattendedRun {
         await withCheckedContinuation { poolChanged = $0 }
         guard let completion = pool.popCompletion() else { return nil }
         return try await settle(completion)
+    }
+
+    private func armPullRequestPoll(at deadline: Date) -> Task<Void, Never> {
+        Task { [weak self, clock] in
+            do {
+                try await clock.sleep(until: deadline)
+                try Task.checkCancellation()
+                await self?.wakePool()
+            } catch { return }
+        }
+    }
+
+    private func pullRequestFollower(command: String) -> PullRequestFollower {
+        PullRequestFollower(
+            store: store, git: git, clock: clock,
+            adapter: PullRequestCommandAdapter(commandLine: command, runner: runner, clock: clock, home: home))
+    }
+
+    private func nextPullRequestPoll(includeRequestsNeedingAutoMerge: Bool = true) async throws -> Date? {
+        let settings = try await store.outcomeSettings()
+        guard !settings.pullRequestStatusCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let follower = pullRequestFollower(command: settings.pullRequestStatusCommand)
+        guard let date = try await follower.nextPoll(includeRequestsNeedingAutoMerge: includeRequestsNeedingAutoMerge) else {
+            return nil
+        }
+        if case .until(let deadline) = bound { return min(date, deadline) }
+        return date
+    }
+
+    private func pollPullRequests(queue: QueueState) async throws {
+        let settings = try await store.outcomeSettings()
+        let follower = pullRequestFollower(command: settings.pullRequestStatusCommand)
+        for action in try await follower.pollDue() {
+            let row = queue.items.first { $0.id == action.item }
+            var inputs = ItemInputs(id: action.item, tier: nil)
+            if let row {
+                let manual = try await store.itemOverride(item: row.id, repository: row.repository)
+                inputs = ItemInputs(manual.applied(to: Tiers.judged(row)), override: manual)
+            }
+            try runFolder.append(RunLedgerEntry(at: action.at, item: action.item, step: action.step.rawValue, reason: action.reason))
+            try await log.record(Decision(
+                at: action.at, run: run, item: action.item, repository: action.repository ?? row?.repository ?? "",
+                kind: .outcome, account: nil, reason: "\(action.outcomeName) → \(action.step.rawValue) (\(action.reason))",
+                inputs: DecisionInputs(mode: .automatic, item: inputs)))
+            if terminal == nil, let (kind, reason) = conditions.afterLanding(action) {
+                terminal = proposal(kind, reason)
+            }
+        }
     }
 
     private func settle(_ completion: WorkerPool.Completion) async throws -> RunStep {
@@ -395,7 +450,8 @@ public actor UnattendedRun {
         try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "waiting", reason: decision.reason))
         // Wait for the reset, or only to the wall-clock bound when it comes first.
         var wake = until
-        if case .until(let deadline) = bound, deadline < until { wake = deadline }
+        if case .until(let deadline) = bound { wake = min(wake, deadline) }
+        if let poll = try await nextPullRequestPoll() { wake = min(wake, poll) }
         try await sleep(wake)
         return .waited(item: row.id, until: wake)
     }
@@ -406,11 +462,14 @@ public actor UnattendedRun {
     private func nothingToTake(_ queue: QueueState, order: OrderDecision) async throws -> RunStep {
         let waiting = NothingEligible.waiting(in: order)
         let rows = waiting.map(\.description).joined(separator: "; ")
-        if let recheck = nothingEligible.recheck(at: clock.now, waiting: waiting, settings: try await store.runStopSettings()) {
+        let rulingRecheck = nothingEligible.recheck(at: clock.now, waiting: waiting, settings: try await store.runStopSettings())
+        let pullRequestRecheck = try await nextPullRequestPoll(includeRequestsNeedingAutoMerge: false)
+        if let recheck = [rulingRecheck, pullRequestRecheck].compactMap({ $0 }).min() {
             if let step = try await milestone(queue, order: order) { return step }
             var wake = recheck
             if case .until(let deadline) = bound, deadline < wake { wake = deadline }
-            let reason = "nothing eligible; rechecking at \(ISO8601Text.text(wake)): \(rows)"
+            let detail = recheck == pullRequestRecheck ? "checking pull request landings" : rows
+            let reason = "nothing eligible; rechecking at \(ISO8601Text.text(wake)): \(detail)"
             try runFolder.append(RunLedgerEntry(at: clock.now, item: nil, step: "rechecking", reason: reason))
             try await log.record(Decision(
                 at: clock.now, run: run, item: run, repository: "", kind: .wait, account: nil, reason: reason,
