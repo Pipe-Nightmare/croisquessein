@@ -41,6 +41,12 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         fi
       done
       ;;
+    '#commit '*)
+      # Commits nothing, with this message, on the branch of its working directory, so a claimed
+      # landing has a commit the remote does not hold (S-43).
+      git -c user.name=fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty \
+        --message "${line#'#commit '}" > /dev/null 2>&1
+      ;;
     '#record-prompt')
       # Writes the working directory and the last argument, the prompt, to $HOME/<name>-prompt.txt (S-22).
       prompt=''

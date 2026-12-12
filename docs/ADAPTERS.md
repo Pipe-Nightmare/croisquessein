@@ -867,6 +867,15 @@ The work-source adapter runs a command the user sets that prints one repository'
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
+- **The repository** is named as `owner/name`, and is matched as text against Settings → Checkouts
+  (S-80, `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`), stored as JSON under `workSource.checkouts`:
+  one row of repository and folder each, the folder typed by the user and a `~/` folder resolved against the home.
+  Nothing finds a checkout by its `origin` ([D-42](../DECISIONS.md)). A folder is stored only when it is the top of a
+  main git checkout: a missing folder, a file, a folder that is no checkout or inside one, and a linked worktree (its
+  main checkout named) are refused with the reason. An `origin` whose last two path parts, any `.git` removed, name
+  another repository is stored with a warning giving both, since a mirror or a fork can be right. Settings lists
+  every repository the live queue names with no folder, so the gap shows before a drop is refused. Git only reads
+  the checkout; worktrees go under Settings → Worktrees.
 - **A bad row is refused, the rest kept.** A row missing a required field, with a class outside 0 to 7, a tier
   outside 1 to 3, neither a brief nor a skill, or the id of an earlier row is listed in `refusedItems` with its
   position and the reason (`row 2: 'id' is missing`).
@@ -1086,6 +1095,23 @@ prints the two dispatch decisions, `S-901 → Claude Code, …; Codex passed ove
 tightest window left, against 80%` and `S-902 → Codex, …`, then one line per item, `unattended 2 items item 1 S-901 on
 Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
 items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
+
+**Watched sessions (S-82).** `ItemWorker` (`Loop/ItemWorker.swift`) takes each item the run dispatches to its end, and
+S-83 runs a hand-dispatched item through it too. Every session it starts or resumes runs under `RunawayMonitor` with
+the stored runaway settings and the lease status command, is snapshotted at each interval and is captured once, by the
+monitor, on exit. A session a rule stops is parked by the monitor: the item's `step` is `park`, its `reason` the rule
+and what it saw, a `park` decision is logged, its outcome is not acted on, and the run takes the next item. The lease is
+released on every way out, a thrown error's included.
+`Tests/Fixtures/scenarios/unattended-runaway.json` runs the loop with Claude Code replaying `runaway-repeat.jsonl`: the
+export shows S-901 parked by the repetition rule and S-902 taken on Codex and closed.
+
+**Stop conditions (S-43, [D-59](../DECISIONS.md)).** Beside its bound, a run stops after an item whose receipt holds a
+hard-ask line (`Hard ask:` by default; `RunStopSettings` under `runs.stops`), after two items in a row whose own
+outcome is `escalated`, and when the same item's landing fails twice. With nothing eligible while a row waits on a
+ruling, it logs a `wait` under the run's name, rechecks every 30 minutes (kept within 30 to 60) and stops after 12
+hours; with nothing eligible and no such row it stops at once. The `stop-nothing-eligible`, `stop-escalations`,
+`stop-landing-twice` and `stop-hard-ask` scenarios each end with their stop reason; `stop-landing-twice` uses the fake
+CLI's `#commit` directive so the claimed landing has a commit the remote does not hold.
 
 ## Metrics
 

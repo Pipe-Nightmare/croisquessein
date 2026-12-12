@@ -10,6 +10,8 @@ replayed against new settings. No slice releases, notarises or uploads anything.
 contradicts it. Roadmap: [`ROADMAP.md`](ROADMAP.md); feature coverage: [`ROADMAP-LINKS.md`](ROADMAP-LINKS.md);
 ownership, order and the slices ready now: [`LANES.md`](LANES.md).
 
+The v1.2.0 cut adds the native clients and Studio connection described in [the spec](SPEC.md#native-remote-control).
+
 Every path below is proposed by the slice that creates it until that slice lands, and binding on the slices after it.
 S-01 lays the shape: one Swift package at the root (`CroisquesseinKit` for the engine, which never imports SwiftUI;
 `CroisquesseinUI` for views; `CroisquesseinTestSupport` for test doubles; the `croisquessein-dev` tool) and a thin app in
@@ -168,7 +170,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
 | ~~S-42~~ | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | 2026-12-11 | LOOP |
-| S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
+| ~~S-43~~ | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | 2026-12-12 | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
@@ -205,9 +207,9 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-77~~ | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | 2026-12-11 | FOUNDATION |
 | S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
-| S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
+| ~~S-80~~ | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | 2026-12-12 | DISPATCH |
 | S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
-| S-82 | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | | LOOP |
+| ~~S-82~~ | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | 2026-12-12 | LOOP |
 | S-83 | A drop or Dispatch in the running app starts a real session | A fixture item dispatched through the running agent gets its worktree, its brief and a fake Codex session, its logged decision reads back, and the session ends captured with its lease released after the client has gone | S-78; S-79; S-80; S-81; S-82 | | FOUNDATION |
 | S-84 | The window shows the sessions the agent is running | While a fake session runs in the agent the state read back gives its item, account, elapsed time, growing tokens, output tail, diffstat and lease, and Stop cleanly ends it | S-35; S-83 | | FOUNDATION |
 | S-85 | Landed and abandoned worktrees are cleared | Once a fixture item is confirmed landed its clean worktree is gone and its branch kept, a dirty one stays with the reason logged, and one past the abandon time is snapshotted and removed | S-84 | | AGENTS |
@@ -223,31 +225,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-95 | Each repository's Lockkeeper status folder is set in Settings | A repository given a key and a folder in Settings → Runs → Merge queues reads back from the relaunched agent, a folder whose file names another key reads "identity mismatch", and the Merge queue command field and its stored value are gone | S-94; D-56 | | LOOP |
 | S-96 | Each queued item's card shows its journey to master | The board capture pair of the journey fixture shows one card queued at position 3, one held, one gating in its batch with the stage and minutes, one landed and one rejected naming its two failing tests, each by symbol and word, and nothing of the runner itself | S-47; S-94 | | INTERFACE |
 | S-97 | A rejected item goes back to a worker with its branch, failing tests and log | In a fixture run an item with a repair item is dispatched again in its own worktree and branch, its brief names the branch, the two failing test ids and the log, and an item still following the merge queue is not dispatched | S-42; S-94 | | LOOP |
-
-### S-43 — An unattended run stops for the right reason
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/StopConditions.swift`; `RunLoop.swift`; new
-`Tests/Fixtures/scenarios/stop-nothing-eligible.json`, `stop-escalations.json`, `stop-landing-twice.json`,
-`stop-hard-ask.json`; new `Tests/CroisquesseinKitTests/StopConditionTests.swift`.
-
-**Context** [Stop conditions](SPEC.md#outcomes): the agreed bound (S-42); nothing eligible, which waits and rechecks
-every 30 to 60 minutes for up to 12 hours when rows wait on a ruling; two consecutive escalations; a landing that
-failed twice (S-41); anything needing a hard ask (money, permanent deletion, publishing, a product ruling with no
-precedent). A hard ask reaches Croisquessein as the worker's outcome (S-41's patterns) or as a queue row needing the
-maintainer; it is never inferred from free text by a model. The recheck interval is a setting within SPEC's range.
-
-**Tests** in `StopConditionTests.swift`, Swift Testing, with `ManualClock`:
-- nothing eligible with rows waiting on a ruling rechecks on its interval and stops after 12 hours, naming the reason;
-- a ruling arriving during the wait makes the row eligible and the run continues;
-- two consecutive escalations stop the run; an escalation, a success and an escalation do not;
-- the same item's landing failing twice stops the run;
-- a hard-ask outcome stops the run at once, naming the item.
-
-**Demonstrate** Scenario runs of the four fixtures: each export ends with its stop reason.
-
-**Out of scope** Notifying about a stop S-53.
 
 ### S-44 — The up-front gate and milestone digests
 
@@ -982,36 +959,6 @@ config`. Acceptance note: both real CLIs pass a canary from the installed app.
 
 **Out of scope** Launching work S-83; the account card's Run canary S-89.
 
-### S-80 — Each repository's checkout is set in Settings
-
-**Feature** F-11 — Manual dispatch.
-
-**Owns** new `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`; `ServiceProtocol.swift`, `RunService.swift`,
-`MenuBarModel.swift` (the setting); new `Sources/CroisquesseinUI/Settings/CheckoutSettingsSection.swift`,
-`Resources/CheckoutSettings.xcstrings` and its line in `SettingsView.swift`; `docs/ADAPTERS.md` (the queue contract's
-repository name); new `Tests/CroisquesseinKitTests/CheckoutSettingsTests.swift`.
-
-**Context** [Work source](SPEC.md#work-source). The queue names a repository as `owner/name`; worktrees are made from a
-local main checkout; nothing maps one to the other, so `Dispatcher`'s resolver has no real answer.
-[D-42](DECISIONS.md) left the setting until something could use it, and S-83 can. Store a list of name and folder as
-JSON under `workSource.checkouts`. The user types the folder: D-42 rejected finding it by matching `origin` URLs, and
-that stands. `origin` is only compared to warn, by its last two path parts with any `.git` removed, since a mirror or a
-fork can be right. Croisquessein never changes the main checkout: worktrees go under S-19's root. Any repository the live queue
-(S-77) names with no folder is listed with an empty field, so the user sees what is missing before a drop is refused.
-
-**Tests** Swift Testing, with `TempRepo`:
-- a stored folder answers for its repository after the store reopens; another repository answers nil;
-- a missing folder, a file and a folder that is no git checkout are each refused with the reason and not stored;
-- a linked worktree is refused, naming its main checkout;
-- a checkout whose `origin` names another repository is stored with a warning giving both names;
-- a path starting `~/` resolves against the given home;
-- a repository in the queue with no folder is listed as missing; strings carry all five locales.
-
-**Demonstrate** `croisquessein-dev service` sets a folder for the fixture repository, boots the agent out, loads it again
-and exports the setting; a folder that is no checkout comes back refused.
-
-**Out of scope** Cloning a repository; using the folder S-83.
-
 ### S-81 — Runaway rules are set in Settings
 
 **Feature** F-08 — Runaway detection and environment.
@@ -1040,36 +987,6 @@ when unset, never an invented default.
 exports the settings; a burn multiple of 0 comes back refused.
 
 **Out of scope** Running sessions under the rules S-82; the per-account limits S-57.
-
-### S-82 — The run loop watches every session it starts
-
-**Feature** F-08 — Runaway detection and environment; F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/ItemWorker.swift` (`UnattendedRun`'s private `work`, moved out);
-`Loop/RunLoop.swift`; new `Tests/Fixtures/scenarios/unattended-runaway.json`; new
-`Tests/CroisquesseinKitTests/ItemWorkerTests.swift`; `RunLoopTests.swift`.
-
-**Context** [Runaway detection](SPEC.md#safety), [Execution](SPEC.md#execution-checkpoints-and-hand-off). S-23 and S-24
-built the rules and S-42 landed without them, so **no session the loop starts is watched or snapshotted while it
-runs** ([D-51](DECISIONS.md), Consequences). `ItemWorker` takes a `Dispatched` item to its end: supervise under
-`RunawayMonitor` with the stored settings, resume at a limit (S-22, S-50), act on the outcome (S-41), release the
-lease. It is a type of its own because S-83 runs a hand-dispatched item through the same code. The traps: the
-supervision reads the session's events itself, so nothing else may, and it captures the exit itself, so capturing
-again would store the session twice. A resumed session is supervised too. A runaway stop is parked by the monitor and
-never reaches S-41's outcomes. The lease is released on every way out, thrown errors included.
-
-**Tests** Swift Testing, with `ManualClock` and the fake CLIs:
-- a session repeating a call is stopped, parked with the rule and released, and the run takes the next item;
-- a session that goes quiet while the fixture lease is waited on keeps running;
-- an interval snapshot exists while a session of two intervals is still running;
-- a session resumed on the other account is supervised there;
-- each session is stored once; a failure after launch still releases the lease;
-- S-42's own run tests pass unchanged.
-
-**Demonstrate** A scenario run of `unattended-runaway`: the export shows the first item parked with its rule and the
-second taken.
-
-**Out of scope** Running it in the agent S-83; two workers S-46.
 
 ### S-83 — A drop or Dispatch in the running app starts a real session
 
@@ -1532,6 +1449,247 @@ file naming the failing tests, and the item closed once the fixture file says la
 **Out of scope** Following the item between runs S-92; a stalled pull request S-68.
 
 ---
+
+## v1.2.0 — Native remote control
+
+The existing Mac app and an iPad client show one Studio's work. The authenticated
+connection comes first, then the live Board and the shared iPad view, then the views and
+controls in [the spec](SPEC.md#native-remote-control). [Lane order](LANES.md#native-remote-control)
+leaves the earlier milestones in place.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+| S-98 | The Mac connects to the Studio | The Mac app's remote mode names the authenticated agent while the host app window is closed | S-59 | | REMOTE-HOST |
+| S-99 | The Mac Board shows the Studio's queue | A fixture row appears in the existing Board and its last update is marked stale when the link drops | S-77; S-98 | | REMOTE-MAC |
+| S-100 | The iPad opens the Studio's Board | The iPad app shows the same fixture queue as the Mac in a touch layout | S-99 | | REMOTE-IPAD |
+| S-101 | Both Boards show recent outcomes | A worker's reported landing changes to confirmed only when the Studio verifies it | S-92; S-96; S-100 | | REMOTE-BOARD |
+| S-102 | Both clients show live Studio sessions | The same running session appears with its lease state and counters on Mac and iPad | S-84; S-100 | | REMOTE-SESSIONS |
+| S-103 | Both clients show Studio account capacity | Mac and iPad show the Studio's usage windows, source, reset and pause state for each account | S-78; S-84; S-100 | | REMOTE-ACCOUNTS |
+| S-104 | Either client pauses or resumes new account work | Pausing a Studio account from a client makes it ineligible for the next item while its current session continues | S-83; S-103 | | REMOTE-HOST |
+| S-105 | Either client stops one Studio session cleanly | Stop on a client ends that exact fixture session through the Studio's existing cleanup path | S-101; S-102; S-104 | | REMOTE-HOST |
+
+### S-98 — The Mac connects to the Studio
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `App/CroisquesseinAgent/main.swift`, `App/Croisquessein/CroisquesseinApp.swift`,
+`Package.swift`, new `Sources/CroisquesseinRemote/` (wire, client, credentials),
+`Sources/CroisquesseinKit/Remote/` (host listener and enrollment) and
+`Sources/CroisquesseinUI/Remote/` (Mac mode, enrollment and connection status).
+
+**Context** [Connection and visible state](SPEC.md#connection-and-visible-state). Start the
+listener beside XPC in the existing agent with the same `RunService`; it opens no store.
+Make the first authenticated exchange return only protocol version and host identity.
+Keep the endpoint opt-in and explicitly addressed. Host enablement, enrollment and
+revocation use a local-only admin surface. In remote mode the Mac scene neither launches
+a local agent nor shows its local menu and settings as though they belonged to the host.
+
+**Tests** Swift Testing in `Tests/CroisquesseinKitTests/RemoteListenerTests.swift` and
+`Tests/CroisquesseinUITests/RemoteModeTests.swift`, with a fixture identity and isolated credentials
+behind injectable storage and connection boundaries:
+- Loopback encrypted exchange reports the configured identity. Disabled listener, changed host
+  identity, absent or revoked credential, incompatible version and a raw XPC request each fail.
+- Credential lookup and revocation are per client. Diagnostic text excludes fixture secrets.
+  Switching to remote mode never calls the fake launcher. Local mode retains XPC.
+- Connection, refused and incompatible states and accessibility text resolve in en, es, de, fr and ja.
+
+**Demonstrate** Start the bundled agent with a fixture store using [the app launcher](docs/DEVELOPMENT.md#running-the-app).
+Close its app window, then connect from a separate remote-mode app. Capture the connected and
+refused Mac states in light and dark with the existing headless capture tool.
+
+**Out of scope** Adding the Board to remote mode (S-99). Work data and mutations are absent from this exchange.
+
+### S-99 — The Mac Board shows the Studio's queue
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `Sources/CroisquesseinKit/Remote/RemoteBoardProjection.swift`,
+`Sources/CroisquesseinRemote/RemoteBoardState.swift` and its read model, plus
+`Sources/CroisquesseinUI/MainWindow.swift`, `Board/BoardView.swift` and `Remote/`
+for explicit mode and Board action availability.
+
+**Context** Reuse `RunService`'s view snapshot and `LiveState.queueState` (S-77). The wire
+carries only Board fields; adapt them to the existing Board view, not the complete
+`CroisquesseinSnapshot`. Reuse `MainWindowModel`'s clock-driven refresh pattern and
+`BoardViewModel`'s status rules. Connection availability and the Studio work source's own
+staleness are separate readings.
+
+**Tests** Swift Testing in `RemoteBoardProjectionTests.swift` (Kit) and
+`RemoteBoardModelTests.swift` (UI), using the existing manual clock and S-98 connection seam:
+- Empty queue renders as empty. A changed fixture row refreshes in order; projection/encoding
+  excludes a planted local path, command, credential and decision field.
+- Link loss keeps the last rows visibly stale with their update time; reconnect refreshes them.
+  Switching host, trust loss or credential refusal clears old rows and disables controls.
+  A late reply from the old connection cannot repopulate them.
+- Board mutation actions are unavailable remotely through menu, shortcut and drop. Labels
+  for fresh/stale/empty resolve in all five locales. Existing local Board tests still pass.
+
+**Demonstrate** Open the Mac app as documented, connect to the fixture agent and change one row.
+Use the remote Board's capture entry to record fresh and stale states in both appearances.
+
+**Out of scope** iPad presentation (S-100), recent outcomes (S-101) and remote actions (S-104, S-105).
+
+### S-100 — The iPad opens the Studio's Board
+
+**Feature** F-25 — Private connection to the Studio.
+
+**Owns** `Package.swift`, `App/Croisquessein.xcodeproj/` (iPad target and shared scheme),
+new `App/CroisquesseinPad/`, and a portable view target with the Board components reused
+by Mac, their presentation state, design tokens and resources. Add iPad build/test instructions
+to `docs/DEVELOPMENT.md` and a simulator app-build check to `test/run.sh` within its build lease.
+
+**Context** The current UI target imports the macOS engine and contains AppKit code.
+Move only the Board presentation and the design it needs across the dependency boundary;
+keep the Mac capture shell, agent/store, CLI adapters and Finder in Mac targets.
+Reuse S-98 credentials and S-99 reads; adapt the layout to regular and narrow iPad widths,
+with a tap for the dependency detail that the Mac reveals on hover.
+
+**Tests** iPad scheme in the repository's simulator stage; Swift Testing in
+`Tests/CroisquesseinRemoteUITests/RemoteBoardPresentationTests.swift` with a fake connection:
+- The iPad target links the remote client/shared presentation without the engine or agent.
+  Fresh/empty/stale and host trust errors match the Mac's fixture contract.
+- Putting the scene in the background ends reads; foreground refreshes. Row selection
+  exposes the expected dependency. New navigation/accessibility strings cover all five locales.
+- Existing Mac Board capture and interaction tests still pass using the shared presentation.
+
+**Demonstrate** Run the new iPad scheme with a fixture host and capture the Board in both
+widths and appearances. On a physical iPad, record enrollment and a refresh over the
+private route, including any system networking prompt. Record device evidence separately.
+
+**Out of scope** Porting Mac's Settings, menu bar and capture shell; Sessions and Accounts follow in S-102/S-103.
+
+### S-101 — Both Boards show recent outcomes
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** Board projection and wire fields from S-99; shared Board outcome presentation,
+Board resources and fixture tests. Keep any S-96 rendering changes in Board files.
+
+**Context** [Remote Board](SPEC.md#connection-and-visible-state). Source outcome and
+confirmation through the agent's existing landing state (S-47, S-92, S-96), preserving the
+difference between a report, a queued/gating item and a confirmed landing. Publish only a
+bounded recent set with item ID, status and date. Reuse the existing card status language
+and order by the Studio's event time.
+
+**Tests** Swift Testing in the S-99 projection and S-100 presentation suites:
+- Two fixture outcomes render in newest-first order. Worker-reported, queued/gating and
+  confirmed are distinct on the card, with confirmation advancing only after the host confirms.
+- Empty and overflow fixtures obey the recent-set limit, with no underlying path, raw log
+  or receipt in the wire reply. Status and accessibility strings resolve in all five locales.
+- Old or incompatible peers receive the S-98 version status when required fields differ.
+
+**Demonstrate** Update a fixture from reported to confirmed via the host landing check and
+capture the resulting Mac Board and iPad Board in light and dark. Include both status readings.
+
+**Out of scope** New forge/Lockkeeper reads, direct landing actions and streaming logs.
+
+### S-102 — Both clients show live Studio sessions
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** New session projection and wire state in `Remote/`, and portable Sessions row
+and view model files moved from `Sources/CroisquesseinUI/Sessions/` as needed. Keep
+`FinderWorktreeOpener` with the Mac-only actions. Register Sessions in each client shell.
+
+**Context** [Remote Sessions](SPEC.md#connection-and-visible-state). Use S-84's session
+snapshot, the existing `SessionsViewModel` and status marks. Send an opaque execution
+identity, display fields and counters. Raw output, diffs, command text and Studio paths
+stay on the host. Finder remains a local action on the Studio.
+
+**Tests** Swift Testing in new `RemoteSessionProjectionTests.swift` (Kit) and the shared
+`SessionsViewModelTests.swift` coverage for remote state:
+- One active session's elapsed, tokens, diffstat and lease state change with the fixture,
+  then the active list empties when it finishes. A stopped fixture never appears running.
+- Two executions of the same item have distinct identities. Raw output, worktree paths and
+  Finder/Stop controls are absent remotely. Local Finder action still opens the supplied fixture URL.
+- Empty and stale states use shared status and accessibility strings in all five locales.
+
+**Demonstrate** Let the fixture Studio agent produce one session while each native client's
+Sessions view is open. Capture the active and empty states in each client's light and dark appearances.
+
+**Out of scope** Clean stop (S-105), raw output browsing and remote filesystem access.
+
+### S-103 — Both clients show Studio account capacity
+
+**Feature** F-26 — Live work on Mac and iPad.
+
+**Owns** New account projection and wire state in `Remote/`, shared read-only
+Accounts cards and view-model portions from `Sources/CroisquesseinUI/Accounts/`,
+and the Accounts registration in both client shells.
+
+**Context** [Remote Accounts](SPEC.md#connection-and-visible-state). Reuse S-78's
+ledger and the current `AccountsViewModel`/card presentation. Feed active workers
+from the Studio session reading (S-84). The host sends usage figures and their source
+category, reset, cooldown, pause and worker count. Read time comes from the host.
+
+**Tests** Swift Testing in `RemoteAccountProjectionTests.swift` (Kit) and remote cases
+beside `AccountsViewModelTests.swift`:
+- Two fixture accounts retain their order; one known and one unavailable usage window
+  look distinct and the reset/worker count refresh on both clients.
+- Cooldown and pause remain distinct. Source category carries no path or command;
+  rules, canary and drag actions are unavailable remotely. Local behavior still passes.
+- New source, empty and accessibility text resolve in all five locales.
+
+**Demonstrate** Change a fixture usage window at the Studio and capture the same account
+cards on Mac and iPad in light and dark, including a paused and an unavailable account.
+
+**Out of scope** Remote pause/resume (S-104), host account rules, canaries and remote CI administration.
+
+### S-104 — Either client pauses or resumes new account work
+
+**Feature** F-27 — Remote pause and clean stop.
+
+**Owns** Remote account command in `Sources/CroisquesseinRemote/`, authenticated action
+handling in `Sources/CroisquesseinKit/Remote/`, account action wiring in the shared Accounts
+presentation, and receipt persistence in `Sources/CroisquesseinKit/Store/`.
+
+**Context** [Remote actions](SPEC.md#remote-actions). Route a desired-state pause/resume
+to the existing `RunService` pause behavior. Share the host's action receipt boundary
+with S-105: claim authenticated client ID plus request ID durably before the side
+effect, admit only typed actions and record the result. An interrupted acknowledgement
+leaves the client to show an unknown result and re-read. Local XPC retains its own behavior.
+
+**Tests** Swift Testing in `Tests/CroisquesseinKitTests/RemoteActionsTests.swift` and the
+shared Accounts model suite with fake connection and fixture store:
+- Pause bars the next eligible dispatch there and leaves the current worker alone; resume
+  restores normal eligibility. Duplicate request IDs record one effect, including after reconnect.
+- Unknown account, malformed or unlisted action and revoked credential produce no change.
+  A dropped reply never replays. Link loss disables actions; trust loss or credential refusal
+  clears the cached account view and its actions.
+- Audit receipt names client, target and result with no credential. Refusal, pending and
+  unknown-outcome strings and accessibility labels resolve in all five locales.
+
+**Demonstrate** Pause from one client, observe the Studio fixture's next dispatch avoid that
+account, then resume from the other client. Capture both control states in light and dark.
+
+**Out of scope** Pause-all, starting runs, changing rules and stopping an active session (S-105).
+
+### S-105 — Either client stops one Studio session cleanly
+
+**Feature** F-27 — Remote pause and clean stop.
+
+**Owns** Remote session command, atomic target lookup at the session owner, engine bridge
+to S-84's stop path, and shared Sessions action wiring. Add cross-device run steps to
+`docs/DEVELOPMENT.md` using the scoped fixture agent.
+
+**Context** [Remote actions](SPEC.md#remote-actions). Match S-102's immutable execution ID
+at the engine before stopping; item/provider alone can address a replacement worker.
+Use S-104's action receipt boundary. Keep S-84's checkpoint, stop and lease behavior;
+verify reconnect from fresh reads rather than inferring success from a vanished row.
+
+**Tests** Swift Testing in the S-104 action suite and shared Sessions model suite:
+- One stop reaches the existing clean-stop path once and the fixture lease is released.
+  Another session continues. An old identity for a replaced execution cannot stop the replacement.
+- Disconnect before the reply marks the result unknown, blocks stale controls and never
+  sends a second stop. Reconnect refreshes the state without starting another engine.
+- Stop progress, refused and finished states resolve in all five locales.
+
+**Demonstrate** With the Studio app closed, open both MacBook and physical iPad clients over
+the private route. Check the same queue, recent outcome, running session and account, drop
+and restore one link, then stop that isolated fixture session and check its lease on the Studio.
+Record host, Mac and iPad evidence separately from CI; capture stop states in both appearances.
+
+**Out of scope** Killing arbitrary processes, rebooting the host, and dispatch or host configuration over the network.
 
 ## Parked
 
