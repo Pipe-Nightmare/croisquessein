@@ -1,0 +1,70 @@
+Tests/CroisquesseinUITests/CaptureTests.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 184
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_244e1791a16a46 1754-1796
+Sources/CroisquesseinKit/Service/LiveState.swift
+  s_bfb6fda0a9194a::t_0f652ac8ac0335 58
+  s_bfb6fda0a9194a::t_972923c03638aa 65-66,68-71
+  s_bfb6fda0a9194a::t_e4b4b0f0aa3cf7 1-6,8-28,30-47,51-54,56-57,59-64,67,72-77,81-94,102-103,109-136
+  s_bfb6fda0a9194a::t_3c68d7e6c7bf91 7
+  s_bfb6fda0a9194a::t_2355d87a91df11 29
+  s_bfb6fda0a9194a::t_cc4dd9e97dfbc6 48-50
+  s_bfb6fda0a9194a::t_48782fcded44dd 55
+  s_bfb6fda0a9194a::t_c99142d668c11e 78-80
+  s_bfb6fda0a9194a::t_88adf8051ee643 95-97,99-101
+  s_bfb6fda0a9194a::t_07f42881d5fdc7 104-108
+Tests/CroisquesseinUITests/MainWindowModelTests.swift
+  s_bfb6fda0a9194a::t_a61889889e99c3 22
+  s_bfb6fda0a9194a::t_85dffd7cc30af0 1-21,23-70
+Tests/CroisquesseinKitTests/LiveStateTests.swift
+  s_bfb6fda0a9194a::t_e184876ae2e450 1-71,89-179
+  s_bfb6fda0a9194a::t_f17ffa8e257464 72-88
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_938c33a4edabd8 154-164
+  s_bfb6fda0a9194a::t_cb35edd360c689 151-153
+  s_bfb6fda0a9194a::t_1398ecc08691af 165-167
+Tests/CroisquesseinKitTests/DevToolTests.swift
+  s_bfb6fda0a9194a::t_19ad461cd2bda5 53-71
+Sources/croisquessein-dev/ServiceCommand.swift
+  s_bfb6fda0a9194a::t_b3c86193fa8cc9 1-126
+App/Croisquessein/CroisquesseinApp.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 13
+docs/DEVELOPMENT.md
+  s_bfb6fda0a9194a::t_e82ddf072d79cc 172
+  s_bfb6fda0a9194a::t_65120a8dcdb37e 173
+  s_bfb6fda0a9194a::t_617eb26f9a5327 146-171,174-177
+Sources/CroisquesseinUI/MainWindow.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 3,6-45,48-50,52-53,59,61-68,71-72,80-83,86,128-143
+  s_bfb6fda0a9194a::t_152069e99c7996 144
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_cf1c36d597fd70 55-56
+  s_bfb6fda0a9194a::t_244e1791a16a46 146-147
+Sources/CroisquesseinKit/Service/ServiceClient.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 65-86,114,117
+SLICES.md
+  s_bfb6fda0a9194a::t_244e1791a16a46 200
+Sources/croisquessein-dev/main.swift
+  s_bfb6fda0a9194a::t_876c6422607077 23
+ROADMAP.md
+  s_bfb6fda0a9194a::t_244e1791a16a46 33
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 51-52,70
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_244e1791a16a46 27,53-55,65-68,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6688dc789d7b4dfd9bc6fc959938c077860e68ea",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
