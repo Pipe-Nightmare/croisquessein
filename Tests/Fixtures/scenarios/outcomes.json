@@ -1,16 +1,22 @@
 {
   "bin": "../bin",
-  "start": "2026-12-10T12:00:00Z",
+  "start": "1970-01-01T00:18:20Z",
   "timeZone": "UTC",
   "steps": [
     {
       "outcomes": {
         "queue": "../receipts/queue.json",
-        "mergeQueue": "../receipts/merge-queue.json",
+        "statusFolders": {
+          "rejected-example": { "key": "example", "home": "../lockkeeper/scenarios/rejected" },
+          "gating-example": { "key": "example", "home": "../lockkeeper/scenarios/gating" },
+          "landed-example": { "key": "example", "home": "../lockkeeper/scenarios/landed" }
+        },
         "receipts": [
           { "item": "S-901", "receipt": "../receipts/landed.md", "pushed": true },
           { "item": "S-902", "receipt": "../receipts/landed.md" },
-          { "item": "S-903", "receipt": "../receipts/queued.md" },
+          { "item": "S-903", "receipt": "../receipts/queued.md", "repository": "rejected-example" },
+          { "item": "S-921", "receipt": "../receipts/queued.md", "repository": "landed-example" },
+          { "item": "S-922", "receipt": "../receipts/queued.md", "repository": "gating-example" },
           { "item": "S-904", "receipt": "../receipts/built.md" },
           { "item": "S-913", "receipt": "../receipts/landed.md" },
           { "item": "S-905", "receipt": "../receipts/blocked.md" },
@@ -19,6 +25,15 @@
           { "item": "S-909", "receipt": "../receipts/failed.md" },
           { "item": "S-910", "receipt": "../receipts/unknown.md" }
         ]
+      }
+    },
+    { "advance": 120 },
+    {
+      "outcomes": {
+        "statusFolders": {
+          "gating-example": { "key": "example", "home": "../lockkeeper/scenarios/expired" }
+        },
+        "receipts": []
       }
     }
   ]

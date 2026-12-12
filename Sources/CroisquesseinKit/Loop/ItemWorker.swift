@@ -40,7 +40,7 @@ public struct ItemWorker: Sendable {
     private let interval: Duration
     private let watch: (@Sendable (RunawaySupervision) async -> Void)?
 
-    /// `runner` and `home` run the lease status command (S-23) and the merge queue command (S-41).
+    /// `runner` and `home` run the lease status command (S-23) during supervision.
     /// `interval` is how often the monitor checks. `watch`, when given, is handed each supervision as
     /// it starts and reads its progress, as a scenario or test steps the clock with it; it must
     /// return once the progress ends. The supervision reads the session's events itself, so `watch`
@@ -136,9 +136,8 @@ public struct ItemWorker: Sendable {
                 break
             }
             let actions = try await Outcomes(
-                store: store, git: git, clock: clock, settings: try await store.outcomeSettings(), runner: runner,
-                home: home
-            ).act(on: record, queue: queue)
+                store: store, git: git, clock: clock, settings: try await store.outcomeSettings()
+            ).act(on: record, queue: queue, repository: item.repository)
             worked.outcomes = actions.map(\.description)
             // One outcome decision per step taken, the item's own first, then its dependents'.
             for action in actions {

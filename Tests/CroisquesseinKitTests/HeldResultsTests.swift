@@ -26,8 +26,7 @@ private struct Setup {
 
     func outcomes(_ held: HeldSettings = HeldSettings()) -> Outcomes {
         Outcomes(
-            store: store, git: repo.git, clock: clock, settings: OutcomeSettings(), held: held,
-            runner: SystemProcessRunner(), home: repo.folder.appendingPathComponent("home", isDirectory: true))
+            store: store, git: repo.git, clock: clock, settings: OutcomeSettings(), held: held)
     }
 
     /// The item's worktree, with one commit per path in `files` (none for an empty list).

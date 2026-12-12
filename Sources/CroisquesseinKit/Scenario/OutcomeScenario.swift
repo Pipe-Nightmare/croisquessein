@@ -2,7 +2,7 @@ import Foundation
 
 extension Scenario {
     /// An `outcomes` step (S-41): each fixture receipt acted on in its own item's worktree in the
-    /// scenario's scratch repository, then the merge queue followed once. Paths are relative to
+    /// scenario's scratch repository, then the Lockkeeper status files followed once. Paths are relative to
     /// the scenario file.
     public struct OutcomesStep: Codable, Equatable, Sendable {
         /// One worker's result: its item, the receipt it left and whether its commit reached the
@@ -10,32 +10,45 @@ extension Scenario {
         public struct Receipt: Codable, Equatable, Sendable {
             public var item: String
             public var receipt: String
+            /// The work source's repository name, when not supplied by the queue fixture.
+            public var repository: String?
             /// Whether the worker pushed its commit to the origin's `master`. Default false.
             public var pushed: Bool?
             /// The paths, from the repository's root, the worker's one commit changes (S-73's held
             /// results). Absent: `<item>.md`. Empty: the worker commits nothing.
             public var files: [String]?
 
-            public init(item: String, receipt: String, pushed: Bool? = nil, files: [String]? = nil) {
+            public init(
+                item: String, receipt: String, repository: String? = nil, pushed: Bool? = nil, files: [String]? = nil
+            ) {
                 self.item = item
                 self.receipt = receipt
+                self.repository = repository
                 self.pushed = pushed
                 self.files = files
             }
         }
 
+        public struct StatusFolder: Codable, Equatable, Sendable {
+            public var key: String
+            public var home: String
+        }
+
         public var receipts: [Receipt]
         /// A queue fixture (the work-source format) naming the items' waits: who depends on whom.
         public var queue: String?
-        /// A merge queue fixture, printed by the fake `queue` in the scenario's `bin`.
-        public var mergeQueue: String?
+        /// The fixture status folders by the work source's repository name.
+        public var statusFolders: [String: StatusFolder]?
         /// Settings → Runs' outcome patterns. Absent: the defaults.
         public var settings: OutcomeSettings?
 
-        public init(receipts: [Receipt], queue: String? = nil, mergeQueue: String? = nil, settings: OutcomeSettings? = nil) {
+        public init(
+            receipts: [Receipt], queue: String? = nil, statusFolders: [String: StatusFolder]? = nil,
+            settings: OutcomeSettings? = nil
+        ) {
             self.receipts = receipts
             self.queue = queue
-            self.mergeQueue = mergeQueue
+            self.statusFolders = statusFolders
             self.settings = settings
         }
     }
@@ -53,23 +66,17 @@ extension ScenarioExport {
         /// The step taken, such as `closed` or `failed landing`.
         public var next: String
         public var reason: String
+        public var journey: QueueJourney?
     }
 }
 
 /// Runs an `outcomes` step against the scenario's scratch repository.
 enum OutcomeScenario {
     static func run(
-        _ step: Scenario.OutcomesStep, bin: String?, folder: URL, repository: ScratchRepository, clock: ScenarioClock,
-        runner: any ProcessRunner, home: URL
+        _ step: Scenario.OutcomesStep, folder: URL, repository: ScratchRepository, clock: ScenarioClock
     ) async throws -> (records: [ScenarioExport.OutcomeStepRecord], repairs: [RepairItem]) {
-        var settings = step.settings ?? OutcomeSettings()
-        if let mergeQueue = step.mergeQueue {
-            guard let bin else { throw ScenarioError.missingForRun("bin") }
-            settings.mergeQueueCommand = [
-                folder.appendingPathComponent(bin).appendingPathComponent("queue"), folder.appendingPathComponent(mergeQueue),
-            ]
-            .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
-            .joined(separator: " ")
+        let locations = (step.statusFolders ?? [:]).mapValues {
+            QueueStatusLocation(key: $0.key, home: folder.appendingPathComponent($0.home, isDirectory: true))
         }
         var queue: [QueueItem] = []
         if let file = step.queue {
@@ -78,13 +85,14 @@ enum OutcomeScenario {
         }
         let store = repository.manager.store
         let outcomes = Outcomes(
-            store: store, git: repository.git, clock: clock, settings: settings, runner: runner, home: home)
+            store: store, git: repository.git, clock: clock, settings: step.settings ?? OutcomeSettings(),
+            queueLocations: locations)
         var records: [ScenarioExport.OutcomeStepRecord] = []
         func add(_ actions: [OutcomeAction], receipt: String?) {
             for action in actions {
                 records.append(.init(
                     item: action.item, receipt: action.item == actions.first?.item ? receipt : nil,
-                    outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason))
+                    outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason, journey: action.journey))
             }
         }
         for worker in step.receipts {
@@ -111,7 +119,8 @@ enum OutcomeScenario {
                 item: worker.item, account: .claudeCode, startedAt: clock.now, endedAt: clock.now, exit: .completed,
                 receipt: try String(contentsOf: file, encoding: .utf8), worktree: worktree.path,
                 baseCommit: record.baseCommit)
-            add(try await outcomes.act(on: session, queue: queue), receipt: file.lastPathComponent)
+            add(try await outcomes.act(on: session, queue: queue, repository: worker.repository),
+                receipt: file.lastPathComponent)
         }
         for action in try await outcomes.followQueue() {
             add([action], receipt: nil)

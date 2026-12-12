@@ -3,20 +3,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-/// The fake CLIs' folder; `queue` there prints any fixture file, so it stands in for the merge
-/// queue command too.
-private let fixtureBin = Repository.fixture("bin").standardizedFileURL
-
 /// A fixture receipt's text.
 private func receipt(_ name: String) throws -> String {
     try String(contentsOf: Repository.fixture("receipts/\(name).md"), encoding: .utf8)
-}
-
-/// `'<bin>/queue' '<file>'`: a merge queue command printing `file`.
-private func mergeQueueCommand(_ file: URL) -> String {
-    [fixtureBin.appendingPathComponent("queue"), file]
-        .map { "'" + $0.standardizedFileURL.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
-        .joined(separator: " ")
 }
 
 /// A queue row waiting on `waits`.
@@ -33,19 +22,29 @@ private struct Setup {
     let store: Store
     let manager: WorktreeManager
 
-    static func make() async throws -> Setup {
+    static func make(now: Date = Date(timeIntervalSince1970: 1100)) async throws -> Setup {
         let repo = try await TempRepo.make()
-        let clock = ManualClock()
+        let clock = ManualClock(now: now)
         let store = try Store(folder: repo.folder.appendingPathComponent("store", isDirectory: true))
         return Setup(
             repo: repo, clock: clock, store: store,
             manager: WorktreeManager(git: repo.git, store: store, root: repo.worktreeRoot, clock: clock))
     }
 
-    func outcomes(_ settings: OutcomeSettings = OutcomeSettings()) -> Outcomes {
+    func outcomes(followsLockkeeper: Bool = false, settings: OutcomeSettings = OutcomeSettings()) -> Outcomes {
         Outcomes(
-            store: store, git: repo.git, clock: clock, settings: settings, runner: SystemProcessRunner(),
-            home: repo.folder.appendingPathComponent("home", isDirectory: true))
+            store: store, git: repo.git, clock: clock, settings: settings,
+            queueLocations: followsLockkeeper ? ["owner/name": QueueStatusLocation(key: "example", home: repo.folder)] : [:])
+    }
+
+    func publish(_ name: String = "after-red", editing update: (inout [String: Any]) -> Void) throws {
+        try lockkeeperFixture(name, editing: update)
+            .write(to: repo.folder.appendingPathComponent(QueueObservation.filename), options: .atomic)
+    }
+
+    func act(on item: String, _ outcome: String, in folder: URL, using outcomes: Outcomes) async throws -> OutcomeAction {
+        try #require(
+            try await outcomes.act(on: record(item, receipt: receipt(outcome), in: folder), queue: [row(item)]).first)
     }
 
     /// The item's worktree from `base`, with one commit of its work, pushed to the origin's
@@ -105,7 +104,6 @@ private struct Setup {
         let decoded = try JSONDecoder().decode(OutcomeSettings.self, from: Data(#"{"landed":"merged"}"#.utf8))
         #expect(decoded == OutcomeSettings(landed: "merged"))
         #expect(OutcomeSettings().queued == "Outcome: queued")
-        #expect(OutcomeSettings().hasMergeQueue == false)
     }
 
     @Test func theStoreKeepsTheOutcomeSettings() async throws {
@@ -160,82 +158,160 @@ private struct Setup {
         #expect(action.reason.hasPrefix("could not check the remote: git fetch --quiet origin failed"))
     }
 
-    @Test func aLandedClaimTheMergeQueueSaysLandedIsClosed() async throws {
+    @Test func aLandedClaimUsesTheRepositoriesCurrentLockkeeperFile() async throws {
         let setup = try await Setup.make()
         let folder = try await setup.work("S-917")
-        let file = setup.repo.folder.appendingPathComponent("merge-queue.json")
-        try Data(#"{"format": 1, "entries": [{"id": "S-917", "state": "landed"}]}"#.utf8).write(to: file)
-        let outcomes = setup.outcomes(OutcomeSettings(mergeQueueCommand: mergeQueueCommand(file)))
-        let action = try #require(
-            try await outcomes.act(on: setup.record("S-917", receipt: try receipt("landed"), in: folder)).first)
-        #expect(action.step == .closed)
-        #expect(action.reason == "the merge queue says landed")
+        let outcomes = setup.outcomes(followsLockkeeper: true)
+        let waiting = try await setup.act(on: "S-917", "landed", in: folder, using: outcomes)
+        #expect(waiting.step == .landingUnconfirmed)
+        #expect(waiting.reason == QueueObservation.ReadError.missing.description)
+        try setup.publish {
+            $0["items"] = [["branch": "croisquessein/S-917", "state": "landed", "status_code": 2, "detail": ""]]
+        }
+        let unconfirmed = try await setup.act(on: "S-917", "landed", in: folder, using: outcomes)
+        #expect(unconfirmed.step == .landingUnconfirmed)
+        #expect(unconfirmed.reason == "Lockkeeper cannot confirm the recorded landing")
+        #expect(unconfirmed.journey == nil)
+        try setup.publish {
+            $0["items"] = [["branch": "croisquessein/S-917", "state": "landed", "status_code": 0, "detail": ""]]
+        }
+        let closed = try await setup.act(on: "S-917", "landed", in: folder, using: outcomes)
+        #expect(closed.step == .closed)
+        #expect(closed.reason == "Lockkeeper says landed")
+        #expect(closed.journey?.state == .landed)
     }
 
     // MARK: Queued
 
-    @Test func aQueuedItemTheQueueLaterRejectsBecomesARepairItemWithBranchBlockerAndLog() async throws {
+    @Test func aRejectedBranchProducesOnlyOneRepairWithItsTestsAndLog() async throws {
         let setup = try await Setup.make()
         let folder = try await setup.work("S-903")
-        let outcomes = setup.outcomes(
-            OutcomeSettings(mergeQueueCommand: mergeQueueCommand(Repository.fixture("receipts/merge-queue.json"))))
-        let queued = try #require(
-            try await outcomes.act(on: setup.record("S-903", receipt: try receipt("queued"), in: folder)).first)
+        let outcomes = setup.outcomes(followsLockkeeper: true)
+        let queued = try await setup.act(on: "S-903", "queued", in: folder, using: outcomes)
         #expect(queued.step == .followingQueue)
-        #expect(queued.reason == "waits for the merge queue to land or reject it")
-        setup.clock.advance(by: .seconds(300))
-        let followed = try await outcomes.followQueue()
-        #expect(followed.count == 1)
+        #expect(queued.repository == "owner/name")
+        try setup.publish {
+            $0["items"] = [["branch": "croisquessein/S-903", "state": "rejected", "status_code": 1, "detail": "gate failed"]]
+            var red = $0["last_red"] as! [String: Any]
+            red["rejected"] = "croisquessein/S-903"
+            $0["last_red"] = red
+        }
+        async let first = outcomes.followQueue()
+        async let second = outcomes.followQueue()
+        let followed = try await first + second
+        #expect(followed.map(\.step) == [.repair])
         let repair = try #require(followed.first?.repair)
-        #expect(followed.first?.step == .repair)
         #expect(repair.id == "repair-S-903-1")
-        #expect(repair.item == "S-903")
         #expect(repair.branch == "croisquessein/S-903")
-        #expect(repair.blocker == "check failed: test")
-        #expect(repair.log.hasPrefix("OutcomeTests.swift:41: expectation failed"))
-        #expect(repair.createdAt == setup.clock.now)
+        #expect(repair.failingTests == ["Tests/first", "Tests/second"])
+        #expect(repair.log == "/example/logs/batch-1.log")
         #expect(try await setup.store.repairItems() == [repair])
         #expect(try await setup.store.latestOutcome(item: "S-903")?.step == .repair)
-        // Followed once more, nothing is following the queue, so nothing repeats.
         #expect(try await outcomes.followQueue().isEmpty)
     }
 
-    @Test func aQueuedItemStillWaitingKeepsBeingFollowedAndOneLandedCloses() async throws {
+    @Test(arguments: ["conflict", "needs-intervention", "withdrawn"])
+    func aTerminalBranchUsesItsOwnDetails(_ state: String) async throws {
         let setup = try await Setup.make()
         let folder = try await setup.work("S-911")
-        let file = setup.repo.folder.appendingPathComponent("merge-queue.json")
-        try Data(#"{"format": 1, "entries": [{"id": "S-911", "state": "waiting"}]}"#.utf8).write(to: file)
-        let outcomes = setup.outcomes(OutcomeSettings(mergeQueueCommand: mergeQueueCommand(file)))
-        try await outcomes.act(on: setup.record("S-911", receipt: try receipt("queued"), in: folder))
-        #expect(try await outcomes.followQueue().isEmpty)
-        #expect(try await setup.store.latestOutcome(item: "S-911")?.step == .followingQueue)
-        try Data(#"{"format": 1, "entries": [{"id": "S-911", "state": "landed"}]}"#.utf8).write(to: file)
-        let closed = try await outcomes.followQueue()
-        #expect(closed.map(\.step) == [.closed])
-        #expect(closed.first?.reason == "the merge queue says landed")
+        let outcomes = setup.outcomes(followsLockkeeper: true)
+        _ = try await setup.act(on: "S-911", "queued", in: folder, using: outcomes)
+        try setup.publish {
+            $0["items"] = [["branch": "croisquessein/S-911", "state": state, "status_code": 1, "detail": "this branch needs attention"]]
+        }
+        let action = try #require(try await outcomes.followQueue().first)
+        if state == "conflict" {
+            #expect(action.step == .repair)
+            #expect(action.repair?.blocker == "this branch needs attention")
+            #expect(action.repair?.failingTests == nil)
+            #expect(action.repair?.log == "")
+        } else {
+            #expect(action.step == .parked)
+            #expect(action.reason == "this branch needs attention")
+        }
     }
 
-    @Test func aMergeQueueCommandThatFailsThrowsAndChangesNothing() async throws {
+    @Test func queueProgressRecordsStateBatchAndStageChangesButKeepsTheJourneyWhenExpired() async throws {
         let setup = try await Setup.make()
         let folder = try await setup.work("S-918")
-        let outcomes = setup.outcomes(OutcomeSettings(mergeQueueCommand: "exit 3"))
-        try await outcomes.act(on: setup.record("S-918", receipt: try receipt("queued"), in: folder))
-        await #expect(throws: OutcomeError.mergeQueue(.exited(3, stderr: ""))) { try await outcomes.followQueue() }
-        #expect(try await setup.store.latestOutcome(item: "S-918")?.step == .followingQueue)
-        let unset = try await setup.outcomes().act(on: setup.record("S-919", receipt: try receipt("queued"), in: folder))
-        #expect(unset.first?.reason == "no merge queue command is set to follow it")
+        let outcomes = setup.outcomes(followsLockkeeper: true)
+        _ = try await setup.act(on: "S-918", "queued", in: folder, using: outcomes)
+        let missing = try #require(try await outcomes.followQueue().first)
+        #expect(missing.reason == QueueObservation.ReadError.missing.description)
+        #expect(try await outcomes.followQueue().isEmpty)
+
+        let branch = "croisquessein/S-918"
+        func publish(_ state: String, batch: String, stage: String, elapsed: Int) throws {
+            try setup.publish("gating") {
+                $0["items"] = [["branch": branch, "state": state, "status_code": 3, "detail": "", "position": 1]]
+                $0["batch"] = ["id": batch, "tier": "full", "members": [branch],
+                               "gate": ["stage": stage, "elapsed_seconds": elapsed]]
+            }
+        }
+        try setup.publish("idle") { _ in }
+        let unlisted = try #require(try await outcomes.followQueue().first)
+        #expect(unlisted.reason == "Lockkeeper status does not list \(branch)")
+        #expect(try await outcomes.followQueue().isEmpty)
+        try publish("batched", batch: "batch-1", stage: "build", elapsed: 1)
+        #expect(try await outcomes.followQueue().first?.journey?.state == .batched)
+        try publish("gating", batch: "batch-1", stage: "build", elapsed: 2)
+        #expect(try await outcomes.followQueue().first?.journey?.state == .gating)
+        try publish("gating", batch: "batch-2", stage: "build", elapsed: 3)
+        #expect(try await outcomes.followQueue().first?.journey?.batch == "batch-2")
+        try publish("gating", batch: "batch-2", stage: "run", elapsed: 4)
+        let gating = try #require(try await outcomes.followQueue().first)
+        #expect(gating.journey?.stage == "run")
+        try publish("gating", batch: "batch-2", stage: "run", elapsed: 5)
+        #expect(try await outcomes.followQueue().isEmpty)
+
+        try setup.publish {
+            $0["items"] = [["branch": branch, "state": "landed", "status_code": 2, "detail": ""]]
+        }
+        let unconfirmed = try #require(try await outcomes.followQueue().first)
+        #expect(unconfirmed.step == .followingQueue)
+        #expect(unconfirmed.journey == gating.journey)
+        #expect(unconfirmed.reason == "Lockkeeper cannot confirm the recorded landing")
+        #expect(try await outcomes.followQueue().isEmpty)
+
+        setup.clock.advance(by: .seconds(120))
+        try setup.publish {
+            $0["items"] = [["branch": branch, "state": "landed", "status_code": 0, "detail": ""]]
+        }
+        let expired = try #require(try await outcomes.followQueue().first)
+        #expect(expired.step == .followingQueue)
+        #expect(expired.reason == QueueObservation.ReadError.expired.description)
+        #expect(expired.journey == gating.journey)
+        #expect(try await outcomes.followQueue().isEmpty)
     }
 
-    @Test func theMergeQueueReaderRefusesABadRowAndKeepsTheRest() {
-        let output = #"{"format": 1, "entries": [{"id": "S-1", "state": "landed"}, {"id": "S-2", "state": "lost"}]}"#
-        guard case .success(let reading) = MergeQueueAdapter.parse(output) else {
-            Issue.record("the merge queue was not read")
-            return
-        }
-        #expect(reading.entries == [MergeQueueEntry(id: "S-1", state: .landed)])
-        #expect(reading.refused.map(\.id) == ["S-2"])
-        #expect(MergeQueueAdapter.parse(#"{"format": 2, "entries": []}"#) == .failure(
-            .unreadable("format 2 is newer than the 1 this build reads")))
+    @Test func unconfiguredRepositoriesUseOnlyTheRemoteAndIgnoreTheLegacyCommand() async throws {
+        let setup = try await Setup.make()
+        let pushed = try await setup.work("S-919", push: true)
+        let waiting = try await setup.work("S-920")
+        let outcomes = setup.outcomes(settings: OutcomeSettings(mergeQueueCommand: "exit 3"))
+        let first = try await setup.act(on: "S-919", "queued", in: pushed, using: outcomes)
+        let second = try await setup.act(on: "S-920", "queued", in: waiting, using: outcomes)
+        #expect(first.reason == "not followed: not on Lockkeeper")
+        #expect(second.reason == first.reason)
+        let actions = try await outcomes.followQueue()
+        #expect(actions.map(\.item) == ["S-919"])
+        #expect(actions.first?.step == .closed)
+        #expect(try await setup.store.outcomes(item: "S-920") == [second])
+        try await setup.repo.git.run(["switch", "--quiet", "--detach", "origin/master"], in: waiting)
+        #expect(try await outcomes.followQueue().isEmpty)
+        #expect(try await setup.store.outcomes(item: "S-920") == [second])
+    }
+
+    @Test func oldStoredOutcomeAndRepairDecodeWithoutTheNewFields() throws {
+        let previous = try OutcomeAction.decoded(
+            """
+            {"item":"S-1","outcome":"queued","step":"repair","reason":"red","at":"2026-12-10T12:00:00Z",
+             "repair":{"id":"repair-S-1-1","item":"S-1","branch":"croisquessein/S-1","blocker":"check failed",
+                       "log":"","createdAt":"2026-12-10T12:00:00Z"}}
+            """)
+        #expect(previous.journey == nil)
+        #expect(previous.repository == nil)
+        #expect(previous.repair?.failingTests == nil)
     }
 
     // MARK: Built
@@ -357,18 +433,27 @@ private struct Setup {
     @Test func theOutcomesScenarioShowsEachReceiptsOutcomeAndNextStep() async throws {
         let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/outcomes.json"))
         let outcomes = try #require(export.outcomes)
-        // Each item's latest step: S-903 is followed through the merge queue, then repaired.
+        // The three queued items reach distinct stages through the files.
         let steps = Dictionary(outcomes.map { ($0.item, $0.next) }, uniquingKeysWith: { $1 })
         #expect(steps == [
             "S-901": "closed", "S-902": "failed landing", "S-903": "repair", "S-904": "held for acceptance",
             "S-905": "waiting on its blocker", "S-906": "parked", "S-907": "parked", "S-912": "parked",
             "S-908": "marked", "S-909": "marked", "S-910": "parked", "S-913": "landing refused",
+            "S-921": "closed", "S-922": "following the merge queue",
         ])
         #expect(outcomes.first { $0.item == "S-910" }?.outcome == "unknown outcome")
         #expect(outcomes.filter { $0.item == "S-903" }.map(\.next) == ["following the merge queue", "repair"])
         #expect(outcomes.first { $0.item == "S-907" }?.receipt == nil)
         #expect(outcomes.first { $0.item == "S-901" }?.receipt == "landed.md")
         #expect(export.repairs?.map(\.id) == ["repair-S-903-1"])
-        #expect(export.repairs?.first?.blocker == "check failed: test")
+        #expect(export.repairs?.first?.failingTests == ["Tests/first", "Tests/second"])
+        #expect(export.repairs?.first?.log == "/example/logs/batch-1.log")
+        #expect(outcomes.last { $0.item == "S-921" }?.journey?.state == .landed)
+        let gating = outcomes.filter { $0.item == "S-922" }.compactMap(\.journey)
+        #expect(gating.count == 2)
+        #expect(gating.first?.batch == "batch-1")
+        #expect(gating.first?.stage == "run")
+        #expect(gating.first == gating.last)
+        #expect(outcomes.last?.reason == QueueObservation.ReadError.expired.description)
     }
 }

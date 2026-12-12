@@ -1037,48 +1037,39 @@ parked with that reason, never guessed.
 
 | Outcome | Next step | Recorded as |
 | --- | --- | --- |
-| landed | `git fetch --quiet origin`, then `git rev-list --count origin/master..HEAD` in the worktree (`Loop/LandingCheck.swift`). 0 closes the item; so does the merge queue listing it `landed`. Otherwise it is a failed landing (S-43 counts two). A fetch or count that cannot run leaves it unconfirmed, counted as neither | `closed`, `failed landing`, `landing unconfirmed` |
-| queued | Followed through the merge queue command (`Outcomes.followQueue()`): `landed` closes it, `rejected` makes a repair item with the branch, blocker and log, `waiting` or not listed records nothing | `following the merge queue`, then `closed` or `repair` |
+| landed | A current Lockkeeper observation for the repository confirms the branch at `landed` with status code 0. For an unconfigured repository, `git fetch --quiet origin` and `git rev-list --count origin/master..HEAD` in the worktree confirm a zero count. A positive count is a failed landing (S-43 counts two), and a failed check leaves it unconfirmed | `closed`, `failed landing`, `landing unconfirmed` |
+| queued | `Outcomes.followQueue()` closes a verified landing, makes a repair for a rejection or conflict, or parks a withdrawal or a branch needing intervention. An unconfigured repository follows up only by checking the remote for the branch's commits | `following the merge queue`, then `closed`, `repair` or `parked` |
 | built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed | `held for acceptance`; the dependent's `landing refused` |
 | blocked | Waits on the blocker the line names | `waiting on its blocker` |
 | deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
 | escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
 
-**Merge queue command.** Settings → Runs → Outcomes → Merge queue command, in the same JSON as `mergeQueueCommand`.
-Empty means not set: a queued item is then followed by nothing, and a landing is confirmed on the remote only. It
-runs as the work-source commands do (`/bin/sh -c` in the home folder, `PATH` and `HOME` only, 60 seconds) and prints
-every entry the queue holds, so no item id is passed on a command line:
+**Lockkeeper status.** `Outcomes` accepts a map from the work source's repository name to a Lockkeeper key and
+status folder. It reads only the regular file `queue-observation-v2.json` in that folder, up to 1 MiB, and matches
+each item by its `croisquessein/<item>` branch. The `lockkeeper-observation/v2` publication must name that key
+and its observation time must be current. A missing, unreadable, unfamiliar, mismatched, future or expired
+publication leaves the branch waiting with the reason and preserves any previously recorded journey.
 
-```json
-{
-  "format": 1,
-  "entries": [
-    { "id": "S-903", "branch": "croisquessein/S-903", "state": "rejected", "blocker": "check failed: test", "log": "…" }
-  ]
-}
-```
+Progress is stored when the state, batch or gate stage changes. The journey carries the position, held predecessor,
+batch tier and gate elapsed time reported with the change. A rejection or conflict carries the item's detail unless
+`last_red` names its branch, in which case it carries the test IDs and the published log path. The reader copies the
+path as text. A branch reported as landed with a nonzero status code stays waiting for confirmation.
 
-`id` (the item) and `state` (`waiting`, `landed` or `rejected`) are required; `branch` (default: the worktree's),
-`blocker` and `log` may be absent. A newer format is refused whole, a bad row is refused and the rest kept, and a
-failing command throws `OutcomeError.mergeQueue`, changing nothing.
+**Store.** `M010Outcomes`: an `outcomes` row per step stores the whole `OutcomeAction` as JSON, including optional
+repository, journey and repair test IDs. A `repair_items` row keeps the repair identifier, item, branch, blocker,
+log and time. Both rows are written together.
 
-**Store.** `M010Outcomes`: an `outcomes` row per step (item, outcome or `unknown outcome`, step, time and the whole
-`OutcomeAction` as JSON) and a `repair_items` row per repair item (`repair-<item>-<n>`, item, branch, blocker, log,
-time). A repair item lives in Croisquessein's store, never in a tracker.
-
-**Doubles.** [`Tests/Fixtures/receipts/`](../Tests/Fixtures/receipts/) holds one receipt per outcome and one matching
-none (`landed.md` to `failed.md`, `unknown.md`), `merge-queue.json` (S-903 rejected with its blocker and log) for the
-fake `queue` to print, and `queue.json`, whose rows wait on the deferred and built fixtures. A scenario's `outcomes`
-step acts on each receipt in its own worktree of a scratch repository, pushing its commit to the origin's `master`
-when `pushed`, then follows the merge queue once:
+**Doubles.** [Receipt fixtures](../Tests/Fixtures/receipts/) cover the reported outcomes.
+[Lockkeeper fixtures](../Tests/Fixtures/lockkeeper/SOURCE.md) supply the status observations. An `outcomes`
+step acts on receipts in scratch worktrees, then follows each branch from its configured fixture folder.
 
 ```sh
 swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/outcomes.json --export <tmp>/out.json
 ```
 
-prints one line per step, such as `outcome S-901 (landed.md): landed → closed: origin/master..HEAD counts 0 after a
-fetch` and `outcome S-902 (landed.md): landed → failed landing: …`, then `repair item repair-S-903-1: branch
-croisquessein/S-903, blocker check failed: test`. The export's `outcomes` and `repairs` hold the same.
+The scenario closes S-921 from the status file, makes one repair for S-903 with two failing tests and a log path,
+and records S-922 in the `run` stage of `batch-1`. Its expired follow-up leaves the previous journey in place.
+The export includes these journeys and repairs.
 
 ### Unattended run
 
