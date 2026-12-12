@@ -30,6 +30,7 @@ public struct SettingsView: View {
             AccountOrderSection(order: binding(\.accountOrder) { _ = model.setAccountOrder($0) }) // S-37
             RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
+            RunawaySettingsSection(settings: binding(\.runawaySettings) { _ = model.setRunawaySettings($0) }, refusals: model.runawayRefusals) // S-81
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

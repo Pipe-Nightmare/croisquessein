@@ -84,6 +84,9 @@ public actor RunService {
 
     /// Applies `request` and answers with the state after it.
     public func handle(_ request: ServiceRequest) async -> ServiceResponse {
+        if case .setRunawaySettings(let settings) = request, !settings.refusals.isEmpty { // S-81: stores nothing
+            return .refused(settings.refusals.map(\.reason).joined(separator: "; "))
+        }
         if let store, storeStatus == .open {
             do {
                 switch request {
@@ -108,6 +111,8 @@ public actor RunService {
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
+                case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
+                    try await store.setRunawaySettings(try await store.runawaySettings().takingRules(of: settings))
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -189,6 +194,7 @@ public actor RunService {
         var order = AccountOrder.standard
         var resume = ResumeSettings()
         var held = HeldSettings()
+        var runaway = RunawaySettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -208,6 +214,7 @@ public actor RunService {
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
                 held = try await store.heldSettings()
+                runaway = try await store.runawaySettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -219,6 +226,6 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
-            accountOrder: order, resumeSettings: resume, heldSettings: held)
+            accountOrder: order, resumeSettings: resume, heldSettings: held, runawaySettings: runaway)
     }
 }

@@ -1,0 +1,636 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "runawaySettings.account.maxChildAgents" : {
+      "comment" : "Read-only row: how many child agents an account's session may start. %@ is the account's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Unteragenten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ child agents"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: agentes secundarios"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : agents enfants"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の子エージェント"
+          }
+        }
+      }
+    },
+    "runawaySettings.account.maxLength" : {
+      "comment" : "Read-only row: an account's maximum session length. %@ is the account's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: maximale Dauer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ maximum length"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: duración máxima"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : durée maximale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の最大時間"
+          }
+        }
+      }
+    },
+    "runawaySettings.account.maxTurns" : {
+      "comment" : "Read-only row: an account's maximum turns per session. %@ is the account's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: maximale Züge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ maximum turns"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: turnos máximos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : tours maximum"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の最大ターン数"
+          }
+        }
+      }
+    },
+    "runawaySettings.accountsFooter" : {
+      "comment" : "Explains the read-only account limits under the runaway detection section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximale Dauer, Züge und Unteragenten jedes Kontos werden auf seiner Karte in der Kontenansicht festgelegt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each account's maximum length, turns and child agents are set on its card in the Accounts view."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La duración máxima, los turnos y los agentes secundarios de cada cuenta se definen en su tarjeta, en la vista Cuentas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La durée maximale, les tours et les agents enfants de chaque compte se règlent sur sa carte, dans la vue Comptes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各アカウントの最大時間、ターン数、子エージェントは、アカウント画面のカードで設定します。"
+          }
+        }
+      }
+    },
+    "runawaySettings.burnMultiple" : {
+      "comment" : "Field label: how many times its account's normal token rate a session may spend.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbrauchsfaktor"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burn multiple"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Múltiplo de consumo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multiple de consommation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "消費倍率"
+          }
+        }
+      }
+    },
+    "runawaySettings.defaults" : {
+      "comment" : "SPEC's defaults. %1$@ is a number of minutes already in words, %2$lld the repeat limit, %3$@ the burn multiple.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardwerte: %1$@ Ruhezeit, Wiederholungsgrenze %2$lld, das %3$@-Fache des normalen Verbrauchs."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defaults: %1$@ quiet, a repeat limit of %2$lld, %3$@ times the normal rate."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valores predeterminados: %1$@ sin progreso, un límite de %2$lld repeticiones, %3$@ veces el consumo normal."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valeurs par défaut : %1$@ sans progrès, une limite de %2$lld répétitions, %3$@ fois la consommation normale."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "既定値：無進捗 %1$@、繰り返しの上限 %2$lld、通常の消費の %3$@ 倍。"
+          }
+        }
+      }
+    },
+    "runawaySettings.footer" : {
+      "comment" : "Explains the lease status command under the runaway detection section. Keep {worktree} untranslated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Befehl für den Lease-Status meldet, ob eine Sitzung ein Build-Lease hält oder darauf wartet; {worktree} wird zur Arbeitskopie der Sitzung. Ohne Befehl gilt eine Sitzung, die auf ihren Build wartet, als ohne Fortschritt und wird nach Ablauf der Ruhezeit gestoppt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lease status command reports whether a session holds or waits on a build lease; {worktree} becomes the session's worktree. With no command, a session waiting its turn for a build counts as making no progress and is stopped once the quiet period passes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El comando de estado del turno indica si una sesión tiene o espera un turno de compilación; {worktree} se sustituye por el árbol de trabajo de la sesión. Sin comando, una sesión que espera su turno para compilar cuenta como sin progreso y se detiene cuando pasa el periodo sin progreso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La commande d’état du bail indique si une session détient ou attend un bail de compilation ; {worktree} devient l’arbre de travail de la session. Sans commande, une session qui attend son tour de compilation compte comme sans progrès et s’arrête une fois la période écoulée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リース状態コマンドは、セッションがビルドのリースを保持しているか待っているかを報告します。{worktree} はセッションのワークツリーになります。コマンドがないと、ビルドの順番を待つセッションは進捗なしと見なされ、無進捗の時間が過ぎると停止されます。"
+          }
+        }
+      }
+    },
+    "runawaySettings.leaseCommand" : {
+      "comment" : "Field label: the command that reports a session's build lease. It may contain {worktree}.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Befehl für den Lease-Status"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lease status command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando de estado del turno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande d’état du bail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リース状態コマンド"
+          }
+        }
+      }
+    },
+    "runawaySettings.minutes" : {
+      "comment" : "A number of minutes. %lld is the count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Minute"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Minuten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minuto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutos"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minute"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld minutes"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld分"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "runawaySettings.notSet" : {
+      "comment" : "Placeholder of an empty command, and the value of an account limit nobody has set.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht festgelegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin definir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non défini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定"
+          }
+        }
+      }
+    },
+    "runawaySettings.quietMinutes" : {
+      "comment" : "Field label: minutes a session may go without progress before it is stopped.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruhezeit (Minuten)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet period (minutes)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periodo sin progreso (minutos)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Période sans progrès (minutes)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無進捗の時間（分）"
+          }
+        }
+      }
+    },
+    "runawaySettings.refused.burnMultiple" : {
+      "comment" : "Shown when the burn multiple typed is 1 or less; nothing is stored.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gespeichert: Der Verbrauchsfaktor muss größer als 1 sein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved: the burn multiple must be more than 1."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha guardado: el múltiplo de consumo debe ser mayor que 1."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non enregistré : le multiple de consommation doit être supérieur à 1."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存されていません：消費倍率は1より大きくしてください。"
+          }
+        }
+      }
+    },
+    "runawaySettings.refused.noProgressMinutes" : {
+      "comment" : "Shown when the quiet period typed is under one minute; nothing is stored.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gespeichert: Die Ruhezeit muss mindestens 1 Minute betragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved: the quiet period must be at least 1 minute."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha guardado: el periodo sin progreso debe ser de al menos 1 minuto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non enregistré : la période sans progrès doit être d’au moins 1 minute."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存されていません：無進捗の時間は1分以上にしてください。"
+          }
+        }
+      }
+    },
+    "runawaySettings.refused.repeatLimit" : {
+      "comment" : "Shown when the repeat limit typed is under one; nothing is stored.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gespeichert: Die Wiederholungsgrenze muss mindestens 1 sein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved: the repeat limit must be at least 1."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha guardado: el límite de repeticiones debe ser al menos 1."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non enregistré : la limite de répétitions doit être d’au moins 1."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存されていません：繰り返しの上限は1以上にしてください。"
+          }
+        }
+      }
+    },
+    "runawaySettings.repeatLimit" : {
+      "comment" : "Field label: how many times one tool call may come in a row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederholungsgrenze"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat limit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límite de repeticiones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite de répétitions"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繰り返しの上限"
+          }
+        }
+      }
+    },
+    "runawaySettings.title" : {
+      "comment" : "Header of the runaway detection section in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausreißererkennung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runaway detection"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detección de sesiones desbocadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détection des emballements"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暴走の検出"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

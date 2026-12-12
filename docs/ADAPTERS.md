@@ -537,7 +537,7 @@ wrapper on the maintainer's machine that prints the JSON below; that wrapper is 
 
 | | |
 | --- | --- |
-| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, stored with the two thresholds as JSON under `runaway.settings` in the `settings` table (no Settings section edits it yet, [D-46](../DECISIONS.md)). `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
+| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, set in Settings → Runaway detection (S-81) and stored with the quiet period, the repeat limit and the burn multiple as JSON under `runaway.settings` in the `settings` table. The background service refuses a quiet period under 1 minute, a repeat limit under 1 or a burn multiple of 1 or less, naming the reason, and keeps each account's limits as their cards set them. `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
 | **When** | At every no-progress check, once a minute on the injected clock, while the session runs |
 | **Output** | `none`, `waited on` or `held`, with the leases read; or `failed: <reason>` |

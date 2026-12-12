@@ -206,7 +206,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
 | S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
-| S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
+| ~~S-81~~ | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | 2026-12-12 | SAFETY |
 | S-82 | The run loop watches every session it starts | A scenario run whose first fake session repeats one tool call six times stops and parks that item with the rule named, releases its lease and goes on to the next item | S-24; S-42 | | LOOP |
 | S-83 | A drop or Dispatch in the running app starts a real session | A fixture item dispatched through the running agent gets its worktree, its brief and a fake Codex session, its logged decision reads back, and the session ends captured with its lease released after the client has gone | S-78; S-79; S-80; S-81; S-82 | | FOUNDATION |
 | S-84 | The window shows the sessions the agent is running | While a fake session runs in the agent the state read back gives its item, account, elapsed time, growing tokens, output tail, diffstat and lease, and Stop cleanly ends it | S-35; S-83 | | FOUNDATION |
@@ -1049,35 +1049,6 @@ fork can be right. Croisquessein never changes the main checkout: worktrees go u
 and exports the setting; a folder that is no checkout comes back refused.
 
 **Out of scope** Cloning a repository; using the folder S-83.
-
-### S-81 — Runaway rules are set in Settings
-
-**Feature** F-08 — Runaway detection and environment.
-
-**Owns** `ServiceProtocol.swift`, `RunService.swift`, `MenuBarModel.swift` (the setting); new
-`Sources/CroisquesseinUI/Settings/RunawaySettingsSection.swift`, `Resources/RunawaySettings.xcstrings` and its line in
-`SettingsView.swift`; `Safety/RunawayMonitor.swift` (the ranges); new
-`Tests/CroisquesseinUITests/RunawaySettingsTests.swift`; `docs/ADAPTERS.md` (lease status: where it is set).
-
-**Context** [Safety](SPEC.md#safety). `RunawaySettings` (S-23, S-24) is stored under `runaway.settings` and nothing but a
-test can set it ([D-46](DECISIONS.md), [D-51](DECISIONS.md)). It matters before any real session runs: with no lease
-status command, a worker waiting its turn for a build for 15 minutes while spending tokens is stopped as stuck, and on
-a Mac that queues its builds that is an ordinary wait. The section sets the command, the quiet minutes, the repeat
-limit and the burn multiple, with SPEC's defaults shown, and says in plain words what an empty command means. Each
-account's maximum length, turns and child agents belong to its card (S-57, S-89): show them here read only, "not set"
-when unset, never an invented default.
-
-**Tests** Swift Testing, with `InProcessServiceConnector`:
-- every field stored through the service reads back after the store reopens;
-- an empty command gives no lease adapter; a set one gives S-23's command adapter with `{worktree}` filled in;
-- quiet minutes under 1, a repeat limit under 1 and a burn multiple of 1 or less are refused with the reason;
-- setting one field leaves the others and each account's limits as they were;
-- strings carry all five locales, with plural minutes.
-
-**Demonstrate** `croisquessein-dev service` sets the fixture `lease-status` command, boots the agent out, loads it again and
-exports the settings; a burn multiple of 0 comes back refused.
-
-**Out of scope** Running sessions under the rules S-82; the per-account limits S-57.
 
 ### S-82 — The run loop watches every session it starts
 

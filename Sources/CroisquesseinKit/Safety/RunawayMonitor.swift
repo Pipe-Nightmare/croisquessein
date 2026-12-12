@@ -70,6 +70,45 @@ public struct RunawaySettings: Codable, Equatable, Sendable {
         guard !leaseStatusCommand.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return CommandLeaseStatusAdapter(template: leaseStatusCommand, runner: runner, clock: clock, home: home)
     }
+
+    /// The fewest quiet minutes Settings takes (S-81).
+    public static let minimumNoProgressMinutes: Double = 1
+    /// The lowest repeat limit Settings takes (S-81).
+    public static let minimumRepeatLimit = 1
+
+    /// Each field outside its range (S-81), in field order; empty when all are in range. A burn
+    /// multiple must be more than 1, since a session spending at its normal rate is not a runaway.
+    public var refusals: [RunawaySettingsRefusal] {
+        var refusals: [RunawaySettingsRefusal] = []
+        if !(noProgressMinutes.isFinite && noProgressMinutes >= Self.minimumNoProgressMinutes) {
+            refusals.append(.noProgressMinutes)
+        }
+        if repeatLimit < Self.minimumRepeatLimit { refusals.append(.repeatLimit) }
+        if !(burnMultiple.isFinite && burnMultiple > 1) { refusals.append(.burnMultiple) }
+        return refusals
+    }
+
+    /// These settings with `other`'s four rule fields and each account's limits kept as they are:
+    /// how Settings → Runaway detection is stored, since each account's limits belong to its card.
+    public func takingRules(of other: RunawaySettings) -> RunawaySettings {
+        var settings = other
+        settings.accounts = accounts
+        return settings
+    }
+}
+
+/// A Settings → Runaway detection value outside its range, refused with the reason (S-81).
+public enum RunawaySettingsRefusal: String, Codable, CaseIterable, Equatable, Sendable {
+    case noProgressMinutes, repeatLimit, burnMultiple
+
+    /// The reason in plain words, as the background service answers a refused request.
+    public var reason: String {
+        switch self {
+        case .noProgressMinutes: "the quiet period must be at least 1 minute"
+        case .repeatLimit: "the repeat limit must be at least 1"
+        case .burnMultiple: "the burn multiple must be more than 1"
+        }
+    }
 }
 
 /// A runaway rule that fired: its name, what it saw, and when.

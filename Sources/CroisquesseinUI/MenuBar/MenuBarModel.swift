@@ -47,6 +47,10 @@ public final class MenuBarModel {
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
+    /// Settings → Runaway detection, with each account's limits as last read (S-81).
+    public private(set) var runawaySettings = RunawaySettings()
+    /// Why the runaway settings as typed were not stored; empty once a value in range is stored.
+    public private(set) var runawayRefusals: [RunawaySettingsRefusal] = []
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
@@ -137,6 +141,8 @@ public final class MenuBarModel {
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
+            runawaySettings = answer.runawaySettings
+            runawayRefusals = []
         }
     }
 
@@ -254,6 +260,17 @@ public final class MenuBarModel {
     public func setHeldSettings(_ settings: HeldSettings) -> Task<Void, Never> {
         heldSettings = settings
         return write(.setHeldSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runaway detection at once, then stores it (S-81). A value out of range is
+    /// kept as typed, with the reasons in `runawayRefusals`, and not sent. The service ignores the
+    /// account limits it carries, so each account card keeps what it set.
+    @discardableResult
+    public func setRunawaySettings(_ settings: RunawaySettings) -> Task<Void, Never> {
+        runawaySettings = settings
+        runawayRefusals = settings.refusals
+        guard runawayRefusals.isEmpty else { return Task {} }
+        return write(.setRunawaySettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

@@ -54,6 +54,9 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setResumeSettings(ResumeSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
+    /// Settings → Runaway detection: the lease status command and the three thresholds (S-81).
+    /// Each account's limits in it are ignored and kept as stored; a value out of range is refused.
+    case setRunawaySettings(RunawaySettings)
     /// Read what the window shows, answered with `.snapshot` (S-77).
     case snapshot
 }
@@ -109,6 +112,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var resumeSettings: ResumeSettings
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
+    /// Settings → Runaway detection, with each account's limits as stored (S-81).
+    public var runawaySettings: RunawaySettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -120,7 +125,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(),
-        heldSettings: HeldSettings = HeldSettings()
+        heldSettings: HeldSettings = HeldSettings(), runawaySettings: RunawaySettings = RunawaySettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -142,6 +147,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.heldSettings = heldSettings
+        self.runawaySettings = runawaySettings
     }
 }
 
