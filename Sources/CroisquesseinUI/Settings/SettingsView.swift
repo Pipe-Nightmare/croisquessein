@@ -31,6 +31,7 @@ public struct SettingsView: View {
             RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
             RunawaySettingsSection(settings: binding(\.runawaySettings) { _ = model.setRunawaySettings($0) }, refusals: model.runawayRefusals) // S-81
+            CheckoutSettingsSection(rows: model.checkouts, refusals: model.checkoutRefusals) { _ = model.setCheckout(repository: $0, folder: $1) } // S-80
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

@@ -28,6 +28,7 @@ import Testing
         .setRunawaySettings(RunawaySettings(
             noProgressMinutes: 20, repeatLimit: 4, leaseStatusCommand: "lease-status {worktree}", burnMultiple: 2.5)),
         .snapshot,
+        .setCheckout(repository: "example/alpha", folder: ""), // S-80: an empty folder removes the row
     ]
 
     static func sampleState() -> ServiceState {
@@ -91,6 +92,7 @@ import Testing
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
             case .setRunawaySettings(let settings): #expect(answer.runawaySettings == settings)
+            case .setCheckout(let repository, _): #expect(!answer.checkouts.contains { $0.repository == repository })
             }
         }
         #expect(await client.connections == 1)

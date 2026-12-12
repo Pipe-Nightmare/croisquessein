@@ -20,19 +20,22 @@ public actor RunService {
     private let home: URL
     private var pipeline: ConfigPipeline?
     private let live: LiveState
+    private let checkouts: CheckoutValidator
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
     /// config source is watched and re-rendered once it settles (S-14), its targets resolved
-    /// against `home`. The work-source commands run through `processRunner` in `home` (S-77).
+    /// against `home`. The work-source commands run through `processRunner` in `home` (S-77). A checkout set in
+    /// Settings is checked with `checkoutGit`, by default the system git with `home` (S-80).
     public init(
         folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid(),
         fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        processRunner: any ProcessRunner = SystemProcessRunner()
+        processRunner: any ProcessRunner = SystemProcessRunner(), checkoutGit: Git? = nil
     ) {
         self.clock = clock
         self.fileEvents = fileEvents
         self.home = home
+        checkouts = CheckoutValidator(git: checkoutGit ?? Git(environment: Git.environment(home: home)), home: home)
         live = LiveState(runner: processRunner, clock: clock, home: home)
         let now = clock.now
         engine = EngineIdentity(processID: processID, startedAt: now)
@@ -87,6 +90,7 @@ public actor RunService {
         if case .setRunawaySettings(let settings) = request, !settings.refusals.isEmpty { // S-81: stores nothing
             return .refused(settings.refusals.map(\.reason).joined(separator: "; "))
         }
+        var refusal: String?
         if let store, storeStatus == .open {
             do {
                 switch request {
@@ -113,11 +117,22 @@ public actor RunService {
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
                 case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
                     try await store.setRunawaySettings(try await store.runawaySettings().takingRules(of: settings))
+                case .setCheckout(let repository, let folder): // S-80
+                    let settings = try await store.checkoutSettings()
+                    if folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        try await store.setCheckoutSettings(settings.removing(repository))
+                    } else {
+                        switch await checkouts.validate(repository: repository, folder: folder) {
+                        case .success(let checkout): try await store.setCheckoutSettings(settings.setting(checkout))
+                        case .failure(let reason): refusal = reason.description
+                        }
+                    }
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
             }
         }
+        if let refusal { return .refused(refusal) }
         if request == .snapshot { return .snapshot(await snapshot()) }
         return .state(await state())
     }
@@ -170,6 +185,13 @@ public actor RunService {
         return await live.snapshot(accounts: accounts, config: state.config, decisions: decisions)
     }
 
+    /// The main checkout Settings → Checkouts gives `repository`, resolved against the home, or nil when none is
+    /// set or the store is not open (S-80): the answer `Dispatcher`'s resolver needs.
+    public func checkoutFolder(for repository: String) async -> URL? {
+        guard let store, storeStatus == .open, let settings = try? await store.checkoutSettings() else { return nil }
+        return settings.folder(for: repository, home: home)
+    }
+
     /// The live state the window's snapshots come from (S-77).
     public func liveState() -> LiveState {
         live
@@ -195,6 +217,7 @@ public actor RunService {
         var resume = ResumeSettings()
         var held = HeldSettings()
         var runaway = RunawaySettings()
+        var checkoutSettings = CheckoutSettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -215,6 +238,7 @@ public actor RunService {
                 resume = try await store.resumeSettings()
                 held = try await store.heldSettings()
                 runaway = try await store.runawaySettings()
+                checkoutSettings = try await store.checkoutSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -226,6 +250,7 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
-            accountOrder: order, resumeSettings: resume, heldSettings: held, runawaySettings: runaway)
+            accountOrder: order, resumeSettings: resume, heldSettings: held, runawaySettings: runaway,
+            checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)))
     }
 }
