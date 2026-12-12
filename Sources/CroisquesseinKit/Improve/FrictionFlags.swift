@@ -14,6 +14,7 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public var flagFactor: Double
 
     public var receiptNotes: ImprovementNoteSettings
+    public var refusedPush: RefusedPushSettings
     public var noteSightings: Int
     public var sightingWindowDays: Int
     public var consecutiveFlagItems: Int
@@ -21,17 +22,19 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public init(
         flagFactor: Double = ImprovementSettings.defaultFlagFactor,
         receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings(),
+        refusedPush: RefusedPushSettings = RefusedPushSettings(),
         noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3
     ) {
         self.flagFactor = flagFactor
         self.receiptNotes = receiptNotes
+        self.refusedPush = refusedPush
         self.noteSightings = max(1, noteSightings)
         self.sightingWindowDays = max(1, sightingWindowDays)
         self.consecutiveFlagItems = max(1, consecutiveFlagItems)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case flagFactor, receiptNotes, noteSightings, sightingWindowDays, consecutiveFlagItems
+        case flagFactor, receiptNotes, refusedPush, noteSightings, sightingWindowDays, consecutiveFlagItems
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
@@ -41,6 +44,8 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
             flagFactor: container.decodeIfPresent(Double.self, forKey: .flagFactor) ?? Self.defaultFlagFactor,
             receiptNotes: container.decodeIfPresent(ImprovementNoteSettings.self, forKey: .receiptNotes)
                 ?? ImprovementNoteSettings(),
+            refusedPush: container.decodeIfPresent(RefusedPushSettings.self, forKey: .refusedPush)
+                ?? RefusedPushSettings(),
             noteSightings: container.decodeIfPresent(Int.self, forKey: .noteSightings) ?? 3,
             sightingWindowDays: container.decodeIfPresent(Int.self, forKey: .sightingWindowDays) ?? 30,
             consecutiveFlagItems: container.decodeIfPresent(Int.self, forKey: .consecutiveFlagItems) ?? 3)
@@ -64,25 +69,24 @@ public enum FrictionMeasure: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// One flag on one session: its category, what raised it, and its target, the item's class. A
-/// measured flag carries its figure, its peers' median and how many peers made it; an escalation,
-/// a hand-off and a failed or crashed exit carry none.
+/// One flag on one session: its category, what raised it, and its target. Measured flags target
+/// an item class and carry the figure, median and peer count. A protection refusal targets an
+/// instruction file and carries the command and matching output.
 public struct FrictionFlag: Codable, Equatable, Sendable {
-    /// What raised the flag: a `FrictionMeasure`'s name, `escalation`, `hand-off`, `failed exit` or
-    /// `crashed exit`.
+    /// What raised the flag: a measured figure or a recorded event.
     public var signal: String
     public var category: ImprovementCategory
     public var figure: Double?
     public var median: Double?
     /// The peers the median was taken over.
     public var sample: Int?
-    /// The item's class, as Settings → Prompts names it (`slice`, `chore`), whose template and skill
-    /// the figures speak to.
+    /// The item's class (as Settings → Prompts names it) or its repository instruction file.
     public var target: String
+    public var refusedPush: RefusedPush?
 
     public init(
         signal: String, category: ImprovementCategory, figure: Double? = nil, median: Double? = nil,
-        sample: Int? = nil, target: String
+        sample: Int? = nil, target: String, refusedPush: RefusedPush? = nil
     ) {
         self.signal = signal
         self.category = category
@@ -90,6 +94,7 @@ public struct FrictionFlag: Codable, Equatable, Sendable {
         self.median = median
         self.sample = sample
         self.target = target
+        self.refusedPush = refusedPush
     }
 }
 
@@ -183,11 +188,12 @@ public struct FrictionFlags: Sendable {
         public var figures: [FrictionMeasure: Double]
         public var escalated: Bool
         public var handedOff: Bool
+        public var refusedPush: RefusedPush?
 
         public init(
             id: Int64, item: String, account: Provider, startedAt: Date, itemClass: QueueItem.ItemClass?,
             tier: Int, exit: ExitClass, figures: [FrictionMeasure: Double], escalated: Bool = false,
-            handedOff: Bool = false
+            handedOff: Bool = false, refusedPush: RefusedPush? = nil
         ) {
             self.id = id
             self.item = item
@@ -199,6 +205,7 @@ public struct FrictionFlags: Sendable {
             self.figures = figures
             self.escalated = escalated
             self.handedOff = handedOff
+            self.refusedPush = refusedPush
         }
     }
 
@@ -243,6 +250,11 @@ public struct FrictionFlags: Sendable {
             result.flags.append(FrictionFlag(
                 signal: measure.rawValue, category: measure.category, figure: figure, median: median,
                 sample: values.count, target: target))
+        }
+        if let refusal = session.refusedPush {
+            result.flags.append(FrictionFlag(
+                signal: "protected push refused", category: .rulesAndSkills, target: refusal.instructionFile,
+                refusedPush: refusal))
         }
         if session.escalated {
             result.flags.append(FrictionFlag(signal: "escalation", category: .dispatch, target: target))
@@ -310,7 +322,8 @@ public struct FrictionCheck: Sendable {
             return FrictionFlags.Session(
                 id: id, item: record.item, account: record.account, startedAt: record.startedAt,
                 itemClass: dispatch?.inputs?.item.itemClass, tier: dispatch?.inputs?.item.tier ?? FrictionFlags.untieredTier,
-                exit: record.exit, figures: figures, escalated: escalated.contains(id), handedOff: handedOff.contains(id))
+                exit: record.exit, figures: figures, escalated: escalated.contains(id), handedOff: handedOff.contains(id),
+                refusedPush: record.refusedPush)
         }
     }
 

@@ -44,6 +44,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var tail: [String]
     /// The last test or build command's output, or nil when no command matched.
     public var lastOutput: CapturedOutput?
+    /// The first branch-protection refusal seen in the full stream (S-72).
+    public var refusedPush: RefusedPush?
     /// Every token the session reported, summed by kind.
     public var tokens: TokenCounts
     /// The config source commit the account's rules were last rendered from (S-14), or nil
@@ -70,7 +72,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         tail: [String] = [], lastOutput: CapturedOutput? = nil, tokens: TokenCounts = .zero,
         configCommit: SourceCommit? = nil, folder: String? = nil, lease: LeaseRecord? = nil,
         runaway: RunawayStop? = nil, toolCalls: Int? = nil, leaseHeldSeconds: Double? = nil,
-        leaseWaitedSeconds: Double? = nil
+        leaseWaitedSeconds: Double? = nil, refusedPush: RefusedPush? = nil
     ) {
         self.item = item
         self.account = account
@@ -85,6 +87,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.diffstat = diffstat
         self.tail = tail
         self.lastOutput = lastOutput
+        self.refusedPush = refusedPush
         self.tokens = tokens
         self.configCommit = configCommit
         self.folder = folder
@@ -101,7 +104,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
         case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds
-        case leaseWaitedSeconds
+        case leaseWaitedSeconds, refusedPush
     }
 
     /// Encodes `duration` too, so `session.json` shows it; decoding works it out again.
@@ -121,6 +124,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(diffstat, forKey: .diffstat)
         try container.encode(tail, forKey: .tail)
         try container.encodeIfPresent(lastOutput, forKey: .lastOutput)
+        try container.encodeIfPresent(refusedPush, forKey: .refusedPush)
         try container.encode(tokens, forKey: .tokens)
         try container.encodeIfPresent(configCommit, forKey: .configCommit)
         try container.encodeIfPresent(folder, forKey: .folder)
@@ -146,6 +150,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         diffstat = try container.decodeIfPresent(String.self, forKey: .diffstat) ?? ""
         tail = try container.decodeIfPresent([String].self, forKey: .tail) ?? []
         lastOutput = try container.decodeIfPresent(CapturedOutput.self, forKey: .lastOutput)
+        refusedPush = try container.decodeIfPresent(RefusedPush.self, forKey: .refusedPush)
         tokens = try container.decodeIfPresent(TokenCounts.self, forKey: .tokens) ?? .zero
         configCommit = try container.decodeIfPresent(SourceCommit.self, forKey: .configCommit)
         folder = try container.decodeIfPresent(String.self, forKey: .folder)

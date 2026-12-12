@@ -1,0 +1,8 @@
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "first", "name": "Bash", "input": {"command": "git push origin HEAD:master"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "first", "content": "! [rejected] HEAD -> master (non-fast-forward)\nerror: failed to push some refs", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "second", "name": "Bash", "input": {"command": "echo git push"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "second", "content": "GH006", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "third", "name": "Bash", "input": {"command": "git push origin topic"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "third", "content": "The README documents GH006", "is_error": false}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "unmatched", "content": "protected branch hook declined", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "The push failed because the remote had new commits."}]}}

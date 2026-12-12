@@ -6,6 +6,7 @@ import SwiftUI
 /// `ImprovementSettings` value; `SettingsView` binds it to the store.
 public struct ImprovementSettingsSection: View {
     @Binding private var settings: ImprovementSettings
+    @Environment(\.drawsForCapture) private var drawsForCapture
 
     public init(settings: Binding<ImprovementSettings>) {
         _settings = settings
@@ -20,6 +21,8 @@ public struct ImprovementSettingsSection: View {
         public static let sightingsKey = "improvementSettings.sightings"
         public static let windowKey = "improvementSettings.windowDays"
         public static let consecutiveKey = "improvementSettings.consecutiveItems"
+        public static let pushPatternsKey = "improvementSettings.pushPatterns"
+        public static let instructionFilesKey = "improvementSettings.instructionFiles"
         public static let instructionKey = "improvementSettings.instruction"
         public static let limitKey = "improvementSettings.noteLimit"
         public static let headingKey = "improvementSettings.heading"
@@ -31,7 +34,7 @@ public struct ImprovementSettingsSection: View {
         public static let placeholderHelpKey = "improvementSettings.placeholderHelp"
         public static let keys = [
             titleKey, factorKey, footerKey, sightingsKey, windowKey, consecutiveKey, instructionKey, limitKey,
-            headingKey, categoryKey, observationKey,
+            pushPatternsKey, instructionFilesKey, headingKey, categoryKey, observationKey,
             evidenceKey, proposalKey, targetKey, placeholderHelpKey,
         ]
 
@@ -59,6 +62,19 @@ public struct ImprovementSettingsSection: View {
     }
 
     public var body: some View {
+        if drawsForCapture {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(Strings.string(Strings.titleKey)).typeStyle(.body).fontWeight(.semibold)
+                refusedPushControls
+            }
+            .padding(16)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        } else {
+            settingsSection
+        }
+    }
+
+    private var settingsSection: some View {
         Section {
             Stepper(value: $settings.flagFactor, in: ImprovementSettings.flagFactorRange, step: 0.5) {
                 LabeledContent(Strings.string(Strings.factorKey), value: Self.factorText(settings.flagFactor))
@@ -91,8 +107,44 @@ public struct ImprovementSettingsSection: View {
             TextField(Strings.string(Strings.evidenceKey), text: $settings.receiptNotes.evidence)
             TextField(Strings.string(Strings.proposalKey), text: $settings.receiptNotes.proposal)
             TextField(Strings.string(Strings.targetKey), text: $settings.receiptNotes.target)
+            refusedPushControls
         } header: {
             Text(Strings.string(Strings.titleKey))
         }
+    }
+
+    private var refusedPushControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            multilineField(Strings.pushPatternsKey, text: $settings.refusedPush.patterns)
+            multilineField(Strings.instructionFilesKey, text: $settings.refusedPush.instructionFiles)
+        }
+    }
+
+    private func multilineField(_ key: String, text: Binding<String>) -> some View {
+        let label = Strings.string(key)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(label).accessibilityHidden(true)
+            if drawsForCapture {
+                Text(verbatim: text.wrappedValue)
+                    .font(.body.monospaced())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+            } else {
+                TextField(label, text: text, axis: .vertical)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospaced())
+                    .lineLimit(3...7)
+            }
+        }
+    }
+
+    static var refusedPushCapture: some View {
+        Self(settings: .constant(ImprovementSettings()))
+            .foregroundStyle(Palette.textPrimary)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Palette.ground)
     }
 }

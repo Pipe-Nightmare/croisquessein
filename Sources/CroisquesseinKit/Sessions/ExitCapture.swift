@@ -129,13 +129,15 @@ public struct ExitCapture: Sendable {
         let summary = Self.summarize(events: events, lines: lines, settings: settings)
         let diffstat = await diffstat(item: item, worktree: worktree, base: baseCommit)
         let config = try await store.configState()
+        let improvementSettings = try await store.improvementSettings()
+        let refusedPush = RefusedPush.detect(events: events, worktree: worktree, settings: improvementSettings.refusedPush)
         let record = SessionRecord(
             item: item, account: account, session: summary.session, startedAt: startedAt, endedAt: endedAt,
             exit: exit, receipt: summary.receipt, traps: summary.receipt.map(Self.traps) ?? "",
             worktree: worktree.path, baseCommit: baseCommit, diffstat: diffstat, tail: summary.tail,
             lastOutput: summary.lastOutput, tokens: summary.tokens,
             configCommit: config.tool(account)?.target?.commit ?? config.render?.commit, lease: lease,
-            runaway: runaway, toolCalls: summary.toolCalls)
+            runaway: runaway, toolCalls: summary.toolCalls, refusedPush: refusedPush)
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
         try await store.recordSession(written, sizingItem: sizingItem)
