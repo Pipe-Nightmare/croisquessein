@@ -1,0 +1,93 @@
+Tests/Fixtures/bin/claude
+  s_bfb6fda0a9194a::t_58662bd3d7c573 44-49
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 869-877,1098-1113
+  s_bfb6fda0a9194a::t_26e8f71d75e1ff 1114
+Sources/CroisquesseinKit/Loop/ItemWorker.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-210
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 52-55,154,281-302
+  s_bfb6fda0a9194a::t_2a30b6f7972fb0 303-304
+Tests/Fixtures/scenarios/stop-nothing-eligible.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-27
+Tests/Fixtures/streams/claude-escalated.jsonl
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-7
+Tests/Fixtures/streams/claude-landed-unpushed.jsonl
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-8
+Sources/CroisquesseinKit/Loop/StopConditions.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-132
+ROADMAP.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 3,31,34-35,56-67
+  s_bfb6fda0a9194a::t_c11f2fec61b1e6 68
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 8-9,13-19,46,51,53-54,68-70,77-82,86-87,99-100,106-109,111-113,117-118,120,165,167,172-177,196-223,251-256,258-260,262-264,267-269,271,276
+Tests/CroisquesseinUITests/CheckoutSettingsSectionTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-60
+ROADMAP-LINKS.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 358-398
+Tests/CroisquesseinKitTests/StopConditionTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-279
+Tests/Fixtures/scenarios/unattended-runaway.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-20
+Tests/Fixtures/scenarios/stop-escalations.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-27
+Tests/CroisquesseinKitTests/CheckoutSettingsTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-170
+SPEC.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 543-591,639-642
+SLICES.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 13-14,173,210,212,1460-1699
+  s_bfb6fda0a9194a::t_f2070537d87413 1700
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 23,28-29,33,38,96,126-135,141,194-200,226,247,259-260
+DECISIONS.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1725-1761
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 61-63,119-120,132,155
+Tests/CroisquesseinKitTests/ItemWorkerTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-302
+Tests/Fixtures/streams/claude-hard-ask.jsonl
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-7
+Tests/CroisquesseinKitTests/RunLoopTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 383-417
+LANES.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 6-7,12,241,243-284
+Tests/Fixtures/scenarios/stop-hard-ask.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-27
+Sources/CroisquesseinUI/Settings/CheckoutSettingsSection.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-94
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 2020-2122
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 34
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 30,94
+Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-189
+Tests/Fixtures/bin/README.md
+  s_bfb6fda0a9194a::t_58662bd3d7c573 34
+Tests/Fixtures/queues/stop-ruling.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-21
+Sources/CroisquesseinUI/Resources/CheckoutSettings.xcstrings
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-258
+Tests/Fixtures/scenarios/stop-landing-twice.json
+  s_bfb6fda0a9194a::t_58662bd3d7c573 1-27
+Tests/Fixtures/bin/codex
+  s_bfb6fda0a9194a::t_58662bd3d7c573 44-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "207ec40f53b4c5a43a9f122b7ece792fd5ec3c84",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
