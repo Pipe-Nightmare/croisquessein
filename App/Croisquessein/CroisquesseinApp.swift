@@ -16,7 +16,8 @@ struct CroisquesseinApp: App {
         MenuBarExtra {
             MenuBarContent(
                 accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config,
-                ledger: menuBar.ledger, now: menuBar.window.snapshot.now, runControl: runControl // S-78: the agent's live ledger
+                ledger: menuBar.ledger, sessions: menuBar.window.snapshot.sessions, now: menuBar.window.snapshot.now,
+                inbox: menuBar.window.snapshot.inbox, runControl: runControl
             ) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }
@@ -24,7 +25,9 @@ struct CroisquesseinApp: App {
             // Labelled explicitly: otherwise the item's accessible name is the image's name.
             // Each glyph is a template image in Assets.xcassets, so macOS tints it for each bar;
             // S-39: its shape tells the state, named here as MenuBarIconState.glyphName names it.
-            let state = MenuBarIconState(config: menuBar.config)
+            let state = MenuBarIconState(
+                config: menuBar.config, ledger: menuBar.ledger, sessions: menuBar.window.snapshot.sessions,
+                inbox: menuBar.window.snapshot.inbox)
             Group {
                 switch state {
                 case .idle: Label(AppScenes.menuBarTitle, image: "MenuBarGlyph")

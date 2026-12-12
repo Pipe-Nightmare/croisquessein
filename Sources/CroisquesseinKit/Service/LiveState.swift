@@ -28,7 +28,7 @@ public actor LiveState {
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "sessions": "S-84", "runControl": "S-87", "runCheckpoint": "S-88", "rules": "S-89", "metrics": "S-91",
+        "sessions": "S-84", "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
     ]
 
     private let runner: any ProcessRunner

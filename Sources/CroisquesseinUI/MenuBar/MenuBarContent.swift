@@ -21,13 +21,13 @@ public struct MenuBarContent: View {
     public init(
         accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus, config: ConfigState = ConfigState(),
         ledger: LedgerState = LedgerState(), sessions: SessionsState = SessionsState(), now: Date? = nil,
-        runControl: RunControlModel? = nil, setPaused: @escaping (Provider, Bool) -> Void
+        inbox: InboxState = InboxState(), runControl: RunControlModel? = nil, setPaused: @escaping (Provider, Bool) -> Void
     ) {
         self.accounts = accounts
         self.clis = clis
         self.service = service
         self.config = config
-        glance = MenuBarGlance(accounts: accounts, ledger: ledger, config: config, sessions: sessions, now: now)
+        glance = MenuBarGlance(accounts: accounts, ledger: ledger, config: config, sessions: sessions, now: now, inbox: inbox)
         bestAccount = ledger.bestAccount
         self.setPaused = setPaused
         self.runControl = runControl
@@ -51,6 +51,7 @@ public struct MenuBarContent: View {
             Text(Strings.usage(line))
             Text(Strings.nextReset(line, now: glance.now))
         }
+        Label(InboxStrings.count(glance.inboxCount), systemImage: "tray")
         Text(Strings.sessions(glance.runningSessions))
         Text(Strings.bestAccount(bestAccount))
         Button(Strings.pauseAll(glance.pauseAll)) {
@@ -321,6 +322,7 @@ extension MenuBarContent {
                         }
                     }
                     MenuRule()
+                    Label(InboxStrings.count(glance.inboxCount), systemImage: "tray")
                     Text(Strings.sessions(glance.runningSessions))
                     Text(Strings.bestAccount(snapshot.ledger.bestAccount))
                     Text(Strings.pauseAll(glance.pauseAll))

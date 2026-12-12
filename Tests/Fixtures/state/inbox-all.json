@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "now": "2026-12-12T15:00:00Z",
+  "inbox": {
+    "entries": [
+      {
+        "id": "item:S-50",
+        "kind": "handoffLimit",
+        "subject": "S-50",
+        "title": "Resume policy",
+        "repository": "orchard/harvest",
+        "at": "2026-12-12T14:20:00Z",
+        "reason": "The item has used its three hand-offs. It needs a new account or a higher limit.",
+        "lastOutput": "Account cooling until 16:00 UTC.",
+        "snapshotDiff": "ResumePolicy.swift | 16 ++++++++++++----"
+      },
+      {
+        "id": "decision:orchard/harvest:D-18",
+        "kind": "deferredDecision",
+        "subject": "D-18",
+        "title": "Choose a default retention period",
+        "repository": "orchard/harvest",
+        "at": "2026-12-12T14:55:00Z",
+        "reason": "Three items need a ruling on how long unattended runs keep their receipts.",
+        "lastOutput": "Defaults suite passed. Retention assertion awaits D-18.",
+        "snapshotDiff": "RetentionTests.swift | 12 ++++++++++++",
+        "blockedItems": 3
+      },
+      {
+        "id": "item:S-41",
+        "kind": "built",
+        "subject": "S-41",
+        "title": "Results preview",
+        "repository": "orchard/harvest",
+        "at": "2026-12-12T14:38:00Z",
+        "reason": "The worker finished the preview and is waiting for acceptance.",
+        "lastOutput": "18 tests passed. Preview built successfully.",
+        "snapshotDiff": "ResultsPreview.swift | 24 ++++++++++++++++++++++++"
+      },
+      {
+        "id": "canary:codex",
+        "kind": "failedCanary",
+        "subject": "Codex",
+        "at": "2026-12-12T14:12:00Z",
+        "reason": "The CLI replied without the value from its rendered rules.",
+        "lastOutput": "I couldn’t read the rendered rules."
+      },
+      {
+        "id": "digest:Run 24:1",
+        "kind": "gateDigest",
+        "subject": "Run 24",
+        "at": "2026-12-12T14:45:00Z",
+        "reason": "Milestone interval reached after five items.",
+        "lastOutput": "5 items taken. 1 item awaits acceptance.",
+        "snapshotDiff": "RunSummary.swift | 8 ++++++--"
+      },
+      {
+        "id": "item:S-23",
+        "kind": "runawayStop",
+        "subject": "S-23",
+        "title": "Session watchdog",
+        "repository": "orchard/harvest",
+        "at": "2026-12-12T14:31:00Z",
+        "reason": "Repetition · The same tool call ran five times without advancing.",
+        "lastOutput": "Swift compiler exited with status 1.",
+        "snapshotDiff": "Watchdog.swift | 5 +++--",
+        "blockedItems": 1
+      }
+    ]
+  }
+}

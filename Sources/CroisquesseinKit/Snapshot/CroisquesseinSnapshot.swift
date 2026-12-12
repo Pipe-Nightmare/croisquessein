@@ -36,6 +36,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var metrics: MetricsState
     /// The gate or digest the window shows. S-88 connects this to the agent’s run.
     public var runCheckpoint: RunCheckpoint?
+    /// Current requests for human attention (S-51). Absent: an empty inbox.
+    public var inbox: InboxState
     /// The run control's presentation, when supplied by a capture.
     public var runControl: RunControlState?
 
@@ -45,7 +47,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState(),
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
-        runCheckpoint: RunCheckpoint? = nil, runControl: RunControlState? = nil
+        runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -59,6 +61,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.rules = rules
         self.metrics = metrics
         self.runCheckpoint = runCheckpoint
+        self.inbox = inbox
         self.runControl = runControl
     }
 
@@ -75,6 +78,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case rules
         case metrics
         case runCheckpoint
+        case inbox
         case runControl
     }
 
@@ -95,6 +99,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         rules = try container.decodeIfPresent(AccountRulesState.self, forKey: .rules) ?? AccountRulesState()
         metrics = try container.decodeIfPresent(MetricsState.self, forKey: .metrics) ?? MetricsState()
         runCheckpoint = try container.decodeIfPresent(RunCheckpoint.self, forKey: .runCheckpoint)
+        inbox = try container.decodeIfPresent(InboxState.self, forKey: .inbox) ?? InboxState()
         runControl = try container.decodeIfPresent(RunControlState.self, forKey: .runControl)
     }
 
@@ -112,6 +117,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encode(rules, forKey: .rules)
         try container.encode(metrics, forKey: .metrics)
         try container.encodeIfPresent(runCheckpoint, forKey: .runCheckpoint)
+        if !inbox.entries.isEmpty { try container.encode(inbox, forKey: .inbox) }
         try container.encodeIfPresent(runControl, forKey: .runControl)
     }
 
