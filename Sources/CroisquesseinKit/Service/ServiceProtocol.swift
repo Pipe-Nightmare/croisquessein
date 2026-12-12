@@ -52,6 +52,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setAccountOrder(AccountOrder)
     /// Settings → Runs: the resume wait limit and hand-off limit (S-50).
     case setResumeSettings(ResumeSettings)
+    /// Read what the window shows, answered with `.snapshot` (S-77).
+    case snapshot
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -141,6 +143,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
 public enum ServiceResponse: Codable, Equatable, Sendable {
     /// The state after the request was applied.
     case state(ServiceState)
+    /// What the window shows, the answer to `.snapshot` (S-77).
+    case snapshot(CroisquesseinSnapshot)
     /// The request could not be read, e.g. from a client of another version.
     case refused(String)
 }

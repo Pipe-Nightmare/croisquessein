@@ -50,4 +50,23 @@ private func devTool(_ arguments: [String]) throws -> Run {
         #expect(run.status == 64)
         #expect(run.error.contains("version"))
     }
+
+    /// S-77: `service` never meets the user's own agent or store, and reads its request first.
+    @Test func serviceRefusesTheAppsOwnLabelAndTheUsersOwnStore() throws {
+        let own = try devTool(["service", "--label", ServiceIdentity.label, "--boot-out"])
+        #expect(own.status == 64)
+        #expect(own.error.contains("the app's own label"))
+        let store = try devTool([
+            "service", "--app", "/nonexistent/Croisquessein.app", "--label", "\(ServiceIdentity.label).check",
+            "--store", Store.folder().path, "--request", "/nonexistent/request.json",
+        ])
+        #expect(store.status == 64)
+        #expect(store.error.contains("your own store folder"))
+        let unreadable = try devTool([
+            "service", "--app", "/nonexistent/Croisquessein.app", "--label", "\(ServiceIdentity.label).check",
+            "--store", FileManager.default.temporaryDirectory.appendingPathComponent("croisquessein-check").path,
+            "--request", "/nonexistent/request.json",
+        ])
+        #expect(unreadable.status == 66)
+    }
 }

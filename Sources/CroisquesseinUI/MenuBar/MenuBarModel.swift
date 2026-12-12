@@ -48,6 +48,8 @@ public final class MenuBarModel {
     public private(set) var resumeSettings = ResumeSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
+    /// The main window's live snapshot, read through the same client (S-77).
+    public let window: MainWindowModel
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
@@ -65,6 +67,7 @@ public final class MenuBarModel {
     ) {
         self.client = client
         self.login = login ?? LoginItemController(registrar: nil, client: client)
+        window = MainWindowModel(client: client)
         self.locator = locator
         cliSearchPathText = defaultCLISearchPath.text
     }

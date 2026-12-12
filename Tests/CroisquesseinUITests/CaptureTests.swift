@@ -181,7 +181,7 @@ private let emptyState = Repository.fixture("state/empty.json")
     /// The app's window is the main window, not S-01's empty placeholder.
     @Test func theAppShowsTheMainWindow() throws {
         let source = try String(contentsOf: Repository.url("App/Croisquessein/CroisquesseinApp.swift"), encoding: .utf8)
-        #expect(source.contains("MainWindow()"))
+        #expect(source.contains("MainWindow(model: menuBar.window)"))
         #expect(!source.contains("EmptyWindow()"))
     }
 }

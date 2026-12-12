@@ -10,7 +10,7 @@ struct CroisquesseinApp: App {
 
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
-            MainWindow()
+            MainWindow(model: menuBar.window) // S-77: the agent's live queue, asked for while open
         }
         MenuBarExtra {
             MenuBarContent(

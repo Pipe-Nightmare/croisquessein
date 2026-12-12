@@ -197,7 +197,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-74 | Held results land together | Three fixture held results become one branch from `origin/master` holding their three commits and one tier-1 landing item, while a result that conflicts stays apart with its own landing item | S-44; S-73 | | IMPROVE |
 | S-75 | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
-| S-77 | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | | FOUNDATION |
+| ~~S-77~~ | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | 2026-12-11 | FOUNDATION |
 | S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
 | S-80 | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | | DISPATCH |
@@ -1119,39 +1119,6 @@ Tests/Fixtures/replay/reserve-70.json --export <dir>/out.json`: the export lists
 Greg replays a real night against a changed reserve.
 
 **Out of scope** A view for replay; simulating later decisions forward.
-
-### S-77 — The window shows the agent's live queue
-
-**Feature** F-10 — Board, accounts and sessions.
-
-**Owns** new `Sources/CroisquesseinKit/Service/LiveState.swift` (assembles the snapshot); `ServiceProtocol.swift` (a
-`snapshot` request and answer); `RunService.swift`, `ServiceClient.swift`; `Sources/CroisquesseinUI/MainWindow.swift`,
-`MenuBar/MenuBarModel.swift`; `App/Croisquessein/CroisquesseinApp.swift`; new `Sources/croisquessein-dev/ServiceCommand.swift`
-and its line in `main.swift`; `docs/DEVELOPMENT.md`; new `Tests/CroisquesseinKitTests/LiveStateTests.swift`.
-
-**Context** [Main window](SPEC.md#main-window), [Work source](SPEC.md#work-source); [D-06](DECISIONS.md): the agent owns
-the engine, the app holds a client. Today `MainWindow()` draws `CroisquesseinSnapshot.empty` and nothing outside `Scenario/`
-builds a `WorkSource` ([D-35](DECISIONS.md)). This is the thinnest path through every layer: `RunService` owns one
-`WorkSource` (S-31), updates it when its settings change, and answers with a `CroisquesseinSnapshot` holding what the store
-and the work source already know: accounts, config, queue, decisions (S-36) and `now`. Read the queue at start, on a
-settings change and every five minutes; the window asks every two seconds while it is open. A slow queue command must
-never hold up an answer: serve the last good state. Inject the process runner and home, as `WorkSource` takes them.
-`croisquessein-dev service` loads a built app's agent under its own label and store folder (S-10's launch arguments, S-59),
-sends one request from a JSON file, writes the answer and can boot the agent out. It opens no window, and every later
-slice here demonstrates with it. Never use the user's own label or store.
-
-**Tests** Swift Testing, with `ManualClock`, `FakeProcessRunner` and `InProcessServiceConnector`:
-- a set queue command's rows are in the snapshot; a changed answer shows after the interval, not before;
-- changing the command drops the old rows; a failing command keeps the last good rows and carries its error;
-- a queue command that has not answered does not delay a snapshot request;
-- a window model given a client shows the service's queue, and shows the service as unavailable when it is;
-- every property of `CroisquesseinSnapshot` is either filled by `LiveState` or named in a table with the slice that fills it,
-  so a part nobody connected fails here. The table starts with ledger, remoteCI and sessions.
-
-**Demonstrate** `croisquessein-dev service` sets the fixture queue and exports the snapshot; `capture --view board` of that
-export shows the fixture's rows; edit the fixture, export again, and the new row is there.
-
-**Out of scope** Usage and remote CI S-78; the Config view's buttons S-79; sessions S-84. S-93 empties the table.
 
 ### S-78 — The window shows live usage and remote CI
 
