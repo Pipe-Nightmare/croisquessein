@@ -59,7 +59,7 @@ public actor ServiceClient {
         self.connector = connector
     }
 
-    /// Sends `request`, reconnecting once if the connection was lost, and returns the state.
+    /// Sends `request` and returns the state. A render is sent once because it rotates the canary.
     @discardableResult
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
         switch try await exchange(request) {
@@ -82,13 +82,14 @@ public actor ServiceClient {
         }
     }
 
-    /// Sends `request`, reconnecting once if the connection was lost, and returns the answer.
+    /// Sends `request`. When the connection is lost, retry once if it is safe to send it twice.
     private func exchange(_ request: ServiceRequest) async throws -> ServiceResponse {
         let data = try ServiceWire.encode(request)
         do {
             return try await send(data, over: try await currentConnection())
         } catch let error as ServiceConnectionError where error.reconnects {
             drop()
+            guard request != .renderConfig else { throw error }
             return try await send(data, over: try await currentConnection())
         }
     }

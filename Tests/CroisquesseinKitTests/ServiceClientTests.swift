@@ -12,6 +12,8 @@ import Testing
         .setCLISearchPath(CLISearchPath(folders: ["/opt/homebrew/bin", "~/.local/bin"])),
         .setCLISearchPath(CLISearchPath(folders: [])),
         .setConfigSettings(ConfigSettings(sourceFolder: "~/config", codexOverrideFile: "CODEX.md")),
+        .renderConfig,
+        .runCanaries,
         .setWorkSourceSettings(WorkSourceSettings(queueCommand: "backlog queue", decisionsCommand: "backlog owed")),
         .setLoginSettings(LoginSettings(startsAtLogin: false)),
         .setWorktreeSettings(WorktreeSettings(root: "~/Worktrees")),
@@ -76,7 +78,7 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot: break
+            case .state, .snapshot, .renderConfig, .runCanaries: break
             case .setPaused(let provider, let paused):
                 #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)

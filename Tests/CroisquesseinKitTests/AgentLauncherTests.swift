@@ -69,6 +69,20 @@ import Testing
         ])
     }
 
+    @Test func aDevelopmentHomeIsPassedOnlyToASeparatelyLabelledAgent() throws {
+        let folder = try TemporaryFolder()
+        let app = try Self.appBundle(in: folder)
+        for label in [ServiceIdentity.label, "com.example.dev-home"] {
+            let launcher = AgentLauncher(label: label, appBundle: app, home: folder.url)
+            let list = try #require(try PropertyListSerialization.propertyList(
+                from: launcher.resolvedPropertyList(), format: nil) as? [String: Any])
+            let arguments = try #require(list["ProgramArguments"] as? [String])
+            let base = [launcher.agentExecutable.path, "-\(ServiceIdentity.labelOverrideKey)", label]
+            let override = ["-\(AgentLauncher.homeOverrideKey)", folder.url.path]
+            #expect(arguments == (label == ServiceIdentity.label ? base : base + override))
+        }
+    }
+
     @Test func aLoadedAgentIsLeftAsItIs() async throws {
         let folder = try TemporaryFolder()
         let launchd = Self.fakeLaunchd(loaded: true)

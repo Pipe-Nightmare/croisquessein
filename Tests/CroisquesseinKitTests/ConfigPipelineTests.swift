@@ -65,7 +65,8 @@ private final class Bench: @unchecked Sendable {
     }
 
     /// Both tools configured with `value`: rendered, and a canary against it passed.
-    func configure(with value: CanaryValue) async throws {
+    func configure(with value: CanaryValue, in store: Store? = nil) async throws {
+        let store = store ?? self.store
         for provider in Provider.allCases {
             try await store.recordCanaryRender(value, for: provider, at: clock.now)
             try await store.recordCanaryResult(
@@ -212,6 +213,23 @@ private final class Bench: @unchecked Sendable {
         #expect(bench.contents(".codex/AGENTS.md").contains(second.canary.value))
     }
 
+    @Test func overlappingRendersKeepBothTargetsAndRecordsOnTheSameCanary() async throws {
+        let bench = try Bench()
+        let pipeline = bench.pipeline()
+        async let first = pipeline.render()
+        async let second = pipeline.render()
+        _ = await (first, second)
+
+        let renders = await pipeline.renders
+        #expect(renders.count == 2)
+        let last = try #require(renders.last)
+        for provider in Provider.allCases {
+            #expect(try await bench.store.canaryRecord(provider).expected == last.canary)
+        }
+        #expect(bench.contents(".claude/croisquessein-canary.md").contains(last.canary.value))
+        #expect(bench.contents(".codex/AGENTS.md").contains(last.canary.value))
+    }
+
     @Test func oneTargetFailingLeavesTheOtherRenderedAndMarksOnlyItUnconfigured() async throws {
         let bench = try Bench()
         let old = CanaryValue("cq-0123456789abcdef01234567")
@@ -285,9 +303,13 @@ private final class Bench: @unchecked Sendable {
         let bench = try Bench()
         let service = RunService(
             folder: bench.folder.appendingPathComponent("service", isDirectory: true), clock: bench.clock,
-            fileEvents: bench.events, home: bench.home)
+            fileEvents: bench.events, home: bench.home, processRunner: FakeProcessRunner { _ in .exits(64) })
         await service.start()
         #expect(bench.events.activeWatches == 0) // no source set yet
+        // A recent passing check prevents the watcher's render from spending another canary.
+        let store = try Store(folder: bench.folder.appendingPathComponent("service", isDirectory: true))
+        try await bench.configure(with: CanaryValue("cq-0123456789abcdef01234567"), in: store)
+        await store.close()
         _ = await service.handle(.setConfigSettings(ConfigSettings(sourceFolder: bench.source.path, settleSeconds: 30)))
         #expect(bench.events.activeWatches == 1)
         let pipeline = try #require(await service.configPipeline())

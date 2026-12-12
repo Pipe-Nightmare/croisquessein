@@ -7,11 +7,12 @@ import Foundation
 enum ServiceCommand {
     static let summary = "Send one request to a built app's agent under its own label and store, or boot it out"
     static let usage = """
-        usage: croisquessein-dev service --app <Croisquessein.app> --label <label> --store <folder> --request <file> [--out <file>]
+        usage: croisquessein-dev service --app <Croisquessein.app> --label <label> --store <folder> --request <file> [--home <folder>] [--out <file>]
                croisquessein-dev service --label <label> --boot-out
           --app       the built app whose bundled agent is loaded, such as build/dd/Build/Products/Debug/Croisquessein.app
           --label     the agent's launchd label and Mach service; never the app's own, \(ServiceIdentity.label)
           --store     the agent's store folder; never your own
+          --home      an isolated home for the agent, such as a folder with fake CLIs
           --request   a JSON file holding one request, such as {"snapshot":{}}
           --out       where to write the answer as JSON (its folder is created); standard output without it
           --boot-out  remove the agent with this label from launchd
@@ -30,7 +31,7 @@ enum ServiceCommand {
                 bootOut = true
                 continue
             }
-            guard ["--app", "--label", "--store", "--request", "--out"].contains(flag), let value = remaining.popFirst() else {
+            guard ["--app", "--label", "--store", "--home", "--request", "--out"].contains(flag), let value = remaining.popFirst() else {
                 return fail("unexpected argument '\(flag)'", status: 64)
             }
             options[flag] = value
@@ -56,6 +57,11 @@ enum ServiceCommand {
         guard storeFolder.standardizedFileURL.path != Store.folder().standardizedFileURL.path else {
             return fail("--store is your own store folder; give the agent its own", status: 64)
         }
+        let home = options["--home"].map(absolute)
+        if let home, home.resolvingSymlinksInPath().path
+            == FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path {
+            return fail("--home is your own home directory; give the agent its own", status: 64)
+        }
         let requestFile = absolute(request)
         let data: Data
         do { data = try Data(contentsOf: requestFile) } catch {
@@ -65,7 +71,7 @@ enum ServiceCommand {
         do { decoded = try ServiceWire.decode(ServiceRequest.self, from: data) } catch {
             return fail("\(requestFile.path) is not a request: \(error)", status: 65)
         }
-        let launcher = AgentLauncher(label: label, appBundle: absolute(app), storeFolder: storeFolder)
+        let launcher = AgentLauncher(label: label, appBundle: absolute(app), storeFolder: storeFolder, home: home)
         let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
         let out = options["--out"].map(absolute)
         return wait { () async throws -> Int32 in
