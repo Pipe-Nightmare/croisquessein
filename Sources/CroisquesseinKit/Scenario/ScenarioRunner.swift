@@ -1119,8 +1119,7 @@ public struct ScenarioRunner: Sendable {
                 }
                 guard let repository else { continue }
                 let result = try await OutcomeScenario.run(
-                    outcomesStep, bin: scenario.bin, folder: folder, repository: repository, clock: clock, runner: runner,
-                    home: home)
+                    outcomesStep, folder: folder, repository: repository, clock: clock)
                 outcomes = (outcomes ?? []) + result.records
                 repairs = result.repairs
             } else if let target = step.dispatch.map({ ($0.queue, $0.item, "dispatch \($0.item)") })

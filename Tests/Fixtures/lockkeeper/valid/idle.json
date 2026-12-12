@@ -1,0 +1,40 @@
+{
+  "schema": "lockkeeper-observation/v2",
+  "source": {
+    "key": "example",
+    "repo": "/example/repo",
+    "remote": "origin",
+    "remote_url": "https://example.com/repo.git",
+    "target": "master",
+    "machine": "example.local",
+    "version": "0.1.0",
+    "config_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "authority": {
+    "session": "example-session",
+    "pid": 123,
+    "started_at": 1000
+  },
+  "generation": "example-generation",
+  "observed_at": 1100,
+  "expires_at": 1220,
+  "membership": {
+    "complete": true,
+    "observed_at": 1100,
+    "refs": {}
+  },
+  "runner": {
+    "state": "running"
+  },
+  "items": [],
+  "history": [],
+  "errors": [],
+  "batch": null,
+  "waiting": [],
+  "held": [],
+  "last_red": null,
+  "prose_lane": {
+    "state": "idle",
+    "branch": null
+  }
+}

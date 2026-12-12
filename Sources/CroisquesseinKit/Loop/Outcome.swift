@@ -17,7 +17,7 @@ public enum Outcome: String, Codable, CaseIterable, Sendable {
 }
 
 /// Settings → Runs, the outcome part (S-41): the text that marks each outcome in a receipt, one
-/// pattern per line, and the command that prints the repository's merge queue.
+/// pattern per line.
 public struct OutcomeSettings: Codable, Equatable, Sendable {
     /// The `settings` key the value is stored under, as JSON.
     public static let settingKey = "runs.outcomes"
@@ -34,9 +34,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     public var deferred: String
     public var escalated: String
     public var failed: String
-    /// The command that prints the merge queue's entries (`docs/ADAPTERS.md#outcomes`), run by
-    /// `/bin/sh -c`. Empty means not set: a queued item is then followed by nothing, and a landed
-    /// claim is confirmed on the remote only.
+    /// The old command field remains in saved settings until S-95. Outcomes never reads it.
     public var mergeQueueCommand: String
 
     public init(
@@ -101,11 +99,6 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         self[keyPath: Self.keyPath(outcome)].split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-    }
-
-    /// Whether the merge queue command is set.
-    public var hasMergeQueue: Bool {
-        !mergeQueueCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// The outcome `receipt` states. Lines are read from the top; the first line containing any
@@ -182,14 +175,18 @@ public struct RepairItem: Codable, Equatable, Sendable {
     public var branch: String
     public var blocker: String
     public var log: String
+    public var failingTests: [String]?
     public var createdAt: Date
 
-    public init(id: String, item: String, branch: String, blocker: String, log: String, createdAt: Date) {
+    public init(
+        id: String, item: String, branch: String, blocker: String, log: String, failingTests: [String]? = nil, createdAt: Date
+    ) {
         self.id = id
         self.item = item
         self.branch = branch
         self.blocker = blocker
         self.log = log
+        self.failingTests = failingTests
         self.createdAt = createdAt
     }
 }
@@ -207,7 +204,7 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         case landingUnconfirmed = "landing unconfirmed"
         /// A landed claim from an item stacked on a built item that has not landed.
         case landingRefused = "landing refused"
-        /// Queued: followed through the merge queue command.
+        /// Queued: followed through the Lockkeeper status file.
         case followingQueue = "following the merge queue"
         /// Rejected by the merge queue: a repair item holds the branch, blocker and log.
         case repair
@@ -240,11 +237,16 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     public var cause: String?
     /// The repair item a merge queue rejection created.
     public var repair: RepairItem?
+    /// The repository name as the work source supplies it.
+    public var repository: String?
+    /// The last current observation of the item's branch.
+    public var journey: QueueJourney?
     public var at: Date
 
     public init(
         item: String, outcome: Outcome?, exit: String? = nil, step: Step, reason: String, branch: String? = nil,
-        decision: String? = nil, cause: String? = nil, repair: RepairItem? = nil, at: Date
+        decision: String? = nil, cause: String? = nil, repair: RepairItem? = nil,
+        repository: String? = nil, journey: QueueJourney? = nil, at: Date
     ) {
         self.item = item
         self.outcome = outcome
@@ -255,6 +257,8 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         self.decision = decision
         self.cause = cause
         self.repair = repair
+        self.repository = repository
+        self.journey = journey
         self.at = at
     }
 
@@ -281,18 +285,6 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     }
 }
 
-/// Why following the merge queue gave nothing.
-public enum OutcomeError: Error, Equatable, CustomStringConvertible {
-    case mergeQueue(CommandFailure.Problem)
-
-    public var description: String {
-        switch self {
-        case .mergeQueue(let problem):
-            "the merge queue command " + CommandFailure(at: Date(timeIntervalSince1970: 0), problem: problem).description
-        }
-    }
-}
-
 /// Acts on a finished session's outcome (SPEC.md, Outcomes): reads it from the receipt with
 /// `settings`, checks a landing on the remote, follows a queued item through the merge queue, and
 /// records the step taken for the item, and for every dependent a deferral parks.
@@ -303,28 +295,30 @@ public struct Outcomes: Sendable {
     public let settings: OutcomeSettings
     /// The tracker patterns a held result is checked against (S-73).
     public let held: HeldSettings
-    private let mergeQueue: MergeQueueAdapter
+    private let queueLocations: [String: QueueStatusLocation]
 
-    /// `runner` and `home` run the merge queue command, as the work-source commands run.
+    /// `queueLocations` is keyed by the repository name supplied by the work source.
     public init(
         store: Store, git: Git, clock: any CroisquesseinClock, settings: OutcomeSettings,
-        held: HeldSettings = HeldSettings(), runner: any ProcessRunner = SystemProcessRunner(),
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        held: HeldSettings = HeldSettings(), queueLocations: [String: QueueStatusLocation] = [:]
     ) {
         self.store = store
         self.git = git
         self.clock = clock
         self.settings = settings
         self.held = held
-        mergeQueue = MergeQueueAdapter(command: WorkSourceCommand(runner: runner, clock: clock, home: home))
+        self.queueLocations = queueLocations
     }
 
     /// Acts on `record`'s receipt. `queue` is the ranked queue as last read: it names the item's
     /// dependents (rows waiting on it) and what the item itself waits on. Returns the item's
     /// action first, then one for each dependent a deferral parks; each is stored.
     @discardableResult
-    public func act(on record: SessionRecord, queue: [QueueItem] = []) async throws -> [OutcomeAction] {
+    public func act(
+        on record: SessionRecord, queue: [QueueItem] = [], repository: String? = nil
+    ) async throws -> [OutcomeAction] {
         let item = record.item
+        let repository = repository ?? queue.first { $0.id == item }?.repository
         let reading = settings.read(record.receipt)
         let worktree = URL(fileURLWithPath: record.worktree, isDirectory: true)
         let branch = await branch(of: item, in: worktree)
@@ -337,13 +331,14 @@ public struct Outcomes: Sendable {
                 reason: "\(reading.unknownReason ?? "no pattern matched"); never guessed",
                 branch: branch, at: now)]
         case .landed?:
-            actions = [try await landed(item, worktree: worktree, branch: branch, queue: queue, at: now)]
+            actions = [try await landed(
+                item, worktree: worktree, branch: branch, repository: repository, queue: queue, at: now)]
         case .queued?:
             actions = [OutcomeAction(
                 item: item, outcome: .queued, step: .followingQueue,
-                reason: settings.hasMergeQueue
-                    ? "waits for the merge queue to land or reject it" : "no merge queue command is set to follow it",
-                branch: branch, at: now)]
+                reason: repository.flatMap { queueLocations[$0] } == nil
+                    ? "not followed: not on Lockkeeper" : "waiting for Lockkeeper status",
+                branch: branch, repository: repository, at: now)]
         case .held?:
             actions = [try await HeldResults(store: store, git: git, settings: held)
                 .hold(item, worktree: worktree, branch: branch, at: now)]
@@ -373,42 +368,91 @@ public struct Outcomes: Sendable {
         return try await store.recordOutcomes(actions)
     }
 
-    /// Asks the merge queue about every item whose latest step is following it. One the queue says
-    /// landed is closed; one it rejected becomes a repair item with the branch, blocker and log;
-    /// one still waiting, or not listed, keeps being followed and records nothing. Returns the
-    /// actions taken, each stored. A merge queue command that fails throws, changing nothing.
+    /// Follow the latest queued actions. Each repository is read once per pass.
     @discardableResult
     public func followQueue() async throws -> [OutcomeAction] {
         let following = try await store.latestOutcomes().filter { $0.step == .followingQueue }
-        guard !following.isEmpty, settings.hasMergeQueue else { return [] }
-        let reading: MergeQueueReading
-        switch await mergeQueue.read(settings.mergeQueueCommand) {
-        case .success(let read): reading = read
-        case .failure(let problem): throw OutcomeError.mergeQueue(problem)
-        }
+        guard !following.isEmpty else { return [] }
+        let now = clock.now
+        let worktrees = try await store.worktrees().filter { $0.removedAt == nil }
+        var observations: [String: Result<QueueObservation, QueueObservation.ReadError>] = [:]
         var actions: [OutcomeAction] = []
         for queued in following {
-            guard let entry = reading.entry(queued.item) else { continue }
-            let branch = entry.branch ?? queued.branch ?? WorktreeManager.branch(for: queued.item)
-            switch entry.state {
-            case .waiting: continue
-            case .landed:
-                actions.append(OutcomeAction(
-                    item: queued.item, outcome: .queued, step: .closed, reason: "the merge queue says landed",
-                    branch: branch, at: clock.now))
-            case .rejected:
-                let number = try await store.repairItems(item: queued.item).count + 1
-                let blocker = entry.blocker ?? "rejected by the merge queue"
-                let repair = RepairItem(
-                    id: "repair-\(queued.item)-\(number)", item: queued.item, branch: branch, blocker: blocker,
-                    log: entry.log ?? "", createdAt: clock.now)
-                actions.append(OutcomeAction(
-                    item: queued.item, outcome: .queued, step: .repair,
-                    reason: "rejected by the merge queue (\(blocker)); repair item \(repair.id)", branch: branch,
-                    repair: repair, at: clock.now))
+            let branch = WorktreeManager.branch(for: queued.item)
+            if let repository = queued.repository, let location = queueLocations[repository] {
+                let reading = observations[repository] ?? Result { () throws(QueueObservation.ReadError) in
+                    try QueueObservation.read(location, at: now)
+                }
+                observations[repository] = reading
+                if let action = try await follow(queued, branch: branch, reading: reading, at: now) {
+                    actions.append(action)
+                }
+            } else {
+                let candidates = worktrees.filter { $0.item == queued.item && $0.branch == queued.branch }
+                guard candidates.count == 1, let worktree = candidates.first else { continue }
+                let folder = URL(fileURLWithPath: worktree.path, isDirectory: true)
+                guard let head = try? await git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: folder).first,
+                      head == worktree.branch else { continue }
+                let check = await LandingCheck(git: git).check(worktree: folder)
+                if check == .confirmed {
+                    actions.append(OutcomeAction(
+                        item: queued.item, outcome: .queued, step: .closed, reason: check.description,
+                        branch: queued.branch, repository: queued.repository, at: now))
+                }
             }
         }
-        return try await store.recordOutcomes(actions)
+        return try await store.recordOutcomes(actions, replacing: following)
+    }
+
+    private func follow(
+        _ queued: OutcomeAction, branch: String, reading: Result<QueueObservation, QueueObservation.ReadError>, at now: Date
+    ) async throws -> OutcomeAction? {
+        var action = queued
+        action.at = now
+        switch reading {
+        case .failure(let error):
+            guard queued.reason != error.description else { return nil }
+            action.reason = error.description
+        case .success(let observation):
+            guard let item = observation.items.first(where: { $0.branch == branch }) else {
+                let reason = "Lockkeeper status does not list \(branch)"
+                guard queued.reason != reason else { return nil }
+                action.reason = reason
+                return action
+            }
+            let journey = observation.journey(for: item)
+            action.branch = branch
+            action.journey = journey
+            switch item.state {
+            case .landed where item.confirmsLanding:
+                action.step = .closed
+                action.reason = "Lockkeeper says landed"
+            case .landed:
+                let reason = "Lockkeeper cannot confirm the recorded landing"
+                guard queued.reason != reason else { return nil }
+                action.journey = queued.journey
+                action.reason = reason
+            case .rejected, .conflict:
+                let red = observation.rejection(for: branch)
+                let blocker = red?.failingTests.joined(separator: ", ") ?? item.detail
+                let number = try await store.repairItems(item: queued.item).count + 1
+                let repair = RepairItem(
+                    id: "repair-\(queued.item)-\(number)", item: queued.item, branch: branch, blocker: blocker,
+                    log: red?.log ?? "", failingTests: red?.failingTests, createdAt: now)
+                action.step = .repair
+                action.reason = "Lockkeeper reports \(item.state.rawValue) (\(blocker)); repair item \(repair.id)"
+                action.repair = repair
+            case .needsIntervention, .withdrawn:
+                action.step = .parked
+                action.reason = item.detail
+            default:
+                let reason = "Lockkeeper reports \(item.state.rawValue)"
+                guard queued.journey?.state != journey.state || queued.journey?.batch != journey.batch
+                    || queued.journey?.stage != journey.stage || queued.reason != reason else { return nil }
+                action.reason = reason
+            }
+        }
+        return action
     }
 
     /// Where `item`'s worktree starts: the branch of the one built item it waits on, so it builds
@@ -450,7 +494,7 @@ public struct Outcomes: Sendable {
     // MARK: - Landed
 
     private func landed(
-        _ item: String, worktree: URL, branch: String, queue: [QueueItem], at now: Date
+        _ item: String, worktree: URL, branch: String, repository: String?, queue: [QueueItem], at now: Date
     ) async throws -> OutcomeAction {
         let built = try await builtDependencies(of: item, in: queue)
         guard built.isEmpty else {
@@ -458,14 +502,32 @@ public struct Outcomes: Sendable {
                 item: item, outcome: .landed, step: .landingRefused,
                 reason: "lands only after \(built.joined(separator: ", ")), built and not landed", branch: branch, at: now)
         }
+        if let repository, let location = queueLocations[repository] {
+            do {
+                let observation = try QueueObservation.read(location, at: now)
+                let branch = WorktreeManager.branch(for: item)
+                let entry = observation.items.first { $0.branch == branch }
+                let confirmed = entry?.confirmsLanding == true
+                let reason: String
+                if let entry {
+                    reason = entry.state == .landed && !confirmed
+                        ? "Lockkeeper cannot confirm the recorded landing" : "Lockkeeper says \(entry.state.rawValue)"
+                } else {
+                    reason = "Lockkeeper status does not list \(branch)"
+                }
+                return OutcomeAction(
+                    item: item, outcome: .landed, step: confirmed ? .closed : .landingUnconfirmed,
+                    reason: reason, branch: branch, repository: repository,
+                    journey: entry.flatMap { $0.state == .landed && !confirmed ? nil : observation.journey(for: $0) }, at: now)
+            } catch {
+                return OutcomeAction(
+                    item: item, outcome: .landed, step: .landingUnconfirmed, reason: error.description,
+                    branch: branch, repository: repository, at: now)
+            }
+        }
         let check = await LandingCheck(git: git).check(worktree: worktree)
         if check == .confirmed {
             return OutcomeAction(item: item, outcome: .landed, step: .closed, reason: check.description, branch: branch, at: now)
-        }
-        if settings.hasMergeQueue, case .success(let reading) = await mergeQueue.read(settings.mergeQueueCommand),
-           reading.entry(item)?.state == .landed {
-            return OutcomeAction(
-                item: item, outcome: .landed, step: .closed, reason: "the merge queue says landed", branch: branch, at: now)
         }
         if case .couldNotCheck = check {
             return OutcomeAction(
@@ -503,25 +565,39 @@ extension Store {
 
     /// Stores each action, and each one's repair item, and returns them read back as stored.
     @discardableResult
-    func recordOutcomes(_ actions: [OutcomeAction]) throws -> [OutcomeAction] {
-        try actions.map { action in
-            let text = try action.encoded()
-            let stored = try OutcomeAction.decoded(text)
-            try open().query(
-                "INSERT INTO outcomes (item, outcome, step, created_at, record) VALUES (?, ?, ?, ?, ?)",
-                [
-                    .text(stored.item), .text(stored.outcomeName), .text(stored.step.rawValue),
-                    .integer(Int64(stored.at.timeIntervalSince1970.rounded(.down))), .text(text),
-                ])
-            if let repair = stored.repair {
-                try open().query(
-                    "INSERT INTO repair_items (id, item, branch, blocker, log, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    func recordOutcomes(_ actions: [OutcomeAction], replacing previous: [OutcomeAction] = []) throws -> [OutcomeAction] {
+        guard !actions.isEmpty else { return [] }
+        let connection = try open()
+        try connection.execute("BEGIN IMMEDIATE")
+        do {
+            var storedActions: [OutcomeAction] = []
+            for action in actions {
+                // A second follow pass may have finished while this one checked a worktree.
+                if let expected = previous.first(where: { $0.item == action.item }),
+                   try latestOutcome(item: action.item) != expected { continue }
+                let text = try action.encoded()
+                let stored = try OutcomeAction.decoded(text)
+                try connection.query(
+                    "INSERT INTO outcomes (item, outcome, step, created_at, record) VALUES (?, ?, ?, ?, ?)",
                     [
-                        .text(repair.id), .text(repair.item), .text(repair.branch), .text(repair.blocker), .text(repair.log),
-                        .integer(Int64(repair.createdAt.timeIntervalSince1970.rounded(.down))),
+                        .text(stored.item), .text(stored.outcomeName), .text(stored.step.rawValue),
+                        .integer(Int64(stored.at.timeIntervalSince1970.rounded(.down))), .text(text),
                     ])
+                if let repair = stored.repair {
+                    try connection.query(
+                        "INSERT INTO repair_items (id, item, branch, blocker, log, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        [
+                            .text(repair.id), .text(repair.item), .text(repair.branch), .text(repair.blocker), .text(repair.log),
+                            .integer(Int64(repair.createdAt.timeIntervalSince1970.rounded(.down))),
+                        ])
+                }
+                storedActions.append(stored)
             }
-            return stored
+            try connection.execute("COMMIT")
+            return storedActions
+        } catch {
+            try? connection.execute("ROLLBACK")
+            throw error
         }
     }
 
@@ -550,19 +626,31 @@ extension Store {
 
     /// Every repair item, or only `item`'s, oldest first.
     public func repairItems(item: String? = nil) throws -> [RepairItem] {
+        // Test IDs live in the outcome JSON so the scalar repair table needs no migration.
+        let selection = """
+            SELECT repair.id, repair.item, repair.branch, repair.blocker, repair.log, repair.created_at,
+                   (SELECT json_extract(outcome.record, '$.repair.failingTests') FROM outcomes outcome
+                    WHERE outcome.item = repair.item AND outcome.step = 'repair'
+                      AND json_extract(outcome.record, '$.repair.id') = repair.id)
+            FROM repair_items repair
+            """
         let rows = if let item {
-            try open().query(
-                "SELECT id, item, branch, blocker, log, created_at FROM repair_items WHERE item = ? ORDER BY rowid",
-                [.text(item)])
+            try open().query(selection + " WHERE repair.item = ? ORDER BY repair.rowid", [.text(item)])
         } else {
-            try open().query("SELECT id, item, branch, blocker, log, created_at FROM repair_items ORDER BY rowid")
+            try open().query(selection + " ORDER BY repair.rowid")
         }
-        return rows.compactMap { row in
-            guard row.count == 6, case .text(let id) = row[0], case .text(let item) = row[1],
+        return try rows.compactMap { row in
+            guard row.count == 7, case .text(let id) = row[0], case .text(let item) = row[1],
                   case .text(let branch) = row[2], case .text(let blocker) = row[3], case .text(let log) = row[4],
                   case .integer(let seconds) = row[5] else { return nil }
+            let failingTests: [String]?
+            if case .text(let text) = row[6] {
+                failingTests = try JSONDecoder().decode([String].self, from: Data(text.utf8))
+            } else {
+                failingTests = nil
+            }
             return RepairItem(
-                id: id, item: item, branch: branch, blocker: blocker, log: log,
+                id: id, item: item, branch: branch, blocker: blocker, log: log, failingTests: failingTests,
                 createdAt: Date(timeIntervalSince1970: TimeInterval(seconds)))
         }
     }
