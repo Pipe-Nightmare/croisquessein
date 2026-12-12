@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_ccc00bec4316d7::t_37bbf55e70cb18 3-8,11-13,25-26,68,71-97,99,102-111
+docs/DEVELOPMENT.md
+  s_ccc00bec4316d7::t_afe1e9bcb6c1d4 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a76ab6d1e18a67ba97a60e2b7aa692be1e31ec6",
+  "prompts": {},
+  "sessions": {
+    "s_ccc00bec4316d7": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_11e65864-2b20-42d6-ab82-4f9a7be733c4",
+        "model": "auto"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
