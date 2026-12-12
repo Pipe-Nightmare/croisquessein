@@ -32,11 +32,7 @@ public struct SettingsView: View {
             RemoteCISettingsSection(
                 settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) },
                 repositories: model.checkouts.map(\.repository)) // S-69, S-70
-            PullRequestSettingsSection(command: binding(\.outcomeSettings.pullRequestStatusCommand) { command in
-                var settings = model.outcomeSettings
-                settings.pullRequestStatusCommand = command
-                _ = model.setOutcomeSettings(settings)
-            })
+            PullRequestSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) })
             UsageSettingsSection(settings: binding(\.usageSettings) { _ = model.setUsageSettings($0) }) // S-78
             AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21

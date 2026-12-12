@@ -435,16 +435,21 @@ public actor UnattendedRun {
         }
     }
 
-    private func pullRequestFollower(command: String) -> PullRequestFollower {
-        PullRequestFollower(
+    private func pullRequestFollower(settings: OutcomeSettings) -> PullRequestFollower {
+        let command = settings.pullRequestUpdateCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        let updater = command.isEmpty ? nil : BranchUpdateCommandAdapter(
+            commandLine: command, runner: runner, clock: clock, home: home)
+        return PullRequestFollower(
             store: store, git: git, clock: clock,
-            adapter: PullRequestCommandAdapter(commandLine: command, runner: runner, clock: clock, home: home))
+            adapter: PullRequestCommandAdapter(
+                commandLine: settings.pullRequestStatusCommand, runner: runner, clock: clock, home: home),
+            updater: updater, updateLimit: settings.pullRequestUpdateLimit, decisionLog: log)
     }
 
     private func nextPullRequestPoll(includeRequestsNeedingAutoMerge: Bool = true) async throws -> Date? {
         let settings = try await store.outcomeSettings()
         guard !settings.pullRequestStatusCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        let follower = pullRequestFollower(command: settings.pullRequestStatusCommand)
+        let follower = pullRequestFollower(settings: settings)
         guard let date = try await follower.nextPoll(includeRequestsNeedingAutoMerge: includeRequestsNeedingAutoMerge) else {
             return nil
         }
@@ -454,7 +459,7 @@ public actor UnattendedRun {
 
     private func pollPullRequests(queue: QueueState) async throws {
         let settings = try await store.outcomeSettings()
-        let follower = pullRequestFollower(command: settings.pullRequestStatusCommand)
+        let follower = pullRequestFollower(settings: settings)
         for action in try await follower.pollDue() {
             let row = queue.items.first { $0.id == action.item }
             var inputs = ItemInputs(id: action.item, tier: nil)

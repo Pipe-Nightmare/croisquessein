@@ -7,7 +7,7 @@ index=1
 if [ -f "$directory/next" ]; then
     read -r index < "$directory/next"
 fi
-if [ -f "$directory/$((index + 1)).json" ]; then
+if [ ! -f "$directory/next-after-update" ] && [ -f "$directory/$((index + 1)).json" ]; then
     printf '%s\n' "$((index + 1))" > "$directory/next"
 fi
 cat "$directory/$index.json"

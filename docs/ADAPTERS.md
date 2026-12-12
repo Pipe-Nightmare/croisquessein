@@ -1151,6 +1151,30 @@ The [pull request landing scenario](../Tests/Fixtures/scenarios/pr-landing.json)
 `.error` file makes the command print its contents to standard error and exit nonzero. The scenario export
 includes the reported statuses, the confirmed squash merge, the failed landing, the repair and the request still waiting.
 
+### Pull request branch updates
+
+In Settings → Pull request landings, set **Update command** to a forge wrapper such as
+`pr-update`. The reference wrapper runs `gh pr update-branch --rebase`. The update command uses the same shell
+environment, item worktree, single pull request number argument and 60-second limit as the status command.
+Exit zero means the forge accepted the update. A nonzero exit creates a repair item with its status and standard error.
+Croisquessein leaves branch changes to the forge. An empty update command enables status checks only.
+
+The status wrapper reports the required checks. For each check name, the follower uses the latest queued time.
+Entries with no queued time sort before dated ones. For ties, the last entry in the response wins.
+A current failed check makes a repair item. Otherwise a current cancellation or the forge's `behind` state prompts
+an update. A branch reported as `clean` with no current cancelled check keeps waiting even when it is older than the target.
+
+**Maximum updates per pull request** defaults to two. The follower reserves an attempt before calling the command so
+competing polls and resumed runs share the same budget. A stall after the limit goes to repair; setting zero sends the
+first stall straight there. Each update in an active run enters the decision log with its reason, `check cancelled` or
+`branch behind`. After an accepted update, the usual polling and remote merge confirmation continue.
+
+The [branch update scenario](../Tests/Fixtures/scenarios/pr-update.json) uses a fake forge and a local bare Git origin.
+Its export shows the actual calls recorded by [`pr-update`](../Tests/Fixtures/bin/pr-update). A `#refuse` directive in
+`.pr-status/<number>/update` makes the command exit 1 with a conflict message. A `next-after-update` marker defers the
+next status response until an update succeeds. The export shows cancellation recovery, behind-branch recovery, one
+refusal, the two-attempt limit, and a clean branch with historical cancellations left waiting.
+
 ### Unattended run
 
 `UnattendedRun` (`Loop/RunLoop.swift`, S-42) works the queue to a bound, one worker at a time. At each item boundary

@@ -1,0 +1,45 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-12T10:03:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "outcomes": {
+        "pullRequestCommand": "../bin/pr-status",
+        "pullRequestUpdateCommand": "../bin/pr-update",
+        "receipts": [
+          {
+            "item": "S-901", "receipt": "../receipts/pull-request.md", "repository": "cancelled-example",
+            "pullRequest": {
+              "states": ["../forge/cancelled-then-merged.json", "../forge/historical-cancelled.json", "../forge/merged.json"],
+              "squash": true, "advanceAfterUpdate": true
+            }
+          },
+          {
+            "item": "S-902", "receipt": "../receipts/pull-request.md", "repository": "behind-example",
+            "pullRequest": {
+              "states": ["../forge/behind-then-merged.json", "../forge/merged.json"],
+              "squash": true, "advanceAfterUpdate": true
+            }
+          },
+          {
+            "item": "S-903", "receipt": "../receipts/pull-request.md", "repository": "conflicted-example",
+            "pullRequest": {"states": ["../forge/refused.json"], "refuseUpdate": true}
+          },
+          {
+            "item": "S-904", "receipt": "../receipts/pull-request.md", "repository": "capped-example",
+            "pullRequest": {"states": ["../forge/behind-then-merged.json"]}
+          },
+          {
+            "item": "S-905", "receipt": "../receipts/pull-request.md", "repository": "clean-example",
+            "pullRequest": {"states": ["../forge/historical-cancelled.json"]}
+          }
+        ]
+      }
+    },
+    {"advance": 180},
+    {"outcomes": {"pullRequestCommand": "../bin/pr-status", "pullRequestUpdateCommand": "../bin/pr-update", "receipts": []}},
+    {"advance": 180},
+    {"outcomes": {"pullRequestCommand": "../bin/pr-status", "pullRequestUpdateCommand": "../bin/pr-update", "receipts": []}}
+  ]
+}
