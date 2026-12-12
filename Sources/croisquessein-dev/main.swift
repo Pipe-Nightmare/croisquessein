@@ -20,6 +20,7 @@ let commands: [DevCommand] = [
     captureCommand,
     DevCommand(name: "render", summary: RenderCommand.summary, run: RenderCommand.run),
     DevCommand(name: "run", summary: RunCommand.summary, run: RunCommand.run),
+    DevCommand(name: "replay", summary: ReplayCommand.summary, run: ReplayCommand.run),
     DevCommand(name: "service", summary: ServiceCommand.summary, run: ServiceCommand.run),
 ]
 
