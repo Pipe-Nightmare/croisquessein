@@ -12,9 +12,14 @@ public struct HeldSettings: Codable, Equatable, Sendable {
     public static let defaultInstruction = "If your only change records tracker state, such as a blocker you found, "
         + "commit it on your branch, do not open a pull request, and end with outcome held."
 
-    /// The tracker files of the reference setup, one per line.
-    public static let defaultTrackerPatterns = [
+    private static let legacyTrackerPatterns = [
         "ISSUES.md", "DECISIONS.md", "SLICES.md", "ROADMAP.md", "ROADMAP-LINKS.md", "LANES.md", "FIX-BACKLOG.md",
+    ].joined(separator: "\n")
+
+    /// The tracker files of the reference setup, one per line.
+    public static let defaultTrackerPatterns = legacyTrackerPatterns + "\n" + [
+        "docs/slices/v*/S-*.md", "docs/issues/[BH]-*.md", "docs/decisions/D-*.md",
+        "docs/lanes/*.md", "docs/features/F-*.md",
     ].joined(separator: "\n")
 
     /// The text added to every brief. Empty adds nothing.
@@ -40,8 +45,10 @@ public struct HeldSettings: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         instruction = try container.decodeIfPresent(String.self, forKey: .instruction) ?? Self.defaultInstruction
-        trackerPatterns = try container.decodeIfPresent(String.self, forKey: .trackerPatterns)
-            ?? Self.defaultTrackerPatterns
+        let savedPatterns = try container.decodeIfPresent(String.self, forKey: .trackerPatterns)
+        trackerPatterns = savedPatterns == Self.legacyTrackerPatterns
+            ? Self.defaultTrackerPatterns
+            : savedPatterns ?? Self.defaultTrackerPatterns
     }
 
     /// The instruction trimmed, or nil when it is empty or only white space.
