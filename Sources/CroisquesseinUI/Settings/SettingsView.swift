@@ -30,6 +30,11 @@ public struct SettingsView: View {
             RunWorkerSettingsSection(settings: binding(\.workerPoolSettings) { _ = model.setWorkerPoolSettings($0) }) // S-46
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { _ = model.setEnvironmentSettings($0) }) // S-25
             RemoteCISettingsSection(settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) }) // S-69
+            PullRequestSettingsSection(command: binding(\.outcomeSettings.pullRequestStatusCommand) { command in
+                var settings = model.outcomeSettings
+                settings.pullRequestStatusCommand = command
+                _ = model.setOutcomeSettings(settings)
+            })
             UsageSettingsSection(settings: binding(\.usageSettings) { _ = model.setUsageSettings($0) }) // S-78
             AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21

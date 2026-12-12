@@ -3,7 +3,7 @@ import Foundation
 /// One current request for human attention, with the evidence that was available at its source.
 public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case deferredDecision, gateDigest, built, runawayStop, handoffLimit, tierFailure, failedCanary
+        case deferredDecision, gateDigest, built, runawayStop, handoffLimit, tierFailure, failedCanary, awaitingMerge
     }
 
     public let id: String

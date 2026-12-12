@@ -25,12 +25,13 @@ extension InboxItem.Kind {
         case .handoffLimit: "arrow.left.arrow.right"
         case .tierFailure: "exclamationmark.octagon"
         case .failedCanary: "exclamationmark.shield"
+        case .awaitingMerge: "arrow.triangle.branch"
         }
     }
 
     var role: PaletteRole {
         switch self {
-        case .deferredDecision, .handoffLimit: StatusRole.waiting.role
+        case .deferredDecision, .handoffLimit, .awaitingMerge: StatusRole.waiting.role
         case .gateDigest: StatusRole.running.role
         case .built: StatusRole.built.role
         case .runawayStop, .tierFailure, .failedCanary: StatusRole.failed.role

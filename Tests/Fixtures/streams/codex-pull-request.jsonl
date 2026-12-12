@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"fixture-pull-request"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Opened a fixture pull request.\nOutcome: pull request #12"}}
+{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":10}}

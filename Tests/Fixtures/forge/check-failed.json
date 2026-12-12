@@ -1,0 +1,1 @@
+{"state":"open","autoMerge":true,"mergeState":"blocked","checks":[{"name":"test","state":"failed","queuedAt":"2026-12-12T10:00:00Z","startedAt":"2026-12-12T10:01:00Z","logURL":"https://forge.example.invalid/checks/42"}]}

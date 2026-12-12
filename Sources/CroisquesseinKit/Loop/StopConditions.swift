@@ -78,13 +78,15 @@ struct StopConditions {
         } else {
             escalations = []
         }
-        if let action, action.step == .failedLanding {
-            failedLandings[item, default: 0] += 1
-            if failedLandings[item] == 2 {
-                return (.failedLanding, "\(item)'s landing failed twice: \(action.reason)")
-            }
-        }
-        return nil
+        return action.flatMap { afterLanding($0) }
+    }
+
+    /// A delayed landing observation contributes only to the landing stop condition.
+    mutating func afterLanding(_ action: OutcomeAction) -> (RunStop.Kind, String)? {
+        guard action.step == .failedLanding else { return nil }
+        failedLandings[action.item, default: 0] += 1
+        guard failedLandings[action.item] == 2 else { return nil }
+        return (.failedLanding, "\(action.item)'s landing failed twice: \(action.reason)")
     }
 }
 

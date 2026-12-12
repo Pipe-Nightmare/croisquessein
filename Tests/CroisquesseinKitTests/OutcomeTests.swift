@@ -71,7 +71,8 @@ private struct Setup {
     @Test func eachFixtureReceiptReadsItsOutcome() throws {
         let settings = OutcomeSettings()
         for outcome in Outcome.allCases {
-            #expect(settings.read(try receipt(outcome.rawValue)).outcome == outcome, "\(outcome)")
+            let name = outcome.rawValue.replacingOccurrences(of: " ", with: "-")
+            #expect(settings.read(try receipt(name)).outcome == outcome, "\(outcome)")
         }
         #expect(settings.read(try receipt("blocked")).detail == "S-13 has not landed")
         #expect(settings.read(try receipt("deferred")).decision == "D-90")

@@ -1,0 +1,32 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-12T10:03:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "outcomes": {
+        "pullRequestCommand": "../bin/pr-status",
+        "receipts": [
+          {
+            "item": "S-901", "receipt": "../receipts/pull-request.md", "repository": "squash-example",
+            "pullRequest": {"states": ["../forge/no-auto-merge.json", "../forge/merged.json"], "squash": true}
+          },
+          {
+            "item": "S-902", "receipt": "../receipts/pull-request.md", "repository": "closed-example",
+            "pullRequest": {"states": ["../forge/closed.json"]}
+          },
+          {
+            "item": "S-903", "receipt": "../receipts/pull-request.md", "repository": "repair-example",
+            "pullRequest": {"states": ["../forge/check-failed.json"]}
+          },
+          {
+            "item": "S-904", "receipt": "../receipts/pull-request.md", "repository": "waiting-example",
+            "pullRequest": {"states": ["../forge/no-auto-merge.json"]}
+          }
+        ]
+      }
+    },
+    {"advance": 180},
+    {"outcomes": {"pullRequestCommand": "../bin/pr-status", "receipts": []}}
+  ]
+}
