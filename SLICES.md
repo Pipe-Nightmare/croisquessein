@@ -205,7 +205,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-75~~ | Every decision records the inputs it was made from | A fixture automatic dispatch stores the queue's order, each account's eligibility with reasons and figures, and the settings it used, and the record reads back identical | S-37 | 2026-12-11 | DISPATCH |
 | S-76 | A past run replays against changed settings | `croisquessein-dev replay` of the fixture night with a 70% reserve lists the one decision that would have gone to Codex instead, with both reasons, and launches nothing | S-42; S-48; S-75 | | DISPATCH |
 | ~~S-77~~ | The window shows the agent's live queue | With the fixture queue command set, the state read back from the running background agent lists the fixture's rows, the Board drawn from it shows them, and a row added to the fixture appears at the next read without a relaunch | S-31; S-36; S-59 | 2026-12-11 | FOUNDATION |
-| S-78 | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | | FOUNDATION |
+| ~~S-78~~ | The window shows live usage and remote CI | With a fixture status file and Codex sessions folder set in Settings, the state read back from the running agent gives each account's windows with their source, and a changed file changes the figure at the next read | S-30; S-69; S-77 | 2026-12-12 | FOUNDATION |
 | S-79 | Canaries and renders run from the running app | With the fake CLIs on the search path, Re-run canaries sent to the running agent turns both tools from due to configured in the state read back, and Re-render writes the fixture source's targets | S-15; S-25; S-77 | | FOUNDATION |
 | ~~S-80~~ | Each repository's checkout is set in Settings | A repository given a folder in Settings reads back from the relaunched agent with that folder, while a missing folder and a folder that is no checkout are each refused with the reason | S-34; S-77 | 2026-12-12 | DISPATCH |
 | S-81 | Runaway rules are set in Settings | With the lease status command set to the fixture's, the runaway settings read back from the relaunched agent name it, and a threshold outside its range is refused with the reason | S-24; S-77 | | SAFETY |
@@ -934,37 +934,6 @@ Tests/Fixtures/replay/reserve-70.json --export <dir>/out.json`: the export lists
 Greg replays a real night against a changed reserve.
 
 **Out of scope** A view for replay; simulating later decisions forward.
-
-### S-78 — The window shows live usage and remote CI
-
-**Feature** F-09 — Usage ledger and session rules; F-21 — Remote CI capacity.
-
-**Owns** `Service/LiveState.swift`, `RunService.swift`, `ServiceProtocol.swift` (usage settings); `MenuBarModel.swift`,
-`MenuBarContent.swift` (given the live ledger); new `Sources/CroisquesseinUI/Settings/UsageSettingsSection.swift`,
-`Resources/UsageSettings.xcstrings` and its line in `SettingsView.swift`; `LiveStateTests.swift`; new
-`Tests/CroisquesseinUITests/UsageSettingsTests.swift`.
-
-**Context** [Usage ledger](SPEC.md#usage-ledger-and-session-rules). `Ledger` (S-26 to S-30) and `RemoteCI` (S-69) are
-built only in scenarios. The agent owns one of each. `UsageSettings` has a stored key, `usage.settings`, and no way to
-set it: add the request and the section, each path with its default shown. Refresh the ledger every minute and let
-`RemoteCI.run()` keep its own interval. Claude Code's figure comes from a file its status line writes
-(`docs/ADAPTERS.md`, Usage sources): until the user sets that up the windows read "no data", and the section says so
-rather than showing zero. Both actors keep the last good answer on a failure; pass that on, do not add a second cache.
-`LedgerState.bestAccount` needs a dispatcher and stays nil until S-83.
-
-**Tests** Swift Testing, with `ManualClock` and the usage and forge fixtures:
-- both accounts' reported windows are in the snapshot with their source and age;
-- a changed status file changes the figure after the interval, not before;
-- an unreadable source keeps the last figure with its failure; an unset one reads "no data";
-- a relaunched service keeps a cooling account cooling, from the store;
-- the fixture CI command's queue is in the snapshot; no command reads "no data", never zero;
-- the section reads and writes the stored paths; strings carry all five locales.
-Strike ledger and remoteCI from S-77's table.
-
-**Demonstrate** `croisquessein-dev service` with the usage fixtures, exported and drawn as `--view accounts` in both
-appearances; change the status file and export again.
-
-**Out of scope** The best account and refusals at dispatch S-83; holding work for a saturated queue S-70.
 
 ### S-79 — Canaries and renders run from the running app
 

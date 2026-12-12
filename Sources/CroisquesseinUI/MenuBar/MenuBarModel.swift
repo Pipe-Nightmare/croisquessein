@@ -47,6 +47,8 @@ public final class MenuBarModel {
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
+    /// Settings → Usage: where each account's usage figures are read from (S-78).
+    public private(set) var usageSettings = UsageSettings()
     /// Settings → Checkouts as the service last answered (S-80): stored rows, then the queue's repositories with none.
     public private(set) var checkouts: [Checkout] = []
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
@@ -55,6 +57,10 @@ public final class MenuBarModel {
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
     public let window: MainWindowModel
+
+    /// Each account's usage windows as the agent's ledger last read them (S-78), for the menu's
+    /// at-a-glance lines: the window's live snapshot, read again by `reload()`.
+    public var ledger: LedgerState { window.snapshot.ledger }
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
@@ -103,13 +109,16 @@ public final class MenuBarModel {
         return model
     }
 
-    /// Reads the service's accounts and settings.
+    /// Reads the service's accounts and settings, and the live snapshot the menu's usage lines
+    /// come from (S-78).
     public func reload() async {
         do {
             apply(try await client.state(), settings: true)
         } catch {
             service = .unavailable(String(describing: error))
+            return
         }
+        await window.reload()
     }
 
     public func setPaused(_ paused: Bool, for provider: Provider) async {
@@ -141,6 +150,7 @@ public final class MenuBarModel {
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
+            usageSettings = answer.usageSettings
             checkouts = answer.checkouts
         }
     }
@@ -259,6 +269,13 @@ public final class MenuBarModel {
     public func setHeldSettings(_ settings: HeldSettings) -> Task<Void, Never> {
         heldSettings = settings
         return write(.setHeldSettings(settings)) {}
+    }
+
+    /// Takes Settings → Usage at once, then stores it (S-78).
+    @discardableResult
+    public func setUsageSettings(_ settings: UsageSettings) -> Task<Void, Never> {
+        usageSettings = settings
+        return write(.setUsageSettings(settings)) {}
     }
 
     /// Stores `folder` as `repository`'s checkout, or removes it when empty (S-80). The folder is sent once, when

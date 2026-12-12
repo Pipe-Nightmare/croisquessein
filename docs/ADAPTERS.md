@@ -302,9 +302,9 @@ views read is `LedgerState` in the snapshot's `ledger`.
 
 | | |
 | --- | --- |
-| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. No Settings section edits them yet |
+| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. Settings → Usage edits them (S-78), each with its default shown |
 | **Runs** | Nothing. The ledger only reads files |
-| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. Until the loop exists (S-42) nothing in the app does |
+| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. The background agent owns one (S-78, `Service/LiveState.swift`): it reads when the agent starts, on every Settings → Usage write, and once a minute on the run service's heartbeat. A snapshot never waits on a read; it carries the last good figures, with any failure beside them |
 | **Store** | The `usage_windows` table: one row per window of each snapshot, with provider, source, the time it was seen (Unix milliseconds), the percentage in hundredths and the reset |
 | **Output** | Per account, each window's percentage, reset, source (`reported` from these sources) and time, or `no data` |
 
@@ -1161,7 +1161,7 @@ account's repositories with its own login, so Croisquessein holds no forge token
 | --- | --- |
 | **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
-| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. Until the saturation hold (S-70) starts it, nothing in the app runs the loop |
+| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. The background agent runs the loop while a command is set (S-78), reading at once when it starts and whenever Settings → Remote CI gives a new command, and the window's snapshot carries its state |
 | **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
 
 **Output.** One JSON object on standard output:
