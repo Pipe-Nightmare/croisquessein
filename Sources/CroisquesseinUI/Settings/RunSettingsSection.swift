@@ -180,3 +180,22 @@ public struct RunResumeSettingsSection: View {
         }
     }
 }
+
+/// Settings → Runs: an explicit third-worker request shared across accounts (S-46).
+public struct RunWorkerSettingsSection: View {
+    @Binding private var settings: WorkerPoolSettings
+
+    public init(settings: Binding<WorkerPoolSettings>) {
+        _settings = settings
+    }
+
+    public var body: some View {
+        Section {
+            Toggle(RunSettingsSection.Strings.string("runSettings.workers.third"), isOn: $settings.allowThirdWorker)
+        } header: {
+            Text(RunSettingsSection.Strings.string("runSettings.workers.title"))
+        } footer: {
+            Text(RunSettingsSection.Strings.string("runSettings.workers.footer"))
+        }
+    }
+}

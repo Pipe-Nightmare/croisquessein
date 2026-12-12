@@ -1,0 +1,34 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/collision.json",
+        "bound": {
+          "items": 2
+        },
+        "streams": {
+          "codex": "../streams/codex-worker-gate.jsonl"
+        },
+        "workerBatches": [
+          {
+            "items": [
+              "S-901"
+            ],
+            "waiting": "S-902"
+          },
+          {
+            "items": [
+              "S-902"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

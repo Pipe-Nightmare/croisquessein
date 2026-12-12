@@ -20,11 +20,24 @@ extension Scenario {
         public var mode: RunMode?
         /// One answer per attended checkpoint.
         public var answers: [RunCheckpoint.Answer]?
+        /// Test-only releases for fake CLIs using the worker-gate directive, in order.
+        public var workerBatches: [WorkerBatch]?
+        public var allowThirdWorker: Bool?
+
+        public struct WorkerBatch: Codable, Equatable, Sendable {
+            public var items: [String]
+            public var waiting: String?
+
+            public init(items: [String], waiting: String? = nil) {
+                self.items = items
+                self.waiting = waiting
+            }
+        }
 
         public init(
             queue: String, bound: RunBound, streams: [String: String], usage: [String: [Double]]? = nil,
             sessionSeconds: Double? = nil, decisions: String? = nil, mode: RunMode? = nil,
-            answers: [RunCheckpoint.Answer]? = nil
+            answers: [RunCheckpoint.Answer]? = nil, workerBatches: [WorkerBatch]? = nil, allowThirdWorker: Bool? = nil
         ) {
             self.queue = queue
             self.bound = bound
@@ -34,6 +47,8 @@ extension Scenario {
             self.decisions = decisions
             self.mode = mode
             self.answers = answers
+            self.workerBatches = workerBatches
+            self.allowThirdWorker = allowThirdWorker
         }
     }
 }
@@ -87,6 +102,10 @@ enum UnattendedScenario {
             dispatcher: dispatcher, git: git, bound: step.bound, runner: runner, home: home,
             sleep: { date in clock.advance(by: max(0, date.timeIntervalSince(clock.now))) },
             mode: step.mode ?? .unattended)
+        if let request = step.allowThirdWorker {
+            try await dispatcher.store.setWorkerPoolSettings(WorkerPoolSettings(allowThirdWorker: request))
+        }
+        async let releases: Void = FixtureWorkerGate.release(step.workerBatches ?? [], in: run)
         var checkpoints: [ScenarioExport.UnattendedStepRecord.CheckpointAnswer] = []
         let stop: RunStop
         if step.mode == .attended {
@@ -94,6 +113,7 @@ enum UnattendedScenario {
         } else {
             stop = try await run.run()
         }
+        try await releases
         let items = await run.items.map { taken in
             ScenarioExport.UnattendedStepRecord.Item(
                 item: taken.item, number: taken.number, accounts: taken.accounts, at: taken.at,

@@ -132,17 +132,7 @@ public struct DecisionLog: Sendable {
         var kept = decision
         kept.at = Date(timeIntervalSince1970: decision.at.timeIntervalSince1970.rounded(.down))
         kept.inputs = try decision.inputs.map { try DecisionInputs.decoded($0.encoded()) }
-        try await store.recordDecision(kept)
-        try FileManager.default.createDirectory(at: runFolder.url, withIntermediateDirectories: true)
-        let line = try Self.encoded(kept) + Data("\n".utf8)
-        if FileManager.default.fileExists(atPath: file.path) {
-            let handle = try FileHandle(forWritingTo: file)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: line)
-        } else {
-            try line.write(to: file, options: .atomic)
-        }
+        try await store.recordDecision(kept, in: runFolder)
         return kept
     }
 
@@ -166,6 +156,23 @@ public struct DecisionLog: Sendable {
 // MARK: - Store
 
 extension Store {
+    /// One actor turn preserves append order and prevents concurrent writers seeking to the same
+    /// offset while independent workers record decisions for the same run.
+    fileprivate func recordDecision(_ decision: Decision, in runFolder: RunFolder) throws {
+        try FileManager.default.createDirectory(at: runFolder.url, withIntermediateDirectories: true)
+        let line = try DecisionLog.encoded(decision) + Data("\n".utf8)
+        let file = runFolder.url.appendingPathComponent(DecisionLog.fileName)
+        try recordDecision(decision)
+        if FileManager.default.fileExists(atPath: file.path) {
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: line)
+        } else {
+            try line.write(to: file, options: .atomic)
+        }
+    }
+
     /// Stores one decision, with its inputs as JSON (S-75).
     public func recordDecision(_ decision: Decision) throws {
         let inputs: SQLValue = try decision.inputs.map { .text(String(decoding: try $0.encoded(), as: UTF8.self)) } ?? .null

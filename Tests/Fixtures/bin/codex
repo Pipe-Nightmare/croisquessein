@@ -24,6 +24,16 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     '#exit '*) exit "${line#'#exit '}" ;;
     '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
     '#ignore-sigint') trap '' INT ;;
+    '#worker-gate')
+      gate="$PWD/.fixture-worker-gate"
+      /usr/bin/mkfifo "$gate" || exit 74
+      trap '/bin/rm -f "$gate"' EXIT
+      # Opening read/write lets read's timeout cover the case where the test never releases us.
+      exec 3<> "$gate"
+      IFS= read -r -t 15 -u 3 _ || exit 75
+      exec 3>&-
+      /bin/rm -f "$gate"
+      ;;
     '#hang') exec /bin/sleep 86400 ;;
     '#spawn '*)
       # Starts N child processes named like this CLI in its own process group, each sleeping until

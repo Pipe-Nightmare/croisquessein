@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-901",
+      "title": "Fixture worker Alpha",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Alpha/**"
+      ],
+      "landing": "landing/alpha",
+      "brief": "SLICES.md#s-901",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-902",
+      "title": "Fixture worker Beta",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Alpha/Child.swift"
+      ],
+      "landing": "landing/beta",
+      "brief": "SLICES.md#s-902",
+      "skill": "do-slice"
+    }
+  ]
+}
