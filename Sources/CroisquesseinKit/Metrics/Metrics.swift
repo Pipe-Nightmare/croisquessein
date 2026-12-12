@@ -99,6 +99,7 @@ public struct Metrics: Sendable {
     public let records: MetricsRecords
     public let now: Date
     public let minimumItems: Int
+    private let firstSeenByCommit: [String: Date]
     /// The periods worked out, in days.
     public static let periods = [7, 30]
 
@@ -108,6 +109,9 @@ public struct Metrics: Sendable {
         self.records = sorted
         self.now = now
         self.minimumItems = minimumItems
+        firstSeenByCommit = Dictionary(
+            sorted.sessions.lazy.filter { $0.endedAt <= now }.map { ($0.commit, $0.startedAt) },
+            uniquingKeysWith: min)
     }
 
     /// Every account's figures for every period, and per commit.
@@ -126,7 +130,11 @@ public struct Metrics: Sendable {
         }
         return PeriodMetrics(
             days: days, figures: figures(account, from: start, commit: nil),
-            commits: commits.map { CommitMetrics(commit: $0, figures: figures(account, from: start, commit: $0)) })
+            commits: commits.map { commit in
+                CommitMetrics(
+                    commit: commit, figures: figures(account, from: start, commit: commit),
+                    firstSeenAt: firstSeenByCommit[commit])
+            })
     }
 
     /// `account`'s figures from `start`, for its sessions under `commit`, or all of them when nil.

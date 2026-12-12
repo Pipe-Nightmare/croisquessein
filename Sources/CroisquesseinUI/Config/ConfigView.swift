@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Config view: the source the latest render read (path, commit, clean or dirty), then one
 /// card per tool with its render state and canary, an unconfigured tool first and marked by the
-/// attention role, its symbol and its word. Built from the snapshot's `ConfigState` alone.
+/// attention role, its symbol and its word. Below them, monthly first-attempt results by commit.
 ///
 /// Re-render and Re-run canaries call the `configActions` the window passes in. Without them the
 /// buttons cannot be pressed, except in a capture, which draws the window as it stands with an
@@ -19,7 +19,7 @@ public struct ConfigView: View {
     }
 
     public var body: some View {
-        let model = ConfigViewModel(config: snapshot.config, now: snapshot.now)
+        let model = ConfigViewModel(config: snapshot.config, now: snapshot.now, metrics: snapshot.metrics)
         let content = VStack(alignment: .leading, spacing: ConfigLayout.sectionGap) {
             ConfigHeader(model: model, enabled: actions != nil || drawsForCapture, running: running) { action in
                 guard let actions, running == nil else { return }
@@ -35,6 +35,7 @@ public struct ConfigView: View {
                     ToolCard(row: row)
                 }
             }
+            ConfigHistoryPanel(rows: model.history)
         }
         .padding(ConfigLayout.margin)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -109,6 +110,68 @@ private struct ConfigButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             .background(Palette.raised, in: Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+    }
+}
+
+private struct ConfigHistoryPanel: View {
+    let rows: [ConfigHistoryRow]
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(MetricsStrings.string("metrics.history.title"))
+                .typeStyle(.body)
+                .fontWeight(.bold)
+                .foregroundStyle(Palette.textSecondary)
+            if rows.isEmpty {
+                Text(MetricsStrings.string("metrics.history.empty"))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+            } else {
+                Text(MetricsStrings.string("metrics.history.description"))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 12) {
+                    GridRow {
+                        Text(MetricsStrings.string("metrics.history.commit"))
+                        ForEach(Provider.allCases, id: \.self) { provider in
+                            Label {
+                                Text(verbatim: provider.displayName)
+                            } icon: {
+                                Circle().fill(MetricsViewModel.hue(for: provider))
+                                    .frame(width: 8, height: 8)
+                            }
+                        }
+                    }
+                    .fontWeight(.semibold)
+                    ForEach(rows) { row in
+                        GridRow {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: MetricsStrings.commit(row.commit))
+                                    .typeStyle(.detail)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .help(MetricsStrings.commit(row.commit))
+                                if let date = row.firstSeenAt, row.commit != MetricsQuery.commitName(nil) {
+                                    Text(date, format: .dateTime.year().month(.abbreviated).day())
+                                        .foregroundStyle(Palette.textSecondary)
+                                }
+                            }
+                            ForEach(row.accounts) { account in
+                                Text(MetricsStrings.rate(account.rate, tooFewItems: account.tooFewItems, locale: locale))
+                                    .accessibilityLabel(Text(verbatim: account.provider.displayName))
+                                    .accessibilityValue(Text(MetricsStrings.rate(
+                                        account.rate, tooFewItems: account.tooFewItems, locale: locale)))
+                            }
+                        }
+                    }
+                }
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
     }
 }
 

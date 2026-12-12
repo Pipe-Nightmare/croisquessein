@@ -74,11 +74,34 @@ public struct PeriodMetrics: Codable, Equatable, Sendable {
 public struct CommitMetrics: Codable, Equatable, Sendable {
     /// The commit as a session records it: its sha, with ` (dirty)` when the source had changes.
     public var commit: String
+    /// The first observed use across all accounts, including sessions before this period.
+    public var firstSeenAt: Date?
     public var figures: MetricsFigures
 
-    public init(commit: String, figures: MetricsFigures) {
+    public init(commit: String, figures: MetricsFigures, firstSeenAt: Date? = nil) {
         self.commit = commit
+        self.firstSeenAt = firstSeenAt
         self.figures = figures
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case commit, firstSeenAt, figures
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        commit = try container.decode(String.self, forKey: .commit)
+        firstSeenAt = try container.decodeIfPresent(String.self, forKey: .firstSeenAt).map {
+            try ISO8601Text.date($0, key: CodingKeys.firstSeenAt, in: container)
+        }
+        figures = try container.decode(MetricsFigures.self, forKey: .figures)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(commit, forKey: .commit)
+        try container.encodeIfPresent(firstSeenAt.map(ISO8601Text.text), forKey: .firstSeenAt)
+        try container.encode(figures, forKey: .figures)
     }
 }
 
