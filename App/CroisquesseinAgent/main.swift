@@ -8,7 +8,15 @@ import CroisquesseinKit
 import Foundation
 
 let label = ServiceIdentity.label()
-let service = RunService(folder: Store.folder(), fileEvents: FSEventsFileEvents()) // S-14: watch the config source
+let home: URL
+if label != ServiceIdentity.label,
+   let path = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[AgentLauncher.homeOverrideKey]
+       as? String, !path.isEmpty {
+    home = URL(fileURLWithPath: path, isDirectory: true)
+} else {
+    home = FileManager.default.homeDirectoryForCurrentUser
+}
+let service = RunService(folder: Store.folder(), fileEvents: FSEventsFileEvents(), home: home)
 Task { await service.start() }
 let listener = ServiceXPCListener(machServiceName: label, service: service)
 listener.resume()

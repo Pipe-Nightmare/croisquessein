@@ -14,6 +14,7 @@ public final class MainWindowModel {
     public private(set) var snapshot = CroisquesseinSnapshot.empty
     /// Why the last request failed, or nil once the service answers.
     public private(set) var unavailable: String?
+    private var hasSnapshot = false
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let clock: any CroisquesseinClock
@@ -27,10 +28,16 @@ public final class MainWindowModel {
     public func reload() async {
         do {
             snapshot = try await client.snapshot()
+            hasSnapshot = true
             unavailable = nil
         } catch {
             unavailable = String(describing: error)
         }
+    }
+
+    var configActions: ServiceConfigActions? {
+        guard hasSnapshot, unavailable == nil else { return nil }
+        return ServiceConfigActions(client: client) { [weak self] in await self?.reload() }
     }
 
     /// Asks now and every `interval` after, until the task is cancelled: the window's `task`
@@ -93,6 +100,7 @@ public struct MainWindow: View {
             }
         }
         .environment(\.navigation, navigation)
+        .environment(\.configActions, model?.configActions)
         .task { await model?.watch() }
     }
 

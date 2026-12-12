@@ -55,14 +55,16 @@ public actor ConfigPipeline {
     private let home: URL
     private let store: Store
     private let clock: any CroisquesseinClock
-    private let events: any FileEvents
+    private let events: (any FileEvents)?
     private let commits: any SourceCommitReader
+    private let didSettleRender: (@Sendable () async -> Void)?
     private let newCanary: @Sendable () -> CanaryValue
     private var watch: (any FileWatch)?
     private var lastChange: Date?
     private var timer: Task<Void, Never>?
     private var sleepingUntil: Date?
     private var rendering = false
+    private var renderWaiters: [CheckedContinuation<Void, Never>] = []
     private var settledWaiters: [CheckedContinuation<Void, Never>] = []
 
     /// Every render this pipeline has made, oldest first.
@@ -73,8 +75,9 @@ public actor ConfigPipeline {
     /// `home` is what the targets' `~/` means; `commits` reads the source commit; `newCanary`
     /// draws each render's canary value.
     public init(
-        settings: ConfigSettings, home: URL, store: Store, clock: any CroisquesseinClock, events: any FileEvents,
-        commits: any SourceCommitReader, newCanary: @escaping @Sendable () -> CanaryValue = { CanaryValue.random() }
+        settings: ConfigSettings, home: URL, store: Store, clock: any CroisquesseinClock, events: (any FileEvents)?,
+        commits: any SourceCommitReader, didSettleRender: (@Sendable () async -> Void)? = nil,
+        newCanary: @escaping @Sendable () -> CanaryValue = { CanaryValue.random() }
     ) {
         self.settings = settings
         self.home = home
@@ -82,6 +85,7 @@ public actor ConfigPipeline {
         self.clock = clock
         self.events = events
         self.commits = commits
+        self.didSettleRender = didSettleRender
         self.newCanary = newCanary
     }
 
@@ -90,7 +94,7 @@ public actor ConfigPipeline {
 
     /// Starts watching the source. Does nothing when no source is set or it is already watching.
     public func start() throws {
-        guard watch == nil, let source = settings.source() else { return }
+        guard watch == nil, let events, let source = settings.source() else { return }
         let claude = settings.claudeTarget(home: home)
         let codex = settings.codexTarget(home: home)
         let watcher = SourceWatcher(
@@ -154,7 +158,9 @@ public actor ConfigPipeline {
                 continue
             }
             lastChange = nil
-            _ = await render()
+            if await render() != nil, lastError == nil, !Task.isCancelled {
+                await didSettleRender?()
+            }
         }
         timer = nil
         notifyIfSettled()
@@ -165,10 +171,19 @@ public actor ConfigPipeline {
     @discardableResult
     public func render() async -> ConfigRender? {
         guard let source = settings.source() else { return nil }
-        rendering = true
+        // The watcher and manual requests share the same target files and canary records.
+        if rendering {
+            await withCheckedContinuation { renderWaiters.append($0) }
+        } else {
+            rendering = true
+        }
         defer {
-            rendering = false
-            notifyIfSettled()
+            if renderWaiters.isEmpty {
+                rendering = false
+                notifyIfSettled()
+            } else {
+                renderWaiters.removeFirst().resume()
+            }
         }
         let renderedAt = clock.now
         let commit = await commits.commit(of: source.folder)

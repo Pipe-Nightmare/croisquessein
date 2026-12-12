@@ -11,24 +11,28 @@ import Foundation
 /// a `BundleProgram` relative to the app) is resolved against where the app is now and written to
 /// `scratchFolder` before `launchctl bootstrap` reads it.
 public struct AgentLauncher: Sendable {
+    public static let homeOverrideKey = "CroisquesseinDevHome"
     public static let launchctl = URL(fileURLWithPath: "/bin/launchctl")
 
     public var label: String
     public var appBundle: URL
     /// Passed to the agent as `-CroisquesseinStoreFolder` when the app was given one.
     public var storeFolder: URL?
+    /// Home for a separately labelled development agent.
+    public var home: URL?
     public var runner: any ProcessRunner
     public var userID: uid_t
     public var scratchFolder: URL
 
     public init(
-        label: String = ServiceIdentity.label, appBundle: URL, storeFolder: URL? = nil,
+        label: String = ServiceIdentity.label, appBundle: URL, storeFolder: URL? = nil, home: URL? = nil,
         runner: any ProcessRunner = SystemProcessRunner(), userID: uid_t = getuid(),
         scratchFolder: URL = FileManager.default.temporaryDirectory
     ) {
         self.label = label
         self.appBundle = appBundle
         self.storeFolder = storeFolder
+        self.home = home
         self.runner = runner
         self.userID = userID
         self.scratchFolder = scratchFolder
@@ -95,6 +99,7 @@ public struct AgentLauncher: Sendable {
         }
         var arguments = [agentExecutable.path, "-\(ServiceIdentity.labelOverrideKey)", label]
         if let storeFolder { arguments += ["-\(Store.folderOverrideKey)", storeFolder.path] }
+        if let home, label != ServiceIdentity.label { arguments += ["-\(Self.homeOverrideKey)", home.path] }
         list.removeValue(forKey: "BundleProgram")
         list["Label"] = label
         list["ProgramArguments"] = arguments

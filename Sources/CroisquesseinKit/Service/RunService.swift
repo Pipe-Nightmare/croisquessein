@@ -18,6 +18,8 @@ public actor RunService {
     private var beating: Task<Void, Never>?
     private let fileEvents: (any FileEvents)?
     private let home: URL
+    private let processRunner: any ProcessRunner
+    private var canaryRun: Task<Void, any Error>?
     private var pipeline: ConfigPipeline?
     private let live: LiveState
     private let checkouts: CheckoutValidator
@@ -35,6 +37,7 @@ public actor RunService {
         self.clock = clock
         self.fileEvents = fileEvents
         self.home = home
+        self.processRunner = processRunner
         checkouts = CheckoutValidator(git: checkoutGit ?? Git(environment: Git.environment(home: home)), home: home)
         live = LiveState(runner: processRunner, clock: clock, home: home)
         let now = clock.now
@@ -106,6 +109,10 @@ public actor RunService {
                 case .setConfigSettings(let settings):
                     try await store.setConfigSettings(settings)
                     if beating != nil { await restartConfigPipeline() } // S-14
+                case .renderConfig:
+                    await pipeline?.render()
+                    refusal = await pipeline?.lastError
+                case .runCanaries: try await runCanaries(store: store, dueOnly: false)
                 case .setWorkSourceSettings(let settings):
                     try await store.setWorkSourceSettings(settings)
                     await live.update(settings) // S-77: read again once started
@@ -162,8 +169,7 @@ public actor RunService {
         return (try? ServiceWire.encode(response)) ?? Data()
     }
 
-    /// The pipeline watching the config source, or nil when none is set or the service has no
-    /// file events.
+    /// The config pipeline, or nil when no source is set.
     public func configPipeline() -> ConfigPipeline? {
         pipeline
     }
@@ -172,13 +178,53 @@ public actor RunService {
     private func restartConfigPipeline() async {
         await pipeline?.stop()
         pipeline = nil
-        guard let fileEvents, let store, storeStatus == .open,
+        guard let store, storeStatus == .open,
               let settings = try? await store.configSettings(), settings.source() != nil else { return }
         let next = ConfigPipeline(
             settings: settings, home: home, store: store, clock: clock, events: fileEvents,
-            commits: GitSourceCommitReader(git: Git(environment: Git.environment(home: home))))
-        // A folder that cannot be watched renders nothing; S-15's view shows the source's state.
-        if (try? await next.start()) != nil { pipeline = next }
+            commits: GitSourceCommitReader(git: Git(environment: Git.environment(home: home))),
+            didSettleRender: { [weak self] in await self?.runCanariesAfterRender() })
+        // Even if a folder cannot be watched, a manual render can report the source's state.
+        pipeline = next
+        try? await next.start()
+    }
+
+    private func runCanariesAfterRender() async {
+        guard let store, storeStatus == .open else { return }
+        do {
+            try await runCanaries(store: store, dueOnly: true)
+        } catch {
+            storeStatus = .failed(String(describing: error))
+        }
+    }
+
+    /// Share an in-flight pass between a window request, its reconnect, and a settled edit.
+    /// A new pass reads the current settings; the previous adapters live until it finishes.
+    private func runCanaries(store: Store, dueOnly: Bool) async throws {
+        if let canaryRun { return try await canaryRun.value }
+        let task = Task { try await self.performCanaries(store: store, dueOnly: dueOnly) }
+        canaryRun = task
+        defer { canaryRun = nil }
+        try await task.value
+    }
+
+    private func performCanaries(store: Store, dueOnly: Bool) async throws {
+        var candidates: [Provider] = []
+        for provider in Provider.allCases {
+            let record = try await store.canaryRecord(provider)
+            guard record.expected != nil, record.target?.written != false, !dueOnly || record.due else { continue }
+            if let last = record.last, clock.now < last.ranAt.addingTimeInterval(Canary.interval) { continue }
+            candidates.append(provider)
+        }
+        guard !candidates.isEmpty else { return }
+
+        let settings = try await EngineAdapters.Settings(store: store)
+        let resolved = await EngineAdapters.load(settings, home: home, runner: processRunner, clock: clock)
+        let checker = CanaryChecker(
+            store: store, clock: clock, adapters: Array(resolved.adapters.values), unavailable: resolved.unavailable)
+        for provider in candidates {
+            _ = try await checker.check(provider)
+        }
     }
 
     /// The window's state now (S-77): accounts, canaries and the decision log from the store, the

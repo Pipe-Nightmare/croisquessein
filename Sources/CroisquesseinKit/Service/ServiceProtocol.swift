@@ -21,14 +21,19 @@ public enum ServiceIdentity {
     }
 }
 
-/// One request from a client to the run service. Every request is idempotent (a read, or a
-/// set to a value), so a client that lost its connection may send it again.
+/// One request from a client to the run service. Most can be retried on reconnect. The
+/// service client sends a render once because it rotates the canary, and the store rate-limits
+/// repeated canary requests.
 public enum ServiceRequest: Codable, Equatable, Sendable {
     /// Read the service's state.
     case state
     case setPaused(Provider, paused: Bool)
     case setCLISearchPath(CLISearchPath)
     case setConfigSettings(ConfigSettings)
+    /// Render both tools' config from the stored source.
+    case renderConfig
+    /// Ask both tools for their canary, subject to the stored rate limit.
+    case runCanaries
     case setWorkSourceSettings(WorkSourceSettings)
     /// Settings → Background service → Start at login (S-59).
     case setLoginSettings(LoginSettings)

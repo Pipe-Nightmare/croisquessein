@@ -190,18 +190,20 @@ public actor CanaryChecker {
     public let store: Store
     private let clock: any CroisquesseinClock
     private let adapters: [Provider: any AgentAdapter]
+    private let unavailable: [Provider: String]
     private let scratch: URL
     private var inFlight: [Provider: Task<CanaryCheck, any Error>] = [:]
 
     /// `adapters` holds the tools whose CLI was found; asking for another fails its canary.
     public init(
         store: Store, clock: any CroisquesseinClock, adapters: [any AgentAdapter],
-        scratch: URL = FileManager.default.temporaryDirectory
+        scratch: URL = FileManager.default.temporaryDirectory, unavailable: [Provider: String] = [:]
     ) {
         self.store = store
         self.clock = clock
         self.adapters = Dictionary(adapters.map { ($0.provider, $0) }, uniquingKeysWith: { first, _ in first })
         self.scratch = scratch
+        self.unavailable = unavailable
     }
 
     /// Draws a new canary value for a render of `providers`' targets and records it, making each
@@ -243,7 +245,7 @@ public actor CanaryChecker {
 
     private func perform(_ provider: Provider) async throws -> CanaryCheck {
         let record = try await store.canaryRecord(provider)
-        guard let expected = record.expected else { return .notRendered }
+        guard let expected = record.expected, record.target?.written != false else { return .notRendered }
         let now = clock.now
         if let last = record.last, now < last.ranAt.addingTimeInterval(Canary.interval) {
             return .reused(last)
@@ -257,7 +259,7 @@ public actor CanaryChecker {
         guard let adapter = adapters[provider] else {
             return CanaryResult(
                 ranAt: ranAt, asked: expected.value, answer: nil, passed: false,
-                reason: "\(provider.displayName)'s CLI was not found")
+                reason: unavailable[provider] ?? "\(provider.displayName)'s CLI was not found")
         }
         let folder = scratch.appendingPathComponent(
             "croisquessein-canary-\(provider.rawValue)-\(UUID().uuidString)", isDirectory: true)

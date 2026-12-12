@@ -95,3 +95,138 @@ final class TemporaryFolder: @unchecked Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 }
+
+private struct ConfigServiceBench {
+    let folder: TemporaryFolder
+    let home: URL
+    let source: URL
+    let clock = ManualClock()
+    let events = FakeFileEvents()
+    let runner: FakeProcessRunner
+    let service: RunService
+    let client: ServiceClient
+    let binaries = Repository.fixture("bin").standardizedFileURL
+
+    init(wrong: Provider? = nil) throws {
+        let manager = FileManager.default
+        let folder = try TemporaryFolder()
+        self.folder = folder
+        let home = folder.url.appendingPathComponent("home", isDirectory: true)
+        self.home = home
+        source = folder.url.appendingPathComponent("source", isDirectory: true)
+        try manager.createDirectory(at: home, withIntermediateDirectories: true)
+        try manager.copyItem(at: Repository.fixture("source"), to: source)
+
+        let fixtures = binaries
+        runner = FakeProcessRunner { request in
+            let name = request.executable.lastPathComponent
+            guard request.executable == fixtures.appendingPathComponent(name),
+                  let tool = Provider.allCases.first(where: { $0.executableName == name }) else {
+                return .exits(64)
+            }
+            if request.arguments == ["--version"] { return .exits(0, lines: ["1.0-fixture"]) }
+            let rules = tool == .claudeCode ? ".claude/croisquessein-canary.md" : ".codex/AGENTS.md"
+            let text = try? String(contentsOf: home.appendingPathComponent(rules), encoding: .utf8)
+            let token = text.flatMap { rules in
+                rules.range(of: #"cq-[0-9a-f]{24}"#, options: .regularExpression).map { String(rules[$0]) }
+            }
+            let answer = tool == wrong ? "the wrong answer" : token ?? "no rendered canary"
+            if tool == .claudeCode {
+                return .exits(0, lines: [
+                    #"{"type":"result","subtype":"success","is_error":false,"result":"\#(answer)"}"#,
+                ])
+            }
+            return .exits(0, lines: [
+                #"{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"\#(answer)"}}"#,
+                #"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":5}}"#,
+            ])
+        }
+        service = RunService(
+            folder: folder.url.appendingPathComponent("store"), clock: clock, fileEvents: events, home: home,
+            processRunner: runner)
+        client = ServiceClient(connector: InProcessServiceConnector(service: service))
+    }
+
+    var canaryRequests: [ProcessRequest] {
+        runner.requests.filter { $0.arguments.last == Canary.question }
+    }
+
+    func start(searchFolders: [String]? = nil) async throws {
+        await service.start()
+        _ = try await client.send(.setCLISearchPath(CLISearchPath(folders: searchFolders ?? [binaries.path])))
+        _ = try await client.send(.setConfigSettings(ConfigSettings(sourceFolder: source.path)))
+    }
+
+    func edit(_ message: String) async throws {
+        let rules = source.appendingPathComponent("AGENTS.md")
+        try Data(message.utf8).write(to: rules)
+        await events.emit([rules.path])
+    }
+}
+
+extension RunServiceTests {
+    @Test func manualRenderAndCanariesReplyWithTheNewConfiguration() async throws {
+        let bench = try ConfigServiceBench()
+        try await bench.start()
+        let rendered = try await bench.client.send(.renderConfig)
+        #expect(rendered.config.tools.map(\.status) == [.due, .due])
+        #expect(rendered.config.tools.allSatisfy { $0.target?.written == true })
+        #expect(bench.canaryRequests.isEmpty)
+        let checked = try await bench.client.send(.runCanaries)
+        #expect(checked.config.tools.map(\.status) == [.configured, .configured])
+        #expect(bench.canaryRequests.count == 2)
+        let runs = bench.runner.requests
+        #expect(try await bench.client.send(.runCanaries).config == checked.config)
+        #expect(bench.runner.requests == runs)
+        await bench.service.stop()
+    }
+
+    @Test func aWrongReplyOrMissingCLIOnlyBlocksTheAffectedTool() async throws {
+        let wrong = try ConfigServiceBench(wrong: .codex)
+        try await wrong.start()
+        _ = try await wrong.client.send(.renderConfig)
+        let wrongReply = try await wrong.client.send(.runCanaries).config
+        #expect(wrongReply.tool(.claudeCode)?.status == .configured)
+        #expect(wrongReply.tool(.codex)?.status == .unconfigured)
+        #expect(wrongReply.tool(.codex)?.reason?.contains("answered the wrong answer") == true)
+        await wrong.service.stop()
+
+        let missing = try ConfigServiceBench()
+        try await missing.start(searchFolders: [])
+        _ = try await missing.client.send(.renderConfig)
+        let absent = try await missing.client.send(.runCanaries).config
+        #expect(missing.canaryRequests.isEmpty)
+        #expect(absent.tool(.claudeCode)?.reason == "claude was not found on the CLI search path")
+        #expect(absent.tool(.codex)?.reason == "codex was not found on the CLI search path")
+
+        _ = try await missing.client.send(.setCLISearchPath(CLISearchPath(folders: [missing.binaries.path])))
+        missing.clock.advance(by: .seconds(Canary.interval))
+        let repaired = try await missing.client.send(.runCanaries).config
+        #expect(repaired.tools.map(\.status) == [.configured, .configured])
+        #expect(missing.canaryRequests.count == 2)
+        await missing.service.stop()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSettledEditRunsDueCanariesOnceWithinTheLimit() async throws {
+        let bench = try ConfigServiceBench()
+        try await bench.start()
+        let pipeline = try #require(await bench.service.configPipeline())
+        try await bench.edit("First settled rule")
+        await pipeline.settled()
+        #expect(bench.canaryRequests.isEmpty)
+        bench.clock.advance(by: .seconds(pipeline.settleTime))
+        await pipeline.settled()
+        #expect(bench.canaryRequests.count == 2)
+        #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.configured, .configured])
+
+        try await bench.edit("Second settled rule")
+        await pipeline.settled()
+        bench.clock.advance(by: .seconds(pipeline.settleTime))
+        await pipeline.settled()
+        #expect(bench.canaryRequests.count == 2)
+        #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.due, .due])
+        let rules = try String(contentsOf: bench.home.appendingPathComponent(".codex/AGENTS.md"), encoding: .utf8)
+        #expect(rules.contains("Second settled rule"))
+        await bench.service.stop()
+    }
+}
