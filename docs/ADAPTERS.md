@@ -927,6 +927,26 @@ first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#w
 `decisions.json`. Tests also drive the adapters through `FakeProcessRunner` and `ManualClock`; none runs the
 maintainer's own queue or decision tools.
 
+## Decision tool
+
+Set **Settings → Decision tool → Command template** to the repository's decision tool. For example,
+`decision-resolve --repo {repository} --id {decision} --ruling {ruling}` passes the repository name
+from the decisions source, its decision ID and the entered ruling. Use each of the three placeholders
+once as a separate, unquoted argument. The template runs under the work-source shell, environment
+and 60-second time limit described above. Each value is passed as one quoted shell parameter.
+A tool expecting a checkout path can use a wrapper to look up the repository name.
+
+A zero exit records the person at the Mac's submission. The inbox waits for a fresh decisions
+read that omits the answered entry. While it waits, it refuses another submission for that entry.
+An explicit nonzero exit leaves the entry and shows standard error so the person can correct it.
+A timed-out or interrupted tool leaves the result unconfirmed until the decisions source settles it.
+Croisquessein never edits the tracker itself. The configured tool owns any repository changes.
+
+`Tests/Fixtures/bin/decision-resolve` records the actual arguments outside the fixture repository.
+Run `croisquessein-dev run --scenario Tests/Fixtures/scenarios/inbox-answer.json --export <file>`
+to see a refusal, successful submission, duplicate refusal, later source confirmation, and the
+local Re-tier, Drop, and Requeue audit. This fixture invokes no real decision tool.
+
 ## Dispatch by hand
 
 `Dispatcher` (`Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`) starts a queue row on the account it was dropped

@@ -1,15 +1,17 @@
 import Darwin
 import Foundation
 
-/// Settings → Work source: the command that prints the ranked queue and the one that lists owed
-/// decisions. Each is a command line run by `/bin/sh -c`; empty means not set.
+/// User-set commands for the queue, owed decisions and sending rulings from the inbox.
+/// Each uses `/bin/sh -c`; empty means the command is unset.
 public struct WorkSourceSettings: Codable, Equatable, Sendable {
     public var queueCommand: String
     public var decisionsCommand: String
+    public var decisionToolCommand: String
 
-    public init(queueCommand: String = "", decisionsCommand: String = "") {
+    public init(queueCommand: String = "", decisionsCommand: String = "", decisionToolCommand: String = "") {
         self.queueCommand = queueCommand
         self.decisionsCommand = decisionsCommand
+        self.decisionToolCommand = decisionToolCommand
     }
 
     /// The `settings` key the work source is stored under.
@@ -19,10 +21,11 @@ public struct WorkSourceSettings: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         queueCommand = try container.decodeIfPresent(String.self, forKey: .queueCommand) ?? ""
         decisionsCommand = try container.decodeIfPresent(String.self, forKey: .decisionsCommand) ?? ""
+        decisionToolCommand = try container.decodeIfPresent(String.self, forKey: .decisionToolCommand) ?? ""
     }
 
     private enum CodingKeys: String, CodingKey {
-        case queueCommand, decisionsCommand
+        case queueCommand, decisionsCommand, decisionToolCommand
     }
 }
 
@@ -58,17 +61,17 @@ public struct WorkSourceCommand: Sendable {
 
     /// The request for `command`: `/bin/sh -c <command>` in the home folder, with `PATH` (the
     /// standard CLI folders, then the system's) and `HOME`, and nothing else.
-    public func request(_ command: String) -> ProcessRequest {
+    public func request(_ command: String, arguments: [String] = []) -> ProcessRequest {
         let path = CLISearchPath.standard.urls(home: home).map(\.path) + CLILocator.systemPath
         return ProcessRequest(
-            executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", command],
+            executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", command] + arguments,
             environment: ["PATH": path.joined(separator: ":"), "HOME": home.path], workingDirectory: home)
     }
 
     /// Standard output as one text, or why the command gave none.
-    public func run(_ command: String) async -> Result<String, CommandFailure.Problem> {
+    public func run(_ command: String, arguments: [String] = []) async -> Result<String, CommandFailure.Problem> {
         let process: RunningProcess
-        do { process = try runner.start(request(command)) } catch {
+        do { process = try runner.start(request(command, arguments: arguments)) } catch {
             return .failure(.couldNotStart(String(describing: error)))
         }
         let clock = clock

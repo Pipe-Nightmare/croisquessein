@@ -493,9 +493,10 @@ public actor UnattendedRun {
 
     /// Whether an item whose latest action is `action` is taken again: after a failed outcome, which
     /// counts toward moving it up a tier (S-48), or a failed landing (S-43 stops a run when one fails
-    /// twice). Every other step leaves it alone.
+    /// twice), or after a human requeues it from the inbox.
     static func retries(_ action: OutcomeAction) -> Bool {
-        action.step == .failedLanding || (action.step == .marked && action.outcome == .failed)
+        action.step == .failedLanding || action.step == .requeued
+            || (action.step == .marked && action.outcome == .failed)
     }
 
     /// Persists the result with the worker's start number, even if a later worker finished first.
