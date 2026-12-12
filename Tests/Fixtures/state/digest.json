@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "runCheckpoint": {
+    "number": 2,
+    "content": {
+      "digest": {
+        "_0": {
+          "taken": 5,
+          "sinceGate": 5,
+          "intervalReached": true,
+          "emptiedVersion": "v1.0.0",
+          "decisions": [
+            {
+              "id": "D-90",
+              "title": "Which watcher interval is the default?",
+              "repository": "example/alpha",
+              "citedBy": [
+                "S-14",
+                "S-15"
+              ]
+            },
+            {
+              "id": "D-04",
+              "title": "Which licence does beta take?",
+              "repository": "example/beta"
+            }
+          ],
+          "awaitingAcceptance": [
+            {
+              "id": "S-901",
+              "title": "Index the audit records",
+              "repository": "example/alpha",
+              "nextAction": "Review the captured audit list."
+            },
+            {
+              "id": "S-903",
+              "title": "Record manual hand-offs",
+              "repository": "example/alpha"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

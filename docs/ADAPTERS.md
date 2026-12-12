@@ -892,6 +892,14 @@ The work-source adapter runs a command the user sets that prints one repository'
   starts the next version itself, though other eligible work still comes next. `WorkSource.dispatch(_:reason:)` checks
   a dispatch against the order and logs one that departs from it in `QueueState.departures` with its reason
   (`chosen by hand` by default) and the skip reasons it overrides; a decision owed is refused.
+- **Maintainer actions.** The queue may include a top-level `maintainerRows` array. Each entry has
+  `id`, `title`, `repository`, and an optional `nextAction` string. These appear in the attended
+  run's up-front gate. If the same repository and id also appear in `items`, the order keeps that
+  row out of automatic dispatch until it is removed from `maintainerRows`.
+- **Rulings at the boundary.** A run rereads both commands between items. The decisions command
+  supplies the gate and digest's owed list. The queue command must drop a wait once it observes the
+  ruling on `origin/master`; a decision disappearing from the owed list does not override a wait
+  still declared by the queue ([D-17](../DECISIONS.md)).
 - **Who calls it.** The loop calls `itemBoundary()` after every item. Until the run service and the loop exist
   (S-10, S-42) nothing in the app runs the commands; Settings only stores them.
 

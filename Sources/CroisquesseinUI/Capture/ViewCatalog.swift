@@ -46,6 +46,8 @@ public enum ViewCatalog {
             CatalogEntry("decisions", placement: .sidebar(title: { DecisionLogStrings.string("decisions.title") }, symbol: "list.bullet.rectangle")) { DecisionLogView(snapshot: $0) },
             CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },
+            CatalogEntry("gate") { GateSheet.capture($0) },
+            CatalogEntry("digest") { DigestSheet.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
     }

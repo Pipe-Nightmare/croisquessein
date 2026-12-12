@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "runCheckpoint": {
+    "number": 1,
+    "content": {
+      "gate": {
+        "_0": {
+          "decisions": [
+            {
+              "id": "D-90",
+              "title": "Which watcher interval is the default?",
+              "repository": "example/alpha",
+              "citedBy": [
+                "S-14",
+                "S-15"
+              ]
+            },
+            {
+              "id": "D-04",
+              "title": "Which licence does beta take?",
+              "repository": "example/beta"
+            }
+          ],
+          "maintainerRows": [
+            {
+              "id": "B-91",
+              "title": "Confirm the hardware target",
+              "repository": "example/alpha",
+              "nextAction": "Choose the device for the first native run."
+            }
+          ],
+          "plan": [
+            {
+              "id": "S-901",
+              "title": "Index the audit records",
+              "repository": "example/alpha"
+            },
+            {
+              "id": "S-902",
+              "title": "Show waits on the board",
+              "repository": "example/alpha"
+            },
+            {
+              "id": "S-903",
+              "title": "Record manual hand-offs",
+              "repository": "example/alpha"
+            },
+            {
+              "id": "S-904",
+              "title": "Show the last queue refresh",
+              "repository": "example/alpha"
+            }
+          ],
+          "bound": {
+            "items": 4
+          }
+        }
+      }
+    }
+  }
+}

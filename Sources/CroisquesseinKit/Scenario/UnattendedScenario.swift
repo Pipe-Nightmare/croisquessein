@@ -15,16 +15,25 @@ extension Scenario {
         public var usage: [String: [Double]]?
         /// How long each session takes on the scenario's clock. Absent: no time.
         public var sessionSeconds: Double?
+        /// The fixture for the decisions command, relative to the scenario.
+        public var decisions: String?
+        public var mode: RunMode?
+        /// One answer per attended checkpoint.
+        public var answers: [RunCheckpoint.Answer]?
 
         public init(
             queue: String, bound: RunBound, streams: [String: String], usage: [String: [Double]]? = nil,
-            sessionSeconds: Double? = nil
+            sessionSeconds: Double? = nil, decisions: String? = nil, mode: RunMode? = nil,
+            answers: [RunCheckpoint.Answer]? = nil
         ) {
             self.queue = queue
             self.bound = bound
             self.streams = streams
             self.usage = usage
             self.sessionSeconds = sessionSeconds
+            self.decisions = decisions
+            self.mode = mode
+            self.answers = answers
         }
     }
 }
@@ -47,6 +56,13 @@ extension ScenarioExport {
             public var brief: String
         }
 
+        public struct CheckpointAnswer: Codable, Equatable, Sendable {
+            public var checkpoint: RunCheckpoint
+            public var takenBeforeAnswer: Int
+            public var waitedForAnswer: Bool
+            public var answer: RunCheckpoint.Answer
+        }
+
         public var step: String
         public var bound: RunBound
         public var items: [Item]
@@ -55,6 +71,8 @@ extension ScenarioExport {
         public var ledger: [RunLedgerEntry]
         /// Every file in the run folder, relative to it, sorted.
         public var files: [String]
+        public var digests: [MilestoneDigest]?
+        public var checkpoints: [CheckpointAnswer]?
     }
 }
 
@@ -67,8 +85,15 @@ enum UnattendedScenario {
     ) async throws -> ScenarioExport.UnattendedStepRecord {
         let run = UnattendedRun(
             dispatcher: dispatcher, git: git, bound: step.bound, runner: runner, home: home,
-            sleep: { date in clock.advance(by: max(0, date.timeIntervalSince(clock.now))) })
-        let stop = try await run.run()
+            sleep: { date in clock.advance(by: max(0, date.timeIntervalSince(clock.now))) },
+            mode: step.mode ?? .unattended)
+        var checkpoints: [ScenarioExport.UnattendedStepRecord.CheckpointAnswer] = []
+        let stop: RunStop
+        if step.mode == .attended {
+            stop = try await runAttended(run, answers: step.answers ?? [], checkpoints: &checkpoints)
+        } else {
+            stop = try await run.run()
+        }
         let items = await run.items.map { taken in
             ScenarioExport.UnattendedStepRecord.Item(
                 item: taken.item, number: taken.number, accounts: taken.accounts, at: taken.at,
@@ -84,7 +109,31 @@ enum UnattendedScenario {
             .sorted()
         return ScenarioExport.UnattendedStepRecord(
             step: label, bound: step.bound, items: items, stop: stop, ledger: try RunFolder.ledger(runFolder: folder),
-            files: files)
+            files: files, digests: try RunFolder.digests(runFolder: folder),
+            checkpoints: checkpoints.isEmpty ? nil : checkpoints)
+    }
+
+    private static func runAttended(
+        _ run: UnattendedRun, answers: [RunCheckpoint.Answer],
+        checkpoints: inout [ScenarioExport.UnattendedStepRecord.CheckpointAnswer]
+    ) async throws -> RunStop {
+        var remaining = answers[...]
+        while true {
+            switch try await run.next() {
+            case .stopped(let stop): return stop
+            case .checkpoint(let question):
+                let taken = await run.items.count
+                let repeated = try await run.next()
+                let stillTaken = await run.items.count
+                let waited = repeated == .checkpoint(question) && taken == stillTaken
+                guard let answer = remaining.popFirst(), await run.answer(answer, at: question.number) else {
+                    throw RunCheckpointError.answerRequired(question)
+                }
+                checkpoints.append(.init(
+                    checkpoint: question, takenBeforeAnswer: taken, waitedForAnswer: waited, answer: answer))
+            default: continue
+            }
+        }
     }
 
     /// Usage sources that read `usage`'s figures in turn, observed at the clock's now.
