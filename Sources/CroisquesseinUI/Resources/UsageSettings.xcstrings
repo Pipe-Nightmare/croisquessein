@@ -1,0 +1,222 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "usageSettings.claudeStatusFile" : {
+      "comment" : "Label of the field holding the file Claude Code's status line command saves its JSON to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statusdatei von Claude Code"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code status file"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo de estado de Claude Code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichier d’état de Claude Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code のステータスファイル"
+          }
+        }
+      }
+    },
+    "usageSettings.codexSessions" : {
+      "comment" : "Label of the field holding Codex's sessions folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitzungsordner von Codex"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex sessions folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta de sesiones de Codex"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier des sessions de Codex"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex のセッションフォルダ"
+          }
+        }
+      }
+    },
+    "usageSettings.default" : {
+      "comment" : "Shown under a path field: the path used until the user changes it. %@ is the path, not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predeterminado: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par défaut : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "既定: %@"
+          }
+        }
+      }
+    },
+    "usageSettings.footer" : {
+      "comment" : "Explains where usage figures come from. Claude Code, Codex, JSON and docs/ADAPTERS.md are not translated.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code gibt seine Nutzung nur an einen Statuszeilenbefehl weiter. Bis Ihrer dieses JSON in diese Datei schreibt, zeigen die Fenster von Claude Code „keine Daten“, nie null; docs/ADAPTERS.md zeigt den Befehl. Die Werte von Codex stammen aus seinem Sitzungsordner. Ein leerer Pfad bedeutet keine Quelle."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code gives its usage only to a status line command. Until yours saves that JSON to this file, Claude Code’s windows read “no data”, never zero; docs/ADAPTERS.md shows the command. Codex’s figures come from its sessions folder. An empty path means no source."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code solo entrega su uso a un comando de línea de estado. Hasta que el suyo guarde ese JSON en este archivo, las ventanas de Claude Code muestran «sin datos», nunca cero; docs/ADAPTERS.md muestra el comando. Las cifras de Codex vienen de su carpeta de sesiones. Una ruta vacía significa sin fuente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code ne transmet son utilisation qu’à une commande de ligne d’état. Tant que la vôtre n’enregistre pas ce JSON dans ce fichier, les fenêtres de Claude Code affichent « aucune donnée », jamais zéro ; docs/ADAPTERS.md donne la commande. Les chiffres de Codex viennent de son dossier de sessions. Un chemin vide signifie aucune source."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code は使用量をステータスラインのコマンドにしか渡しません。そのコマンドがこの JSON をこのファイルに保存するまで、Claude Code のウィンドウは 0 ではなく「データなし」と表示します。コマンドは docs/ADAPTERS.md にあります。Codex の値はセッションフォルダから読みます。パスが空ならソースはありません。"
+          }
+        }
+      }
+    },
+    "usageSettings.notSet" : {
+      "comment" : "Placeholder of an empty path field: no usage source is read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht festgelegt: keine Daten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set: no data"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin definir: sin datos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non défini : aucune donnée"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定: データなし"
+          }
+        }
+      }
+    },
+    "usageSettings.title" : {
+      "comment" : "Header of the Settings section for where usage figures are read from.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisation"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用量"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -7,8 +7,9 @@ import Testing
 @Suite struct RunServiceTests {
     @Test func theServiceAdvancesOnTheClockWithNoClientConnected() async throws {
         let folder = try TemporaryFolder()
+        let home = try TemporaryFolder() // S-78: a started service reads the usage sources in its home
         let clock = ManualClock()
-        let service = RunService(folder: folder.url, clock: clock)
+        let service = RunService(folder: folder.url, clock: clock, home: home.url)
         await service.start()
         await service.start() // a second start adds no second heartbeat
         let started = clock.now

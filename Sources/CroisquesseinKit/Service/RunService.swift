@@ -49,13 +49,17 @@ public actor RunService {
         }
     }
 
-    /// Starts counting heartbeats on the clock, watching the config source and reading the
-    /// queue (S-77), once.
+    /// Starts counting heartbeats on the clock, watching the config source, reading the queue
+    /// (S-77), the usage sources and the remote CI command (S-78), once.
     public func start() async {
         guard beating == nil else { return }
         await restartConfigPipeline()
         if let store, storeStatus == .open, let settings = try? await store.workSourceSettings() {
             await live.update(settings)
+        }
+        if let store, storeStatus == .open {
+            if let usage = try? await store.usageSettings() { await live.updateUsage(usage, store: store) }
+            if let remoteCI = try? await store.remoteCISettings() { await live.updateRemoteCI(remoteCI) }
         }
         await live.start()
         let clock = clock
@@ -77,9 +81,11 @@ public actor RunService {
         await store?.close()
     }
 
-    private func beat(at date: Date) {
+    /// Counts a heartbeat and lets the live state read the ledger when it is due (S-78).
+    private func beat(at date: Date) async {
         heartbeats += 1
         lastHeartbeat = date
+        await live.tick()
     }
 
     /// Applies `request` and answers with the state after it.
@@ -100,7 +106,12 @@ public actor RunService {
                 case .setWorktreeSettings(let settings): try await store.setWorktreeSettings(settings)
                 case .setStopSettings(let settings): try await store.setStopSettings(settings)
                 case .setEnvironmentSettings(let settings): try await store.setEnvironmentSettings(settings)
-                case .setRemoteCISettings(let settings): try await store.setRemoteCISettings(settings)
+                case .setRemoteCISettings(let settings):
+                    try await store.setRemoteCISettings(settings)
+                    await live.updateRemoteCI(settings) // S-78: read at once once started
+                case .setUsageSettings(let settings):
+                    try await store.setUsageSettings(settings)
+                    await live.updateUsage(settings, store: store) // S-78
                 case .setAccountRules(let rules): try await store.setAccountRules(rules)
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
                 case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
@@ -189,6 +200,7 @@ public actor RunService {
         var order = AccountOrder.standard
         var resume = ResumeSettings()
         var held = HeldSettings()
+        var usage = UsageSettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -208,6 +220,7 @@ public actor RunService {
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
                 held = try await store.heldSettings()
+                usage = try await store.usageSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -219,6 +232,6 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
-            accountOrder: order, resumeSettings: resume, heldSettings: held)
+            accountOrder: order, resumeSettings: resume, heldSettings: held, usageSettings: usage)
     }
 }
