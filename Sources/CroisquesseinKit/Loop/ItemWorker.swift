@@ -17,6 +17,9 @@ public struct WorkedItem: Equatable, Sendable {
     public var reason: String
     /// The park, when a runaway rule stopped a session.
     public var parked: ParkedItem?
+    /// The item's own action on its outcome (S-41), or nil when none was taken: a runaway park,
+    /// or the resume policy's wait or park (S-43 reads it for its stop conditions).
+    public var action: OutcomeAction? = nil
 }
 
 /// Takes a dispatched item to its end (SPEC.md, Execution and Safety → Runaway detection): each
@@ -152,6 +155,7 @@ public struct ItemWorker: Sendable {
                 case .movedUp(_, _, let decision), .parked(_, let decision): worked.outcomes.append(decision.line)
                 }
             }
+            worked.action = actions.first
             worked.step = actions.first?.step.rawValue ?? ""
             worked.reason = actions.first?.reason ?? ""
             break

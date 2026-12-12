@@ -1095,6 +1095,14 @@ released on every way out, a thrown error's included.
 `Tests/Fixtures/scenarios/unattended-runaway.json` runs the loop with Claude Code replaying `runaway-repeat.jsonl`: the
 export shows S-901 parked by the repetition rule and S-902 taken on Codex and closed.
 
+**Stop conditions (S-43, [D-59](../DECISIONS.md)).** Beside its bound, a run stops after an item whose receipt holds a
+hard-ask line (`Hard ask:` by default; `RunStopSettings` under `runs.stops`), after two items in a row whose own
+outcome is `escalated`, and when the same item's landing fails twice. With nothing eligible while a row waits on a
+ruling, it logs a `wait` under the run's name, rechecks every 30 minutes (kept within 30 to 60) and stops after 12
+hours; with nothing eligible and no such row it stops at once. The `stop-nothing-eligible`, `stop-escalations`,
+`stop-landing-twice` and `stop-hard-ask` scenarios each end with their stop reason; `stop-landing-twice` uses the fake
+CLI's `#commit` directive so the claimed landing has a commit the remote does not hold.
+
 ## Metrics
 
 `MetricsQuery` (`Sources/CroisquesseinKit/Metrics/`) works out each account's figures over 7 and 30 days, and the same

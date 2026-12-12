@@ -1,0 +1,27 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "accountOrder": {
+    "claude-code": 1,
+    "codex": 2
+  },
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/unattended.json",
+        "bound": {
+          "items": 3
+        },
+        "streams": {
+          "claude-code": "../streams/claude-landed-unpushed.jsonl",
+          "codex": "../streams/codex-landed.jsonl"
+        },
+        "sessionSeconds": 1200
+      }
+    }
+  ]
+}

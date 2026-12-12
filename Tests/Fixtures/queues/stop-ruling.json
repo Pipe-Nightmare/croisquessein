@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-904",
+      "title": "An item waiting on a ruling",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-904",
+      "skill": "do-slice",
+      "waitsOnDecisions": [
+        "D-90"
+      ]
+    }
+  ]
+}

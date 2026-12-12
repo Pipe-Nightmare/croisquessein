@@ -168,7 +168,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-40~~ | The ranked order picks the next item | From a fixture queue the next item is the highest-ranked eligible row, waiting rows are skipped with reasons, and an emptied version reports a new cut owed | S-31 | 2026-12-10 | LOOP |
 | ~~S-41~~ | Outcomes are confirmed on the remote | A worker's "landed" closes its item only when `origin/master..HEAD` counts 0 on a fixture remote, and queued, built, blocked, deferred, escalated and failed each take their next step | S-21; S-40 | 2026-12-11 | LOOP |
 | ~~S-42~~ | An unattended run works the queue to its bound | An unattended run over a three-item fixture queue with bound 2 takes two items across both accounts, logs every decision, writes its run folder and stops at its bound | S-22; S-37; S-41 | 2026-12-11 | LOOP |
-| S-43 | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | | LOOP |
+| ~~S-43~~ | An unattended run stops for the right reason | Fixture runs stop on nothing eligible after their recheck window, on two consecutive escalations, on a landing failing twice and on a hard ask, each naming its reason | S-42 | 2026-12-12 | LOOP |
 | S-44 | The up-front gate and milestone digests | An attended run opens one gate listing owed decisions, maintainer rows and the plan with its bound; after five items a digest offers continue, re-plan or stop | S-42 | | LOOP |
 | S-45 | The run control | The toolbar capture shows manual, attended and unattended with the bound, and a run scheduled for a reset starts when the fixture clock reaches it | S-39; S-44 | | INTERFACE |
 | S-46 | Two workers side by side only when they cannot collide | Two fixture items with disjoint owned files and landings run together, two sharing a file run one at a time, and a third waits unless explicitly requested | S-42 | | LOOP |
@@ -223,31 +223,6 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | S-95 | Each repository's Lockkeeper status folder is set in Settings | A repository given a key and a folder in Settings → Runs → Merge queues reads back from the relaunched agent, a folder whose file names another key reads "identity mismatch", and the Merge queue command field and its stored value are gone | S-94; D-56 | | LOOP |
 | S-96 | Each queued item's card shows its journey to master | The board capture pair of the journey fixture shows one card queued at position 3, one held, one gating in its batch with the stage and minutes, one landed and one rejected naming its two failing tests, each by symbol and word, and nothing of the runner itself | S-47; S-94 | | INTERFACE |
 | S-97 | A rejected item goes back to a worker with its branch, failing tests and log | In a fixture run an item with a repair item is dispatched again in its own worktree and branch, its brief names the branch, the two failing test ids and the log, and an item still following the merge queue is not dispatched | S-42; S-94 | | LOOP |
-
-### S-43 — An unattended run stops for the right reason
-
-**Feature** F-12 — The unattended work loop.
-
-**Owns** new `Sources/CroisquesseinKit/Loop/StopConditions.swift`; `RunLoop.swift`; new
-`Tests/Fixtures/scenarios/stop-nothing-eligible.json`, `stop-escalations.json`, `stop-landing-twice.json`,
-`stop-hard-ask.json`; new `Tests/CroisquesseinKitTests/StopConditionTests.swift`.
-
-**Context** [Stop conditions](SPEC.md#outcomes): the agreed bound (S-42); nothing eligible, which waits and rechecks
-every 30 to 60 minutes for up to 12 hours when rows wait on a ruling; two consecutive escalations; a landing that
-failed twice (S-41); anything needing a hard ask (money, permanent deletion, publishing, a product ruling with no
-precedent). A hard ask reaches Croisquessein as the worker's outcome (S-41's patterns) or as a queue row needing the
-maintainer; it is never inferred from free text by a model. The recheck interval is a setting within SPEC's range.
-
-**Tests** in `StopConditionTests.swift`, Swift Testing, with `ManualClock`:
-- nothing eligible with rows waiting on a ruling rechecks on its interval and stops after 12 hours, naming the reason;
-- a ruling arriving during the wait makes the row eligible and the run continues;
-- two consecutive escalations stop the run; an escalation, a success and an escalation do not;
-- the same item's landing failing twice stops the run;
-- a hard-ask outcome stops the run at once, naming the item.
-
-**Demonstrate** Scenario runs of the four fixtures: each export ends with its stop reason.
-
-**Out of scope** Notifying about a stop S-53.
 
 ### S-44 — The up-front gate and milestone digests
 

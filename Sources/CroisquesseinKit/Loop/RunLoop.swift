@@ -5,10 +5,18 @@ public struct RunStop: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// The agreed bound: a count of items or a wall-clock time (`RunBound`).
         case bound
-        /// No row of the queue is left for the run to take. S-43 turns this into a wait.
+        /// No row of the queue is left for the run to take, and none waits on a ruling, or the
+        /// rechecks while rows waited on one have lasted 12 hours (S-43).
         case nothingEligible = "nothing eligible"
         /// The next item has no account that may take it, and no known reset frees one.
         case noAccount = "no account"
+        /// Two items in a row escalated (S-43).
+        case escalations
+        /// The same item's landing failed twice (S-43).
+        case failedLanding = "failed landing"
+        /// An item's receipt asks for a hard ask: money, permanent deletion, publishing or a product
+        /// ruling with no precedent (S-43).
+        case hardAsk = "hard ask"
     }
 
     public var kind: Kind
@@ -57,6 +65,9 @@ public enum RunStep: Equatable, Sendable {
     case passed(item: String, reason: String)
     /// No account may take the next row until `until`; the run waited for it, or for its bound.
     case waited(item: String, until: Date)
+    /// Nothing was eligible while rows wait on a ruling; the run waited until `until` to read the
+    /// queue again (S-43).
+    case rechecked(until: Date, reason: String)
     /// The run stopped.
     case stopped(RunStop)
 }
@@ -92,6 +103,10 @@ public actor UnattendedRun {
     private var begun = false
     /// Rows Dispatch refused this run: not offered again until the next run.
     private var passedOver: Set<String> = []
+    /// Escalations in a row and failed landings so far (S-43).
+    private var conditions = StopConditions()
+    /// The wait while nothing is eligible and rows wait on a ruling (S-43).
+    private var nothingEligible = NothingEligible()
 
     /// `runner` and `home` run the merge queue command (S-41) and the lease status command (S-23),
     /// as the work-source commands run. `sleep` waits for a reset; nil sleeps on the dispatcher's
@@ -147,15 +162,19 @@ public actor UnattendedRun {
             return .stopped(try await stopRun(.bound, reason, queue: queue))
         }
         guard let row = try await pick(from: queue) else {
-            let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
-            return .stopped(try await stopRun(
-                .nothingEligible, "nothing eligible: no row of the queue is left to take" + why, queue: queue))
+            return try await nothingToTake(queue)
         }
+        nothingEligible.reset()
         let dispatchedAt = clock.now
         let result = try await dispatcher.dispatch(item: row)
         switch result {
         case .started(let dispatched):
-            return .took(try await work(dispatched, startedAt: dispatchedAt, queue: queue.items))
+            let (taken, action) = try await work(dispatched, startedAt: dispatchedAt, queue: queue.items)
+            let hardAsk = try await store.runStopSettings().hardAsk(in: taken.sessions.last?.receipt)
+            if let (kind, reason) = conditions.after(item: taken.item, action: action, hardAsk: hardAsk) {
+                try await stopRun(kind, reason, queue: queue)
+            }
+            return .took(taken)
         case .refused(let refusals):
             passedOver.insert(row.id)
             let reason = refusals.map(\.description).joined(separator: "; ")
@@ -172,6 +191,34 @@ public actor UnattendedRun {
             try await sleep(wake)
             return .waited(item: row.id, until: wake)
         }
+    }
+
+    /// Nothing is left to take: while rows wait on a ruling, wait for the next recheck (or the
+    /// wall-clock bound, when it comes first) and read the queue again; otherwise, or once the wait
+    /// has lasted 12 hours, stop (S-43). Each recheck is a `wait` in the log under the run's name.
+    private func nothingToTake(_ queue: QueueState) async throws -> RunStep {
+        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+        let waiting = NothingEligible.waiting(in: order)
+        let rows = waiting.map(\.description).joined(separator: "; ")
+        if let recheck = nothingEligible.recheck(at: clock.now, waiting: waiting, settings: try await store.runStopSettings()) {
+            var wake = recheck
+            if case .until(let deadline) = bound, deadline < wake { wake = deadline }
+            let reason = "nothing eligible; rechecking at \(ISO8601Text.text(wake)): \(rows)"
+            try runFolder.append(RunLedgerEntry(at: clock.now, item: nil, step: "rechecking", reason: reason))
+            try await log.record(Decision(
+                at: clock.now, run: run, item: run, repository: "", kind: .wait, account: nil, reason: reason,
+                inputs: DecisionInputs(
+                    mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: QueueInputs(queue))))
+            try await sleep(wake)
+            return .rechecked(until: wake, reason: reason)
+        }
+        if !waiting.isEmpty {
+            return .stopped(try await stopRun(
+                .nothingEligible, "nothing eligible after 12 hours of rechecks: \(rows)", queue: queue))
+        }
+        let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
+        return .stopped(try await stopRun(
+            .nothingEligible, "nothing eligible: no row of the queue is left to take" + why, queue: queue))
     }
 
     /// The first row the order makes eligible that the run has not passed over, holds no live lease,
@@ -204,7 +251,9 @@ public actor UnattendedRun {
     /// Runs a started item to its end through `ItemWorker` (S-82): each session supervised under
     /// runaway detection, a stop at a limit resumed where the resume policy says, a runaway stop
     /// parked, any other outcome acted on, and the lease released; then records the item.
-    private func work(_ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem]) async throws -> RunItem {
+    private func work(
+        _ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem]
+    ) async throws -> (RunItem, OutcomeAction?) {
         let item = dispatched.item
         let worked = try await ItemWorker(
             dispatcher: dispatcher, git: git, runner: runner, home: home, watch: watch
@@ -219,11 +268,12 @@ public actor UnattendedRun {
             sessions: taken.sessions.compactMap { $0.folder.map(relative) }, exit: taken.sessions.last?.exit.name,
             resumes: taken.resumes, outcomes: taken.outcomes, step: taken.step, reason: taken.reason))
         try await store.recordRunItem(taken, run: run)
-        return taken
+        return (taken, worked.action)
     }
 
     /// Stops the run: writes the ledger's last line, stores the stop and logs it under the run's
     /// name, with the queue it read last, if any, as its inputs.
+    @discardableResult
     private func stopRun(_ kind: RunStop.Kind, _ reason: String, queue: QueueState?) async throws -> RunStop {
         let stop = RunStop(kind: kind, reason: reason, at: clock.now, taken: items.count)
         try runFolder.append(RunLedgerEntry(at: stop.at, item: nil, step: "stopped", reason: reason))
