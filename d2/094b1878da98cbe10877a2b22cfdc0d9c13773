@@ -1,0 +1,54 @@
+Sources/CroisquesseinUI/Resources/RunawaySettings.xcstrings
+  s_bfb6fda0a9194a::t_02c831834fc4b5 1-636
+ROADMAP.md
+  s_bfb6fda0a9194a::t_02c831834fc4b5 31
+Sources/CroisquesseinKit/Service/RunService.swift
+  s_bfb6fda0a9194a::t_8edabc24a6c7ac 87-89
+  s_bfb6fda0a9194a::t_604c5e5576682e 217
+  s_bfb6fda0a9194a::t_02c831834fc4b5 229
+Sources/CroisquesseinKit/Service/ServiceProtocol.swift
+  s_bfb6fda0a9194a::t_02c831834fc4b5 115-116,128,150
+  s_bfb6fda0a9194a::t_4cf55f3d3c4921 57-59
+Sources/CroisquesseinUI/Settings/RunawaySettingsSection.swift
+  s_bfb6fda0a9194a::t_ebc7307b6c6ead 89-92
+  s_bfb6fda0a9194a::t_02c831834fc4b5 39,57-59
+  s_bfb6fda0a9194a::t_7aa6af45bb036d 1-38,40-56,60-88,93-104
+Sources/CroisquesseinKit/Safety/RunawayMonitor.swift
+  s_bfb6fda0a9194a::t_02c831834fc4b5 73-111
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_02c831834fc4b5 540
+Sources/CroisquesseinUI/MenuBar/MenuBarModel.swift
+  s_bfb6fda0a9194a::t_3aca3736719326 266-267
+  s_bfb6fda0a9194a::t_9d665c67f5df67 50-53,144-145
+  s_bfb6fda0a9194a::t_696a8be23f9285 265
+  s_bfb6fda0a9194a::t_cc50c1edb86f01 268-270
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_02c831834fc4b5 2020-2051
+Sources/CroisquesseinUI/Settings/SettingsView.swift
+  s_bfb6fda0a9194a::t_b383676fae9eee 33
+Tests/CroisquesseinKitTests/ServiceClientTests.swift
+  s_bfb6fda0a9194a::t_02c831834fc4b5 28-29,93
+Tests/CroisquesseinUITests/RunawaySettingsTests.swift
+  s_bfb6fda0a9194a::t_2f3aaaa9b0f57b 1-59,61-83,88-91,95-156
+  s_bfb6fda0a9194a::t_648427a32cf7e0 60
+  s_bfb6fda0a9194a::t_724614e7ff8a6f 84-87
+  s_bfb6fda0a9194a::t_4f07cda087cb2f 92-94
+SLICES.md
+  s_bfb6fda0a9194a::t_02c831834fc4b5 209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2094b1878da98cbe10877a2b22cfdc0d9c13773",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
