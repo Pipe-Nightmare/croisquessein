@@ -5,8 +5,13 @@ import Testing
 @testable import CroisquesseinKit
 
 @Suite struct EngineTests {
-    @Test func aDropIsCapturedAfterDisconnectAndRetriesReuseTheFirstAnswer() async throws {
-        let bench = try await EngineBench.make(hold: true)
+    @Test(.timeLimit(.minutes(3)))
+    func aDropIsCapturedAfterDisconnectAndRetriesReuseTheFirstAnswer() async throws {
+        let runner = RecordingWorkerRunner()
+        let bench = try await EngineBench.make(hold: true, runner: runner)
+        defer { try? bench.releaseWorker() }
+        var queueReads = runner.queueReads.stream.makeAsyncIterator()
+        try #require(await queueReads.next() != nil)
         let requestID = UUID()
         let action = WorkAction.drop(item: "S-902", repository: EngineBench.repository, account: .codex)
         let second = ServiceClient(connector: bench.connector)
@@ -35,9 +40,10 @@ import Testing
         #expect(try await bench.store.sessions(item: "S-902").isEmpty)
         bench.connector.invalidateAll()
         try bench.releaseWorker()
-        try await waitFor {
-            try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) == nil
-        }
+        // With the fixture clock still, the queue is reread only at the item boundary.
+        // The worker has captured the session and released its lease before that read starts.
+        try #require(await queueReads.next() != nil)
+        #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) == nil)
 
         let sessions = try await bench.store.sessions(item: "S-902")
         let session = try #require(sessions.first)
@@ -141,6 +147,7 @@ import Testing
     @Test func aDecisionFileFailureStopsTheLaunchedProcessAndReleasesTheLease() async throws {
         let runner = RecordingWorkerRunner()
         let bench = try await EngineBench.make(hold: true, runner: runner)
+        defer { try? bench.releaseWorker() }
         let answer = try await bench.client.work(.setTier(item: "S-901", tier: 1))
         guard case .changed(let decision) = answer else {
             Issue.record("Expected a tier change, got \(answer)")
@@ -162,21 +169,14 @@ import Testing
         await bench.service.stop()
     }
 
-    private func waitFor(_ condition: () async throws -> Bool) async throws {
-        let clock = ContinuousClock()
-        let limit = clock.now + .seconds(10)
-        while clock.now < limit {
-            if try await condition() { return }
-            try await clock.sleep(for: .milliseconds(10))
-        }
-        Issue.record("Timed out waiting for the fixture session")
-        throw CancellationError()
-    }
-
 }
 
 private struct EngineBench {
     static let repository = "example/alpha"
+    static var queueCommand: String {
+        quote(Repository.fixture("bin/queue").standardizedFileURL.path) + " "
+            + quote(Repository.fixture("queues/unattended.json").standardizedFileURL.path)
+    }
     let repo: TempRepo
     let store: Store
     let clock: ManualClock
@@ -209,11 +209,8 @@ private struct EngineBench {
             try Data(text.utf8).write(to: stream)
             let wrapper = bin.appendingPathComponent(executable)
             let waitForRelease = hold ? """
-                attempts=0
                 while [ ! -f "$HOME/release-worker" ]; do
-                    [ "$attempts" -lt 400 ] || exit 75
                     /bin/sleep 0.025
-                    attempts=$((attempts + 1))
                 done
                 """ : ""
             let script = """
@@ -234,14 +231,12 @@ private struct EngineBench {
                 for: provider)
         }
 
-        let queue = quote(Repository.fixture("bin/queue").standardizedFileURL.path) + " "
-            + quote(Repository.fixture("queues/unattended.json").standardizedFileURL.path)
         let service = RunService(folder: folder, clock: clock, home: home, processRunner: runner, checkoutGit: repo.git)
         let connector = InProcessServiceConnector(service: service)
         let client = ServiceClient(connector: connector)
         _ = try await client.send(.setCLISearchPath(CLISearchPath(folders: [bin.path])))
         _ = try await client.send(.setWorktreeSettings(WorktreeSettings(root: repo.worktreeRoot.path)))
-        _ = try await client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: queue)))
+        _ = try await client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: queueCommand)))
         _ = try await client.send(.setCheckout(repository: repository, folder: repo.clone.path))
         _ = try await client.send(.setPromptSettings(PromptSettings(templates: [.slice: "Work on {id}: {title}."])))
         await service.start()
@@ -254,8 +249,9 @@ private struct EngineBench {
     }
 }
 
-/// Records the exact child the fixture launched, so a failed answer proves it has already stopped.
+/// Records the fixture worker and the queue reads that bracket its lifetime.
 private final class RecordingWorkerRunner: ProcessRunner, @unchecked Sendable {
+    let queueReads = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     private let lock = NSLock()
     private var started: RunningProcess?
 
@@ -265,6 +261,9 @@ private final class RecordingWorkerRunner: ProcessRunner, @unchecked Sendable {
         let process = try SystemProcessRunner().start(request)
         if request.executable.lastPathComponent == "codex", request.arguments.first == "exec" {
             lock.withLock { started = process }
+        }
+        if request.executable.path == "/bin/sh", request.arguments == ["-c", EngineBench.queueCommand] {
+            queueReads.continuation.yield(())
         }
         return process
     }
