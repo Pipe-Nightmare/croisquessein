@@ -218,6 +218,8 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
         /// Deferred (the item and its dependents), an unknown outcome, or a stopped item at its
         /// hand-off limit (S-50).
         case parked
+        /// The person at the Mac cleared a hand-off park from the inbox.
+        case requeued
         /// Escalated or failed: the row is marked and the loop moves on.
         case marked
     }
@@ -575,23 +577,7 @@ extension Store {
                 // A second follow pass may have finished while this one checked a worktree.
                 if let expected = previous.first(where: { $0.item == action.item }),
                    try latestOutcome(item: action.item) != expected { continue }
-                let text = try action.encoded()
-                let stored = try OutcomeAction.decoded(text)
-                try connection.query(
-                    "INSERT INTO outcomes (item, outcome, step, created_at, record) VALUES (?, ?, ?, ?, ?)",
-                    [
-                        .text(stored.item), .text(stored.outcomeName), .text(stored.step.rawValue),
-                        .integer(Int64(stored.at.timeIntervalSince1970.rounded(.down))), .text(text),
-                    ])
-                if let repair = stored.repair {
-                    try connection.query(
-                        "INSERT INTO repair_items (id, item, branch, blocker, log, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                        [
-                            .text(repair.id), .text(repair.item), .text(repair.branch), .text(repair.blocker), .text(repair.log),
-                            .integer(Int64(repair.createdAt.timeIntervalSince1970.rounded(.down))),
-                        ])
-                }
-                storedActions.append(stored)
+                storedActions.append(try insertOutcome(action))
             }
             try connection.execute("COMMIT")
             return storedActions
@@ -599,6 +585,29 @@ extension Store {
             try? connection.execute("ROLLBACK")
             throw error
         }
+    }
+
+    /// Inserts an outcome while the caller holds a write transaction.
+    @discardableResult
+    func insertOutcome(_ action: OutcomeAction) throws -> OutcomeAction {
+        let connection = try open()
+        let text = try action.encoded()
+        let stored = try OutcomeAction.decoded(text)
+        try connection.query(
+            "INSERT INTO outcomes (item, outcome, step, created_at, record) VALUES (?, ?, ?, ?, ?)",
+            [
+                .text(stored.item), .text(stored.outcomeName), .text(stored.step.rawValue),
+                .integer(Int64(stored.at.timeIntervalSince1970.rounded(.down))), .text(text),
+            ])
+        if let repair = stored.repair {
+            try connection.query(
+                "INSERT INTO repair_items (id, item, branch, blocker, log, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    .text(repair.id), .text(repair.item), .text(repair.branch), .text(repair.blocker), .text(repair.log),
+                    .integer(Int64(repair.createdAt.timeIntervalSince1970.rounded(.down))),
+                ])
+        }
+        return stored
     }
 
     /// Every action taken on `item`'s outcomes, first first.

@@ -45,6 +45,8 @@ public enum ViewCatalog {
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
                                                       symbol: "tray")) { InboxView(snapshot: $0) },
+            CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
+            CatalogEntry("decision-tool-settings") { _ in DecisionToolSettingsSection.capture },
             CatalogEntry("decisions", placement: .sidebar(title: { DecisionLogStrings.string("decisions.title") }, symbol: "list.bullet.rectangle")) { DecisionLogView(snapshot: $0) },
             CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },

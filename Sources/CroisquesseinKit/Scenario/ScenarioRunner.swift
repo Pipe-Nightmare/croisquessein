@@ -151,6 +151,7 @@ public struct Scenario: Codable, Equatable, Sendable {
         public var metrics: MetricsStep?
         /// Stores fixture receipts and exports the saved results (S-61).
         public var improvementNotes: [String]?
+        var inboxAnswer: InboxAnswerScenario?
         public init(
             advance: Double? = nil, run: Bool? = nil, worktree: String? = nil, landed: String? = nil,
             canary: CanaryStep? = nil, readUsage: Bool? = nil, start: Bool? = nil, stop: Bool? = nil,
@@ -474,6 +475,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// Each account's windows and capacity profile after every `readUsage` and `run` step (S-29).
     /// Absent until an account has a capacity profile to show.
     public var capacityLog: [CapacityStepRecord]? = nil
+    public var inboxAnswers: [InboxAnswerScenarioExport]? = nil
 
     /// The ledger's windows and capacity profiles after one step (S-29).
     public struct CapacityStepRecord: Codable, Equatable, Sendable {
@@ -660,7 +662,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
-                + "unattended, runAtReset, metrics and improvementNotes"
+                + "unattended, runAtReset, metrics, improvementNotes and inboxAnswer"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -729,6 +731,7 @@ public struct ScenarioRunner: Sendable {
         var outcomes: [ScenarioExport.OutcomeStepRecord]?
         var repairs: [RepairItem]?
         var capacityLog: [ScenarioExport.CapacityStepRecord] = []
+        var inboxAnswers: [InboxAnswerScenarioExport] = []
         // The ledger's store, which captured sessions share when there is no scratch repository (S-29).
         var usageStore: Store?
         func ledgerStore() throws -> Store {
@@ -754,7 +757,7 @@ public struct ScenarioRunner: Sendable {
                 step.readRemoteCI != nil, step.handoff != nil, step.drop != nil, step.outcomes != nil,
                 step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
-                step.metrics != nil, step.improvementNotes != nil,
+                step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1108,6 +1111,14 @@ public struct ScenarioRunner: Sendable {
                 let label = "metrics \(month.month)"
                 steps.append(.init(step: label, clock: clock.now))
                 metrics.append(try await MetricsScenario.run(month, folder: folder, scratch: scratch, label: label))
+            } else if let answer = step.inboxAnswer {
+                guard let bin = scenario.bin else {
+                    throw ScenarioError.unreadable(path: file.path, reason: "an inboxAnswer step needs the fixture bin")
+                }
+                inboxAnswers.append(try await answer.run(
+                    bin: folder.appendingPathComponent(bin).standardizedFileURL,
+                    scratch: scratch.appendingPathComponent("inbox-\(index)"), clock: clock, runner: runner))
+                steps.append(.init(step: "inbox answer", clock: clock.now))
             } else if let fixtures = step.improvementNotes {
                 steps.append(.init(step: "improvement notes", clock: clock.now))
                 let stored = try await ImprovementNotesScenario.run(fixtures, folder: folder, scratch: scratch, now: clock.now)
@@ -1266,7 +1277,8 @@ public struct ScenarioRunner: Sendable {
             remoteCI: remoteCIRecords.isEmpty ? nil : remoteCIRecords,
             eligibilityLog: eligibilityLog.isEmpty ? nil : eligibilityLog,
             captures: scenario.capture == nil ? nil : captures, handoffs: handoffs.isEmpty ? nil : handoffs,
-            capacityLog: capacityLog.isEmpty ? nil : capacityLog, outcomes: outcomes, repairs: repairs,
+            capacityLog: capacityLog.isEmpty ? nil : capacityLog,
+            inboxAnswers: inboxAnswers.isEmpty ? nil : inboxAnswers, outcomes: outcomes, repairs: repairs,
             resumes: resumes.isEmpty ? nil : resumes,
             drops: drops.isEmpty ? nil : drops,
             decisions: drops.isEmpty && dispatcherUsed == nil

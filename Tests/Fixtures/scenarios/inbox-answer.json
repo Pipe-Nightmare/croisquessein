@@ -1,0 +1,12 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-12T12:00:00Z",
+  "steps": [{
+    "inboxAnswer": {
+      "repository": "fixtures/retry policy",
+      "decision": "D-52",
+      "ruling": "Keep the human's wording: \"short retry\".\nKeep $HOME and {decision} literal.",
+      "item": "S-52"
+    }
+  }]
+}

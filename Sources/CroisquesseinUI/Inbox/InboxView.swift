@@ -1,14 +1,40 @@
 import CroisquesseinKit
 import SwiftUI
 
+public typealias InboxActionHandler = @MainActor @Sendable (InboxAction, String) async throws -> InboxActionStatus?
+
+private struct InboxActionHandlerKey: EnvironmentKey {
+    static let defaultValue: InboxActionHandler? = nil
+}
+
+public extension EnvironmentValues {
+    var inboxActionHandler: InboxActionHandler? {
+        get { self[InboxActionHandlerKey.self] }
+        set { self[InboxActionHandlerKey.self] = newValue }
+    }
+}
+
 /// Human requests from the snapshot. A capture draws the same rows in a stack, since it has no
-/// scroll position. Answers arrive in S-52.
+/// scroll position. The service supplies the live action handler in S-88.
 public struct InboxView: View {
     private let model: InboxViewModel
+    private let actionStatus: [String: InboxActionStatus]
+    private let captureDraft: String?
+    @Environment(\.inboxActionHandler) private var act
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     public init(snapshot: CroisquesseinSnapshot) {
+        self.init(snapshot: snapshot, captureDraft: nil)
+    }
+
+    private init(snapshot: CroisquesseinSnapshot, captureDraft: String?) {
         model = InboxViewModel(inbox: snapshot.inbox)
+        actionStatus = snapshot.inbox.actionStatus
+        self.captureDraft = captureDraft
+    }
+
+    static func answerEditorCapture(_ snapshot: CroisquesseinSnapshot) -> Self {
+        Self(snapshot: snapshot, captureDraft: "Use the short retry window for the fixture.")
     }
 
     public var body: some View {
@@ -41,7 +67,10 @@ public struct InboxView: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             ForEach(model.entries) { entry in
-                InboxRow(entry: entry, needsAttention: model.needsAttention(entry))
+                InboxRow(
+                    entry: entry, needsAttention: model.needsAttention(entry), status: actionStatus[entry.id],
+                    showActions: drawsForCapture || act != nil, act: act,
+                    captureDraft: entry.kind == .deferredDecision ? captureDraft : nil)
             }
         }
         .padding(.horizontal, 22)
@@ -53,6 +82,16 @@ public struct InboxView: View {
 private struct InboxRow: View {
     let entry: InboxItem
     let needsAttention: Bool
+    let status: InboxActionStatus?
+    let showActions: Bool
+    let act: InboxActionHandler?
+    let captureDraft: String?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @State private var editing = false
+    @State private var ruling = ""
+    @State private var running = false
+    @State private var answerStatus: InboxActionStatus?
+    @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -100,12 +139,135 @@ private struct InboxRow: View {
                     diff
                 }
             }
+            if showActions && entry.repository != nil {
+                if entry.kind == .deferredDecision {
+                    decisionActions
+                } else if entry.id == "item:\(entry.subject)" {
+                    itemActions
+                }
+                if let message = error ?? refusal {
+                    Label(message, systemImage: StatusRole.failed.symbol)
+                        .typeStyle(.detail)
+                        .foregroundStyle(StatusRole.failed.role)
+                }
+            }
         }
         .padding(.vertical, 12)
         .padding(.horizontal, 15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
         .accessibilityElement(children: .contain)
+    }
+
+    private var refusal: String? {
+        if case .refused(let message) = status { return message }
+        return nil
+    }
+
+    @ViewBuilder private var decisionActions: some View {
+        switch status ?? answerStatus {
+        case .answering:
+            actionLabel("inbox.answer.sending", symbol: "clock")
+        case .waitingForDecisionSource:
+            actionLabel("inbox.answer.waiting", symbol: "clock")
+        case .uncertain(let message):
+            actionLabel("inbox.answer.unconfirmed", symbol: StatusRole.failed.symbol)
+            Text(message)
+                .typeStyle(.detail)
+                .foregroundStyle(StatusRole.failed.role)
+        case .refused, nil:
+            if editing || captureDraft != nil {
+                rulingField
+                HStack {
+                    Button(InboxStrings.string("inbox.answer.send")) { submit(.answer(ruling)) }
+                        .buttonStyle(InboxButtonStyle(prominent: true))
+                        .disabled(running || (captureDraft ?? ruling).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(InboxStrings.string("inbox.answer.cancel")) {
+                        editing = false
+                        ruling = ""
+                        error = nil
+                    }
+                    .buttonStyle(InboxButtonStyle())
+                    .disabled(running)
+                    if running { ProgressView().controlSize(.small) }
+                }
+            } else {
+                Button(InboxStrings.string("inbox.answer")) { editing = true }
+                    .buttonStyle(InboxButtonStyle(prominent: true))
+            }
+        }
+    }
+
+    private var rulingField: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            let title = InboxStrings.string("inbox.answer.ruling")
+            Text(title)
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            Group {
+                if let captureDraft {
+                    Text(captureDraft)
+                } else {
+                    TextField(title, text: $ruling, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(2...4)
+                        .disabled(running)
+                }
+            }
+            .typeStyle(.body)
+            .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+            .padding(9)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    private var itemActions: some View {
+        HStack {
+            Button(InboxStrings.string("inbox.requeue")) { submit(.requeue) }
+                .buttonStyle(InboxButtonStyle())
+            if drawsForCapture {
+                Button {} label: { tierMenuLabel }
+                    .buttonStyle(InboxButtonStyle())
+            } else {
+                Menu {
+                    ForEach([1, 2, 3], id: \.self) { tier in
+                        Button(String(tier)) { submit(.retier(tier)) }
+                    }
+                } label: {
+                    tierMenuLabel
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+            Button(InboxStrings.string("inbox.drop")) { submit(.drop) }
+                .buttonStyle(InboxButtonStyle())
+        }
+        .disabled(running)
+    }
+
+    private var tierMenuLabel: some View {
+        Label(InboxStrings.string("inbox.retier"), systemImage: "chevron.down")
+    }
+
+    private func actionLabel(_ key: String, symbol: String) -> some View {
+        Label(InboxStrings.string(key), systemImage: symbol)
+            .typeStyle(.detail)
+            .foregroundStyle(Palette.textSecondary)
+    }
+
+    private func submit(_ action: InboxAction) {
+        guard let act, !running else { return }
+        running = true
+        error = nil
+        Task {
+            defer { running = false }
+            do {
+                answerStatus = try await act(action, entry.id)
+            } catch {
+                self.error = String(describing: error)
+            }
+        }
     }
 
     private var output: some View {
@@ -127,5 +289,22 @@ private struct InboxRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// SwiftUI draws the same buttons in the inbox and the headless capture.
+private struct InboxButtonStyle: ButtonStyle {
+    var prominent = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(prominent ? Palette.ground : Palette.textPrimary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(prominent ? Palette.account5 : Palette.raised, in: Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.5)
     }
 }
