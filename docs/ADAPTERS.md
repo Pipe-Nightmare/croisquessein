@@ -1086,6 +1086,15 @@ tightest window left, against 80%` and `S-902 → Codex, …`, then one line per
 Claude Code at 2026-12-10T12:20:00Z: closed (…), brief S-901/brief-1.md`, the stop, `the bound is reached: 2 of 2
 items taken`, and the run folder's files. The export's `unattended` holds each item, the stop, the ledger and the files.
 
+**Watched sessions (S-82).** `ItemWorker` (`Loop/ItemWorker.swift`) takes each item the run dispatches to its end, and
+S-83 runs a hand-dispatched item through it too. Every session it starts or resumes runs under `RunawayMonitor` with
+the stored runaway settings and the lease status command, is snapshotted at each interval and is captured once, by the
+monitor, on exit. A session a rule stops is parked by the monitor: the item's `step` is `park`, its `reason` the rule
+and what it saw, a `park` decision is logged, its outcome is not acted on, and the run takes the next item. The lease is
+released on every way out, a thrown error's included.
+`Tests/Fixtures/scenarios/unattended-runaway.json` runs the loop with Claude Code replaying `runaway-repeat.jsonl`: the
+export shows S-901 parked by the repetition rule and S-902 taken on Codex and closed.
+
 ## Metrics
 
 `MetricsQuery` (`Sources/CroisquesseinKit/Metrics/`) works out each account's figures over 7 and 30 days, and the same

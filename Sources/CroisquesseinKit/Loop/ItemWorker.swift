@@ -1,0 +1,206 @@
+import Foundation
+
+/// What `ItemWorker` did with one dispatched item: where it ran, its sessions, and the step taken.
+public struct WorkedItem: Equatable, Sendable {
+    /// Each account it ran on, in order: the dispatch's, then each hand-off's.
+    public var accounts: [Provider]
+    /// Each session, as captured on exit under runaway detection, each once.
+    public var sessions: [SessionRecord]
+    /// Each hand-off the resume policy made (S-50), as its decision reads.
+    public var resumes: [String]
+    /// Each step taken on its outcome, its dependents' included (S-41), the resume policy's wait or
+    /// park, or the runaway rule's park, as each reads.
+    public var outcomes: [String]
+    /// The step taken on its outcome (S-41), the resume policy's `wait` or `park` (S-50), or `park`
+    /// when a runaway rule stopped a session (S-23, S-24).
+    public var step: String
+    public var reason: String
+    /// The park, when a runaway rule stopped a session.
+    public var parked: ParkedItem?
+}
+
+/// Takes a dispatched item to its end (SPEC.md, Execution and Safety → Runaway detection): each
+/// session runs under `RunawayMonitor` with the stored runaway settings, so it is watched, snapshotted
+/// at each interval and captured once on exit; a stop at a limit is resumed by hand-off where the
+/// resume policy says (S-22, S-50) and the resumed session is supervised too; a runaway stop is
+/// parked by the monitor and never reaches the outcomes; any other end is acted on (S-41). The lease
+/// is released on every way out, a thrown error's included.
+///
+/// An unattended run (S-42) works each item it takes through it; S-83 works a hand-dispatched item
+/// through the same code. Hand-offs, outcomes, waits and parks are logged under the dispatcher's
+/// run (B-02).
+public struct ItemWorker: Sendable {
+    public let dispatcher: Dispatcher
+    public let git: Git
+    private let runner: any ProcessRunner
+    private let home: URL
+    private let interval: Duration
+    private let watch: (@Sendable (RunawaySupervision) async -> Void)?
+
+    /// `runner` and `home` run the lease status command (S-23) and the merge queue command (S-41).
+    /// `interval` is how often the monitor checks. `watch`, when given, is handed each supervision as
+    /// it starts and reads its progress, as a scenario or test steps the clock with it; it must
+    /// return once the progress ends. The supervision reads the session's events itself, so `watch`
+    /// may read only its progress.
+    public init(
+        dispatcher: Dispatcher, git: Git, runner: any ProcessRunner = SystemProcessRunner(),
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        interval: Duration = RunawayMonitor.checkInterval,
+        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil
+    ) {
+        self.dispatcher = dispatcher
+        self.git = git
+        self.runner = runner
+        self.home = home
+        self.interval = interval
+        self.watch = watch
+    }
+
+    private var store: Store { dispatcher.store }
+    private var clock: any CroisquesseinClock { dispatcher.clock }
+    private var log: DecisionLog { dispatcher.log }
+
+    /// Works `dispatched`, launched at `startedAt`, to its end, reading dependents from `queue`, then
+    /// releases its lease, also when something throws.
+    public func work(_ dispatched: Dispatched, startedAt: Date, queue: [QueueItem]) async throws -> WorkedItem {
+        let worked: WorkedItem
+        do {
+            worked = try await run(dispatched, startedAt: startedAt, queue: queue)
+        } catch {
+            _ = try? await dispatcher.release(dispatched.item)
+            throw error
+        }
+        try await dispatcher.release(dispatched.item)
+        return worked
+    }
+
+    private func run(_ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem]) async throws -> WorkedItem {
+        let item = dispatched.item
+        let worktree = URL(fileURLWithPath: dispatched.worktree.path, isDirectory: true)
+        let capture = ExitCapture(
+            git: git, store: store, clock: clock, settings: try await store.captureSettings(),
+            runFolder: dispatcher.runFolder)
+        let settings = try await store.runawaySettings()
+        let monitor = RunawayMonitor(
+            capture: capture, settings: settings,
+            lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), interval: interval)
+        var session = dispatched.session
+        var adapter = dispatcher.adapters[dispatched.account]
+        var startedAt = dispatchedAt
+        var worked = WorkedItem(
+            accounts: [dispatched.account], sessions: [], resumes: [], outcomes: [], step: "", reason: "")
+        while let current = adapter {
+            let outcome = try await supervise(
+                session, adapter: current, monitor: monitor, worktree: worktree,
+                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt)
+            let record = outcome.record
+            worked.sessions.append(record)
+            if let stop = outcome.stop {
+                // The monitor has parked it; it is not requeued and its outcome is not acted on.
+                worked.step = "park"
+                worked.reason = "\(stop.rule): \(stop.detail)"
+                worked.parked = outcome.parked
+                worked.outcomes.append("\(item.id): parked by the \(stop.rule) rule (\(stop.detail))")
+                try await logRun(
+                    .park, id: item.id, repository: item.repository, row: item, account: nil,
+                    reason: "stopped by the \(stop.rule) rule on \(current.provider.displayName): \(stop.detail)")
+                break
+            }
+            if let limit = LimitError(provider: current.provider, at: clock.now, exit: record.exit, events: outcome.events) {
+                await dispatcher.ledger.recordLimit(limit)
+                let decision = try await ResumePolicy(
+                    store: store, clock: clock, settings: try await store.resumeSettings()
+                ).decide(record, queue: queue, accounts: await resumeAccounts())
+                if decision.kind == .resume, let to = decision.account, let next = dispatcher.adapters[to] {
+                    worked.resumes.append(decision.description)
+                    try await logRun(
+                        .resume, id: item.id, repository: item.repository, row: item, account: to,
+                        reason: "handed off from \(current.provider.displayName): \(decision.reason)")
+                    session = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
+                        .resume(record, brief: dispatched.brief, on: next).session
+                    adapter = next
+                    startedAt = clock.now
+                    worked.accounts.append(to)
+                    continue
+                }
+                worked.step = decision.kind.rawValue
+                worked.reason = decision.reason
+                worked.outcomes.append(decision.description)
+                // The policy's wait or park, read as its line reads after the item: `wait until … (…)`.
+                try await logRun(
+                    decision.kind == .park ? .park : .wait, id: item.id, repository: item.repository, row: item,
+                    account: nil, reason: String(decision.description.dropFirst("\(item.id): ".count)))
+                break
+            }
+            let actions = try await Outcomes(
+                store: store, git: git, clock: clock, settings: try await store.outcomeSettings(), runner: runner,
+                home: home
+            ).act(on: record, queue: queue)
+            worked.outcomes = actions.map(\.description)
+            // One outcome decision per step taken, the item's own first, then its dependents'.
+            for action in actions {
+                let row = action.item == item.id ? item : queue.first { $0.id == action.item }.map(Tiers.judged)
+                try await logRun(
+                    .outcome, id: action.item, repository: row?.repository ?? item.repository, row: row, account: nil,
+                    reason: "\(action.outcomeName) → \(action.step.rawValue) (\(action.reason))")
+            }
+            // A failure counts at the item's tier; the second there moves it up, or parks it at tier 3.
+            if let first = actions.first, first.outcome == .failed,
+               let escalation = try await Tiers.recordFailure(
+                item, reason: first.reason, store: store, log: log, at: clock.now) {
+                switch escalation {
+                case .movedUp(_, _, let decision), .parked(_, let decision): worked.outcomes.append(decision.line)
+                }
+            }
+            worked.step = actions.first?.step.rawValue ?? ""
+            worked.reason = actions.first?.reason ?? ""
+            break
+        }
+        return worked
+    }
+
+    /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.
+    private func supervise(
+        _ session: AgentSession, adapter: any AgentAdapter, monitor: RunawayMonitor, worktree: URL,
+        baseCommit: String?, startedAt: Date
+    ) async throws -> RunawayOutcome {
+        let supervision = monitor.supervise(
+            session, adapter: adapter, worktree: worktree, baseCommit: baseCommit, startedAt: startedAt)
+        let watcher = watch.map { watch in Task { await watch(supervision) } }
+        do {
+            let outcome = try await supervision.outcome()
+            await watcher?.value
+            return outcome
+        } catch {
+            watcher?.cancel()
+            throw error
+        }
+    }
+
+    /// Each account the item could resume on, with its eligibility and usage now.
+    private func resumeAccounts() async -> [ResumeAccount] {
+        var accounts: [ResumeAccount] = []
+        for provider in Provider.allCases where dispatcher.adapters[provider] != nil {
+            accounts.append(ResumeAccount(
+                provider: provider, eligibility: await dispatcher.ledger.accountEligibility(for: provider),
+                usage: await dispatcher.ledger.state.account(provider)))
+        }
+        return accounts
+    }
+
+    /// Logs one of the run's own decisions about an item (B-02): a hand-off, an outcome, or a wait or
+    /// park. Its inputs are the item as judged, with any change by hand, or only its id when the
+    /// queue no longer holds it.
+    private func logRun(
+        _ kind: Decision.Kind, id: String, repository: String, row: QueueItem?, account: Provider?, reason: String
+    ) async throws {
+        var judged = ItemInputs(id: id, tier: nil)
+        if let row {
+            let override = try await store.itemOverride(item: row.id, repository: row.repository)
+            judged = ItemInputs(override.applied(to: row), override: override)
+        }
+        try await log.record(Decision(
+            at: clock.now, run: log.run, item: id, repository: repository, kind: kind, account: account, reason: reason,
+            inputs: DecisionInputs(mode: .automatic, item: judged)))
+    }
+}
