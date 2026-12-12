@@ -1,0 +1,15 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-12T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": { "slice": "Run /do-slice {id} ({title}) in {repository}." },
+  "steps": [
+    { "drop": { "queue": "../queues/manual-drop.json", "item": "S-14", "account": "codex", "stream": "../streams/codex-resume.jsonl" } },
+    { "improvementNotes": [
+      "../receipts/improvements-two.md",
+      "../receipts/improvements-three-one-bad.md",
+      "../receipts/improvements-none.md",
+      "../receipts/improvements-missing.md"
+    ] }
+  ]
+}

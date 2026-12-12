@@ -23,6 +23,7 @@ public enum Schema {
         M016TierFailures.migration, // S-48
         M017FrictionFlags.migration, // S-60
         M018Sizes.migration, // S-49
+        M019ImprovementNotes.migration, // S-61
     ]
 
     /// The version a fully migrated file is at.

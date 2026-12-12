@@ -176,7 +176,9 @@ public struct Dispatcher: Sendable {
         if checkout == nil { refusals.append(.noCheckout(repository: item.repository)) }
         let adapter = adapters[account]
         if adapter == nil { refusals.append(.noAdapter(account)) }
-        let writer = BriefWriter(settings: try await store.promptSettings(), held: try await store.heldSettings())
+        let writer = BriefWriter(
+            settings: try await store.promptSettings(), held: try await store.heldSettings(),
+            improvementNotes: try await store.improvementSettings().receiptNotes)
         var traps = ""
         if let checkout { traps = try await store.previousTraps(repository: checkout.path) }
         var brief: String?

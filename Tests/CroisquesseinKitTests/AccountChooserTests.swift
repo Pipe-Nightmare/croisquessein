@@ -158,7 +158,8 @@ private struct Bench {
         _ = await started.session.allEvents()
         #expect(started.account == .claudeCode)
         #expect(started.decision.reason == "tier 3, cheapest eligible in the cost order; Codex passed over: tier 3 not allowed")
-        #expect(started.brief == "Run /do-slice S-37 (tier 3).\n\n" + HeldSettings.defaultInstruction,
+        #expect(started.brief == "Run /do-slice S-37 (tier 3).\n\n" + HeldSettings.defaultInstruction
+            + "\n\n" + ImprovementNoteSettings().briefInstruction,
                 "the brief reads the tier set by hand")
         // An untiered item is judged at tier 2, and a tier outside 1 to 3 is refused.
         #expect(try await dispatcher.choose(for: slice("S-39", tier: .untiered)).tier == 2)

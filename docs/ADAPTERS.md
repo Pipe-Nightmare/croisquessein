@@ -1294,3 +1294,40 @@ XPC.
   macOS reports the agent not registered, booting out the job `AgentLauncher` loaded first, since launchd holds one
   job per label. A failure is shown with its reason and not retried. Turning the switch off unregisters it, and the
   launcher's route takes over until logout. `FakeLoginRegistrar` stands in for `SMAppService` in tests.
+
+## Improvement notes
+
+Settings → Improvements supplies the receipt heading, five field labels, note limit and
+instruction. The default asks for an `Improvements` section and at most two notes about
+friction from this item. The expected answer is `None`. The seven category names are
+`tests-and-builds`, `tokens`, `brief`, `rules-and-skills`, `code-health`, `tooling` and
+`dispatch`. Category names are matched without regard to case.
+
+Use a Markdown heading and start each note with a list marker. Put each field on its own
+line, as in the default format.
+
+```markdown
+## Improvements
+
+- Category: tooling
+  Observation: The scenario command did not identify the failing field.
+  Evidence: `croisquessein-dev run` exited 1 after reading docs/ADAPTERS.md:48.
+  Proposal: Name the field in the error.
+  Target: croisquessein-dev run
+```
+
+The instruction follows the previous traps and any held-result instruction in the brief.
+Its placeholders are `{heading}`, `{limit}`, `{categories}`, `{category}`, `{observation}`,
+`{evidence}`, `{proposal}` and `{target}`. Editing the heading or labels updates the parser
+and any placeholders in the instruction. A blank instruction adds nothing to the brief.
+
+On session exit, the store records `notes` when the section is present, `none` when it
+says `None`, or `missing` when the receipt has no matching section. Notes missing evidence
+or a target or using an unknown category are kept as rejections, with the reason. Only valid
+notes count toward the limit, in receipt order. Excess valid notes are kept as `over limit`
+rejections on the same session. The following command exports the brief from a fixture
+dispatch and the stored results of all four fixture receipts.
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/improvement-notes.json --export <folder>/out.json
+```

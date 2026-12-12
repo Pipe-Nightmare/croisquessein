@@ -226,7 +226,7 @@ public struct ExitCapture: Sendable {
     }
 
     /// An ATX heading's level and text: `## Traps` is level 2, text `Traps`.
-    private static func heading(_ line: String) -> (level: Int, text: String)? {
+    static func heading(_ line: String) -> (level: Int, text: String)? {
         let trimmed = line.drop { $0 == " " }
         guard line.count - trimmed.count <= 3 else { return nil }
         let hashes = trimmed.prefix { $0 == "#" }
