@@ -59,11 +59,13 @@ public struct AccountCandidate: Equatable, Sendable {
     public var provider: Provider
     public var eligibility: Eligibility
     public var usage: AccountUsage
+    public var sizing: SizeAssessment?
 
-    public init(provider: Provider, eligibility: Eligibility, usage: AccountUsage) {
+    public init(provider: Provider, eligibility: Eligibility, usage: AccountUsage, sizing: SizeAssessment? = nil) {
         self.provider = provider
         self.eligibility = eligibility
         self.usage = usage
+        self.sizing = sizing
     }
 }
 
@@ -86,6 +88,7 @@ public struct AccountPick: Equatable, Sendable {
     public var passedOver: [PassedOver]
     /// What the item waits for when no account may take it (S-30); nil when one was picked.
     public var wait: ItemWait?
+    var sizingReason: String?
 
     /// The decision's reason, like SPEC's example: `tier 1, cheapest eligible in the cost order;
     /// Claude Code passed over: later in the cost order`, or, with no account, `tier 2, no account
@@ -93,12 +96,12 @@ public struct AccountPick: Equatable, Sendable {
     public var reason: String {
         let head = chosen == nil ? "tier \(tier), no account may take it" : "tier \(tier), cheapest eligible in the cost order"
         let tail = wait.map { ["\($0)"] } ?? []
-        return ([head] + passedOver.map(\.description) + tail).joined(separator: "; ")
+        return ([head] + passedOver.map(\.description) + [sizingReason].compactMap { $0 } + tail).joined(separator: "; ")
     }
 }
 
 /// Picks the account an item goes to (SPEC.md, Unattended dispatch; [D-08](DECISIONS.md)): among
-/// the accounts that may take new work (S-28) and allow the item's tier, the first in the user's
+/// the accounts that may take new work (S-28), allow the item's tier and fit its size (S-49), the first in the user's
 /// cost order; a tie in the order goes to the account with the larger share of its tightest window
 /// left. With none, the item waits for the earliest reset that frees an account (S-30). The tier
 /// rule is the caller's: `Tiers.rule` over each account's `AccountTiers` (S-48), and every tier on
@@ -122,10 +125,10 @@ public enum AccountChooser {
 
     public static func choose(
         tier: Int, candidates: [AccountCandidate], order: AccountOrder,
-        allowsTier: (Provider, Int) -> Bool = { _, _ in true }, at now: Date
+        allowsTier: (Provider, Int) -> Bool = { _, _ in true }, logUnknownBudget: Bool = false, at now: Date
     ) -> AccountPick {
         let allowed = candidates.filter { allowsTier($0.provider, tier) }
-        let eligible = allowed.filter(\.eligibility.mayTakeWork)
+        let eligible = allowed.filter { $0.eligibility.mayTakeWork && $0.sizing?.fits != false }
         let ranked = eligible.sorted { lhs, rhs in
             let left = (order.place(lhs.provider), -remaining(lhs.usage, at: now), index(lhs.provider))
             let right = (order.place(rhs.provider), -remaining(rhs.usage, at: now), index(rhs.provider))
@@ -139,6 +142,8 @@ public enum AccountChooser {
                 reason = "tier \(tier) not allowed"
             } else if !candidate.eligibility.mayTakeWork {
                 reason = candidate.eligibility.description
+            } else if let sizing = candidate.sizing, !sizing.fits {
+                reason = "budget does not fit: \(sizing.reason)"
             } else if let chosen, order.place(candidate.provider) == order.place(chosen.provider) {
                 reason = "tied in the cost order with \(Ledger.percent(remaining(candidate.usage, at: now))) of its "
                     + "tightest window left, against \(Ledger.percent(remaining(chosen.usage, at: now)))"
@@ -147,11 +152,30 @@ public enum AccountChooser {
             }
             passedOver.append(PassedOver(provider: candidate.provider, reason: reason))
         }
-        var wait: ItemWait?
-        if chosen == nil {
-            wait = ResetSchedule.wait(allowed.map { ($0.provider, $0.eligibility, $0.usage) }, at: now)
+        let wait = chosen == nil ? nextWait(allowed, at: now) : nil
+        let sizingReason = chosen?.sizing.flatMap { sizing in
+            sizing.remainingTokens != nil || logUnknownBudget ? sizing.reason : nil
         }
-        return AccountPick(tier: tier, chosen: chosen?.provider, passedOver: passedOver, wait: wait)
+        return AccountPick(
+            tier: tier, chosen: chosen?.provider, passedOver: passedOver, wait: wait, sizingReason: sizingReason)
+    }
+
+    private static func nextWait(_ candidates: [AccountCandidate], at now: Date) -> ItemWait {
+        var earliest: (until: Date, account: Provider)?
+        for candidate in candidates {
+            guard var until = ResetSchedule.release(candidate.eligibility, usage: candidate.usage, at: now) else {
+                continue
+            }
+            if let sizing = candidate.sizing, !sizing.fits {
+                guard let reset = sizing.resetsAt else { continue }
+                until = max(until, reset)
+            }
+            if earliest.map({ until < $0.until }) ?? true {
+                earliest = (until, candidate.provider)
+            }
+        }
+        guard let earliest else { return .noKnownReset }
+        return .held(until: earliest.until, account: earliest.account)
     }
 
     private static func index(_ provider: Provider) -> Int {

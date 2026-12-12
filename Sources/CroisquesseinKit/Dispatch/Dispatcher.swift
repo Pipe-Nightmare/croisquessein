@@ -20,6 +20,8 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case order(DispatchRefusal)
     /// The account may not take new work (S-28): paused, unconfigured, cooling and the rest.
     case account(WorkRefusal)
+    /// The item is estimated to exceed the named account's remaining token budget (S-49).
+    case budget(SizeAssessment)
     /// The item already holds a lease: it was dispatched and has not been released.
     case leaseHeld(ItemLease)
     /// No brief could be written: its class has no prompt template.
@@ -35,6 +37,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         switch self {
         case .order(let refusal): refusal.description
         case .account(let refusal): refusal.description
+        case .budget(let sizing): "budget does not fit: \(sizing.reason)"
         case .leaseHeld(let lease):
             "already dispatched to \(lease.account.displayName) at \(ISO8601Text.text(lease.takenAt)); its lease is held"
         case .brief(let refusal): refusal.description
@@ -161,7 +164,11 @@ public struct Dispatcher: Sendable {
             }
         }
         let eligibility = await ledger.accountEligibility(for: account)
+        let usage = await ledger.state.account(account) ?? AccountUsage(provider: account)
+        let handSizing = chosen == nil ? try await store.assessSize(of: item, usage: usage, at: clock.now) : nil
+        let budgetRefusal = handSizing.flatMap { $0.fits ? nil : StartRefusal.budget($0) }
         refusals += eligibility.refusals.map(StartRefusal.account)
+        if let budgetRefusal { refusals.append(budgetRefusal) }
         if let lease = try await store.liveLease(item: item.id, repository: item.repository) {
             refusals.append(.leaseHeld(lease))
         }
@@ -176,20 +183,33 @@ public struct Dispatcher: Sendable {
         do throws(BriefRefusal) { brief = try writer.brief(for: item, traps: traps) } catch {
             refusals.append(.brief(error))
         }
-        guard refusals.isEmpty, let checkout, let adapter, let brief else { return .refused(refusals) }
+        if !refusals.isEmpty && budgetRefusal == nil { return .refused(refusals) }
         var candidates = chosen?.candidates ?? []
         if chosen == nil {
             for provider in Provider.allCases {
                 let judged = provider == account ? eligibility : await ledger.accountEligibility(for: provider)
                 candidates.append(AccountCandidate(
                     provider: provider, eligibility: judged,
-                    usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider)))
+                    usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider),
+                    sizing: provider == account ? handSizing : nil))
             }
         }
         let inputs = DecisionInputs(
             mode: chosen == nil ? .byHand : .automatic, item: ItemInputs(item, override: override),
             queue: queueRead.map(QueueInputs.init), departure: departure, accounts: candidates.map(AccountInputs.init),
             settings: await settingsRead(order: chosen?.order))
+        if let budgetRefusal {
+            _ = try await log.record(Decision(
+                at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
+                reason: "\(account.displayName), \(reason.text), \(budgetRefusal.description)", inputs: inputs))
+            return .refused(refusals)
+        }
+        guard let checkout, let adapter, let brief else { return .refused(refusals) }
+        let loggedReason = if let handSizing, handSizing.remainingTokens != nil || item.size != nil {
+            "\(reason.text), \(handSizing.reason)"
+        } else {
+            reason.text
+        }
 
         let lease = ItemLease(
             item: item.id, repository: item.repository, account: account, run: log.run, takenAt: clock.now)
@@ -208,7 +228,7 @@ public struct Dispatcher: Sendable {
             let session = try adapter.launch(request)
             let decision = try await log.record(Decision(
                 at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
-                reason: reason.text, inputs: inputs))
+                reason: loggedReason, inputs: inputs))
             let departure = try? await workSource?.dispatch(item.id, reason: reason.text)
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,
@@ -243,7 +263,8 @@ public struct Dispatcher: Sendable {
 
     /// The chooser's pick for `item` now, with its tier override applied, under the stored cost order.
     public func choose(for item: QueueItem) async throws -> AccountPick {
-        try await judge(item).pick
+        let override = try await store.itemOverride(item: item.id, repository: item.repository)
+        return try await judge(override.applied(to: item)).pick
     }
 
     /// The chooser's pick for `item`, with every account as it judged them and the cost order it read.
@@ -251,13 +272,14 @@ public struct Dispatcher: Sendable {
         let order = try await store.accountOrder()
         var candidates: [AccountCandidate] = []
         for provider in Provider.allCases {
-            candidates.append(AccountCandidate(
-                provider: provider, eligibility: await ledger.accountEligibility(for: provider),
-                usage: await ledger.state.account(provider) ?? AccountUsage(provider: provider)))
+            let eligibility = await ledger.accountEligibility(for: provider)
+            let usage = await ledger.state.account(provider) ?? AccountUsage(provider: provider)
+            let sizing = try await store.assessSize(of: item, usage: usage, at: clock.now)
+            candidates.append(AccountCandidate(provider: provider, eligibility: eligibility, usage: usage, sizing: sizing))
         }
         let pick = AccountChooser.choose(
             tier: AccountChooser.tier(item.tier), candidates: candidates, order: order, allowsTier: allowsTier,
-            at: clock.now)
+            logUnknownBudget: item.size != nil, at: clock.now)
         return (pick, candidates, order)
     }
 
@@ -278,7 +300,7 @@ public struct Dispatcher: Sendable {
         for item in items {
             let override = try await store.itemOverride(item: item.id, repository: item.repository)
             guard !override.parked else { continue }
-            return try await choose(for: override.applied(to: item)).chosen
+            return try await judge(override.applied(to: item)).pick.chosen
         }
         return nil
     }

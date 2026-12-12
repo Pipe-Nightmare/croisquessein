@@ -33,6 +33,11 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
+    /// Optional size class declared by the work source (D-07).
+    public enum Size: String, Codable, Sendable {
+        case small, medium, large
+    }
+
     /// SPEC.md's exceptions to the order: a broken master and changes to the gate or landing tools
     /// go first; timing work goes last and runs alone.
     public enum Placement: String, Codable, Sendable {
@@ -49,6 +54,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
     public var version: String
     public var lane: String
     public var tier: Tier
+    public var size: Size?
     /// Items this one waits on; while any is open it is not eligible.
     public var waitsOnItems: [String]
     /// Decisions (`D-NN`) this one waits on.
@@ -65,7 +71,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
 
     public init(
         id: String, title: String, repository: String, itemClass: ItemClass, version: String, lane: String,
-        tier: Tier = .untiered, waitsOnItems: [String] = [], waitsOnDecisions: [String] = [],
+        tier: Tier = .untiered, size: Size? = nil, waitsOnItems: [String] = [], waitsOnDecisions: [String] = [],
         ownedPaths: [String] = [], landing: String, placement: Placement? = nil, brief: String? = nil,
         skill: String? = nil
     ) {
@@ -76,6 +82,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         self.version = version
         self.lane = lane
         self.tier = tier
+        self.size = size
         self.waitsOnItems = waitsOnItems
         self.waitsOnDecisions = waitsOnDecisions
         self.ownedPaths = ownedPaths
@@ -87,7 +94,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, repository, version, lane, tier, waitsOnItems, waitsOnDecisions, ownedPaths, landing
-        case placement, brief, skill
+        case placement, brief, skill, size
         case itemClass = "class"
     }
 
@@ -118,6 +125,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         } else {
             tier = .untiered
         }
+        size = try container.decodeIfPresent(Size.self, forKey: .size)
         waitsOnItems = try container.decodeIfPresent([String].self, forKey: .waitsOnItems) ?? []
         waitsOnDecisions = try container.decodeIfPresent([String].self, forKey: .waitsOnDecisions) ?? []
         ownedPaths = try container.decodeIfPresent([String].self, forKey: .ownedPaths) ?? []
@@ -140,6 +148,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         try container.encode(version, forKey: .version)
         try container.encode(lane, forKey: .lane)
         if case .tier(let tier) = tier { try container.encode(tier, forKey: .tier) }
+        try container.encodeIfPresent(size, forKey: .size)
         try container.encode(waitsOnItems, forKey: .waitsOnItems)
         try container.encode(waitsOnDecisions, forKey: .waitsOnDecisions)
         try container.encode(ownedPaths, forKey: .ownedPaths)

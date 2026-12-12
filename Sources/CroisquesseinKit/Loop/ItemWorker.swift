@@ -82,7 +82,7 @@ public struct ItemWorker: Sendable {
         let worktree = URL(fileURLWithPath: dispatched.worktree.path, isDirectory: true)
         let capture = ExitCapture(
             git: git, store: store, clock: clock, settings: try await store.captureSettings(),
-            runFolder: dispatcher.runFolder)
+            runFolder: dispatcher.runFolder, sizingItem: item)
         let settings = try await store.runawaySettings()
         let monitor = RunawayMonitor(
             capture: capture, settings: settings,
