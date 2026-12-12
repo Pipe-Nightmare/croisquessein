@@ -48,8 +48,8 @@ provider tokens, and nothing here calls a model API directly.
 
 Use the version directories in [SLICES.md](SLICES.md) and the record directories for
 [issues](docs/issues/), [decisions](docs/decisions/) and [lanes](docs/lanes/).
-In an implementation pull request, mark a slice landed in its own file or delete the
-closed issue file. Keep completed slice briefs in place. Read readiness from the item
+In an implementation pull request, mark the slice landed or strike the issue ID in
+its record. Keep completed briefs and closed issue records in place. Read readiness from the item
 records and the existing dependency and concurrency rules. The lane snapshots record
 historical assignments. Edit lane ownership only when it changes. Run the canonical
 roadmap check and use `roadmap-links.rb --render` for current progress. Change the roadmap
