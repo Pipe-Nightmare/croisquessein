@@ -1,0 +1,22 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "accountOrder": { "codex": 1 },
+  "steps": [
+    {
+      "runAtReset": {
+        "account": "codex",
+        "run": {
+          "queue": "../queues/unattended.json",
+          "bound": { "items": 1 },
+          "streams": { "codex": "../streams/codex-landed.jsonl" },
+          "usage": { "codex": [20] }
+        }
+      }
+    }
+  ]
+}

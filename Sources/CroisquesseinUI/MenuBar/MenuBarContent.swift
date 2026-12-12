@@ -15,12 +15,13 @@ public struct MenuBarContent: View {
     /// S-37: the account Dispatch would pick for the next eligible item, or none.
     let bestAccount: Provider?
     let setPaused: (Provider, Bool) -> Void
+    private let runControl: RunControlModel?
     @Environment(\.openWindow) private var openWindow
 
     public init(
         accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus, config: ConfigState = ConfigState(),
         ledger: LedgerState = LedgerState(), sessions: SessionsState = SessionsState(), now: Date? = nil,
-        setPaused: @escaping (Provider, Bool) -> Void
+        runControl: RunControlModel? = nil, setPaused: @escaping (Provider, Bool) -> Void
     ) {
         self.accounts = accounts
         self.clis = clis
@@ -29,7 +30,10 @@ public struct MenuBarContent: View {
         glance = MenuBarGlance(accounts: accounts, ledger: ledger, config: config, sessions: sessions, now: now)
         bestAccount = ledger.bestAccount
         self.setPaused = setPaused
+        self.runControl = runControl
     }
+
+    func startUnattended() async { await runControl?.startUnattended() }
 
     public var body: some View {
         // S-10: the window comes back from the menu, and the menu says whether the agent answers.
@@ -53,6 +57,12 @@ public struct MenuBarContent: View {
             glance.pauseAll.press(setPaused: setPaused)
         }
         .disabled(!glance.pauseAll.isEnabled)
+        if let runControl {
+            Button(RunControl.Strings.text("runControl.startUnattended")) {
+                Task { await startUnattended() }
+            }
+            .disabled(!runControl.canStart)
+        }
         // S-13: each tool whose last canary failed, until a canary passes.
         if !config.unconfigured.isEmpty {
             Divider()

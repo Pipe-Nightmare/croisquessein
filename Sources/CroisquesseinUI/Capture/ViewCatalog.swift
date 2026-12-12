@@ -50,6 +50,7 @@ public enum ViewCatalog {
             CatalogEntry("digest") { DigestSheet.capture($0) },
             CatalogEntry("metrics", placement: .sidebar(title: { MetricsStrings.string("metrics.title") },
                                                         symbol: "chart.bar.xaxis")) { MetricsView(snapshot: $0) },
+            CatalogEntry("runcontrol") { RunControl.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
     }
