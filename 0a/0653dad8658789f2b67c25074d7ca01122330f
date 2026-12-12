@@ -1,0 +1,59 @@
+docs/ADAPTERS.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1098-1105
+Tests/Fixtures/bin/claude
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 44-49
+Tests/Fixtures/queues/stop-ruling.json
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-21
+Tests/Fixtures/scenarios/stop-hard-ask.json
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-27
+Sources/CroisquesseinKit/Loop/RunLoop.swift
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 8-9,13-19,68-70,106-109,165,167,172-177,196-223,254-256,271,276
+DECISIONS.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1725-1761
+Tests/Fixtures/bin/codex
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 44-49
+Tests/Fixtures/scenarios/stop-nothing-eligible.json
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-27
+Tests/Fixtures/streams/claude-escalated.jsonl
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-7
+Sources/CroisquesseinKit/Loop/ItemWorker.swift
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 20-22,158
+Tests/CroisquesseinKitTests/StopConditionTests.swift
+  s_bfb6fda0a9194a::t_6e9ea744b5df38 1-227,229-279
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 228
+Tests/Fixtures/bin/README.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 34
+Tests/Fixtures/scenarios/stop-escalations.json
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-27
+Tests/Fixtures/scenarios/stop-landing-twice.json
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-27
+Sources/CroisquesseinKit/Loop/StopConditions.swift
+  s_bfb6fda0a9194a::t_1556e481397fd3 1-70,72-132
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 71
+ROADMAP.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 35
+Tests/Fixtures/streams/claude-hard-ask.jsonl
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-7
+docs/slices/v1.0.0.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 2052-2081
+SLICES.md
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 171
+Tests/Fixtures/streams/claude-landed-unpushed.jsonl
+  s_bfb6fda0a9194a::t_3fa4f9a42103aa 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a0653dad8658789f2b67c25074d7ca01122330f",
+  "prompts": {},
+  "sessions": {
+    "s_bfb6fda0a9194a": {
+      "agent_id": {
+        "tool": "kiro",
+        "id": "sess_ccfd05f0-2589-4463-8b6a-db88d34d6680",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "engine-turning <11393323+engine-turning@users.noreply.github.com>"
+    }
+  }
+}
