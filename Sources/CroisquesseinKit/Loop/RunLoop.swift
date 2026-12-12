@@ -227,6 +227,7 @@ public actor UnattendedRun {
             checkpointQueue = nil
         } else {
             queue = await source?.itemBoundary() ?? QueueState()
+            try await store.observeImprovementBoundary(queue)
         }
         let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
         if needsGate {

@@ -127,6 +127,14 @@ private struct Setup {
         ])
     }
 
+    @Test func aCapturedDiffstatKeepsTheWholeCodeHealthPath() async throws {
+        let setup = try await Setup.make()
+        let path = "Notes-" + String(repeating: "worktree-detail-", count: 6) + "élan.md"
+        try setup.write(path, "A long path that must remain matchable.\n")
+        let record = try await setup.run("claude-complete.jsonl")
+        #expect(record.diffstat.contains(path))
+    }
+
     @Test func aSessionThatChangedNothingHasAnEmptyDiffstatAndNoConfigCommitBeforeARender() async throws {
         let setup = try await Setup.make()
         let record = try await setup.run("claude-complete.jsonl")

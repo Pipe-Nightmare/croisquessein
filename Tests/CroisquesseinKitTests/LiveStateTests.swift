@@ -177,6 +177,7 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(LiveState.unconnected == [
             "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
             "journeys": "S-92",
+            "improvements": "S-91",
         ])
     }
 }

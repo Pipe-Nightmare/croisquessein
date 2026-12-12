@@ -57,12 +57,16 @@ extension Store {
         }
     }
 
-    func finishFilingCandidate(_ candidate: ImprovementCandidate, request: FilingRequest, rowID: String, at: Date) throws {
+    func finishFilingCandidate(
+        _ candidate: ImprovementCandidate, request: FilingRequest, rowID: String, at: Date,
+        queue: QueueState = QueueState()
+    ) throws {
         try inboxTransaction {
             try open().query("""
                 INSERT INTO filed_improvements (fingerprint, row_id, repository, filed_at) VALUES (?, ?, ?, ?)
                 """, [.text(candidate.fingerprint.key), .text(rowID), request.repository.map(SQLValue.text) ?? .null,
                       .integer(Int64(at.timeIntervalSince1970.rounded(.down)))])
+            try recordImprovementBaseline(candidate, at: at, queue: queue)
             try open().query("""
                 UPDATE improvement_candidates SET record = NULL, action_status = NULL WHERE fingerprint = ?
                 """, [.text(candidate.fingerprint.key)])

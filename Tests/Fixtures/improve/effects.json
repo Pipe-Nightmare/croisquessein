@@ -1,0 +1,137 @@
+[
+  {
+    "id": "B-10",
+    "category": "tokens",
+    "target": "slice",
+    "before": [
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      }
+    ],
+    "after": [
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      }
+    ]
+  },
+  {
+    "id": "B-11",
+    "category": "tooling",
+    "target": "build-status",
+    "before": [
+      {
+        "tokens": 100,
+        "failed": true
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      }
+    ],
+    "after": [
+      {
+        "tokens": 100,
+        "failed": true
+      },
+      {
+        "tokens": 100,
+        "failed": true
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      }
+    ]
+  },
+  {
+    "id": "B-12",
+    "category": "tokens",
+    "target": "brief reading",
+    "before": [
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      },
+      {
+        "tokens": 100
+      }
+    ],
+    "after": [
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      },
+      {
+        "tokens": 70
+      }
+    ]
+  }
+]

@@ -250,7 +250,10 @@ public struct ExitCapture: Sendable {
             let head = try await git.commit("HEAD", in: worktree)
             guard let tip = try await snapshotter.latest(item, in: worktree) ?? head, let from = base ?? head
             else { return "" }
-            return try await git.run(["diff", "--stat", "--no-color", from, tip], in: worktree).joined(separator: "\n")
+            // Keep full paths for code-health effect checks. Git's default stat width elides long paths.
+            return try await git.run(
+                ["-c", "core.quotePath=false", "diff", "--stat=4096,4096", "--no-color", from, tip],
+                in: worktree).joined(separator: "\n")
         } catch {
             return ""
         }

@@ -310,20 +310,25 @@ extension Store {
 
     /// Records what a render did to `provider`'s target, replacing the previous render's row.
     func recordTargetRender(_ target: TargetState, source: String, for provider: Provider) throws {
-        try open().query(
-            """
-            INSERT INTO config_renders (provider, rendered_at, source, commit_sha, dirty, written, reason, reads_in_place)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (provider) DO UPDATE SET rendered_at = excluded.rendered_at, source = excluded.source,
-                commit_sha = excluded.commit_sha, dirty = excluded.dirty, written = excluded.written,
-                reason = excluded.reason, reads_in_place = excluded.reads_in_place
-            """,
-            [
-                .text(provider.rawValue), .integer(Self.seconds(target.renderedAt)), .text(source),
-                target.commit.map { .text($0.sha) } ?? .null, .integer(target.commit?.dirty == true ? 1 : 0),
-                .integer(target.written ? 1 : 0), target.reason.map { .text($0) } ?? .null,
-                .integer(target.readsInPlace ? 1 : 0),
-            ])
+        try inboxTransaction {
+            try open().query(
+                """
+                INSERT INTO config_renders (provider, rendered_at, source, commit_sha, dirty, written, reason, reads_in_place)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (provider) DO UPDATE SET rendered_at = excluded.rendered_at, source = excluded.source,
+                    commit_sha = excluded.commit_sha, dirty = excluded.dirty, written = excluded.written,
+                    reason = excluded.reason, reads_in_place = excluded.reads_in_place
+                """,
+                [
+                    .text(provider.rawValue), .integer(Self.seconds(target.renderedAt)), .text(source),
+                    target.commit.map { .text($0.sha) } ?? .null, .integer(target.commit?.dirty == true ? 1 : 0),
+                    .integer(target.written ? 1 : 0), target.reason.map { .text($0) } ?? .null,
+                    .integer(target.readsInPlace ? 1 : 0),
+                ])
+            if target.written, let sha = target.commit?.sha {
+                try observeImprovementConfig(sha, at: target.renderedAt)
+            }
+        }
     }
 
     /// Each tool's latest render row.
