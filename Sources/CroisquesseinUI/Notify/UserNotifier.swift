@@ -49,6 +49,7 @@ enum NotifyStrings {
     }
 
     static func body(_ message: NotificationMessage, bundle: Bundle = .module) -> String {
+        if let summary = message.summary { return MorningSummaryText.body(summary, bundle: bundle) }
         let template = string("notify.body.\(message.kind.rawValue)", bundle: bundle)
         if let subject = message.subject { return String(format: template, subject) }
         return template

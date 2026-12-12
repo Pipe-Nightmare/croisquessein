@@ -152,6 +152,7 @@ public struct Scenario: Codable, Equatable, Sendable {
         /// Stores fixture receipts and exports the saved results (S-61).
         public var improvementNotes: [String]?
         var inboxAnswer: InboxAnswerScenario?
+        var morningSummary: MorningSummaryInput?
         /// Combines held tracker commits in a standalone scratch repository (S-74).
         public var heldBatch: HeldBatchScenario.Kind?
         public init(
@@ -559,6 +560,7 @@ public struct ScenarioExport: Codable, Equatable, Sendable {
     /// Each `metrics` step's figures (S-55). Absent when the scenario has none.
     public var metrics: [MetricsStepRecord]? = nil
     public var improvementNotes: [ImprovementNotesScenario.Receipt]? = nil
+    public var morningSummaries: [MorningSummaryRecord]? = nil
     public var heldBatches: [HeldBatchScenario.Result]? = nil
 
     /// A `supervise` step's result (S-23).
@@ -667,7 +669,7 @@ public enum ScenarioError: Error, Equatable, CustomStringConvertible {
         case .badStep(let index):
             "step \(index + 1) sets none, or more than one, of advance, run, worktree, landed, canary, readUsage, "
                 + "start, stop, edit, exit, readRemoteCI, handoff, drop, dispatch, tier, park, resume, supervise, "
-                + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer and heldBatch"
+                + "unattended, runAtReset, metrics, improvementNotes, inboxAnswer, heldBatch and morningSummary"
         case .nothingToStop(let index): "step \(index + 1) stops a session, but no start step began one"
         case .missingCLI(let path): "no fake CLI at \(path)"
         case .missingForRun(let field): "a run step needs the scenario's \(field)"
@@ -693,7 +695,10 @@ public struct ScenarioRunner: Sendable {
 
     /// Runs the scenario at `file`. A scenario with `capture` writes its run folder under
     /// `runsFolder`, which outlives the run; nil keeps it in the scratch folder, removed after.
-    public func run(scenarioAt file: URL, runsFolder: URL? = nil) async throws -> ScenarioExport {
+    public func run(
+        scenarioAt file: URL, runsFolder: URL? = nil, morningSummaryNotifier: (any Notifier)? = nil,
+        renderMorningSummary: (@Sendable (MorningSummary, TimeZone) -> String)? = nil
+    ) async throws -> ScenarioExport {
         let scenario: Scenario
         do {
             let decoder = JSONDecoder()
@@ -713,6 +718,7 @@ public struct ScenarioRunner: Sendable {
 
         let clock = ScenarioClock(now: scenario.start)
         let timeZone = TimeZone(identifier: scenario.timeZone ?? "UTC") ?? TimeZone(identifier: "UTC")!
+        let morningSummary = MorningSummaryScenario(clock: clock, timeZone: timeZone, forwardingTo: morningSummaryNotifier)
         var session: (adapter: any AgentAdapter, executable: URL)?
         var repository: ScratchRepository?
         var steps: [ScenarioExport.StepRecord] = []
@@ -764,6 +770,7 @@ public struct ScenarioRunner: Sendable {
                 step.dispatch != nil, step.tier != nil, step.park != nil,
                 step.resume != nil, step.supervise != nil, step.unattended != nil, step.runAtReset != nil,
                 step.metrics != nil, step.improvementNotes != nil, step.inboxAnswer != nil, step.heldBatch != nil,
+                step.morningSummary != nil,
             ]
             guard set.filter({ $0 }).count == 1 else { throw ScenarioError.badStep(index: index) }
             // A `resume` step decides first; a resume then runs as a `handoff` step (S-50).
@@ -1113,6 +1120,9 @@ public struct ScenarioRunner: Sendable {
                 unattended.append(try await UnattendedScenario.run(
                     run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
                     home: home))
+            } else if let records = step.morningSummary {
+                steps.append(.init(step: "morning summary", clock: clock.now))
+                await morningSummary.schedule.postIfDue(at: NotificationSettings.defaultMorningSummaryMinute, input: records)
             } else if let month = step.metrics {
                 let label = "metrics \(month.month)"
                 steps.append(.init(step: label, clock: clock.now))
@@ -1278,6 +1288,11 @@ public struct ScenarioRunner: Sendable {
             }
             eligibility = refusals
         }
+        let morningSummaries = await morningSummary.recorder.posts.map { post in
+            var record = post
+            record.text = renderMorningSummary?(post.contents, timeZone)
+            return record
+        }
         return ScenarioExport(
             scenario: file.deletingPathExtension().lastPathComponent, account: scenario.account,
             worktree: worktree.path, steps: steps, sessions: sessions, worktrees: worktrees.isEmpty ? nil : worktrees,
@@ -1298,7 +1313,8 @@ public struct ScenarioRunner: Sendable {
             unattended: unattended.isEmpty ? nil : unattended,
             runControlEvents: runControlEvents.isEmpty ? nil : runControlEvents,
             runaways: runaways.isEmpty ? nil : runaways, metrics: metrics.isEmpty ? nil : metrics,
-            improvementNotes: improvementNotes, heldBatches: heldBatches.isEmpty ? nil : heldBatches)
+            improvementNotes: improvementNotes, morningSummaries: morningSummaries.isEmpty ? nil : morningSummaries,
+            heldBatches: heldBatches.isEmpty ? nil : heldBatches)
     }
 
     /// The best account now (S-37) through `dispatcher`, for its work source's eligible rows in order.

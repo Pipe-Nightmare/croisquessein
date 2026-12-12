@@ -5,16 +5,37 @@ public struct NotificationSettings: Equatable, Codable, Sendable {
     /// Local wall-clock minutes since midnight.
     public var startMinute: Int
     public var endMinute: Int
+    /// Local wall-clock minutes since midnight.
+    public var morningSummaryMinute: Int
     public var allowedDuringQuietHours: Set<NotificationKind>
+
+    public static let defaultMorningSummaryMinute = 8 * 60
 
     public init(
         quietHoursEnabled: Bool = false, startMinute: Int = 22 * 60, endMinute: Int = 7 * 60,
-        allowedDuringQuietHours: Set<NotificationKind> = []
+        allowedDuringQuietHours: Set<NotificationKind> = [],
+        morningSummaryMinute: Int = Self.defaultMorningSummaryMinute
     ) {
         self.quietHoursEnabled = quietHoursEnabled
         self.startMinute = startMinute
         self.endMinute = endMinute
         self.allowedDuringQuietHours = allowedDuringQuietHours
+        self.morningSummaryMinute = morningSummaryMinute
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case quietHoursEnabled, startMinute, endMinute, allowedDuringQuietHours, morningSummaryMinute
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            quietHoursEnabled: try values.decode(Bool.self, forKey: .quietHoursEnabled),
+            startMinute: try values.decode(Int.self, forKey: .startMinute),
+            endMinute: try values.decode(Int.self, forKey: .endMinute),
+            allowedDuringQuietHours: try values.decode(Set<NotificationKind>.self, forKey: .allowedDuringQuietHours),
+            morningSummaryMinute: try values.decodeIfPresent(Int.self, forKey: .morningSummaryMinute)
+                ?? Self.defaultMorningSummaryMinute)
     }
 
     /// The next wake time while quiet, or nil when a notification can post immediately.
