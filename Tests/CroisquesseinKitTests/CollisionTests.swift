@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-/// Controls when each Codex child finishes, through the adapter's normal process interface.
+/// Controls when each worker finishes through the adapters' normal process interface.
 private struct CollisionProcesses: ProcessRunner {
     struct Child: Sendable {
         let group: Int32
@@ -18,14 +18,27 @@ private struct CollisionProcesses: ProcessRunner {
 
     let launches = AsyncStream.makeStream(of: String.self)
     let children: [String: Child]
-    let output: [String]
+    private let codexOutput: [String]
+    private let claudeOutput: [String]
 
-    init(items: [String]) throws {
+    init(items: [String], claude: String = "claude-landed.jsonl") throws {
         children = Dictionary(uniqueKeysWithValues: items.enumerated().map {
             ($0.element, Child(group: Int32(90_001 + $0.offset)))
         })
-        output = try String(contentsOf: Repository.fixture("streams/codex-landed.jsonl"), encoding: .utf8)
-            .split(separator: "\n").map(String.init)
+        codexOutput = try Self.output("codex-landed.jsonl")
+        claudeOutput = try Self.output(claude)
+    }
+
+    private static func output(_ file: String) throws -> [String] {
+        try String(contentsOf: Repository.fixture("streams/\(file)"), encoding: .utf8)
+            .split(separator: "\n").filter { $0 != "#worker-gate" }.map(String.init)
+    }
+
+    func adapters(clock: ManualClock) -> [any AgentAdapter] {
+        [
+            CodexAdapter(executable: Repository.fixture("bin/codex"), runner: self, clock: clock, environment: [:]),
+            ClaudeAdapter(executable: Repository.fixture("bin/claude"), runner: self, clock: clock, environment: [:]),
+        ]
     }
 
     func start(_ request: ProcessRequest) throws -> RunningProcess {
@@ -33,6 +46,7 @@ private struct CollisionProcesses: ProcessRunner {
               let (item, child) = children.first(where: { folder.hasSuffix("-" + $0.key) }) else {
             throw ProcessRunnerError.couldNotStart(path: request.executable.path, reason: "unexpected worker")
         }
+        let output = request.executable.lastPathComponent == "claude" ? claudeOutput : codexOutput
         output.forEach { child.lines.continuation.yield($0) }
         launches.continuation.yield(item)
         return RunningProcess(
@@ -42,6 +56,11 @@ private struct CollisionProcesses: ProcessRunner {
 
     func finishAll() {
         for child in children.values { child.finish() }
+    }
+
+    func run(_ loop: UnattendedRun) async throws -> RunStop {
+        defer { launches.continuation.finish() }
+        return try await loop.run()
     }
 }
 
@@ -77,25 +96,14 @@ private struct CollisionProcesses: ProcessRunner {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
         let ids = ["S-901", "S-902", "S-903"]
         let processes = try CollisionProcesses(items: ids)
-        let codex = CodexAdapter(
-            executable: Repository.fixture("bin/codex"), runner: processes, clock: bench.clock, environment: [:])
-        let adapters = [codex] + bench.adapters().filter { $0.provider != .codex }
-        let loop = try await bench.loop(.items(3), adapters: adapters)
-        async let result: RunStop = {
-            defer { processes.launches.continuation.finish() }
-            return try await loop.run()
-        }()
+        let loop = try await bench.loop(.items(3), adapters: processes.adapters(clock: bench.clock))
+        async let result = processes.run(loop)
         defer { processes.finishAll() }
         var launches = processes.launches.stream.makeAsyncIterator()
         try #require(await launches.next() == "S-901")
         try #require(await launches.next() == "S-902")
 
-        // Wait for the run to record its admission decision while both processes are held open.
-        // The adapter has already launched both children, so Git and CLI startup are off this path.
-        while await loop.workerWaitReason(item: "S-903") == nil {
-            try #require(await loop.activeSessions.count <= 2)
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitForBlockedWorker("S-903", blockedBy: "2-worker", running: 2, in: loop)
         let live = await loop.activeSessions
         #expect(live.map(\.item) == ["S-901", "S-902"])
         #expect(Set(live.map(\.processGroup)).count == 2)
@@ -105,7 +113,6 @@ private struct CollisionProcesses: ProcessRunner {
             #expect(lease?.account == .codex)
         }
         #expect(try await bench.store.liveLease(item: "S-903", repository: "example/alpha") == nil)
-        #expect(await loop.workerWaitReason(item: "S-903")?.contains("2-worker") == true)
 
         // The later start exits first. The next launch event follows exit capture and lease release.
         let first = try #require(processes.children["S-901"])
@@ -129,19 +136,28 @@ private struct CollisionProcesses: ProcessRunner {
         #expect(try await bench.store.decisions() == DecisionLog.read(runFolder: bench.runFolder.url))
     }
 
-    @Test func explicitThirdWorkerRequestStartsThreeButTheFourthWaits() async throws {
+    @Test(.timeLimit(.minutes(1))) func explicitThirdWorkerRequestStartsThreeButTheFourthWaits() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
         #expect(try await bench.store.workerPoolSettings() == WorkerPoolSettings())
         let requested = WorkerPoolSettings(allowThirdWorker: true)
-        let loop = try await bench.loop(.items(4), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"))
-        async let result = loop.run()
-        _ = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-902"], waiting: "S-903"), in: loop)
+        let processes = try CollisionProcesses(items: ["S-901", "S-902", "S-903", "S-904"])
+        let loop = try await bench.loop(.items(4), adapters: processes.adapters(clock: bench.clock))
+        async let result = processes.run(loop)
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try #require(await launches.next() == "S-902")
+        try await waitForBlockedWorker("S-903", blockedBy: "2-worker", running: 2, in: loop)
         try await bench.store.setWorkerPoolSettings(requested)
         #expect(try await bench.store.workerPoolSettings() == requested)
-        try await FixtureWorkerGate.release([
-            .init(items: ["S-901", "S-902", "S-903"], waiting: "S-904"),
-            .init(items: ["S-904"]),
-        ], in: loop)
+        try #require(await launches.next() == "S-903")
+        try await waitForBlockedWorker("S-904", blockedBy: "3-worker", running: 3, in: loop)
+        #expect(await loop.activeSessions.map(\.item) == ["S-901", "S-902", "S-903"])
+        for item in ["S-901", "S-902", "S-903"] {
+            try #require(processes.children[item]).finish()
+        }
+        try #require(await launches.next() == "S-904")
+        try #require(processes.children["S-904"]).finish()
         let stop = try await result
         #expect(stop.taken == 4)
         let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
@@ -149,35 +165,47 @@ private struct CollisionProcesses: ProcessRunner {
         #expect(ledger.contains { $0.item == "S-904" && $0.reason.contains("3-worker limit") })
     }
 
-    @Test func theCollidingWorkerWaitsForTheFirstOutcomeAndLeaseRelease() async throws {
+    @Test(.timeLimit(.minutes(1))) func theCollidingWorkerWaitsForTheFirstOutcomeAndLeaseRelease() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/collision.json")
-        let loop = try await bench.loop(.items(2), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"))
-        async let result = loop.run()
-        let first = try await FixtureWorkerGate.ready(.init(items: ["S-901"], waiting: "S-902"), in: loop)
+        let processes = try CollisionProcesses(items: ["S-901", "S-902"])
+        let loop = try await bench.loop(.items(2), adapters: processes.adapters(clock: bench.clock))
+        async let result = processes.run(loop)
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try await waitForBlockedWorker(
+            "S-902", blockedBy: "waiting on S-901: overlapping owned paths", running: 1, in: loop)
         #expect(await loop.activeSessions.map(\.item) == ["S-901"])
-        #expect(await loop.workerWaitReason(item: "S-902")?.contains("waiting on S-901: overlapping owned paths") == true)
-        try openGate(first[0])
-        let second = try await FixtureWorkerGate.ready(.init(items: ["S-902"]), in: loop)
+        try #require(processes.children["S-901"]).finish()
+        try #require(await launches.next() == "S-902")
         #expect(try await bench.store.liveLease(item: "S-901", repository: "example/alpha") == nil)
-        try openGate(second[0])
+        try #require(processes.children["S-902"]).finish()
         let stop = try await result
         #expect(stop.taken == 2)
         let ledger = try RunFolder.ledger(runFolder: bench.runFolder.url)
         #expect(ledger.map(\.step) == ["worker started", "worker waiting", "closed", "worker started", "closed", "stopped"])
     }
 
-    @Test func aHardAskStopsRefillingSlotsAndDrainsStartedWorkersBeforeTheDigest() async throws {
+    @Test(.timeLimit(.minutes(1))) func aHardAskStopsRefillingSlotsAndDrainsStartedWorkersBeforeTheDigest() async throws {
         let bench = try await RunLoopBench.make(
             queue: "queues/two-workers.json", order: AccountOrder(places: [.claudeCode: 1, .codex: 2]))
-        let loop = try await bench.loop(.items(4), adapters: bench.adapters(claude: "claude-worker-hard-ask.jsonl"))
-        async let first = loop.next()
-        let pending = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-902"], waiting: "S-903"), in: loop)
-        try openGate(pending[0])
+        let processes = try CollisionProcesses(items: ["S-901", "S-902"], claude: "claude-worker-hard-ask.jsonl")
+        let loop = try await bench.loop(.items(4), adapters: processes.adapters(clock: bench.clock))
+        async let first: RunStep = {
+            defer { processes.launches.continuation.finish() }
+            return try await loop.next()
+        }()
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try #require(await launches.next() == "S-902")
+        try await waitForBlockedWorker("S-903", blockedBy: "2-worker", running: 2, in: loop)
+        try #require(processes.children["S-901"]).finish()
         guard case .took(let item) = try await first else { Issue.record("no first worker outcome"); return }
         #expect(item.item == "S-901")
         #expect(await loop.stop == nil)
         #expect(await loop.activeSessions.map(\.item) == ["S-902"])
-        try openGate(pending[1])
+        try #require(processes.children["S-902"]).finish()
         let stop = try await loop.run()
         #expect(stop.kind == .hardAsk && stop.taken == 2)
         #expect(stop.reason.contains("S-901"))
@@ -185,30 +213,41 @@ private struct CollisionProcesses: ProcessRunner {
         #expect(try RunFolder.digests(runFolder: bench.runFolder.url).last?.imminentStop == stop)
     }
 
-    @Test func theWallClockBoundDrainsWorkersWithoutStartingAnother() async throws {
+    @Test(.timeLimit(.minutes(1))) func theWallClockBoundDrainsWorkersWithoutStartingAnother() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
         let deadline = bench.clock.now.addingTimeInterval(60)
-        let loop = try await bench.loop(.until(deadline), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"))
-        async let result = loop.run()
-        let pending = try await FixtureWorkerGate.ready(.init(items: ["S-901", "S-902"], waiting: "S-903"), in: loop)
+        let processes = try CollisionProcesses(items: ["S-901", "S-902"])
+        let loop = try await bench.loop(.until(deadline), adapters: processes.adapters(clock: bench.clock))
+        async let result = processes.run(loop)
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try #require(await launches.next() == "S-902")
+        try await waitForBlockedWorker("S-903", blockedBy: "2-worker", running: 2, in: loop)
         bench.clock.advance(to: deadline)
-        for gate in pending { try openGate(gate) }
+        processes.finishAll()
         let stop = try await result
         #expect(stop.kind == .bound && stop.taken == 2 && stop.at == deadline)
         #expect(try await bench.store.decisions(item: "S-903").isEmpty)
     }
 
-    @Test func theAttendedGateAndDueDigestBothBlockAdmission() async throws {
+    @Test(.timeLimit(.minutes(1))) func theAttendedGateAndDueDigestBothBlockAdmission() async throws {
         let bench = try await RunLoopBench.make(queue: "queues/two-workers.json")
         try await bench.store.setMilestoneSettings(MilestoneSettings(itemInterval: 1))
-        let loop = try await bench.loop(.items(3), adapters: bench.adapters(codex: "codex-worker-gate.jsonl"), mode: .attended)
+        let processes = try CollisionProcesses(items: ["S-901"])
+        let loop = try await bench.loop(.items(3), adapters: processes.adapters(clock: bench.clock), mode: .attended)
         guard case .checkpoint(let gate) = try await loop.next() else { Issue.record("missing gate"); return }
         #expect(await loop.activeSessions.isEmpty)
         #expect(try await bench.store.decisions().isEmpty)
         #expect(await loop.answer(.proceed, at: gate.number))
-        async let first = loop.next()
-        let pending = try await FixtureWorkerGate.ready(.init(items: ["S-901"]), in: loop)
-        try openGate(pending[0])
+        async let first: RunStep = {
+            defer { processes.launches.continuation.finish() }
+            return try await loop.next()
+        }()
+        defer { processes.finishAll() }
+        var launches = processes.launches.stream.makeAsyncIterator()
+        try #require(await launches.next() == "S-901")
+        try #require(processes.children["S-901"]).finish()
         guard case .took = try await first,
               case .checkpoint(let digest) = try await loop.next(),
               case .digest(let content) = digest.content else {
@@ -242,8 +281,15 @@ private struct CollisionProcesses: ProcessRunner {
             lane: "LOOP", ownedPaths: paths, landing: landing, placement: placement, skill: "do-slice")
     }
 
-    private func openGate(_ gate: FileHandle) throws {
-        try gate.write(contentsOf: Data("\n".utf8))
-        try gate.close()
+    /// A launch precedes registration in the pool. Wait for the recorded decision while the
+    /// controlled children are still live. Swift Testing bounds a missing decision.
+    private func waitForBlockedWorker(
+        _ item: String, blockedBy reason: String, running expectedCount: Int, in loop: UnattendedRun
+    ) async throws {
+        while await loop.workerWaitReason(item: item)?.contains(reason) != true {
+            try #require(await loop.stop == nil)
+            try #require(await loop.activeSessions.count <= expectedCount)
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
 }
