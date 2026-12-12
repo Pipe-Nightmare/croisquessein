@@ -199,6 +199,8 @@ extension [SessionFriction] {
         #expect(classed.itemClass == .chore)
         let settings = try JSONDecoder().decode(ImprovementSettings.self, from: Data("{}".utf8))
         #expect(settings.flagFactor == 2)
+        #expect(settings.refusedPush == RefusedPushSettings())
+        #expect(decoded.refusedPush == nil)
     }
 
     @Test func theFrictionFlagsScenarioExportsEachSessionsFlagsAndTheTooFewCase() async throws {
@@ -213,4 +215,61 @@ extension [SessionFriction] {
         // The scenario's own figures are S-55's, untouched by the flags.
         #expect(record.now == now && !record.metrics.accounts.isEmpty)
     }
+
+    @Test func protectionRefusalsKeepTheFirstToolResultAndRecurOnDistinctItems() async throws {
+        let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/refused-push.json"))
+        let results = try #require(export.refusedPush)
+        #expect(results.count == 2)
+        let repeated = try #require(results.first)
+        #expect(repeated.friction.count == 3)
+        #expect(repeated.friction.allSatisfy { $0.flags.count == 1 })
+        #expect(repeated.candidates.isEmpty)
+
+        let distinct = try #require(results.last)
+        let first = try #require(distinct.friction.of("S-01").flags.first)
+        #expect(first.category == .rulesAndSkills)
+        #expect(first.target == "CLAUDE.md")
+        #expect(first.refusedPush?.command == "git push origin HEAD:master")
+        #expect(first.refusedPush?.message == """
+            remote: error: GH006: Protected branch update failed for refs/heads/master.
+            remote: error: Changes must be made through a pull request.
+            """)
+        #expect(try distinct.friction.of("S-03").flags.isEmpty)
+        #expect(try distinct.friction.of("S-05").flags.map(\.target) == ["AGENTS.md"])
+
+        #expect(distinct.candidates.count == 1)
+        let candidate = try #require(distinct.candidates.first)
+        #expect(candidate.fingerprint.category == .rulesAndSkills)
+        #expect(candidate.fingerprint.target == "claude.md")
+        #expect(candidate.sightings.map(\.item) == ["S-01", "S-02", "S-04"])
+        #expect(candidate.sightings.first?.evidence == .flag(first))
+    }
+
+    @Test func refusalPatternsAndOrderedPathsAreEditable() throws {
+        let worktree = FileManager.default.temporaryDirectory.appendingPathComponent("refusal-\(UUID())")
+        try FileManager.default.createDirectory(at: worktree, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: worktree) }
+        try FileManager.default.createDirectory(at: worktree.appendingPathComponent("RULES"), withIntermediateDirectories: true)
+        try Data().write(to: worktree.appendingPathComponent("CLAUDE.md"))
+        try Data().write(to: worktree.appendingPathComponent("AGENTS.md"))
+        let events: [SessionEvent] = [
+            .toolCall(id: "push", name: "Bash", arguments: #"{"command":"/bin/zsh -lc \"git -C '/fixture worktree' push origin master\""}"#),
+            .toolResult(id: "push", isError: true, output: "unrelated output\nremote: review policy refused this update"),
+        ]
+        let defaults = RefusedPushSettings()
+        #expect(RefusedPush.detect(events: events, worktree: worktree, settings: defaults) == nil)
+
+        var configured = RefusedPushSettings(
+            patterns: "\n REVIEW POLICY \n", instructionFiles: "../outside\nRULES\nAGENTS.md\nCLAUDE.md")
+        let refusal = try #require(RefusedPush.detect(events: events, worktree: worktree, settings: configured))
+        #expect(refusal.instructionFile == "AGENTS.md")
+        #expect(refusal.message == "remote: review policy refused this update")
+
+        configured.instructionFiles = "MISSING.md"
+        #expect(RefusedPush.detect(events: events, worktree: worktree, settings: configured) == nil)
+        configured.instructionFiles = defaults.instructionFiles
+        configured.patterns = "\n  \n"
+        #expect(RefusedPush.detect(events: events, worktree: worktree, settings: configured) == nil)
+    }
+
 }

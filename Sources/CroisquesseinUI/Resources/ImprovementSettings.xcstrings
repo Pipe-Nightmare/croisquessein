@@ -248,6 +248,41 @@
         }
       }
     },
+    "improvementSettings.instructionFiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anweisungsdateien (in Suchreihenfolge)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instruction files (search order)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos de instrucciones (orden de búsqueda)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers d’instructions (ordre de recherche)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指示ファイル（検索順）"
+          }
+        }
+      }
+    },
     "improvementSettings.noteLimit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -384,6 +419,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提案のラベル"
+          }
+        }
+      }
+    },
+    "improvementSettings.pushPatterns" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muster für Push-Ablehnungen (eines pro Zeile)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push refusal patterns (one per line)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrones de rechazo de push (uno por línea)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motifs de refus de push (un par ligne)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュ拒否のパターン（1 行に 1 つ）"
           }
         }
       }

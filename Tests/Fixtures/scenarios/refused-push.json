@@ -1,0 +1,47 @@
+{
+  "start": "2026-12-31T00:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "refusedPush": [
+        {
+          "item": "S-01",
+          "stream": "../streams/claude-push-refused.jsonl"
+        },
+        {
+          "item": "S-01",
+          "stream": "../streams/claude-push-refused.jsonl"
+        },
+        {
+          "item": "S-02",
+          "stream": "../streams/claude-push-refused.jsonl"
+        }
+      ]
+    },
+    {
+      "refusedPush": [
+        {
+          "item": "S-01",
+          "stream": "../streams/claude-push-refused.jsonl"
+        },
+        {
+          "item": "S-02",
+          "stream": "../streams/claude-push-refused.jsonl"
+        },
+        {
+          "item": "S-03",
+          "stream": "../streams/claude-push-not-protected.jsonl"
+        },
+        {
+          "item": "S-04",
+          "stream": "../streams/claude-push-refused.jsonl"
+        },
+        {
+          "item": "S-05",
+          "stream": "../streams/claude-push-refused.jsonl",
+          "agentsOnly": true
+        }
+      ]
+    }
+  ]
+}

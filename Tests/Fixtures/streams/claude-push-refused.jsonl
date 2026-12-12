@@ -1,0 +1,7 @@
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "first", "name": "Bash", "input": {"command": "git push origin HEAD:master"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "first", "content": "To example.invalid:fixtures/sample.git\nremote: error: GH006: Protected branch update failed for refs/heads/master.\nremote: error: Changes must be made through a pull request.\nerror: failed to push some refs", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "second", "name": "Bash", "input": {"command": "git push origin HEAD:master"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "second", "content": "! [remote rejected] HEAD -> master (protected branch hook declined)", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "third", "name": "Bash", "input": {"command": "git -C '/fixture worktree' push origin HEAD:master"}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "third", "content": "! [remote rejected] HEAD -> master (protected branch hook declined)", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "The protection requirement stopped the push."}]}}
