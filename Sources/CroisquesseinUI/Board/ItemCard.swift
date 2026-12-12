@@ -29,6 +29,21 @@ struct ItemCard: View {
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             StatusLine(status: card.status)
+            if let journey = card.journey {
+                if let line = journey.line() {
+                    Text(verbatim: line)
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !journey.failingTests.isEmpty {
+                    Text(verbatim: journey.failingTests.joined(separator: "\n"))
+                        .typeStyle(.detail)
+                        .monospaced()
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !card.waitsOn.isEmpty {
                 Text(BoardStrings.waitsOn(card.waitsOn))
                     .typeStyle(.body)

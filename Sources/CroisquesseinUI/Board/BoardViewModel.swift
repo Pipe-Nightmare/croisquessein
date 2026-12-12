@@ -20,6 +20,11 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
     case landingUnconfirmed
     /// The remote confirmed its landing (S-41): it has arrived in its landed place.
     case landed
+    case queued
+    case held
+    case gating
+    case landing
+    case rejected
 
     public var id: String { rawValue }
 
@@ -34,6 +39,9 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .parked: StatusRole.failed.role
         case .landingUnconfirmed: Palette.textSecondary
         case .landed: StatusRole.landed.role
+        case .queued, .held, .landing: StatusRole.waiting.role
+        case .gating: StatusRole.running.role
+        case .rejected: StatusRole.failed.role
         }
     }
 
@@ -48,6 +56,11 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .parked: "parkingsign.circle.fill"
         case .landingUnconfirmed: "hourglass.circle.fill"
         case .landed: StatusRole.landed.symbol
+        case .queued: "clock.fill"
+        case .held: "pause.circle.fill"
+        case .gating: "checklist"
+        case .landing: "arrow.down.circle.fill"
+        case .rejected: StatusRole.failed.symbol
         }
     }
 
@@ -86,6 +99,7 @@ public struct BoardCard: Identifiable, Equatable, Sendable {
     public let lane: String
     public let tier: QueueItem.Tier
     public let status: BoardStatus
+    let journey: BoardJourney?
     /// The items, then the decisions, it waits on, as the queue gives them.
     public let waitsOn: [String]
     public let placement: QueueItem.Placement?
@@ -205,7 +219,7 @@ public struct BoardStatusCount: Equatable, Sendable, Identifiable {
     public var id: String { status.rawValue }
 }
 
-/// The board, composed from `QueueState` alone: columns by class and lane, a status and colour
+/// The board from the queue and its item journeys: columns by class and lane, a status and colour
 /// per card, and the focused item's dependency lines.
 public struct BoardViewModel: Equatable, Sendable {
     /// Ordered by class rank, then lane; cards within a column keep queue order.
@@ -230,16 +244,20 @@ public struct BoardViewModel: Equatable, Sendable {
     ///     failure, so a capture never reads the wall clock.
     ///   - focus: The hovered item, or a capture's `--focus`. An id not on the board focuses nothing.
     ///   - progress: Croisquessein's own state for items the queue cannot describe; it wins over
-    ///     the queue's waits. A landing in the queue's `landings` wins over both: a confirmed one
-    ///     moves the card to the landed place, a reported one keeps it where it is, waiting.
+    ///     the queue's waits. A reported landing keeps the card in place.
+    ///   - journeys: Current merge queue observations by item id. A confirmed landing in the queue
+    ///     takes precedence. Otherwise a current observation supplies the card's status.
     public init(
-        queue: QueueState, now: Date? = nil, focus: String? = nil, progress: [String: ItemProgress] = [:]
+        queue: QueueState, now: Date? = nil, focus: String? = nil, progress: [String: ItemProgress] = [:],
+        journeys: [String: JourneyState]? = nil
     ) {
         let cards = queue.items.map { item in
-            BoardCard(
+            let landing = queue.landing(item.id)
+            let journey = landing?.isConfirmed == true ? nil : journeys?[item.id].map { BoardJourney($0, now: now) }
+            return BoardCard(
                 id: item.id, title: item.title, itemClass: item.itemClass, lane: item.lane, tier: item.tier,
-                status: Self.status(of: item, progress: progress[item.id], landing: queue.landing(item.id)),
-                waitsOn: item.waitsOnItems + item.waitsOnDecisions, placement: item.placement)
+                status: journey?.status ?? Self.status(of: item, progress: progress[item.id], landing: landing),
+                journey: journey, waitsOn: item.waitsOnItems + item.waitsOnDecisions, placement: item.placement)
         }
         var places: [String: (column: String, index: Int)] = [:]
         var counts: [String: Int] = [:]

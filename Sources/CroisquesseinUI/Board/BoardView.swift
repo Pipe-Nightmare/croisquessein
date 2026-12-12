@@ -2,7 +2,7 @@ import CroisquesseinKit
 import SwiftUI
 
 /// The board: the queue as columns by class and lane, each card coloured by tier with its status,
-/// and the hovered item's dependency lines. Built from the snapshot's `QueueState` alone.
+/// and the hovered item's dependency lines. Built from the snapshot's queue and its item journeys.
 ///
 /// A capture has no pointer, so `capture --focus <item>` stands in for the hovered item. In the
 /// window the columns scroll; in a capture they are plain stacks, which `ImageRenderer` draws.
@@ -17,7 +17,8 @@ public struct BoardView: View {
     }
 
     public var body: some View {
-        let model = BoardViewModel(queue: snapshot.queue, now: snapshot.now, focus: hovered ?? captureFocus)
+        let model = BoardViewModel(
+            queue: snapshot.queue, now: snapshot.now, focus: hovered ?? captureFocus, journeys: snapshot.journeys)
         VStack(alignment: .leading, spacing: BoardLayout.sectionGap) {
             BoardHeader(model: model)
             if let stale = model.staleMark {
