@@ -73,6 +73,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     /// Settings → Checkouts: `repository`'s main checkout (S-80). An empty folder removes the row; a folder that
     /// is no main checkout is answered `.refused` with the reason and not stored.
     case setCheckout(repository: String, folder: String)
+    /// Applies one board action. A reconnect repeats the same ID and receives its first answer.
+    case work(WorkAction, requestID: UUID)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -185,6 +187,7 @@ public enum ServiceResponse: Codable, Equatable, Sendable {
     case state(ServiceState)
     /// What the window shows, the answer to `.snapshot` (S-77).
     case snapshot(CroisquesseinSnapshot)
+    case work(WorkAnswer)
     /// The request could not be read, e.g. from a client of another version.
     case refused(String)
 }

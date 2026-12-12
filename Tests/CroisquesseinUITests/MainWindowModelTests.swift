@@ -28,9 +28,25 @@ private struct UnreachableConnector: ServiceConnector {
         await service.liveState().settled()
         let model = MainWindowModel(client: client, clock: ManualClock())
         #expect(model.snapshot == .empty)
+        #expect(model.workActions == nil)
         await model.reload()
         #expect(model.snapshot.queue.items.map(\.id) == ["S-7"])
         #expect(model.unavailable == nil)
+
+        let actions = try #require(model.workActions)
+        let item = try #require(model.snapshot.queue.items.first)
+        let drop = await actions.drop(item, on: .codex)
+        #expect(drop.reasons.contains("no checkout of example/alpha is known"))
+        let dispatch = await actions.dispatch(item.id)
+        guard case .waiting = dispatch else {
+            Issue.record("Expected a wait, got \(dispatch)")
+            return
+        }
+        #expect(model.snapshot.decisions.decisions.last?.kind == .wait)
+        #expect(await actions.setTier(item.id, to: 3) == "S-7: tier changed by hand from tier 1 to tier 3")
+        #expect(model.snapshot.decisions.decisions.last?.kind == .tierChange)
+        #expect(await actions.setParked(item.id, true) == "S-7: parked by hand")
+        #expect(model.snapshot.decisions.decisions.last?.kind == .park)
         await service.stop()
     }
 

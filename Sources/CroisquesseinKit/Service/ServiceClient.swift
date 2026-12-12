@@ -48,7 +48,7 @@ public enum ServiceConnectionError: Error, Equatable, CustomStringConvertible {
 
 /// The app's side of the run service: it sends requests over one connection and, when that
 /// connection is lost, makes a new one and sends again, so it reads the same engine's state
-/// rather than starting a second engine. Requests are idempotent, so sending again is safe.
+/// rather than starting a second engine. Work requests keep the same identifier through a retry.
 public actor ServiceClient {
     private let connector: any ServiceConnector
     private var connection: (any ServiceConnection)?
@@ -64,7 +64,7 @@ public actor ServiceClient {
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
         switch try await exchange(request) {
         case .state(let state): return state
-        case .snapshot: throw ServiceConnectionError.unreadableResponse("a snapshot answered a request for the state")
+        case .snapshot, .work: throw ServiceConnectionError.unreadableResponse("expected a service state")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
@@ -77,8 +77,17 @@ public actor ServiceClient {
     public func snapshot() async throws -> CroisquesseinSnapshot {
         switch try await exchange(.snapshot) {
         case .snapshot(let snapshot): return snapshot
-        case .state: throw ServiceConnectionError.unreadableResponse("the state answered a request for a snapshot")
+        case .state, .work: throw ServiceConnectionError.unreadableResponse("expected a snapshot")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        }
+    }
+
+    /// Sends one board action. The ID is made once per user gesture and survives reconnect.
+    public func work(_ action: WorkAction, requestID: UUID = UUID()) async throws -> WorkAnswer {
+        switch try await exchange(.work(action, requestID: requestID)) {
+        case .work(let answer): return answer
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        case .state, .snapshot: throw ServiceConnectionError.unreadableResponse("expected a work answer")
         }
     }
 
