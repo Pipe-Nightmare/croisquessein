@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "now": "2026-12-10T15:00:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "S-31",
+        "title": "Show work source failures",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "FOUNDATION",
+        "tier": 1,
+        "landing": "lockkeeper",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-45",
+        "title": "Schedule a bounded run",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "FOUNDATION",
+        "tier": 2,
+        "landing": "lockkeeper",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-86",
+        "title": "Resume an interrupted run",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "LOOP",
+        "tier": 1,
+        "landing": "lockkeeper",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-94",
+        "title": "Read the queue observation",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "LOOP",
+        "tier": 3,
+        "landing": "lockkeeper",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-96",
+        "title": "Show queue progress on each card",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.0.0",
+        "lane": "INTERFACE",
+        "tier": 2,
+        "landing": "lockkeeper",
+        "skill": "do-slice"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-10T15:00:00Z"
+    }
+  },
+  "journeys": {
+    "S-31": {
+      "followed": {
+        "journey": {
+          "state": "queued",
+          "position": 3
+        },
+        "failingTests": []
+      }
+    },
+    "S-45": {
+      "followed": {
+        "journey": {
+          "state": "held",
+          "behind": "croisquessein/S-42"
+        },
+        "failingTests": []
+      }
+    },
+    "S-86": {
+      "followed": {
+        "journey": {
+          "state": "gating",
+          "batch": "B-284",
+          "stage": "Tests"
+        },
+        "failingTests": [],
+        "gateStartedAt": 1796914560
+      }
+    },
+    "S-94": {
+      "followed": {
+        "journey": {
+          "state": "landed"
+        },
+        "failingTests": []
+      }
+    },
+    "S-96": {
+      "followed": {
+        "journey": {
+          "state": "rejected"
+        },
+        "failingTests": [
+          "QueueOrderTests/testReady",
+          "SnapshotTests/testRead"
+        ]
+      }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import CroisquesseinKit
+@testable import CroisquesseinKit
 import CroisquesseinTestSupport
 import Foundation
 import SwiftUI
@@ -6,6 +6,7 @@ import Testing
 @testable import CroisquesseinUI
 
 private let mixedState = Repository.fixture("state/board-mixed.json")
+private let journeyState = Repository.fixture("state/board-journey.json")
 private let emptyState = Repository.fixture("state/board-empty.json")
 
 private func snapshot(_ url: URL) throws -> CroisquesseinSnapshot {
@@ -83,6 +84,12 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         (.running, "statusRunning", "play.circle.fill", "Running"),
         (.built, "statusBuilt", "hammer.fill", "Built"),
         (.parked, "statusFailed", "parkingsign.circle.fill", "Parked"),
+        (.queued, "statusWaiting", "clock.fill", "Queued"),
+        (.held, "statusWaiting", "pause.circle.fill", "Held"),
+        (.gating, "statusRunning", "checklist", "Gating"),
+        (.landing, "statusWaiting", "arrow.down.circle.fill", "Landing"),
+        (.landed, "statusLanded", "checkmark.circle.fill", "Landed"),
+        (.rejected, "statusFailed", "xmark.octagon.fill", "Rejected"),
     ])
     func eachStatusGivesItsRoleSymbolAndWord(status: BoardStatus, role: String, symbol: String, word: String) throws {
         #expect(status.role.name == role)
@@ -91,8 +98,7 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         #expect(NSImage(systemSymbolName: status.symbol, accessibilityDescription: nil) != nil, "\(symbol)")
     }
 
-    @Test func everyStatusHasItsOwnRoleSymbolAndWordInEveryLocale() throws {
-        #expect(Set(BoardStatus.allCases.map(\.role)).count == BoardStatus.allCases.count)
+    @Test func everyStatusHasItsOwnSymbolAndWordInEveryLocale() throws {
         #expect(Set(BoardStatus.allCases.map(\.symbol)).count == BoardStatus.allCases.count)
         for locale in requiredLocales {
             let bundle = try localisation(locale)
@@ -119,6 +125,125 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         let queue = QueueState(items: [item("A"), item("B", items: ["A"]), item("C", decisions: ["D-01"])])
         let model = BoardViewModel(queue: queue, progress: ["A": .running, "B": .built, "C": .parked])
         #expect(model.columns[0].cards.map(\.status) == [.running, .built, .parked])
+    }
+
+    // MARK: Merge queue journeys
+
+    @Test(arguments: [
+        (QueueJourney.State.submitted, BoardStatus.queued, "Submitted to the queue"),
+        (.queued, .queued, "Queued · position 3"),
+        (.held, .held, "Held behind croisquessein/S-42"),
+        (.batched, .queued, "Batch B-284"),
+        (.gating, .gating, "Batch B-284 · gating: Tests · 4 min"),
+        (.landing, .landing, nil),
+        (.landed, .landed, nil),
+        (.rejected, .rejected, "Rejected · 2 failing tests"),
+        (.conflict, .rejected, "Merge conflict"),
+        (.withdrawn, .parked, "Withdrawn"),
+        (.needsIntervention, .parked, "Needs attention"),
+        (.unknown, .queued, "Queue status unknown"),
+    ] as [(QueueJourney.State, BoardStatus, String?)])
+    func eachJourneyGivesItsStatusAndDetail(
+        state: QueueJourney.State, status: BoardStatus, line: String?
+    ) throws {
+        let tests = state == .conflict ? [] : ["QueueOrderTests/testReady", "SnapshotTests/testRead"]
+        let journey = QueueJourney(
+            state: state, position: 3, behind: "croisquessein/S-42", batch: "B-284", tier: nil,
+            stage: "Tests", elapsedSeconds: 241)
+        let model = BoardViewModel(
+            queue: QueueState(items: [item("A")]), journeys: ["A": .followed(journey: journey, failingTests: tests)])
+        let card = try #require(model.card("A"))
+        #expect(card.status == status)
+        #expect(card.journey?.line(bundle: try localisation("en"), locale: Locale(identifier: "en")) == line)
+        #expect(card.journey?.failingTests == (status == .rejected ? tests : []))
+        #expect(model.columns[0].isLanded == (state == .landed))
+    }
+
+    @Test(arguments: [
+        ("en", "Rejected · 1 failing test", "Rejected · 2 failing tests"),
+        ("es", "Rechazado · 1 prueba fallida", "Rechazado · 2 pruebas fallidas"),
+        ("de", "Abgelehnt · 1 fehlgeschlagener Test", "Abgelehnt · 2 fehlgeschlagene Tests"),
+        ("fr", "Rejeté · 1 test en échec", "Rejeté · 2 tests en échec"),
+        ("ja", "却下・失敗したテスト 1 件", "却下・失敗したテスト 2 件"),
+    ])
+    func theRejectionCountsAndListsTheNamedTests(locale: String, one: String, two: String) throws {
+        let state = try snapshot(journeyState)
+        let model = BoardViewModel(queue: state.queue, now: state.now, journeys: state.journeys)
+        let rejected = try #require(model.card("S-96")?.journey)
+        let bundle = try localisation(locale)
+        let locale = Locale(identifier: locale)
+        #expect(rejected.line(bundle: bundle, locale: locale) == two)
+        #expect(rejected.failingTests == ["QueueOrderTests/testReady", "SnapshotTests/testRead"])
+
+        let only = BoardJourney(.followed(journey: QueueJourney(state: .rejected), failingTests: ["testReady"]), now: nil)
+        #expect(only.line(bundle: bundle, locale: locale) == one)
+        #expect(only.failingTests == ["testReady"])
+        let none = BoardJourney(.followed(journey: QueueJourney(state: .rejected)), now: nil)
+        #expect(none.line(bundle: bundle, locale: locale) == nil)
+        #expect(none.failingTests.isEmpty)
+    }
+
+    @Test func gateMinutesComeFromTheSnapshotsClock() throws {
+        let state = try snapshot(journeyState)
+        let journeys = try #require(state.journeys)
+        let fixture = BoardViewModel(queue: state.queue, now: state.now, journeys: journeys)
+        let later = BoardViewModel(queue: state.queue, now: date("2026-12-10T15:01:59Z"), journeys: journeys)
+        let earlier = BoardViewModel(queue: state.queue, now: date("2026-12-10T14:55:59Z"), journeys: journeys)
+        let withoutClock = BoardViewModel(queue: state.queue, journeys: journeys)
+        #expect(fixture.card("S-86")?.journey?.gateMinutes == 4)
+        #expect(later.card("S-86")?.journey?.gateMinutes == 5)
+        #expect(earlier.card("S-86")?.journey?.gateMinutes == 0)
+        #expect(withoutClock.card("S-86")?.journey?.gateMinutes == nil)
+        #expect(withoutClock.card("S-86")?.journey?.line() == "Batch B-284 · gating: Tests")
+        let observed = QueueJourney(state: .gating, elapsedSeconds: 121)
+        #expect(BoardJourney(.followed(journey: observed), now: nil).gateMinutes == 2)
+    }
+
+    @Test func sparseObservationsKeepTheBadgeWithoutInventingDetail() throws {
+        for state in [QueueJourney.State.queued, .held, .batched, .gating] {
+            let journey = BoardJourney(.followed(journey: QueueJourney(state: state)), now: nil)
+            #expect(journey.line() == nil)
+        }
+    }
+
+    @Test func anUnusableObservationLeavesTheCardWaitingWhereItWas() throws {
+        let english = try localisation("en")
+        let items = [item("A"), item("B"), item("C")]
+        let queue = QueueState(items: items)
+        let journeys: [String: JourneyState] = [
+            "A": .unavailable(reason: "Lockkeeper status file has expired"), "B": .notFollowed,
+        ]
+        let model = BoardViewModel(queue: queue, journeys: journeys)
+        #expect(model.columns[0].cards.map(\.id) == ["A", "B", "C"])
+        #expect(model.columns[0].cards.map(\.status) == [.queued, .queued, .eligible])
+        #expect(model.card("A")?.journey?.line(bundle: english) == "Lockkeeper status file has expired")
+        #expect(model.card("B")?.journey?.line(bundle: english) == "Not followed: not on Lockkeeper")
+        #expect(model.card("C") == BoardViewModel(queue: queue).card("C"))
+        #expect(model.landings.isEmpty)
+    }
+
+    @Test func aJourneyLandingReusesTheExistingLandingPlaceAndMove() throws {
+        let state = try snapshot(journeyState)
+        var queue = state.queue
+        queue.landings = [ItemLanding(item: "S-94", state: .confirmed)]
+        let model = BoardViewModel(queue: state.queue, now: state.now, journeys: state.journeys)
+        let confirmed = BoardViewModel(queue: queue)
+        #expect(model.landings == confirmed.landings)
+        #expect(model.columns.last?.id == BoardColumn.landedID)
+        #expect(model.columns.last?.cards.map(\.id) == ["S-94"])
+
+        let expired = BoardViewModel(queue: queue, journeys: ["S-94": .unavailable(reason: "Queue status expired")])
+        #expect(expired.card("S-94") == confirmed.card("S-94"))
+    }
+
+    @Test func theSnapshotPreservesOptionalJourneys() throws {
+        let state = try snapshot(journeyState)
+        let encoded = try JSONEncoder().encode(state)
+        #expect(try CroisquesseinSnapshot.decode(from: encoded).journeys == state.journeys)
+        #expect(state.journeys?.count == 5)
+        #expect(try snapshot(mixedState).journeys == nil)
+        let empty = try JSONEncoder().encode(CroisquesseinSnapshot.empty)
+        #expect(!String(decoding: empty, as: UTF8.self).contains("journeys"))
     }
 
     // MARK: Focus and lines
@@ -362,6 +487,19 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         let below = bitmap.rgba(x: Int((BoardLayout.margin + BoardLayout.columnWidth / 2) * Renderer.scale), y: 700 * 2)
         #expect(Int((below.r * 255).rounded()) == Int(ground.red) && Int((below.b * 255).rounded()) == Int(ground.blue),
                 "\(below)")
+    }
+
+    @Test(arguments: [CaptureAppearance.light, .dark])
+    func queueJourneysRenderOnTheirCards(appearance: CaptureAppearance) throws {
+        var state = try snapshot(journeyState)
+        let withJourneys = try #require(Capture.render(view: "board", snapshot: state, appearance: appearance))
+        state.journeys = nil
+        let withoutJourneys = try #require(Capture.render(view: "board", snapshot: state, appearance: appearance))
+        let scheme: ColorScheme = appearance == .dark ? .dark : .light
+        for status in [BoardStatus.queued, .gating, .landed, .rejected] {
+            let color = status.role.value(in: scheme)
+            #expect(count(color, in: withJourneys) > count(color, in: withoutJourneys))
+        }
     }
 
     @Test func theSameFocusedStateCapturedTwiceIsPixelIdentical() throws {

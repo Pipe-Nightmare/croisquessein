@@ -40,6 +40,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var inbox: InboxState
     /// The run control's presentation, when supplied by a capture.
     public var runControl: RunControlState?
+    /// Queue journeys by Board item id (S-96). S-92 supplies these from the live service.
+    public var journeys: [String: JourneyState]?
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
@@ -47,7 +49,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         ledger: LedgerState = LedgerState(), remoteCI: RemoteCIState = RemoteCIState(),
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
-        runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil
+        runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil,
+        journeys: [String: JourneyState]? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -63,6 +66,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.runCheckpoint = runCheckpoint
         self.inbox = inbox
         self.runControl = runControl
+        self.journeys = journeys
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -80,6 +84,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case runCheckpoint
         case inbox
         case runControl
+        case journeys
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -101,6 +106,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         runCheckpoint = try container.decodeIfPresent(RunCheckpoint.self, forKey: .runCheckpoint)
         inbox = try container.decodeIfPresent(InboxState.self, forKey: .inbox) ?? InboxState()
         runControl = try container.decodeIfPresent(RunControlState.self, forKey: .runControl)
+        journeys = try container.decodeIfPresent([String: JourneyState].self, forKey: .journeys)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -119,6 +125,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(runCheckpoint, forKey: .runCheckpoint)
         if !inbox.entries.isEmpty { try container.encode(inbox, forKey: .inbox) }
         try container.encodeIfPresent(runControl, forKey: .runControl)
+        try container.encodeIfPresent(journeys, forKey: .journeys)
     }
 
     /// The state before any work source is set: nothing to show yet.
