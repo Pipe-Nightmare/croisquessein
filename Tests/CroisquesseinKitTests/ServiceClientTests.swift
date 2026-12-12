@@ -25,6 +25,7 @@ import Testing
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
+        .snapshot,
     ]
 
     static func sampleState() -> ServiceState {
@@ -50,7 +51,9 @@ import Testing
         let newer = Self.sampleState()
         var refusedStore = newer
         refusedStore.accounts.store = .newerDatabase(found: 9, supported: 1)
-        for response in [ServiceResponse.state(newer), .state(refusedStore), .refused("unknown request")] {
+        let snapshot = CroisquesseinSnapshot(
+            accounts: newer.accounts, now: Date(timeIntervalSince1970: 1_800_000_000), config: newer.config)
+        for response in [ServiceResponse.state(newer), .state(refusedStore), .snapshot(snapshot), .refused("unknown request")] {
             #expect(try ServiceWire.decode(ServiceResponse.self, from: ServiceWire.encode(response)) == response)
         }
     }
@@ -60,10 +63,14 @@ import Testing
         let service = RunService(folder: folder.url, clock: ManualClock())
         let client = ServiceClient(connector: InProcessServiceConnector(service: service))
         for request in Self.requests {
+            if request == .snapshot { // S-77: answered with the window's snapshot, not the state
+                #expect(try await client.snapshot().accounts == (await service.state()).accounts)
+                continue
+            }
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state: break
+            case .state, .snapshot: break
             case .setPaused(let provider, let paused):
                 #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)

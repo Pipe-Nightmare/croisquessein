@@ -62,6 +62,28 @@ public actor ServiceClient {
     /// Sends `request`, reconnecting once if the connection was lost, and returns the state.
     @discardableResult
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
+        switch try await exchange(request) {
+        case .state(let state): return state
+        case .snapshot: throw ServiceConnectionError.unreadableResponse("a snapshot answered a request for the state")
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        }
+    }
+
+    public func state() async throws -> ServiceState {
+        try await send(.state)
+    }
+
+    /// What the window shows (S-77).
+    public func snapshot() async throws -> CroisquesseinSnapshot {
+        switch try await exchange(.snapshot) {
+        case .snapshot(let snapshot): return snapshot
+        case .state: throw ServiceConnectionError.unreadableResponse("the state answered a request for a snapshot")
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        }
+    }
+
+    /// Sends `request`, reconnecting once if the connection was lost, and returns the answer.
+    private func exchange(_ request: ServiceRequest) async throws -> ServiceResponse {
         let data = try ServiceWire.encode(request)
         do {
             return try await send(data, over: try await currentConnection())
@@ -69,10 +91,6 @@ public actor ServiceClient {
             drop()
             return try await send(data, over: try await currentConnection())
         }
-    }
-
-    public func state() async throws -> ServiceState {
-        try await send(.state)
     }
 
     /// Closes the current connection; the next request makes a new one.
@@ -93,19 +111,14 @@ public actor ServiceClient {
         connection = nil
     }
 
-    private func send(_ data: Data, over connection: any ServiceConnection) async throws -> ServiceState {
+    private func send(_ data: Data, over connection: any ServiceConnection) async throws -> ServiceResponse {
         let answer = try await connection.send(data)
-        let response: ServiceResponse
         do {
-            response = try ServiceWire.decode(ServiceResponse.self, from: answer)
+            return try ServiceWire.decode(ServiceResponse.self, from: answer)
         } catch {
             // An empty answer is what a connection that died mid-reply leaves.
             if answer.isEmpty { throw ServiceConnectionError.interrupted }
             throw ServiceConnectionError.unreadableResponse(String(describing: error))
-        }
-        switch response {
-        case .state(let state): return state
-        case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
 }

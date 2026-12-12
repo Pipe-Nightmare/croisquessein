@@ -19,18 +19,21 @@ public actor RunService {
     private let fileEvents: (any FileEvents)?
     private let home: URL
     private var pipeline: ConfigPipeline?
+    private let live: LiveState
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
     /// config source is watched and re-rendered once it settles (S-14), its targets resolved
-    /// against `home`.
+    /// against `home`. The work-source commands run through `processRunner` in `home` (S-77).
     public init(
         folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid(),
-        fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser
+        fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        processRunner: any ProcessRunner = SystemProcessRunner()
     ) {
         self.clock = clock
         self.fileEvents = fileEvents
         self.home = home
+        live = LiveState(runner: processRunner, clock: clock, home: home)
         let now = clock.now
         engine = EngineIdentity(processID: processID, startedAt: now)
         lastHeartbeat = now
@@ -46,10 +49,15 @@ public actor RunService {
         }
     }
 
-    /// Starts counting heartbeats on the clock, and watching the config source, once.
+    /// Starts counting heartbeats on the clock, watching the config source and reading the
+    /// queue (S-77), once.
     public func start() async {
         guard beating == nil else { return }
         await restartConfigPipeline()
+        if let store, storeStatus == .open, let settings = try? await store.workSourceSettings() {
+            await live.update(settings)
+        }
+        await live.start()
         let clock = clock
         beating = Task { [weak self] in
             while !Task.isCancelled {
@@ -63,6 +71,7 @@ public actor RunService {
     public func stop() async {
         beating?.cancel()
         beating = nil
+        await live.stop()
         await pipeline?.stop()
         pipeline = nil
         await store?.close()
@@ -78,13 +87,15 @@ public actor RunService {
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state: break
+                case .state, .snapshot: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
                 case .setConfigSettings(let settings):
                     try await store.setConfigSettings(settings)
                     if beating != nil { await restartConfigPipeline() } // S-14
-                case .setWorkSourceSettings(let settings): try await store.setWorkSourceSettings(settings)
+                case .setWorkSourceSettings(let settings):
+                    try await store.setWorkSourceSettings(settings)
+                    await live.update(settings) // S-77: read again once started
                 case .setLoginSettings(let settings): try await store.setLoginSettings(settings)
                 case .setWorktreeSettings(let settings): try await store.setWorktreeSettings(settings)
                 case .setStopSettings(let settings): try await store.setStopSettings(settings)
@@ -102,6 +113,7 @@ public actor RunService {
                 storeStatus = .failed(String(describing: error))
             }
         }
+        if request == .snapshot { return .snapshot(await snapshot()) }
         return .state(await state())
     }
 
@@ -134,6 +146,28 @@ public actor RunService {
             commits: GitSourceCommitReader(git: Git(environment: Git.environment(home: home))))
         // A folder that cannot be watched renders nothing; S-15's view shows the source's state.
         if (try? await next.start()) != nil { pipeline = next }
+    }
+
+    /// The window's state now (S-77): accounts, canaries and the decision log from the store, the
+    /// last good queue from the work source, and the clock's now. It never waits on a queue command.
+    public func snapshot() async -> CroisquesseinSnapshot {
+        let state = await state()
+        var accounts = state.accounts
+        var decisions = DecisionsState()
+        if let store, storeStatus == .open {
+            do {
+                decisions = DecisionsState(try await store.decisions())
+            } catch {
+                storeStatus = .failed(String(describing: error))
+                accounts = AccountsState(store: storeStatus)
+            }
+        }
+        return await live.snapshot(accounts: accounts, config: state.config, decisions: decisions)
+    }
+
+    /// The live state the window's snapshots come from (S-77).
+    public func liveState() -> LiveState {
+        live
     }
 
     /// The service's state now.

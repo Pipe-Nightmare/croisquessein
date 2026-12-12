@@ -143,6 +143,38 @@ swift run croisquessein-dev render --source Tests/Fixtures/source --codex-overri
 renders a config source into the given home folder and lists what it wrote and what it refused;
 [ADAPTERS.md](ADAPTERS.md#render-targets) describes the targets.
 
+### Talking to a built app's agent
+
+```sh
+app=build/dd/Build/Products/Debug/Croisquessein.app
+label=com.pipe-nightmare.croisquessein.agent.dev
+printf '{"setWorkSourceSettings":{"_0":{"queueCommand":"%s %s"}}}' \
+  "$PWD/Tests/Fixtures/bin/queue" "$PWD/Tests/Fixtures/queues/mixed.json" > /tmp/set-queue.json
+printf '{"snapshot":{}}' > /tmp/snapshot.json
+swift run croisquessein-dev service --app "$app" --label "$label" --store /tmp/croisquessein-dev \
+  --request /tmp/set-queue.json --out /tmp/state.json
+swift run croisquessein-dev service --app "$app" --label "$label" --store /tmp/croisquessein-dev \
+  --request /tmp/snapshot.json --out /tmp/board.json
+swift run croisquessein-dev capture --view board --state /tmp/board.json --appearance light --out /tmp/captures
+swift run croisquessein-dev service --label "$label" --boot-out
+```
+
+`service` loads the built app's background agent under the label and store folder you give, as the
+app's launch arguments do, sends it the one request in the file and writes its answer. It opens no
+window. It refuses the app's own label and your own store folder, so it never meets your agent or
+your state. A request is a `ServiceRequest` as JSON (`Sources/CroisquesseinKit/Service/ServiceProtocol.swift`):
+`{"snapshot":{}}` asks for what the window shows, and its answer is a state file that `capture --state`
+reads; any other request answers with the service's state. `--boot-out` removes the agent from
+launchd when you are done. Exit statuses: 1 when the agent could not be reached or refused, 64 for
+bad arguments, 65 for a request that does not decode, 66 for one it cannot read.
+
+The window reads the same snapshot ([D-06](../DECISIONS.md)): the agent reads the queue command when
+it starts, whenever Settings → Work source is set (sending `/tmp/set-queue.json` again reads an edited
+fixture straight away, and the next snapshot after that read answers shows it) and every five minutes, and the open window asks for the snapshot every two seconds. A queue command that is slow or failing never holds up an answer: the
+snapshot keeps the last good rows, with the failure beside them. The parts no slice fills yet are
+listed in `LiveState.unconnected` (`Sources/CroisquesseinKit/Service/LiveState.swift`), each with the
+slice that fills it.
+
 ## Runtime state
 
 Croisquessein keeps its runtime state in one SQLite file,

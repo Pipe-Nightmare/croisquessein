@@ -1,20 +1,74 @@
 import AppKit
 import CroisquesseinKit
+import Observation
 import SwiftUI
+
+/// The window's live state (S-77): the snapshot the background agent's run service last answered,
+/// asked for every `interval` while the window is open, and whether the service answered.
+@MainActor @Observable
+public final class MainWindowModel {
+    /// How often an open window asks the service again.
+    public static let interval: Duration = .seconds(2)
+
+    /// The service's last answer; `.empty` until it first answers.
+    public private(set) var snapshot = CroisquesseinSnapshot.empty
+    /// Why the last request failed, or nil once the service answers.
+    public private(set) var unavailable: String?
+
+    @ObservationIgnored private let client: ServiceClient
+    @ObservationIgnored private let clock: any CroisquesseinClock
+
+    public init(client: ServiceClient, clock: any CroisquesseinClock = SystemClock()) {
+        self.client = client
+        self.clock = clock
+    }
+
+    /// Asks the service for the snapshot once. A failure keeps the last snapshot and says why.
+    public func reload() async {
+        do {
+            snapshot = try await client.snapshot()
+            unavailable = nil
+        } catch {
+            unavailable = String(describing: error)
+        }
+    }
+
+    /// Asks now and every `interval` after, until the task is cancelled: the window's `task`
+    /// runs this while it is open.
+    public func watch() async {
+        while !Task.isCancelled {
+            await reload()
+            do { try await clock.sleep(for: Self.interval) } catch { return }
+        }
+    }
+}
 
 /// The main window: a split view whose sidebar lists the catalog's main views and whose detail
 /// shows the chosen one, or the empty window's line while there is none. The selection is the
-/// window's `Navigation` (S-36), which its views read to jump from one to another.
+/// window's `Navigation` (S-36), which its views read to jump from one to another. Given a model,
+/// it draws the service's live snapshot (S-77), with a line above the detail while the service
+/// cannot be reached.
 public struct MainWindow: View {
-    public let snapshot: CroisquesseinSnapshot
+    private let fixed: CroisquesseinSnapshot
+    private let model: MainWindowModel?
     @State private var navigation = Navigation()
 
     /// The sidebar column's width, shared with the capture body so both draw the same window.
     static let sidebarWidth: CGFloat = 220
 
+    /// A window that draws `snapshot` and never changes.
     public init(snapshot: CroisquesseinSnapshot = .empty) {
-        self.snapshot = snapshot
+        fixed = snapshot
+        model = nil
     }
+
+    /// The app's window: it draws what `model` reads from the service.
+    public init(model: MainWindowModel) {
+        fixed = .empty
+        self.model = model
+    }
+
+    public var snapshot: CroisquesseinSnapshot { model?.snapshot ?? fixed }
 
     public var body: some View {
         NavigationSplitView {
@@ -23,9 +77,13 @@ public struct MainWindow: View {
             }
             .navigationSplitViewColumnWidth(Self.sidebarWidth)
         } detail: {
-            Detail(snapshot: snapshot, selection: navigation.view)
+            VStack(spacing: 0) {
+                if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
+                Detail(snapshot: snapshot, selection: navigation.view)
+            }
         }
         .environment(\.navigation, navigation)
+        .task { await model?.watch() }
     }
 
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its
@@ -64,6 +122,23 @@ public struct MainWindow: View {
                     .background(Color(nsColor: .windowBackgroundColor))
             }
         }
+    }
+}
+
+/// "Background service unavailable: <reason>", the menu's own words, above the window's detail.
+private struct ServiceUnavailableLine: View {
+    let reason: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: StatusRole.attention.symbol)
+                .foregroundStyle(StatusRole.attention.role)
+            Text(MenuBarContent.Strings.serviceLine(.unavailable(reason)))
+                .typeStyle(.body)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 }
 
