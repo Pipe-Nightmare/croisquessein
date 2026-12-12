@@ -24,6 +24,7 @@ public enum Schema {
         M017FrictionFlags.migration, // S-60
         M018Sizes.migration, // S-49
         M019ImprovementNotes.migration, // S-61
+        M020Inbox.migration, // S-51
     ]
 
     /// The version a fully migrated file is at.

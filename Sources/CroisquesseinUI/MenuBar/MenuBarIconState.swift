@@ -7,7 +7,7 @@ import SwiftUI
 /// precedence order: a problem never hides behind activity, so needs attention wins over all
 /// accounts cooling, which wins over running, which wins over idle.
 public enum MenuBarIconState: String, CaseIterable, Sendable {
-    /// A tool is unconfigured (S-13) or a session was parked for a human (S-23).
+    /// The Inbox has entries, a tool is unconfigured, or a session is parked.
     case needsAttention
     /// Every account is cooling after a limit error (S-27): nothing can take work.
     case allCooling
@@ -18,9 +18,9 @@ public enum MenuBarIconState: String, CaseIterable, Sendable {
 
     public init(
         config: ConfigState = ConfigState(), ledger: LedgerState = LedgerState(),
-        sessions: SessionsState = SessionsState()
+        sessions: SessionsState = SessionsState(), inbox: InboxState = InboxState()
     ) {
-        if !config.unconfigured.isEmpty || !sessions.parked.isEmpty {
+        if !inbox.entries.isEmpty || !config.unconfigured.isEmpty || !sessions.parked.isEmpty {
             self = .needsAttention
         } else if Provider.allCases.allSatisfy({ ledger.account($0)?.cooldown != nil }) {
             self = .allCooling
@@ -32,7 +32,7 @@ public enum MenuBarIconState: String, CaseIterable, Sendable {
     }
 
     public init(snapshot: CroisquesseinSnapshot) {
-        self.init(config: snapshot.config, ledger: snapshot.ledger, sessions: snapshot.sessions)
+        self.init(config: snapshot.config, ledger: snapshot.ledger, sessions: snapshot.sessions, inbox: snapshot.inbox)
     }
 
     /// The template image in the app's `Assets.xcassets`: S-07's glyph for idle, and the glyph
@@ -91,6 +91,7 @@ public struct MenuBarGlance: Equatable, Sendable {
     public let accounts: [MenuBarAccountLine]
     /// Sessions whose process is live.
     public let runningSessions: Int
+    public let inboxCount: Int
     /// Sessions parked for a human, which put the glyph in needs attention.
     public let parked: [LiveSession]
     public let pauseAll: PauseAll
@@ -99,14 +100,15 @@ public struct MenuBarGlance: Equatable, Sendable {
     public init(snapshot: CroisquesseinSnapshot) {
         self.init(
             accounts: snapshot.accounts, ledger: snapshot.ledger, config: snapshot.config,
-            sessions: snapshot.sessions, now: snapshot.now)
+            sessions: snapshot.sessions, now: snapshot.now, inbox: snapshot.inbox)
     }
 
     public init(
         accounts: AccountsState, ledger: LedgerState = LedgerState(), config: ConfigState = ConfigState(),
-        sessions: SessionsState = SessionsState(), now: Date? = nil
+        sessions: SessionsState = SessionsState(), now: Date? = nil, inbox: InboxState = InboxState()
     ) {
-        state = MenuBarIconState(config: config, ledger: ledger, sessions: sessions)
+        state = MenuBarIconState(config: config, ledger: ledger, sessions: sessions, inbox: inbox)
+        inboxCount = inbox.entries.count
         runningSessions = sessions.running.count
         parked = sessions.parked
         pauseAll = PauseAll(accounts: accounts)
