@@ -1,0 +1,28 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "unattended": {
+        "mode": "attended",
+        "queue": "../queues/gate.json",
+        "decisions": "../queues/decisions.json",
+        "bound": {
+          "items": 3
+        },
+        "streams": {
+          "claude-code": "../streams/claude-candidate.jsonl",
+          "codex": "../streams/codex-candidate.jsonl"
+        },
+        "answers": [
+          "continue",
+          "continue"
+        ]
+      }
+    }
+  ],
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  }
+}

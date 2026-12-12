@@ -451,9 +451,11 @@ public actor UnattendedRun {
         let version = order.newCutOwed.flatMap { reportedVersions.contains($0) ? nil : $0 }
         let imminentStop = terminalReviewed ? nil : terminal
         guard intervalReached || version != nil || imminentStop != nil else { return nil }
+        let candidates = try await store.refreshImprovementCandidates(at: clock.now).map(\.summary)
         let digest = MilestoneDigest(
             taken: items.count, sinceGate: sinceGate, intervalReached: intervalReached, emptiedVersion: version,
-            imminentStop: imminentStop, decisions: queue.decisions, awaitingAcceptance: try await awaitingAcceptance(in: queue))
+            imminentStop: imminentStop, decisions: queue.decisions,
+            awaitingAcceptance: try await awaitingAcceptance(in: queue), improvementCandidates: candidates)
         try runFolder.append(digest: digest)
         lastGateCount = items.count
         if let version { reportedVersions.insert(version) }

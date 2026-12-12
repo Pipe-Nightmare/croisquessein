@@ -14,25 +14,36 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public var flagFactor: Double
 
     public var receiptNotes: ImprovementNoteSettings
+    public var noteSightings: Int
+    public var sightingWindowDays: Int
+    public var consecutiveFlagItems: Int
 
     public init(
         flagFactor: Double = ImprovementSettings.defaultFlagFactor,
-        receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings()
+        receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings(),
+        noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3
     ) {
         self.flagFactor = flagFactor
         self.receiptNotes = receiptNotes
+        self.noteSightings = max(1, noteSightings)
+        self.sightingWindowDays = max(1, sightingWindowDays)
+        self.consecutiveFlagItems = max(1, consecutiveFlagItems)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case flagFactor, receiptNotes
+        case flagFactor, receiptNotes, noteSightings, sightingWindowDays, consecutiveFlagItems
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        flagFactor = try container.decodeIfPresent(Double.self, forKey: .flagFactor) ?? Self.defaultFlagFactor
-        receiptNotes = try container.decodeIfPresent(ImprovementNoteSettings.self, forKey: .receiptNotes)
-            ?? ImprovementNoteSettings()
+        try self.init(
+            flagFactor: container.decodeIfPresent(Double.self, forKey: .flagFactor) ?? Self.defaultFlagFactor,
+            receiptNotes: container.decodeIfPresent(ImprovementNoteSettings.self, forKey: .receiptNotes)
+                ?? ImprovementNoteSettings(),
+            noteSightings: container.decodeIfPresent(Int.self, forKey: .noteSightings) ?? 3,
+            sightingWindowDays: container.decodeIfPresent(Int.self, forKey: .sightingWindowDays) ?? 30,
+            consecutiveFlagItems: container.decodeIfPresent(Int.self, forKey: .consecutiveFlagItems) ?? 3)
     }
 }
 
@@ -328,17 +339,25 @@ extension Store {
     /// Stores each evaluation in place of its session's earlier one.
     func recordFriction(_ evaluations: [SessionFriction], at moment: Date) throws {
         let connection = try open()
-        for evaluation in evaluations {
-            try connection.query(
-                """
-                INSERT OR REPLACE INTO friction (session_id, item, started_at, evaluated_at, record)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                [
-                    .integer(evaluation.session), .text(evaluation.item),
-                    .integer(Int64(evaluation.startedAt.timeIntervalSince1970.rounded(.down))),
-                    .integer(Int64(moment.timeIntervalSince1970.rounded(.down))), .text(try evaluation.encoded()),
-                ])
+        try connection.execute("BEGIN IMMEDIATE")
+        do {
+            for evaluation in evaluations {
+                try connection.query(
+                    """
+                    INSERT OR REPLACE INTO friction (session_id, item, started_at, evaluated_at, record)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    [
+                        .integer(evaluation.session), .text(evaluation.item),
+                        .integer(Int64(evaluation.startedAt.timeIntervalSince1970.rounded(.down))),
+                        .integer(Int64(moment.timeIntervalSince1970.rounded(.down))), .text(try evaluation.encoded()),
+                    ])
+            }
+            if evaluations.contains(where: { !$0.flags.isEmpty }) { try updateImprovementCandidates(at: moment) }
+            try connection.execute("COMMIT")
+        } catch {
+            try? connection.execute("ROLLBACK")
+            throw error
         }
     }
 

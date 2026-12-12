@@ -88,6 +88,7 @@ extension ScenarioExport {
         public var files: [String]
         public var digests: [MilestoneDigest]?
         public var checkpoints: [CheckpointAnswer]?
+        public var improvementCandidates: [ImprovementCandidate]?
     }
 }
 
@@ -127,10 +128,12 @@ enum UnattendedScenario {
             .map { $0.standardizedFileURL.path }
             .map { $0.hasPrefix(root) ? String($0.dropFirst(root.count)) : $0 }
             .sorted()
+        let candidates = try await dispatcher.store.improvementCandidates()
         return ScenarioExport.UnattendedStepRecord(
             step: label, bound: step.bound, items: items, stop: stop, ledger: try RunFolder.ledger(runFolder: folder),
             files: files, digests: try RunFolder.digests(runFolder: folder),
-            checkpoints: checkpoints.isEmpty ? nil : checkpoints)
+            checkpoints: checkpoints.isEmpty ? nil : checkpoints,
+            improvementCandidates: candidates.isEmpty ? nil : candidates)
     }
 
     private static func runAttended(
