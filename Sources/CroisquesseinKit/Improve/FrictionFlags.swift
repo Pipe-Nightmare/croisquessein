@@ -20,13 +20,18 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public var consecutiveFlagItems: Int
     public var filingCommand: String
     public var muteDays: Int
+    public var turnsPerMilestone: Int
+
+    public static let milestoneTurnRange = 0...1
+    public static let defaultTurnsPerMilestone = 1
 
     public init(
         flagFactor: Double = ImprovementSettings.defaultFlagFactor,
         receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings(),
         refusedPush: RefusedPushSettings = RefusedPushSettings(),
         noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3,
-        filingCommand: String = "", muteDays: Int = 30
+        filingCommand: String = "", muteDays: Int = 30,
+        turnsPerMilestone: Int = Self.defaultTurnsPerMilestone
     ) {
         self.flagFactor = flagFactor
         self.receiptNotes = receiptNotes
@@ -36,11 +41,12 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
         self.consecutiveFlagItems = max(1, consecutiveFlagItems)
         self.filingCommand = filingCommand
         self.muteDays = max(1, muteDays)
+        self.turnsPerMilestone = max(0, min(1, turnsPerMilestone))
     }
 
     private enum CodingKeys: String, CodingKey {
         case flagFactor, receiptNotes, refusedPush, noteSightings, sightingWindowDays, consecutiveFlagItems
-        case filingCommand, muteDays
+        case filingCommand, muteDays, turnsPerMilestone
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
@@ -56,7 +62,9 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
             sightingWindowDays: container.decodeIfPresent(Int.self, forKey: .sightingWindowDays) ?? 30,
             consecutiveFlagItems: container.decodeIfPresent(Int.self, forKey: .consecutiveFlagItems) ?? 3,
             filingCommand: container.decodeIfPresent(String.self, forKey: .filingCommand) ?? "",
-            muteDays: container.decodeIfPresent(Int.self, forKey: .muteDays) ?? 30)
+            muteDays: container.decodeIfPresent(Int.self, forKey: .muteDays) ?? 30,
+            turnsPerMilestone: container.decodeIfPresent(Int.self, forKey: .turnsPerMilestone)
+                ?? Self.defaultTurnsPerMilestone)
     }
 }
 

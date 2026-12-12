@@ -335,9 +335,14 @@ public actor WorkSource {
     public func dispatch(_ id: String, reason: String = OrderDeparture.byHand) throws(DispatchRefusal) -> OrderDeparture? {
         let order = state.order ?? Order.decide(state.items, currentVersion: state.currentVersion)
         let departure = try order.departure(dispatching: id, in: state.items, reason: reason, at: clock.now)
-        if let departure { state.departures.append(departure) }
+        if let departure { recordDeparture(departure) }
         return departure
     }
+
+    func recordDeparture(_ departure: OrderDeparture) {
+        state.departures.append(departure)
+    }
+
     private static func isSet(_ command: String) -> Bool {
         !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

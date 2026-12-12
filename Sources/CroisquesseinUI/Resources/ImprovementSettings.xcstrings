@@ -634,6 +634,41 @@
         }
       }
     },
+    "improvementSettings.turnsPerMilestone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbesserungsplätze pro Meilenstein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Improvement turns per milestone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turnos para mejoras por hito"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tours réservés aux améliorations par jalon"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイルストーンごとの改善枠"
+          }
+        }
+      }
+    },
     "improvementSettings.windowDays" : {
       "extractionState" : "manual",
       "localizations" : {

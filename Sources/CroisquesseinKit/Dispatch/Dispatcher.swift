@@ -151,7 +151,7 @@ public struct Dispatcher: Sendable {
     /// nothing refuses the start.
     private func start(
         item original: QueueItem, account: Provider, reason: DispatchReason,
-        chosen: (candidates: [AccountCandidate], order: AccountOrder)?
+        chosen: (candidates: [AccountCandidate], order: AccountOrder)?, orderDeparture: OrderDeparture? = nil
     ) async throws -> DispatchResult {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         let item = override.applied(to: original)
@@ -162,7 +162,10 @@ public struct Dispatcher: Sendable {
             let queue = await workSource.state
             queueRead = queue
             let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
-            do { departure = try order.departure(dispatching: item.id, in: queue.items, reason: reason.text, at: clock.now) } catch {
+            do {
+                let ranked = try order.departure(dispatching: item.id, in: queue.items, reason: reason.text, at: clock.now)
+                departure = orderDeparture ?? ranked
+            } catch {
                 refusals.append(.order(error))
             }
         }
@@ -216,6 +219,8 @@ public struct Dispatcher: Sendable {
         guard let checkout, let adapter, let brief else { return .refused(refusals) }
         let loggedReason = if let handSizing, handSizing.remainingTokens != nil || item.size != nil {
             "\(reason.text), \(handSizing.reason)"
+        } else if let orderDeparture {
+            "\(reason.text), \(orderDeparture.reason)"
         } else {
             reason.text
         }
@@ -244,10 +249,16 @@ public struct Dispatcher: Sendable {
                 await adapter.stop(session)
                 throw error
             }
-            let departure = try? await workSource?.dispatch(item.id, reason: reason.text)
+            let recordedDeparture: OrderDeparture?
+            if let orderDeparture {
+                await workSource?.recordDeparture(orderDeparture)
+                recordedDeparture = orderDeparture
+            } else {
+                recordedDeparture = try? await workSource?.dispatch(item.id, reason: reason.text)
+            }
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,
-                session: session, lease: lease, decision: decision, departure: departure ?? nil))
+                session: session, lease: lease, decision: decision, departure: recordedDeparture))
         } catch {
             _ = try? await store.releaseLease(item: item.id, repository: item.repository, at: clock.now)
             throw error
@@ -258,6 +269,10 @@ public struct Dispatcher: Sendable {
     /// order, logging the pick's reason, or, when no account may take it, logs why and what it waits
     /// for and starts nothing. A parked item is refused.
     public func dispatch(item original: QueueItem) async throws -> DispatchResult {
+        try await dispatch(item: original, orderDeparture: nil)
+    }
+
+    func dispatch(item original: QueueItem, orderDeparture: OrderDeparture?) async throws -> DispatchResult {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         if override.parked { return .refused([.parked]) }
         let item = override.applied(to: original)
@@ -273,7 +288,8 @@ public struct Dispatcher: Sendable {
             return .waiting(decision, pick.wait ?? .noKnownReset)
         }
         return try await start(
-            item: item, account: account, reason: DispatchReason(pick.reason), chosen: (candidates, order))
+            item: item, account: account, reason: DispatchReason(pick.reason), chosen: (candidates, order),
+            orderDeparture: orderDeparture)
     }
 
     /// The chooser's pick for `item` now, with its tier override applied, under the stored cost order.

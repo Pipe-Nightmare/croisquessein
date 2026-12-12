@@ -31,6 +31,21 @@ public enum Order {
             eligible: eligible.map(\.id), skipped: skipped, newCutOwed: newCutOwed)
     }
 
+    /// A milestone may advance the first filed row in the otherwise eligible order. An
+    /// explicit first placement keeps its priority and timing work keeps its last-alone placement.
+    static func improvementDeparture(
+        in eligible: [QueueItem], filed: [FiledImprovement], recent: ArraySlice<RunItem>, at: Date
+    ) -> OrderDeparture? {
+        guard let next = eligible.first, next.placement != .first else { return nil }
+        guard !recent.contains(where: { item in
+            filed.contains { $0.matches(id: item.item, repository: item.repository) }
+        }) else { return nil }
+        guard let improvement = eligible.first(where: { row in
+            row.placement == nil && filed.contains { $0.matches(id: row.id, repository: row.repository) }
+        }), improvement.id != next.id else { return nil }
+        return OrderDeparture(chosen: improvement.id, orderNext: next.id, reason: "improvement turn", at: at)
+    }
+
     /// Why `item` may not go to a worker now; empty when it may.
     static func skipReasons(_ item: QueueItem, currentVersion: String?) -> [SkipReason] {
         // A decision owed goes to the gate (S-44), whatever else the row says.

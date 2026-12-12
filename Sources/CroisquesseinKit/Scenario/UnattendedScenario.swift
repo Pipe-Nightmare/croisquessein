@@ -23,6 +23,14 @@ extension Scenario {
         /// Test-only releases for fake CLIs using the worker-gate directive, in order.
         public var workerBatches: [WorkerBatch]?
         public var allowThirdWorker: Bool?
+        /// Stored-ID fixture for a filing command's result, with no external filing command.
+        public var filedImprovement: FiledImprovementSeed?
+        public var improvementTurns: Int?
+
+        public struct FiledImprovementSeed: Codable, Equatable, Sendable {
+            public var id: String
+            public var repository: String
+        }
 
         public struct WorkerBatch: Codable, Equatable, Sendable {
             public var items: [String]
@@ -37,7 +45,8 @@ extension Scenario {
         public init(
             queue: String, bound: RunBound, streams: [String: String], usage: [String: [Double]]? = nil,
             sessionSeconds: Double? = nil, decisions: String? = nil, mode: RunMode? = nil,
-            answers: [RunCheckpoint.Answer]? = nil, workerBatches: [WorkerBatch]? = nil, allowThirdWorker: Bool? = nil
+            answers: [RunCheckpoint.Answer]? = nil, workerBatches: [WorkerBatch]? = nil, allowThirdWorker: Bool? = nil,
+            filedImprovement: FiledImprovementSeed? = nil, improvementTurns: Int? = nil
         ) {
             self.queue = queue
             self.bound = bound
@@ -49,6 +58,8 @@ extension Scenario {
             self.answers = answers
             self.workerBatches = workerBatches
             self.allowThirdWorker = allowThirdWorker
+            self.filedImprovement = filedImprovement
+            self.improvementTurns = improvementTurns
         }
     }
 }
@@ -106,6 +117,14 @@ enum UnattendedScenario {
         if let request = step.allowThirdWorker {
             try await dispatcher.store.setWorkerPoolSettings(WorkerPoolSettings(allowThirdWorker: request))
         }
+        if let turns = step.improvementTurns {
+            var settings = try await dispatcher.store.improvementSettings()
+            settings.turnsPerMilestone = turns
+            try await dispatcher.store.setImprovementSettings(settings)
+        }
+        if let filed = step.filedImprovement {
+            try await seedFiling(filed, store: dispatcher.store, clock: clock)
+        }
         async let releases: Void = FixtureWorkerGate.release(step.workerBatches ?? [], in: run)
         var checkpoints: [ScenarioExport.UnattendedStepRecord.CheckpointAnswer] = []
         let stop: RunStop
@@ -134,6 +153,20 @@ enum UnattendedScenario {
             files: files, digests: try RunFolder.digests(runFolder: folder),
             checkpoints: checkpoints.isEmpty ? nil : checkpoints,
             improvementCandidates: candidates.isEmpty ? nil : candidates)
+    }
+
+    static func seedFiling(
+        _ row: Scenario.UnattendedStep.FiledImprovementSeed, store: Store, clock: ScenarioClock
+    ) async throws {
+        let evidence = ["First session", "Second session", "Third session"]
+        let target = "Sources/Fixture.swift"
+        let filing = FilingScenario(repository: row.repository, acceptTarget: target, dropTarget: "",
+                                    proposal: "Reuse the fixture helper.", evidence: evidence, dropReason: "")
+        try await filing.recordSightings(evidence, prefix: "S-998", target: target, store: store, clock: clock)
+        guard let candidate = try await store.improvementCandidates().first else {
+            throw InboxActionError.staleEntry
+        }
+        try await store.finishFilingCandidate(candidate, request: FilingRequest(candidate), rowID: row.id, at: clock.now)
     }
 
     private static func runAttended(
