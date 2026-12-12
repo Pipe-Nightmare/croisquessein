@@ -61,17 +61,20 @@ public struct WorkSourceCommand: Sendable {
 
     /// The request for `command`: `/bin/sh -c <command>` in the home folder, with `PATH` (the
     /// standard CLI folders, then the system's) and `HOME`, and nothing else.
-    public func request(_ command: String, arguments: [String] = []) -> ProcessRequest {
+    public func request(_ command: String, arguments: [String] = [], standardInput: Data? = nil) -> ProcessRequest {
         let path = CLISearchPath.standard.urls(home: home).map(\.path) + CLILocator.systemPath
         return ProcessRequest(
             executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", command] + arguments,
-            environment: ["PATH": path.joined(separator: ":"), "HOME": home.path], workingDirectory: home)
+            environment: ["PATH": path.joined(separator: ":"), "HOME": home.path], workingDirectory: home,
+            standardInput: standardInput)
     }
 
     /// Standard output as one text, or why the command gave none.
-    public func run(_ command: String, arguments: [String] = []) async -> Result<String, CommandFailure.Problem> {
+    public func run(
+        _ command: String, arguments: [String] = [], standardInput: Data? = nil
+    ) async -> Result<String, CommandFailure.Problem> {
         let process: RunningProcess
-        do { process = try runner.start(request(command, arguments: arguments)) } catch {
+        do { process = try runner.start(request(command, arguments: arguments, standardInput: standardInput)) } catch {
             return .failure(.couldNotStart(String(describing: error)))
         }
         let clock = clock

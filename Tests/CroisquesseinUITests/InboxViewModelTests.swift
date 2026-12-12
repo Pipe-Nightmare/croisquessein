@@ -34,6 +34,18 @@ import Testing
         #expect(empty.status == 0, "\(empty.error)")
     }
 
+    @Test func candidateShowsItsEvidenceWithoutAnAttentionRole() throws {
+        let fixture = Repository.fixture("state/inbox-candidate.json")
+        let snapshot = try CroisquesseinSnapshot.decode(from: Data(contentsOf: fixture))
+        let model = InboxViewModel(inbox: snapshot.inbox)
+        let entry = try #require(model.entries.first)
+        #expect(entry.kind.symbol == "lightbulb")
+        #expect(entry.kind.word() != "inbox.kind.improvementCandidate")
+        #expect(entry.sightingCount == 3)
+        #expect(entry.lastOutput?.contains("S-912") == true)
+        #expect(!model.needsAttention(entry))
+    }
+
     @Test(arguments: ["en", "es", "de", "fr", "ja"])
     func everyKindHasADistinctSymbolAndLocalisedWordsAndCounts(language: String) throws {
         let bundle = try #require(Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
@@ -43,6 +55,11 @@ import Testing
         let words = kinds.map { $0.word(bundle: bundle) }
         #expect(Set(words).count == kinds.count)
         #expect(words.allSatisfy { !$0.isEmpty && !$0.hasPrefix("inbox.") })
+        let sightings = [1, 3].map { InboxStrings.sightings($0, bundle: bundle, locale: locale) }
+        #expect(zip(sightings, [1, 3]).allSatisfy { $0.contains(String($1)) })
+        if language != "ja" {
+            #expect(sightings[0].replacingOccurrences(of: "1", with: "3") != sightings[1])
+        }
         let count = [0, 1, 2].map { InboxStrings.count($0, bundle: bundle, locale: locale) }
         let blocked = [1, 2].map { InboxStrings.blocked($0, bundle: bundle, locale: locale) }
         #expect(zip(count, 0...2).allSatisfy { $0.contains(String($1)) })

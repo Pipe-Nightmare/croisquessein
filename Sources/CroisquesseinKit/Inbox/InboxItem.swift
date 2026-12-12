@@ -3,6 +3,7 @@ import Foundation
 /// One current request for human attention, with the evidence that was available at its source.
 public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
+        case improvementCandidate
         case deferredDecision, gateDigest, built, runawayStop, handoffLimit, tierFailure, failedCanary, awaitingMerge
     }
 
@@ -16,10 +17,12 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
     public let lastOutput: String?
     public let snapshotDiff: String?
     public let blockedItems: Int
+    public let sightingCount: Int?
 
     public init(
         id: String, kind: Kind, subject: String, title: String? = nil, repository: String? = nil, at: Date? = nil,
-        reason: String, lastOutput: String? = nil, snapshotDiff: String? = nil, blockedItems: Int = 0
+        reason: String, lastOutput: String? = nil, snapshotDiff: String? = nil, blockedItems: Int = 0,
+        sightingCount: Int? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -31,10 +34,11 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
         self.lastOutput = lastOutput
         self.snapshotDiff = snapshotDiff
         self.blockedItems = blockedItems
+        self.sightingCount = sightingCount
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, subject, title, repository, at, reason, lastOutput, snapshotDiff, blockedItems
+        case id, kind, subject, title, repository, at, reason, lastOutput, snapshotDiff, blockedItems, sightingCount
     }
 
     public init(from decoder: any Decoder) throws {
@@ -51,7 +55,8 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
             reason: try container.decode(String.self, forKey: .reason),
             lastOutput: try container.decodeIfPresent(String.self, forKey: .lastOutput),
             snapshotDiff: try container.decodeIfPresent(String.self, forKey: .snapshotDiff),
-            blockedItems: try container.decodeIfPresent(Int.self, forKey: .blockedItems) ?? 0)
+            blockedItems: try container.decodeIfPresent(Int.self, forKey: .blockedItems) ?? 0,
+            sightingCount: try container.decodeIfPresent(Int.self, forKey: .sightingCount))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -66,5 +71,6 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(lastOutput, forKey: .lastOutput)
         try container.encodeIfPresent(snapshotDiff, forKey: .snapshotDiff)
         try container.encode(blockedItems, forKey: .blockedItems)
+        try container.encodeIfPresent(sightingCount, forKey: .sightingCount)
     }
 }

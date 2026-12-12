@@ -1378,6 +1378,41 @@ line, as in the default format.
 ```markdown
 ## Improvements
 
+### Filing improvements
+
+Set the filing command in **Settings → Improvements**. Accept runs that command
+through the same shell, home folder, environment and 60-second limit as the work
+source. It sends one UTF-8 JSON object on standard input and closes the stream.
+Quote fixed paths or other shell words in the setting. Evidence never appears in
+command arguments or shell source.
+
+The object has `category` (one improvement category), `target` (the normalized
+target), `repository` (the most recent known sighting's repository, or `null`),
+`proposal` (the latest supplied note proposal, or an empty string for flag-only
+evidence), and `sightings` in chronological order. Each sighting names its session,
+item, repository when known and ISO 8601 `observedAt`. Its `evidence` carries a
+`note` or `flag` with the original fields, including literal line breaks in note text.
+
+Print the filed row ID on the final nonblank stdout line and exit 0. Croisquessein
+stores the ID with the fingerprint, repository and filing time. The configured
+command owns any tracker write. Exit nonzero and use stderr to explain a refusal.
+The candidate stays in the Inbox with that error, where Accept can be retried.
+A timeout, signal or missing ID leaves the submission uncertain and prevents a
+duplicate request. Once filed, the fingerprint stops raising a candidate.
+
+Drop takes a reason and mutes the fingerprint for the configured number of days
+(30 by default). After expiry it can open again when new sightings alone meet
+the threshold. Both successful actions name the person at the Mac in the
+decision log.
+
+The fixture command records the JSON it received and emits a fake ID or refusal.
+It never edits a tracker.
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/inbox-filing.json --export <folder>/out.json
+```
+
+
 - Category: tooling
   Observation: The scenario command did not identify the failing field.
   Evidence: `croisquessein-dev run` exited 1 after reading docs/ADAPTERS.md:48.

@@ -1,0 +1,18 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-12T12:00:00Z",
+  "steps": [{
+    "inboxFiling": {
+      "repository": "orchard/harvest",
+      "acceptTarget": "Sources/Picker.swift",
+      "dropTarget": "Sources/Loader.swift",
+      "proposal": "Document the helper’s entry point",
+      "evidence": [
+        "PickerTests.swift:12\nOutput: \"short retry\" left $HOME and {target} literal.",
+        "PickerTests.swift:24\nExit: 1 after the retry window.",
+        "PickerTests.swift:31\nThe same fallback ran twice."
+      ],
+      "dropReason": "The loader is being removed"
+    }
+  }]
+}
