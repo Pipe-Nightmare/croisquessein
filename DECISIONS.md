@@ -178,5 +178,8 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 <a name="d-57--where-does-a-rejected-items-log-come-from--resolved"></a>
 - [D-57 · Where does a rejected item's log come from? — RESOLVED](docs/decisions/D-57.md)
 
+<a name="d-58--where-does-s-60-read-a-sessions-class-tool-calls-and-lease-time-and-how-does-it-judge-a-median-of-zero--unattended-agent-decision"></a>
+- [D-58 · Where does S-60 read a session's class, tool calls and lease time, and how does it judge a median of zero? — UNATTENDED AGENT DECISION](docs/decisions/D-58.md)
+
 <a name="d-59--how-does-s-43-recognise-a-hard-ask-count-escalations-and-failed-landings-and-wait-while-rows-wait-on-a-ruling--unattended-agent-decision"></a>
 - [D-59 · How does S-43 recognise a hard ask, count escalations and failed landings, and wait while rows wait on a ruling? — UNATTENDED AGENT DECISION](docs/decisions/D-59.md)

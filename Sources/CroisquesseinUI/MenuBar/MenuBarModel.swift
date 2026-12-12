@@ -53,6 +53,7 @@ public final class MenuBarModel {
     public private(set) var checkouts: [Checkout] = []
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
     public private(set) var checkoutRefusals: [String: String] = [:]
+    public private(set) var improvementSettings = ImprovementSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
@@ -152,6 +153,7 @@ public final class MenuBarModel {
             heldSettings = answer.heldSettings
             usageSettings = answer.usageSettings
             checkouts = answer.checkouts
+            improvementSettings = answer.improvementSettings
         }
     }
 
@@ -300,6 +302,13 @@ public final class MenuBarModel {
         }
         lastWrite = task
         return task
+    }
+
+    /// Takes Settings → Improvements at once, then stores them (S-60).
+    @discardableResult
+    public func setImprovementSettings(_ settings: ImprovementSettings) -> Task<Void, Never> {
+        improvementSettings = settings
+        return write(.setImprovementSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

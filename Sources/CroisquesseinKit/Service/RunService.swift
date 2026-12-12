@@ -133,6 +133,7 @@ public actor RunService {
                         case .failure(let reason): refusal = reason.description
                         }
                     }
+                case .setImprovementSettings(let settings): try await store.setImprovementSettings(settings)
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -224,6 +225,7 @@ public actor RunService {
         var held = HeldSettings()
         var usage = UsageSettings()
         var checkoutSettings = CheckoutSettings()
+        var improvement = ImprovementSettings()
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -245,6 +247,7 @@ public actor RunService {
                 held = try await store.heldSettings()
                 usage = try await store.usageSettings()
                 checkoutSettings = try await store.checkoutSettings()
+                improvement = try await store.improvementSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -257,6 +260,7 @@ public actor RunService {
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
             accountOrder: order, resumeSettings: resume, heldSettings: held, usageSettings: usage,
-            checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)))
+            checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
+            improvementSettings: improvement)
     }
 }

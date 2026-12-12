@@ -130,8 +130,8 @@ private let benchSettings = SettingsInputs(
         #expect(started.account == .codex)
         let inputs = try #require(started.decision.inputs)
         #expect(inputs == DecisionInputs(
-            mode: .automatic, item: ItemInputs(id: "S-14", tier: 1), queue: manualDropQueue, departure: nil,
-            accounts: benchAccounts, settings: benchSettings))
+            mode: .automatic, item: ItemInputs(id: "S-14", tier: 1, itemClass: .slice), queue: manualDropQueue,
+            departure: nil, accounts: benchAccounts, settings: benchSettings))
         #expect(inputs.version == DecisionInputs.currentVersion)
         #expect(inputs.account(.claudeCode)?.eligibility.description
             == "reserve: five-hour window at 75% is above the 70% reserve")
@@ -153,7 +153,7 @@ private let benchSettings = SettingsInputs(
         try await bench.store.setPaused(true, for: .codex)
         let waiting = try #require(try await bench.dispatcher().dispatch(item: bench.row("S-15")).waiting)
         let waited = try #require(waiting.decision.inputs)
-        #expect(waited.mode == .automatic && waited.item == ItemInputs(id: "S-15", tier: 2))
+        #expect(waited.mode == .automatic && waited.item == ItemInputs(id: "S-15", tier: 2, itemClass: .slice))
         #expect(waited.account(.codex)?.refusals == [.paused])
         #expect(waited.settings == benchSettings)
         #expect(waited.queue?.rows.map(\.id) == ["D-90", "S-14", "S-15"])
@@ -166,15 +166,16 @@ private let benchSettings = SettingsInputs(
         _ = await started.session.allEvents()
         #expect(started.decision.line == "S-14 → Codex, chosen by hand")
         #expect(started.decision.inputs == DecisionInputs(
-            mode: .byHand, item: ItemInputs(id: "S-14", tier: 1), queue: manualDropQueue, departure: nil,
-            accounts: benchAccounts, settings: benchSettings))
+            mode: .byHand, item: ItemInputs(id: "S-14", tier: 1, itemClass: .slice), queue: manualDropQueue,
+            departure: nil, accounts: benchAccounts, settings: benchSettings))
         let line = try String(contentsOf: bench.runFolder.url.appendingPathComponent("decisions.jsonl"), encoding: .utf8)
         #expect(line.contains(#""mode":"by hand""#), "\(line)")
         // A change by hand to the item reads no account or setting, and says so.
         let change = try await bench.dispatcher().setTier(bench.row("S-15"), to: 3)
-        #expect(change.inputs == DecisionInputs(mode: .byHand, item: ItemInputs(id: "S-15", tier: 2)))
+        #expect(change.inputs == DecisionInputs(mode: .byHand, item: ItemInputs(id: "S-15", tier: 2, itemClass: .slice)))
         let parked = try await bench.dispatcher().setParked(bench.row("S-15"), true)
-        #expect(parked.inputs == DecisionInputs(mode: .byHand, item: ItemInputs(id: "S-15", tier: 3, tierByHand: 3)))
+        #expect(parked.inputs == DecisionInputs(
+            mode: .byHand, item: ItemInputs(id: "S-15", tier: 3, tierByHand: 3, itemClass: .slice)))
     }
 
     @Test func aDepartureFromTheOrderStoresTheOrderAndItsLoggedReason() async throws {
@@ -262,7 +263,7 @@ private let benchSettings = SettingsInputs(
         // Each decision carries its inputs in the export.
         #expect(decisions.map(\.inputs?.mode) == [.automatic, .byHand, .byHand, .byHand, .automatic])
         let last = try #require(decisions.last?.inputs)
-        #expect(last.item == ItemInputs(id: "S-15", tier: 3, tierByHand: 3))
+        #expect(last.item == ItemInputs(id: "S-15", tier: 3, tierByHand: 3, itemClass: .slice))
         #expect(last.queue?.rows.map(\.id) == ["D-90", "S-14", "S-15"])
         #expect(last.accounts.map(\.provider) == [.claudeCode, .codex])
         #expect(last.settings?.accountOrder == AccountOrder(places: [.codex: 1, .claudeCode: 2]))

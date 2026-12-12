@@ -10,7 +10,7 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
         public var account: Provider
         public var start: Date
         public var end: Date
-        /// `completed`, `failed` or `limit reached`.
+        /// `completed`, `failed`, `crashed` or `limit reached`.
         public var exit: String
         public var input: Int
         public var output: Int
@@ -25,6 +25,13 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
         public var outcome: String?
         /// The runaway rule that stopped it. Absent: none.
         public var runaway: String?
+        /// The item's class as Settings → Prompts names it (`slice`, `chore`), logged with its
+        /// dispatch (S-60). Absent: none logged.
+        public var `class`: String?
+        /// Its tool calls, and seconds it held and waited on a build lease (S-60). Absent: not recorded.
+        public var toolCalls: Int?
+        public var leaseHeld: Double?
+        public var leaseWaited: Double?
     }
 
     public struct Handoff: Codable, Equatable, Sendable {
@@ -73,18 +80,23 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
                 try await store.recordDecision(Decision(
                     at: session.start, run: "run-month", item: session.item, repository: Self.repository,
                     account: session.account, reason: session.tier.map { "tier \($0), from the month" } ?? "untiered",
-                    inputs: DecisionInputs(mode: .automatic, item: ItemInputs(id: session.item, tier: session.tier))))
+                    inputs: DecisionInputs(mode: .automatic, item: ItemInputs(
+                        id: session.item, tier: session.tier,
+                        itemClass: QueueItem.ItemClass.allCases.first { $0.settingName == session.class }))))
             }
             let exit: ExitClass = switch session.exit {
             case "failed": .failed(reason: "the tests still fail")
             case "limit reached": .limitReached(resetsAt: nil)
+            case "crashed": .crashed(reason: "the output stopped short")
             default: .completed
             }
             try await store.recordSession(SessionRecord(
                 item: session.item, account: session.account, startedAt: session.start, endedAt: session.end,
                 exit: exit, worktree: "", tokens: TokenCounts(input: session.input, output: session.output),
                 configCommit: session.commit.map { SourceCommit(sha: $0, dirty: false) },
-                runaway: session.runaway.map { RunawayStop(rule: $0, at: session.end, detail: "") }))
+                runaway: session.runaway.map { RunawayStop(rule: $0, at: session.end, detail: "") },
+                toolCalls: session.toolCalls, leaseHeldSeconds: session.leaseHeld,
+                leaseWaitedSeconds: session.leaseWaited))
             switch session.outcome {
             case "closed":
                 try await store.recordOutcomes([OutcomeAction(
@@ -119,9 +131,14 @@ extension Scenario {
     public struct MetricsStep: Codable, Equatable, Sendable {
         /// The month file, relative to the scenario file.
         public var month: String
+        /// Whether to evaluate every session's friction too (S-60), under `factor` when it is given.
+        public var flags: Bool?
+        public var factor: Double?
 
-        public init(month: String) {
+        public init(month: String, flags: Bool? = nil, factor: Double? = nil) {
             self.month = month
+            self.flags = flags
+            self.factor = factor
         }
     }
 }
@@ -132,6 +149,8 @@ extension ScenarioExport {
         public var step: String
         public var now: Date
         public var metrics: MetricsState
+        /// Each session's flags and skipped figures (S-60), when the step asked for them.
+        public var friction: [SessionFriction]? = nil
     }
 }
 
@@ -142,8 +161,16 @@ enum MetricsScenario {
         let month = try MetricsMonth.read(folder.appendingPathComponent(step.month))
         let store = try Store(folder: scratch.appendingPathComponent("metrics-store", isDirectory: true))
         try await month.seed(into: store)
-        let metrics = try await MetricsQuery(store: store, clock: ScenarioClock(now: month.now)).state()
-        return ScenarioExport.MetricsStepRecord(step: label, now: month.now, metrics: metrics)
+        let clock = ScenarioClock(now: month.now)
+        let metrics = try await MetricsQuery(store: store, clock: clock).state()
+        var record = ScenarioExport.MetricsStepRecord(step: label, now: month.now, metrics: metrics)
+        if step.flags == true {
+            if let factor = step.factor {
+                try await store.setImprovementSettings(ImprovementSettings(flagFactor: factor))
+            }
+            record.friction = try await FrictionCheck(store: store, clock: clock).run()
+        }
+        return record
     }
 }
 

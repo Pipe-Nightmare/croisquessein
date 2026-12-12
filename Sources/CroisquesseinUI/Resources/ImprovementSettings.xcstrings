@@ -1,0 +1,114 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "improvementSettings.factor" : {
+      "comment" : "The label of the stepper setting how far over the median a figure must be to raise a flag.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markierungsfaktor"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flag factor"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Factor de aviso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facteur de signalement"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フラグの倍率"
+          }
+        }
+      }
+    },
+    "improvementSettings.footer" : {
+      "comment" : "Explains when a session's figure raises a flag, under the improvements section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach jeder Sitzung werden ihre Tokens, Werkzeugaufrufe, Dauer sowie die gehaltene und gewartete Build-Lease-Zeit jeweils mit dem Median der Sitzungen derselben Klasse und Stufe aus den 30 Tagen davor verglichen. Ein Wert, der mehr als so viel Mal über seinem Median liegt, setzt eine Markierung; bei weniger als drei solchen Sitzungen gibt es keine, und der Eintrag sagt das. Markierungen halten nichts an, stellen nichts zurück und ordnen nichts um."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After each session, its tokens, tool calls, duration and build lease time held and waited are each compared with the median of sessions of the same class and tier in the 30 days before it. A figure more than this many times its median raises a flag; with fewer than three such sessions there is no flag, and the record says so. Flags never stop, park or reorder anything."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tras cada sesión, sus tokens, llamadas a herramientas, duración y tiempo de bloqueo de compilación retenido y esperado se comparan cada uno con la mediana de las sesiones de la misma clase y nivel de los 30 días anteriores. Un valor que supere su mediana más de este número de veces genera un aviso; con menos de tres sesiones así no hay aviso, y el registro lo indica. Los avisos nunca detienen, apartan ni reordenan nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après chaque session, ses jetons, appels d’outils, durée et temps de verrou de compilation détenu et attendu sont chacun comparés à la médiane des sessions de même classe et de même niveau des 30 jours précédents. Une valeur supérieure à ce multiple de sa médiane lève un signalement ; avec moins de trois sessions de ce type il n’y en a pas, et l’enregistrement l’indique. Un signalement n’arrête, ne met de côté ni ne réordonne jamais rien."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各セッションの後、そのトークン数、ツール呼び出し数、所要時間、ビルドリースの保持時間と待ち時間を、直前30日間の同じクラスと階層のセッションの中央値とそれぞれ比較します。中央値のこの倍数を超える値はフラグになります。そのようなセッションが3件未満ならフラグは立たず、記録にその旨が残ります。フラグが何かを止めたり、保留にしたり、並べ替えたりすることはありません。"
+          }
+        }
+      }
+    },
+    "improvementSettings.title" : {
+      "comment" : "The improvements section's title in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbesserungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Improvements"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mejoras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Améliorations"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "改善"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

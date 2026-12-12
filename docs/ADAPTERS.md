@@ -732,6 +732,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
 | **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Settings → Runs' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
 | **Tokens, duration, account** | Every `tokens` event summed by kind; the clock from start to capture; the adapter's provider |
+| **Tool calls** | How many `tool call` events the session gave (S-60). Lease seconds held and waited are fields of the record that nothing fills yet ([D-58](decisions/D-58.md)) |
 | **Config commit** | The account's last render row (S-14), else the latest render's |
 
 The record goes to the store's `sessions` table (`M006Sessions`, the whole record as JSON beside the columns metrics
@@ -1147,6 +1148,28 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/metrics.json
 
 The export's `metrics` lists both accounts over both periods and per commit; Codex's `b2b2b2b`, with two items, reads
 "too few items".
+## Friction flags
+`FrictionCheck` (`Sources/CroisquesseinKit/Improve/`) measures each stored session against its peers (S-60, [SPEC.md →
+Measured friction](../SPEC.md#measured-friction), [D-58](decisions/D-58.md)): the sessions of the same class and tier
+that started in the 30 days before it, itself left out. Tokens and tool calls are `tokens` flags; duration and lease
+time held and waited are `tests-and-builds` flags; each is a flag when strictly over Settings → Improvements' flag
+factor (default 2) times its median, carrying the figure, the median and the sample. With fewer peers than
+`MetricsQuery.minimumCount` (3) the figure is skipped as "too few sessions"; a median of 0 raises nothing. An escalation
+and a hand-off (put down to the item's latest session that ended by then, as in [Metrics](#metrics)) are `dispatch`
+flags, and a failed or crashed exit a `tooling` flag, none with a median. Every flag's target is the item's class.
+| Figure | Read from |
+| --- | --- |
+| Class and tier | the item's latest `dispatch` decision at or before the session's start: its inputs' `class` and `tier`; untiered as tier 2 |
+| Tokens, duration, tool calls | the session record (S-21) |
+| Lease seconds held and waited | the session record's `leaseHeldSeconds` and `leaseWaitedSeconds`, when present |
+Each evaluation goes to the `friction` table (`M017FrictionFlags`), one row per session, replaced by the next
+evaluation. Nothing reads a receipt, asks a model, or stops, parks or reorders anything. A `metrics` step with
+`"flags": true` (and an optional `"factor"`) also evaluates the month and exports each session's `friction`:
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/friction-flags.json --export <tmp>/out.json
+```
+[`improve/flags-month.json`](../Tests/Fixtures/improve/flags-month.json) is 17 sessions over two classes and two tiers,
+each case worked out in its `notes`.
 
 ## Remote CI queue
 

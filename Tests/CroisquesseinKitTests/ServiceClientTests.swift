@@ -26,6 +26,7 @@ import Testing
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
         .setUsageSettings(UsageSettings(claudeStatusFile: "~/status.json", codexSessions: "")),
+        .setImprovementSettings(ImprovementSettings(flagFactor: 3)),
         .snapshot,
         .setCheckout(repository: "example/alpha", folder: ""), // S-80: an empty folder removes the row
     ]
@@ -92,6 +93,7 @@ import Testing
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
             case .setUsageSettings(let settings): #expect(answer.usageSettings == settings)
             case .setCheckout(let repository, _): #expect(!answer.checkouts.contains { $0.repository == repository })
+            case .setImprovementSettings(let settings): #expect(answer.improvementSettings == settings)
             }
         }
         #expect(await client.connections == 1)

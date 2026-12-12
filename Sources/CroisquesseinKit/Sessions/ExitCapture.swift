@@ -130,7 +130,7 @@ public struct ExitCapture: Sendable {
             worktree: worktree.path, baseCommit: baseCommit, diffstat: diffstat, tail: summary.tail,
             lastOutput: summary.lastOutput, tokens: summary.tokens,
             configCommit: config.tool(account)?.target?.commit ?? config.render?.commit, lease: lease,
-            runaway: runaway)
+            runaway: runaway, toolCalls: summary.toolCalls)
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
         try await store.recordSession(written)
@@ -159,23 +159,27 @@ public struct ExitCapture: Sendable {
         public var tail: [String]
         public var lastOutput: CapturedOutput?
         public var tokens: TokenCounts
+        /// Every tool call the events hold (S-60).
+        public var toolCalls: Int = 0
     }
 
     /// The CLI's session id, the receipt (the last message), the tail of `lines`, the output of the
     /// last tool call whose command `settings` counts as a test or build, and every token report
-    /// summed by kind.
+    /// summed by kind, and how many tool calls it made.
     public static func summarize(events: [SessionEvent], lines: [String], settings: CaptureSettings) -> Summary {
         var session: String?
         var receipt: String?
         var tokens = TokenCounts.zero
         var commands: [String: String] = [:]
         var lastOutput: CapturedOutput?
+        var toolCalls = 0
         for event in events {
             switch event {
             case .started(let id, _): session = session ?? id
             case .message(let text): receipt = text
             case .tokens(let counts): tokens = tokens + counts
             case .toolCall(let id, _, let arguments):
+                toolCalls += 1
                 if let command = command(in: arguments), settings.isTestCommand(command) { commands[id] = command }
             case .toolResult(let id, let isError, let output):
                 if let command = commands[id] {
@@ -186,7 +190,7 @@ public struct ExitCapture: Sendable {
         }
         return Summary(
             session: session, receipt: receipt, tail: Array(lines.suffix(settings.tailLength)),
-            lastOutput: lastOutput, tokens: tokens)
+            lastOutput: lastOutput, tokens: tokens, toolCalls: toolCalls)
     }
 
     /// The shell command a tool call ran: its arguments' `command` field, as both CLIs give it

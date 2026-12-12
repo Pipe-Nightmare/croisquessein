@@ -32,6 +32,7 @@ public struct SettingsView: View {
             RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
             CheckoutSettingsSection(rows: model.checkouts, refusals: model.checkoutRefusals) { _ = model.setCheckout(repository: $0, folder: $1) } // S-80
+            ImprovementSettingsSection(settings: binding(\.improvementSettings) { _ = model.setImprovementSettings($0) }) // S-60
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)
