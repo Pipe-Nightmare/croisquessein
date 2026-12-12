@@ -14,7 +14,8 @@ struct CroisquesseinApp: App {
         }
         MenuBarExtra {
             MenuBarContent(
-                accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config
+                accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config,
+                ledger: menuBar.ledger, now: menuBar.window.snapshot.now // S-78: the agent's live ledger
             ) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }

@@ -30,33 +30,63 @@ for md in sorted(ROOT.rglob("*.md")):
         if path_part and not (md.parent / path_part).exists():
             failures.append(f"{md.relative_to(ROOT)}: broken link {target}")
 
-# 2. Every slice ID named in LANES.md exists in SLICES.md.
-slices, lanes = text("SLICES.md"), text("LANES.md")
-if slices is not None and lanes is not None:
-    known = set(re.findall(r"\bS-\d{2,}\b", slices))
-    for sid in sorted(set(re.findall(r"\bS-\d{2,}\b", lanes)) - known):
-        failures.append(f"LANES.md names {sid}, which SLICES.md does not define")
-else:
-    print("note: SLICES.md or LANES.md not present yet; slice check skipped")
+def json_block(markdown, path):
+    block = re.search(r"```json\n(.*?)\n```", markdown, re.S)
+    if not block:
+        failures.append(f"{path} has no JSON block")
+        return None
+    try:
+        return json.loads(block.group(1))
+    except json.JSONDecodeError as error:
+        failures.append(f"{path}: {error}")
+        return None
 
-# 3. Every feature in ROADMAP-LINKS.md appears in ROADMAP.md, and its slices exist.
+
+# 2. Check lane references against the slice queue and retained archive.
+slices, lanes = text("SLICES.md"), text("LANES.md")
+known = set(re.findall(r"\bS-\d{2,}\b", slices or ""))
+if slices and "<!-- tracker-records:" in slices:
+    records = set()
+    for record in sorted(ROOT.glob("docs/slices/v*/S-*.md")):
+        rows = re.findall(r"^\|\s*(?:~~)?(S-\d+)(?:~~)?\s*\|",
+                          record.read_text(encoding="utf-8"), re.M)
+        if rows != [record.stem] or record.stem in records:
+            failures.append(f"{record.relative_to(ROOT)}: expected one row with a unique filename ID")
+        records.add(record.stem)
+    known.update(records)
+    for record in sorted(ROOT.glob("docs/slices/*.md")):
+        known.update(re.findall(r"\bS-\d{2,}\b", record.read_text(encoding="utf-8")))
+if slices is not None and lanes is not None:
+    lane_files = [ROOT / "LANES.md", *sorted(ROOT.glob("docs/lanes/*.md"))]
+    for lane_file in lane_files:
+        references = set(re.findall(r"\bS-\d{2,}\b", lane_file.read_text(encoding="utf-8")))
+        for sid in sorted(references - known):
+            failures.append(f"{lane_file.relative_to(ROOT)} names unknown slice {sid}")
+else:
+    print("note: SLICES.md or LANES.md missing; slice check skipped")
+
+# 3. Every feature appears in the roadmap and names existing slices.
 links, roadmap = text("ROADMAP-LINKS.md"), text("ROADMAP.md")
 if links is not None and roadmap is not None:
-    block = re.search(r"```json\n(.*?)\n```", links, re.S)
-    if not block:
-        failures.append("ROADMAP-LINKS.md has no ```json block")
-    else:
-        data = json.loads(block.group(1))
-        known = set(re.findall(r"\bS-\d{2,}\b", slices or ""))
-        for feature in data.get("features", []):
-            fid = feature.get("id", "?")
-            if fid not in roadmap:
-                failures.append(f"ROADMAP-LINKS.md feature {fid} is not in ROADMAP.md")
-            for sid in feature.get("slices", []):
-                if slices is not None and sid not in known:
-                    failures.append(f"ROADMAP-LINKS.md {fid} names {sid}, not in SLICES.md")
+    data = json_block(links, "ROADMAP-LINKS.md") or {}
+    features = data.get("features", [])
+    if "<!-- tracker-records: docs/features/" in links:
+        for record in sorted(ROOT.glob("docs/features/F-*.md")):
+            feature = json_block(record.read_text(encoding="utf-8"), record.relative_to(ROOT))
+            if feature is not None:
+                if feature.get("id") != record.stem:
+                    failures.append(f"{record.relative_to(ROOT)}: feature ID must match its filename")
+                features.append(feature)
+    for feature in features:
+        fid = feature.get("id", "?")
+        if fid not in roadmap:
+            failures.append(f"ROADMAP-LINKS.md feature {fid} is not in ROADMAP.md")
+        for ref in feature.get("slices", []):
+            sid = ref.rsplit("#", 1)[-1]
+            if slices is not None and sid not in known:
+                failures.append(f"ROADMAP-LINKS.md {fid} names unknown slice {ref}")
 else:
-    print("note: ROADMAP-LINKS.md or ROADMAP.md not present yet; feature check skipped")
+    print("note: ROADMAP-LINKS.md or ROADMAP.md missing; feature check skipped")
 
 for failure in failures:
     print(f"FAIL {failure}")

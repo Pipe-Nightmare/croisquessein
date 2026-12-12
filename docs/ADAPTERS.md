@@ -302,9 +302,9 @@ views read is `LedgerState` in the snapshot's `ledger`.
 
 | | |
 | --- | --- |
-| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. No Settings section edits them yet |
+| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. Settings → Usage edits them (S-78), each with its default shown |
 | **Runs** | Nothing. The ledger only reads files |
-| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. Until the loop exists (S-42) nothing in the app does |
+| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. The background agent owns one (S-78, `Service/LiveState.swift`): it reads when the agent starts, on every Settings → Usage write, and once a minute on the run service's heartbeat. A snapshot never waits on a read; it carries the last good figures, with any failure beside them |
 | **Store** | The `usage_windows` table: one row per window of each snapshot, with provider, source, the time it was seen (Unix milliseconds), the percentage in hundredths and the reset |
 | **Output** | Per account, each window's percentage, reset, source (`reported` from these sources) and time, or `no data` |
 
@@ -732,6 +732,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
 | **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Settings → Runs' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
 | **Tokens, duration, account** | Every `tokens` event summed by kind; the clock from start to capture; the adapter's provider |
+| **Tool calls** | How many `tool call` events the session gave (S-60). Lease seconds held and waited are fields of the record that nothing fills yet ([D-58](decisions/D-58.md)) |
 | **Config commit** | The account's last render row (S-14), else the latest render's |
 
 The record goes to the store's `sessions` table (`M006Sessions`, the whole record as JSON beside the columns metrics
@@ -1147,6 +1148,28 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/metrics.json
 
 The export's `metrics` lists both accounts over both periods and per commit; Codex's `b2b2b2b`, with two items, reads
 "too few items".
+## Friction flags
+`FrictionCheck` (`Sources/CroisquesseinKit/Improve/`) measures each stored session against its peers (S-60, [SPEC.md →
+Measured friction](../SPEC.md#measured-friction), [D-58](decisions/D-58.md)): the sessions of the same class and tier
+that started in the 30 days before it, itself left out. Tokens and tool calls are `tokens` flags; duration and lease
+time held and waited are `tests-and-builds` flags; each is a flag when strictly over Settings → Improvements' flag
+factor (default 2) times its median, carrying the figure, the median and the sample. With fewer peers than
+`MetricsQuery.minimumCount` (3) the figure is skipped as "too few sessions"; a median of 0 raises nothing. An escalation
+and a hand-off (put down to the item's latest session that ended by then, as in [Metrics](#metrics)) are `dispatch`
+flags, and a failed or crashed exit a `tooling` flag, none with a median. Every flag's target is the item's class.
+| Figure | Read from |
+| --- | --- |
+| Class and tier | the item's latest `dispatch` decision at or before the session's start: its inputs' `class` and `tier`; untiered as tier 2 |
+| Tokens, duration, tool calls | the session record (S-21) |
+| Lease seconds held and waited | the session record's `leaseHeldSeconds` and `leaseWaitedSeconds`, when present |
+Each evaluation goes to the `friction` table (`M017FrictionFlags`), one row per session, replaced by the next
+evaluation. Nothing reads a receipt, asks a model, or stops, parks or reorders anything. A `metrics` step with
+`"flags": true` (and an optional `"factor"`) also evaluates the month and exports each session's `friction`:
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/friction-flags.json --export <tmp>/out.json
+```
+[`improve/flags-month.json`](../Tests/Fixtures/improve/flags-month.json) is 17 sessions over two classes and two tiers,
+each case worked out in its `notes`.
 
 ## Remote CI queue
 
@@ -1161,7 +1184,7 @@ account's repositories with its own login, so Croisquessein holds no forge token
 | --- | --- |
 | **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
-| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. Until the saturation hold (S-70) starts it, nothing in the app runs the loop |
+| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. The background agent runs the loop while a command is set (S-78), reading at once when it starts and whenever Settings → Remote CI gives a new command, and the window's snapshot carries its state |
 | **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
 
 **Output.** One JSON object on standard output:

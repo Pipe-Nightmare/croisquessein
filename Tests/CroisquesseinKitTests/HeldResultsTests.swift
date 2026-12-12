@@ -66,6 +66,8 @@ private struct Setup {
             + "commit it on your branch, do not open a pull request, and end with outcome held.")
         #expect(settings.patterns == [
             "ISSUES.md", "DECISIONS.md", "SLICES.md", "ROADMAP.md", "ROADMAP-LINKS.md", "LANES.md", "FIX-BACKLOG.md",
+            "docs/slices/v*/S-*.md", "docs/issues/[BH]-*.md", "docs/decisions/D-*.md",
+            "docs/lanes/*.md", "docs/features/F-*.md",
         ])
         #expect(OutcomeSettings().held == "Outcome: held")
         #expect(OutcomeSettings().read(try heldReceipt()).outcome == .held)
@@ -79,6 +81,18 @@ private struct Setup {
         try await setup.store.setHeldSettings(changed)
         #expect(try await setup.store.heldSettings() == changed)
         #expect(changed.patterns == ["backlog/*", "NOTES.md"])
+    }
+
+    @Test func olderDefaultPatternsRecognizeSeparateRecords() throws {
+        let legacy = HeldSettings(trackerPatterns: [
+            "ISSUES.md", "DECISIONS.md", "SLICES.md", "ROADMAP.md", "ROADMAP-LINKS.md", "LANES.md", "FIX-BACKLOG.md",
+        ].joined(separator: "\n"))
+        let decoded = try JSONDecoder().decode(HeldSettings.self, from: JSONEncoder().encode(legacy))
+        #expect(decoded.isTracker("ISSUES.md"))
+        #expect(decoded.isTracker("docs/slices/v1.2.0/S-101.md"))
+        #expect(decoded.isTracker("docs/issues/H-04.md"))
+        #expect(decoded.isTracker("docs/features/F-02.md"))
+        #expect(!decoded.isTracker("docs/slices/v1.2.0/Other.swift"))
     }
 
     @Test func aTrackerPatternMatchesThePathFromTheRepositorysRoot() {

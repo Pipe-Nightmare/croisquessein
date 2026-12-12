@@ -56,13 +56,21 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var lease: LeaseRecord?
     /// The runaway rule that stopped the session, or nil when none did (S-23).
     public var runaway: RunawayStop?
+    /// How many tool calls the session made (S-60), or nil for a record captured before they were
+    /// counted.
+    public var toolCalls: Int?
+    /// Seconds the session held a build lease or UI gate, and seconds it waited on one (S-60); nil
+    /// while nothing records them ([D-58](../../../DECISIONS.md)).
+    public var leaseHeldSeconds: Double?
+    public var leaseWaitedSeconds: Double?
 
     public init(
         item: String, account: Provider, session: String? = nil, startedAt: Date, endedAt: Date, exit: ExitClass,
         receipt: String? = nil, traps: String = "", worktree: String, baseCommit: String? = nil, diffstat: String = "",
         tail: [String] = [], lastOutput: CapturedOutput? = nil, tokens: TokenCounts = .zero,
         configCommit: SourceCommit? = nil, folder: String? = nil, lease: LeaseRecord? = nil,
-        runaway: RunawayStop? = nil
+        runaway: RunawayStop? = nil, toolCalls: Int? = nil, leaseHeldSeconds: Double? = nil,
+        leaseWaitedSeconds: Double? = nil
     ) {
         self.item = item
         self.account = account
@@ -82,6 +90,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.folder = folder
         self.lease = lease
         self.runaway = runaway
+        self.toolCalls = toolCalls
+        self.leaseHeldSeconds = leaseHeldSeconds
+        self.leaseWaitedSeconds = leaseWaitedSeconds
     }
 
     /// Seconds from start to exit on the injected clock.
@@ -89,7 +100,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
-        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway
+        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds
+        case leaseWaitedSeconds
     }
 
     /// Encodes `duration` too, so `session.json` shows it; decoding works it out again.
@@ -114,6 +126,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encodeIfPresent(folder, forKey: .folder)
         try container.encodeIfPresent(lease, forKey: .lease)
         try container.encodeIfPresent(runaway, forKey: .runaway)
+        try container.encodeIfPresent(toolCalls, forKey: .toolCalls)
+        try container.encodeIfPresent(leaseHeldSeconds, forKey: .leaseHeldSeconds)
+        try container.encodeIfPresent(leaseWaitedSeconds, forKey: .leaseWaitedSeconds)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -136,6 +151,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         folder = try container.decodeIfPresent(String.self, forKey: .folder)
         lease = try container.decodeIfPresent(LeaseRecord.self, forKey: .lease)
         runaway = try container.decodeIfPresent(RunawayStop.self, forKey: .runaway)
+        toolCalls = try container.decodeIfPresent(Int.self, forKey: .toolCalls)
+        leaseHeldSeconds = try container.decodeIfPresent(Double.self, forKey: .leaseHeldSeconds)
+        leaseWaitedSeconds = try container.decodeIfPresent(Double.self, forKey: .leaseWaitedSeconds)
     }
 
     /// The record as `session.json` and the store hold it: pretty, sorted keys, ISO 8601 times.

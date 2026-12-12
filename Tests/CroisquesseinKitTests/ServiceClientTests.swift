@@ -25,6 +25,8 @@ import Testing
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
+        .setUsageSettings(UsageSettings(claudeStatusFile: "~/status.json", codexSessions: "")),
+        .setImprovementSettings(ImprovementSettings(flagFactor: 3)),
         .setRunawaySettings(RunawaySettings(
             noProgressMinutes: 20, repeatLimit: 4, leaseStatusCommand: "lease-status {worktree}", burnMultiple: 2.5)),
         .snapshot,
@@ -91,8 +93,10 @@ import Testing
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
+            case .setUsageSettings(let settings): #expect(answer.usageSettings == settings)
             case .setRunawaySettings(let settings): #expect(answer.runawaySettings == settings)
             case .setCheckout(let repository, _): #expect(!answer.checkouts.contains { $0.repository == repository })
+            case .setImprovementSettings(let settings): #expect(answer.improvementSettings == settings)
             }
         }
         #expect(await client.connections == 1)

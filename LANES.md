@@ -1,5 +1,7 @@
 # Croisquessein — Construction lanes
 
+[Lane records](docs/lanes/) define ownership alongside the shared rules below. Readiness lists here record the state at the layout change. For current work, read the live slice and issue records.
+
 The ninety-seven v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-97, and the open issues in [ISSUES.md](ISSUES.md),
 arranged into fourteen lanes. Every one of the twenty-one v1.0.0 features has its complete slice set in
 [ROADMAP-LINKS.md](ROADMAP-LINKS.md); features close as soon as their slices land ([D-34](DECISIONS.md)). Lanes assign ownership; they add
@@ -94,20 +96,20 @@ Unattended runs in the agent follow at S-87, once LOOP's S-43 and S-44 and INTER
 
 | Lane | Pending | Landed | Responsibility | Skills a contributor needs |
 |---|---|---|---|---|
-| FOUNDATION | S-77, S-78, S-79, S-83, S-84, S-87, S-88, S-93 | S-01, S-08, S-09, S-10, S-59 | The package and project, `./test/run.sh`, the store, the process and clock seams, the app's lifecycle; holder of the hub files; the run service that holds the engine, and what the window and menu read from it | Swift, Xcode project settings |
-| DESIGN | — | S-02, S-06, S-07, S-58 | The README and its real board picture | Visual design; Markdown and HTML; S-58 runs one command. **No deep Swift needed** |
-| INTERFACE | S-45, S-51, S-56, S-66, S-96 | S-03, S-04, S-05, S-15, S-32, S-35, S-36, S-39, S-47 | The capture tool, palette, type and motion, and the Config, Board, Sessions, Decision log, menu bar, run control, Inbox and Metrics views; each queued item's journey on its card (S-96) | SwiftUI and an eye for detail; each slice ends in its capture pairs |
-| ACCOUNTS | S-57, S-89 | S-33, S-38, S-71 | The Accounts view: one card per account, the hand-off between cards, rules set from the card, the remote CI card | SwiftUI; each slice ends in its capture pairs |
-| CONFIG | — | S-14 | Config rendering, canaries and the source watcher | Swift, file events and `git` |
-| AGENTS | S-85, S-86 | S-11, S-12, S-13, S-16, S-17, S-19, S-20, S-21, S-22 | The two CLI adapters, worktrees, snapshots, capture on exit, hand-off; clearing worktrees, and settling what a crashed agent left | Swift concurrency, processes, `git` |
-| SAFETY | S-81 | S-18, S-23, S-24, S-25 | Clean stop, runaway rules, the environment allowlist; the Settings section for the runaway rules | Swift, processes and signals |
-| LEDGER | — | S-27, S-28, S-29, S-30 | The usage ledger: cooldown, reserve and pacing, capacity profiles, resets | Swift; testing with a manual clock |
-| DISPATCH | S-80, S-49, S-75, S-76 | S-34, S-37 | The work source, starting an item on an account, choosing the account, sizing, decision inputs, replay; each repository's checkout | Swift; careful state handling |
-| LOOP | B-02, S-48, S-82, S-43, S-44, S-46, S-94, S-95, S-97 | S-26, S-31, S-40, S-41, S-50, S-42 | Outcomes, the unattended run, tiers (S-48 right after S-42 on the critical path), stop conditions, gate and digests, two workers, resume policy; one worker type for the run loop and hand dispatch (S-82); following a queued item through Lockkeeper's status file, its Settings, and sending a rejection back to a worker (S-94, S-95, S-97) | Swift; careful state handling; testing with a manual clock |
-| REPORTING | S-52, S-53, S-54, S-90 | — | Answering from the inbox, notifications, the morning summary | Swift; `UserNotifications` |
-| METRICS | S-55, S-91 | — | Per-account metrics over 7 and 30 days, split by config commit; the live figures and improvement verdicts | Swift; SQLite queries |
-| IMPROVE | S-60, S-61, S-62, S-63, S-64, S-65, S-67, S-72, S-73, S-74 | — | Continuous improvement, following a pull request to its merge, held results | Swift; careful state handling |
-| FORGE | S-68, S-70, S-92 | S-69 | Remote CI, and bringing a stalled pull request up to date; following landings between runs | Swift; a JSON command contract |
+| [FOUNDATION](docs/lanes/FOUNDATION.md) | — | — | — | — |
+| [DESIGN](docs/lanes/DESIGN.md) | — | — | — | — |
+| [INTERFACE](docs/lanes/INTERFACE.md) | — | — | — | — |
+| [ACCOUNTS](docs/lanes/ACCOUNTS.md) | — | — | — | — |
+| [CONFIG](docs/lanes/CONFIG.md) | — | — | — | — |
+| [AGENTS](docs/lanes/AGENTS.md) | — | — | — | — |
+| [SAFETY](docs/lanes/SAFETY.md) | — | — | — | — |
+| [LEDGER](docs/lanes/LEDGER.md) | — | — | — | — |
+| [DISPATCH](docs/lanes/DISPATCH.md) | — | — | — | — |
+| [LOOP](docs/lanes/LOOP.md) | — | — | — | — |
+| [REPORTING](docs/lanes/REPORTING.md) | — | — | — | — |
+| [METRICS](docs/lanes/METRICS.md) | — | — | — | — |
+| [IMPROVE](docs/lanes/IMPROVE.md) | — | — | — | — |
+| [FORGE](docs/lanes/FORGE.md) | — | — | — | — |
 
 Landed slices keep the lane their row recorded. Each item is built in its own branch.
 
@@ -251,12 +253,12 @@ buildable row in that case, since S-59 has landed.
 
 | Lane | Pending | Responsibility | Skills a contributor needs |
 |---|---|---|---|
-| REMOTE-HOST | S-98, S-104, S-105 | Host listener, authentication, endpoint contract and scoped actions through the Studio engine | Swift concurrency, Network and Security frameworks, fixture service integration |
-| REMOTE-MAC | S-99 | Existing Mac window and Board presentation of the remote queue, including fresh and stale states | SwiftUI, existing Mac captures and XPC regression checks |
-| REMOTE-IPAD | S-100 | Native iPad target and scheme, shared Board presentation, iPad navigation and build check | Xcode targets, SwiftUI on iPad and app testing |
-| REMOTE-BOARD | S-101 | Board's recent outcomes from existing Studio landing state | SwiftUI, fixture landing tests |
-| REMOTE-SESSIONS | S-102 | Shared Sessions presentation and the typed remote session projection | SwiftUI, session fixtures and platform adapters |
-| REMOTE-ACCOUNTS | S-103 | Shared Accounts presentation and the typed remote account projection | SwiftUI, usage fixtures and localization |
+| [REMOTE-HOST](docs/lanes/REMOTE-HOST.md) | — | — | — |
+| [REMOTE-MAC](docs/lanes/REMOTE-MAC.md) | — | — | — |
+| [REMOTE-IPAD](docs/lanes/REMOTE-IPAD.md) | — | — | — |
+| [REMOTE-BOARD](docs/lanes/REMOTE-BOARD.md) | — | — | — |
+| [REMOTE-SESSIONS](docs/lanes/REMOTE-SESSIONS.md) | — | — | — |
+| [REMOTE-ACCOUNTS](docs/lanes/REMOTE-ACCOUNTS.md) | — | — | — |
 
 S-98 opens S-99, which opens S-100. After S-100, S-101, S-102 and S-103 can run
 side by side as their live-state dependencies land. S-104 follows S-103. S-105

@@ -47,6 +47,8 @@ public final class MenuBarModel {
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
+    /// Settings → Usage: where each account's usage figures are read from (S-78).
+    public private(set) var usageSettings = UsageSettings()
     /// Settings → Runaway detection, with each account's limits as last read (S-81).
     public private(set) var runawaySettings = RunawaySettings()
     /// Why the runaway settings as typed were not stored; empty once a value in range is stored.
@@ -55,10 +57,15 @@ public final class MenuBarModel {
     public private(set) var checkouts: [Checkout] = []
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
     public private(set) var checkoutRefusals: [String: String] = [:]
+    public private(set) var improvementSettings = ImprovementSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
     public let window: MainWindowModel
+
+    /// Each account's usage windows as the agent's ledger last read them (S-78), for the menu's
+    /// at-a-glance lines: the window's live snapshot, read again by `reload()`.
+    public var ledger: LedgerState { window.snapshot.ledger }
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
@@ -107,13 +114,16 @@ public final class MenuBarModel {
         return model
     }
 
-    /// Reads the service's accounts and settings.
+    /// Reads the service's accounts and settings, and the live snapshot the menu's usage lines
+    /// come from (S-78).
     public func reload() async {
         do {
             apply(try await client.state(), settings: true)
         } catch {
             service = .unavailable(String(describing: error))
+            return
         }
+        await window.reload()
     }
 
     public func setPaused(_ paused: Bool, for provider: Provider) async {
@@ -145,9 +155,11 @@ public final class MenuBarModel {
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
+            usageSettings = answer.usageSettings
             runawaySettings = answer.runawaySettings
             runawayRefusals = []
             checkouts = answer.checkouts
+            improvementSettings = answer.improvementSettings
         }
     }
 
@@ -267,6 +279,13 @@ public final class MenuBarModel {
         return write(.setHeldSettings(settings)) {}
     }
 
+    /// Takes Settings → Usage at once, then stores it (S-78).
+    @discardableResult
+    public func setUsageSettings(_ settings: UsageSettings) -> Task<Void, Never> {
+        usageSettings = settings
+        return write(.setUsageSettings(settings)) {}
+    }
+
     /// Takes Settings → Runaway detection at once, then stores it (S-81). A value out of range is
     /// kept as typed, with the reasons in `runawayRefusals`, and not sent. The service ignores the
     /// account limits it carries, so each account card keeps what it set.
@@ -300,6 +319,13 @@ public final class MenuBarModel {
         }
         lastWrite = task
         return task
+    }
+
+    /// Takes Settings → Improvements at once, then stores them (S-60).
+    @discardableResult
+    public func setImprovementSettings(_ settings: ImprovementSettings) -> Task<Void, Never> {
+        improvementSettings = settings
+        return write(.setImprovementSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

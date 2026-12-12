@@ -23,6 +23,7 @@ public struct SettingsView: View {
             RunSettingsSection(settings: binding(\.stopSettings) { _ = model.setStopSettings($0) }) // S-18
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { _ = model.setEnvironmentSettings($0) }) // S-25
             RemoteCISettingsSection(settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) }) // S-69
+            UsageSettingsSection(settings: binding(\.usageSettings) { _ = model.setUsageSettings($0) }) // S-78
             AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
             PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
@@ -32,6 +33,7 @@ public struct SettingsView: View {
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
             RunawaySettingsSection(settings: binding(\.runawaySettings) { _ = model.setRunawaySettings($0) }, refusals: model.runawayRefusals) // S-81
             CheckoutSettingsSection(rows: model.checkouts, refusals: model.checkoutRefusals) { _ = model.setCheckout(repository: $0, folder: $1) } // S-80
+            ImprovementSettingsSection(settings: binding(\.improvementSettings) { _ = model.setImprovementSettings($0) }) // S-60
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)

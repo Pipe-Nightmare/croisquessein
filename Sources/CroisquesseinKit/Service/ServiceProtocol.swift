@@ -54,6 +54,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setResumeSettings(ResumeSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
+    /// Settings → Usage: Claude Code's status file and Codex's sessions folder (S-78).
+    case setUsageSettings(UsageSettings)
+    /// Settings → Improvements: the factor a figure must exceed its median by to be flagged (S-60).
+    case setImprovementSettings(ImprovementSettings)
     /// Settings → Runaway detection: the lease status command and the three thresholds (S-81).
     /// Each account's limits in it are ignored and kept as stored; a value out of range is refused.
     case setRunawaySettings(RunawaySettings)
@@ -115,10 +119,14 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var resumeSettings: ResumeSettings
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
+    /// Settings → Usage (S-78).
+    public var usageSettings: UsageSettings
     /// Settings → Runaway detection, with each account's limits as stored (S-81).
     public var runawaySettings: RunawaySettings
     /// Settings → Checkouts (S-80): every stored row, then each repository the live queue names with none.
     public var checkouts: [Checkout]
+    /// Settings → Improvements (S-60).
+    public var improvementSettings: ImprovementSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -130,7 +138,9 @@ public struct ServiceState: Codable, Equatable, Sendable {
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(),
-        heldSettings: HeldSettings = HeldSettings(), runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = []
+        heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
+        runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
+        improvementSettings: ImprovementSettings = ImprovementSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -152,8 +162,10 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.heldSettings = heldSettings
+        self.usageSettings = usageSettings
         self.runawaySettings = runawaySettings
         self.checkouts = checkouts
+        self.improvementSettings = improvementSettings
     }
 }
 

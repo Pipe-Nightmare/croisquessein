@@ -6,18 +6,29 @@ import Foundation
 /// The queue is read when the service starts, when Settings → Work source changes, and every
 /// `queueInterval` after, while a command is set. A read runs on its own task, so a snapshot never waits on a queue
 /// command: it carries the last good rows, and a failing command's error beside them.
+///
+/// It also owns the usage ledger (S-26 to S-30) and the remote CI queue (S-69), since S-78. The ledger
+/// opens over the service's store with Settings → Usage's sources and is read at start, on every
+/// Settings → Usage write, and whenever `tick()` finds `ledgerInterval` has passed since its last read;
+/// the run service ticks on its heartbeat. `RemoteCI.run()` keeps its own interval while a command is
+/// set. Each keeps its last good answer on a failure, and the snapshot carries what each holds.
 public actor LiveState {
     /// How often the queue is read again while nothing else asks.
     public static let queueInterval: Duration = .seconds(300)
 
+    /// How often the usage ledger reads its sources again (S-78).
+    public static let ledgerInterval: Duration = .seconds(60)
+
     /// The snapshot's properties `snapshot(accounts:config:decisions:)` fills.
-    public static let filled: Set<String> = ["version", "accounts", "queue", "now", "config", "decisions"]
+    public static let filled: Set<String> = [
+        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI",
+    ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "ledger": "S-78", "remoteCI": "S-78", "sessions": "S-84", "rules": "S-89", "metrics": "S-91",
+        "sessions": "S-84", "rules": "S-89", "metrics": "S-91",
     ]
 
     private let runner: any ProcessRunner
@@ -31,7 +42,21 @@ public actor LiveState {
     private var started = false
     private var reading: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
-
+    /// The usage ledger, once `updateUsage(_:store:)` has opened it over the store.
+    private var ledger: Ledger?
+    private var store: Store?
+    private var usage = UsageSettings()
+    /// Counts usage settings changes, so a ledger opened or read for older settings is dropped.
+    private var usageGeneration = 0
+    private var ledgerReading: Task<Void, Never>?
+    private var ledgerReadAt: Date?
+    /// Why the ledger could not be opened over the store, or nil.
+    public private(set) var ledgerFailure: String?
+    private let remoteCI: RemoteCI
+    private var remoteCISettings = RemoteCISettings()
+    private var remoteCIRunning: Task<Void, Never>?
+    /// The read a started loop begins with, so `settled()` can wait for it.
+    private var remoteCIFirstRead: Task<RemoteCIState, Never>?
     public init(
         settings: WorkSourceSettings = WorkSourceSettings(), runner: any ProcessRunner = SystemProcessRunner(),
         clock: any CroisquesseinClock = SystemClock(), home: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -43,6 +68,7 @@ public actor LiveState {
         let source = WorkSource(settings: settings, runner: runner, clock: clock, home: home)
         self.source = source
         queue = Self.unread(settings)
+        remoteCI = RemoteCI(settings: RemoteCISettings(), runner: runner, clock: clock, home: home)
     }
 
     /// Reads the queue now and every `queueInterval` after, once.
@@ -50,6 +76,8 @@ public actor LiveState {
         guard !started else { return }
         started = true
         resume()
+        runRemoteCI()
+        readLedger(force: true)
     }
 
     /// Stops reading; a read in flight is cancelled, which ends its command.
@@ -60,6 +88,106 @@ public actor LiveState {
         generation += 1 // what the cancelled read answers is not a reading of the queue
         reading?.cancel()
         reading = nil
+        remoteCIFirstRead?.cancel()
+        remoteCIFirstRead = nil
+        remoteCIRunning?.cancel()
+        remoteCIRunning = nil
+        usageGeneration += 1
+        ledgerReading?.cancel()
+        ledgerReading = nil
+    }
+
+    /// Takes Settings → Usage. The first call, and any with changed sources, opens the usage ledger
+    /// over `store` afresh, starting from what the store holds: each account's newest reported
+    /// snapshot and any cooldown. The same sources set again are read again at once, keeping the
+    /// figures until the answer. Once started, the sources are read straight away.
+    public func updateUsage(_ settings: UsageSettings, store: Store) async {
+        let reopen = settings != usage || ledger == nil || self.store !== store
+        self.store = store
+        usage = settings
+        guard reopen else {
+            if started { readLedger(force: true) }
+            return
+        }
+        usageGeneration += 1
+        ledgerReading?.cancel()
+        ledgerReading = nil
+        ledgerReadAt = nil
+        let generation = usageGeneration
+        let sources = settings.sources(home: home, clock: clock)
+        let opened: Ledger?
+        let failure: String?
+        do {
+            opened = try await Ledger(store: store, sources: sources, clock: clock)
+            failure = nil
+        } catch {
+            opened = nil
+            failure = String(describing: error)
+        }
+        guard generation == usageGeneration else { return } // newer settings arrived meanwhile
+        ledger = opened
+        ledgerFailure = failure
+        if started { readLedger(force: true) }
+    }
+
+    /// The run service's heartbeat: reads the ledger again once `ledgerInterval` has passed since
+    /// its last read. The read runs on its own task, so the heartbeat never waits on it.
+    public func tick() {
+        guard started else { return }
+        readLedger()
+    }
+
+    /// Takes Settings → Remote CI. A changed command drops its old reading and, once started, is
+    /// read at once; with no command nothing waits on the clock and every runner kind reads "no data".
+    public func updateRemoteCI(_ settings: RemoteCISettings) async {
+        remoteCISettings = settings
+        await remoteCI.update(settings)
+        remoteCIFirstRead?.cancel()
+        remoteCIFirstRead = nil
+        remoteCIRunning?.cancel()
+        remoteCIRunning = nil
+        if started { runRemoteCI() }
+    }
+
+    /// The ledger's state as last read, or every window "no data" while no ledger is open.
+    public var ledgerState: LedgerState {
+        get async { await ledger?.state ?? LedgerState() }
+    }
+
+    /// The remote CI queue as last read.
+    public var remoteCIState: RemoteCIState {
+        get async { await remoteCI.state }
+    }
+
+    /// Runs the remote CI read loop while a command is set, starting with any read now due.
+    private func runRemoteCI() {
+        guard remoteCIRunning == nil, remoteCISettings.isSet else { return }
+        let remoteCI = remoteCI
+        let first = Task { await remoteCI.readIfDue() }
+        remoteCIFirstRead = first
+        remoteCIRunning = Task {
+            _ = await first.value
+            await remoteCI.run()
+        }
+    }
+
+    /// Starts a ledger read unless one is in flight or, without `force`, the last read is younger
+    /// than `ledgerInterval`.
+    private func readLedger(force: Bool = false) {
+        guard let ledger, ledgerReading == nil else { return }
+        let now = clock.now
+        if !force, let last = ledgerReadAt, now < last.addingTimeInterval(Self.ledgerInterval.timeInterval) { return }
+        ledgerReadAt = now
+        let generation = usageGeneration
+        ledgerReading = Task { [weak self] in
+            await ledger.refresh()
+            await self?.tookLedger(generation: generation)
+        }
+    }
+
+    private func tookLedger(generation: Int) {
+        guard generation == usageGeneration else { return }
+        ledgerReading = nil
     }
 
     /// Takes Settings → Work source. A changed command starts from a fresh work source, so its
@@ -88,12 +216,23 @@ public actor LiveState {
     /// Waits for the read in flight, if any, to answer. Tests use it; nothing else needs to.
     public func settled() async {
         await reading?.value
+        await ledgerReading?.value
+        _ = await remoteCIFirstRead?.value
     }
 
-    /// The window's snapshot: the given store state, the last good queue, and the clock's now.
-    /// It never waits on a queue command.
-    public func snapshot(accounts: AccountsState, config: ConfigState, decisions: DecisionsState) -> CroisquesseinSnapshot {
-        CroisquesseinSnapshot(accounts: accounts, queue: queue, now: clock.now, config: config, decisions: decisions)
+    /// The window's snapshot: the given store state, the last good queue, the ledger's and the
+    /// remote CI queue's last answers (S-78), and the clock's now. It never waits on a queue or CI
+    /// command, or on a usage source.
+    public func snapshot(
+        accounts: AccountsState, config: ConfigState, decisions: DecisionsState
+    ) async -> CroisquesseinSnapshot {
+        let now = clock.now
+        let queue = queue
+        let ledger = await ledgerState
+        let remoteCI = await remoteCIState
+        return CroisquesseinSnapshot(
+            accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
+            decisions: decisions)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

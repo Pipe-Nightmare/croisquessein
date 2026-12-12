@@ -12,7 +12,9 @@ build or run time. The built app still runs on macOS 14: Xcode generates its old
 ./test/run.sh
 ```
 
-It is the same command CI runs on every pull request and every push to `master`. In order:
+It is the same command CI runs on every pull request, and on `master` once a day (03:17 UTC) and
+when the workflow is run by hand. A push to `master` runs nothing: the pull request it came from
+already passed. In order:
 
 1. **Planning checks** (`test/check_planning.py`): every relative link in the Markdown
    resolves, every slice named in `LANES.md` exists in `SLICES.md`, and every feature in
