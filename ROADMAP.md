@@ -9,6 +9,8 @@ roadmap:
 
 # Croisquessein — Roadmap
 
+Progress below records the state at the tracker layout change. Run the canonical roadmap check with `--render` for current progress.
+
 [SPEC.md](SPEC.md) wins. There is no committed delivery date. Agents close slices when their checks pass
 ([D-25](DECISIONS.md)) and close each roadmap feature as soon as its required slices land ([D-34](DECISIONS.md));
 real-use feedback is filed as new issues or slices.
