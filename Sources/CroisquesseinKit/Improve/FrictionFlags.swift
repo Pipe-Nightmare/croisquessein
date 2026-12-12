@@ -21,6 +21,8 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     public var filingCommand: String
     public var muteDays: Int
     public var turnsPerMilestone: Int
+    public var effectItems: Int
+    public var effectMarginPercent: Int
 
     public static let milestoneTurnRange = 0...1
     public static let defaultTurnsPerMilestone = 1
@@ -31,7 +33,7 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
         refusedPush: RefusedPushSettings = RefusedPushSettings(),
         noteSightings: Int = 3, sightingWindowDays: Int = 30, consecutiveFlagItems: Int = 3,
         filingCommand: String = "", muteDays: Int = 30,
-        turnsPerMilestone: Int = Self.defaultTurnsPerMilestone
+        turnsPerMilestone: Int = Self.defaultTurnsPerMilestone, effectItems: Int = 10, effectMarginPercent: Int = 10
     ) {
         self.flagFactor = flagFactor
         self.receiptNotes = receiptNotes
@@ -42,11 +44,13 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
         self.filingCommand = filingCommand
         self.muteDays = max(1, muteDays)
         self.turnsPerMilestone = max(0, min(1, turnsPerMilestone))
+        self.effectItems = max(1, effectItems)
+        self.effectMarginPercent = min(max(0, effectMarginPercent), 100)
     }
 
     private enum CodingKeys: String, CodingKey {
         case flagFactor, receiptNotes, refusedPush, noteSightings, sightingWindowDays, consecutiveFlagItems
-        case filingCommand, muteDays, turnsPerMilestone
+        case filingCommand, muteDays, turnsPerMilestone, effectItems, effectMarginPercent
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
@@ -64,7 +68,9 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
             filingCommand: container.decodeIfPresent(String.self, forKey: .filingCommand) ?? "",
             muteDays: container.decodeIfPresent(Int.self, forKey: .muteDays) ?? 30,
             turnsPerMilestone: container.decodeIfPresent(Int.self, forKey: .turnsPerMilestone)
-                ?? Self.defaultTurnsPerMilestone)
+                ?? Self.defaultTurnsPerMilestone,
+            effectItems: container.decodeIfPresent(Int.self, forKey: .effectItems) ?? 10,
+            effectMarginPercent: container.decodeIfPresent(Int.self, forKey: .effectMarginPercent) ?? 10)
     }
 }
 

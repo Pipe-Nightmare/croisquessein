@@ -34,6 +34,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var rules: AccountRulesState
     /// Each account's figures over 7 and 30 days, split by config commit (S-55). Absent: none worked out.
     public var metrics: MetricsState
+    /// Effect checks for accepted improvements. Absent before the live metrics producer supplies them.
+    public var improvements: ImprovementState?
     /// The gate or digest the window shows. S-88 connects this to the agent’s run.
     public var runCheckpoint: RunCheckpoint?
     /// Current requests for human attention (S-51). Absent: an empty inbox.
@@ -50,7 +52,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil,
-        journeys: [String: JourneyState]? = nil
+        journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -67,6 +69,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.inbox = inbox
         self.runControl = runControl
         self.journeys = journeys
+        self.improvements = improvements
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -85,6 +88,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case inbox
         case runControl
         case journeys
+        case improvements
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -107,6 +111,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         inbox = try container.decodeIfPresent(InboxState.self, forKey: .inbox) ?? InboxState()
         runControl = try container.decodeIfPresent(RunControlState.self, forKey: .runControl)
         journeys = try container.decodeIfPresent([String: JourneyState].self, forKey: .journeys)
+        improvements = try container.decodeIfPresent(ImprovementState.self, forKey: .improvements)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -126,6 +131,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         if !inbox.entries.isEmpty { try container.encode(inbox, forKey: .inbox) }
         try container.encodeIfPresent(runControl, forKey: .runControl)
         try container.encodeIfPresent(journeys, forKey: .journeys)
+        try container.encodeIfPresent(improvements, forKey: .improvements)
     }
 
     /// The state before any work source is set: nothing to show yet.

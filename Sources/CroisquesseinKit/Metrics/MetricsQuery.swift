@@ -25,37 +25,7 @@ public struct MetricsQuery: Sendable {
 
     /// The stored records the figures are worked out from.
     public func records() async throws -> MetricsRecords {
-        let stored = try await store.sessions()
-        var records = MetricsRecords()
-        records.sessions = stored.map { session in
-            MetricsRecords.Session(
-                item: session.item, account: session.account, startedAt: session.startedAt, endedAt: session.endedAt,
-                tokens: session.tokens.total, commit: Self.commitName(session.configCommit),
-                runaway: session.runaway != nil)
-        }
-        var items: [String] = []
-        for session in stored where !items.contains(session.item) { items.append(session.item) }
-        for item in items {
-            for action in try await store.outcomes(item: item) where action.step == .closed {
-                records.closes.append(.init(item: item, at: action.at))
-            }
-            for handoff in try await store.handoffs(item: item) {
-                records.handoffs.append(.init(item: item, at: handoff.createdAt, account: handoff.from))
-            }
-            for decision in try await store.decisions(item: item) where decision.kind == .dispatch {
-                records.dispatches.append(.init(item: item, at: decision.at, tier: decision.inputs?.item.tier))
-            }
-        }
-        records.escalations = Self.escalations(try await store.allTierFailures())
-        for account in Provider.allCases {
-            for snapshot in try await store.usageHistory(for: account, sources: [.inferred]) {
-                for window in snapshot.windows where window.usedPercent >= 100 {
-                    guard let until = window.resetsAt, until > snapshot.observedAt else { continue }
-                    records.cooldowns.append(.init(account: account, since: snapshot.observedAt, until: until))
-                }
-            }
-        }
-        return records
+        try await store.metricsRecords()
     }
 
     /// The name a session's commit is split under: its sha, with ` (dirty)`, or `no commit`.
@@ -85,9 +55,44 @@ public struct MetricsQuery: Sendable {
     }
 }
 
-// MARK: - Store
-
 extension Store {
+    /// A consistent read that can also participate in the transaction that accepts an improvement.
+    func metricsRecords() throws -> MetricsRecords {
+        let stored = try sessions()
+        var records = MetricsRecords()
+        records.sessions = stored.map { session in
+            MetricsRecords.Session(
+                item: session.item, account: session.account, startedAt: session.startedAt, endedAt: session.endedAt,
+                tokens: session.tokens.total, commit: MetricsQuery.commitName(session.configCommit),
+                runaway: session.runaway != nil, sourceSHA: session.configCommit?.sha,
+                diffstat: session.diffstat, failedOrCrashed: session.exit.name == "failed" || session.exit.name == "crashed",
+                leaseHeldSeconds: session.leaseHeldSeconds)
+        }
+        var items: [String] = []
+        for session in stored where !items.contains(session.item) { items.append(session.item) }
+        for item in items {
+            for action in try outcomes(item: item) where action.step == .closed {
+                records.closes.append(.init(item: item, at: action.at))
+            }
+            for handoff in try handoffs(item: item) {
+                records.handoffs.append(.init(item: item, at: handoff.createdAt, account: handoff.from))
+            }
+            for decision in try decisions(item: item) where decision.kind == .dispatch {
+                records.dispatches.append(.init(item: item, at: decision.at, tier: decision.inputs?.item.tier))
+            }
+        }
+        records.escalations = MetricsQuery.escalations(try allTierFailures())
+        for account in Provider.allCases {
+            for snapshot in try usageHistory(for: account, sources: [.inferred]) {
+                for window in snapshot.windows where window.usedPercent >= 100 {
+                    guard let until = window.resetsAt, until > snapshot.observedAt else { continue }
+                    records.cooldowns.append(.init(account: account, since: snapshot.observedAt, until: until))
+                }
+            }
+        }
+        return records
+    }
+
     /// Every tier failure (S-48) in every repository, oldest first.
     func allTierFailures() throws -> [(item: String, tier: Int, at: Date)] {
         try open().query("SELECT item, tier, at FROM tier_failures ORDER BY at, id").compactMap { row in

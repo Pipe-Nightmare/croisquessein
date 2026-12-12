@@ -15,10 +15,15 @@ public struct MetricsRecords: Equatable, Sendable {
         public var commit: String
         /// Whether a runaway rule stopped it.
         public var runaway: Bool
+        var sourceSHA: String?
+        var diffstat: String
+        var failedOrCrashed: Bool
+        var leaseHeldSeconds: Double?
 
         public init(
             item: String, account: Provider, startedAt: Date, endedAt: Date, tokens: Int, commit: String,
-            runaway: Bool = false
+            runaway: Bool = false, sourceSHA: String? = nil, diffstat: String = "",
+            failedOrCrashed: Bool = false, leaseHeldSeconds: Double? = nil
         ) {
             self.item = item
             self.account = account
@@ -27,6 +32,10 @@ public struct MetricsRecords: Equatable, Sendable {
             self.tokens = tokens
             self.commit = commit
             self.runaway = runaway
+            self.sourceSHA = sourceSHA
+            self.diffstat = diffstat
+            self.failedOrCrashed = failedOrCrashed
+            self.leaseHeldSeconds = leaseHeldSeconds
         }
     }
 
@@ -139,9 +148,16 @@ public struct Metrics: Sendable {
 
     /// `account`'s figures from `start`, for its sessions under `commit`, or all of them when nil.
     public func figures(_ account: Provider, from start: Date, commit: String?) -> MetricsFigures {
+        figures(account: account, from: start, commit: commit)
+    }
+
+    func figures(
+        account: Provider? = nil, from start: Date, commit: String? = nil, startedAtOrAfter: Date? = nil
+    ) -> MetricsFigures {
         func here(_ session: MetricsRecords.Session?) -> Bool {
             guard let session else { return false }
-            return session.account == account && (commit == nil || session.commit == commit)
+            return (account == nil || session.account == account) && (commit == nil || session.commit == commit)
+                && (startedAtOrAfter.map { session.startedAt >= $0 } ?? true)
         }
         let sessions = records.sessions.filter { here($0) && within($0.endedAt, from: start) }
         let items = Set(sessions.map(\.item))
@@ -171,7 +187,7 @@ public struct Metrics: Sendable {
         func itemsFollowing(_ events: [MetricsRecords.Event]) -> Int {
             Set(events.filter { within($0.at, from: start) && here(following($0)) }.map(\.item)).count
         }
-        let handoffs = records.handoffs.filter { $0.account == nil || $0.account == account }
+        let handoffs = records.handoffs.filter { account == nil || $0.account == nil || $0.account == account }
         let tokens = sessions.reduce(0) { $0 + $1.tokens }
 
         var cooling: [(Date, Date)] = []
