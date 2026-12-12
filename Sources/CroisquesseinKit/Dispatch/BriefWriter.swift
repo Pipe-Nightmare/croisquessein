@@ -94,27 +94,32 @@ public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
 
 /// Writes an item's worker brief (SPEC.md, Work model → Unattended dispatch): its class's prompt
 /// template filled with the item, then the previous receipt's traps for the same repository,
-/// unedited (S-21 keeps them), then the held instruction (S-73). Croisquessein writes every word;
-/// nothing here asks a model.
+/// unedited (S-21 keeps them), the held instruction (S-73), and the improvement instruction (S-61).
 public struct BriefWriter: Sendable {
     public let settings: PromptSettings
     /// Settings → Held results: the instruction to commit a tracker-only change and stop with
     /// outcome held (S-73). Empty adds nothing.
     public let held: HeldSettings
 
-    public init(settings: PromptSettings, held: HeldSettings = HeldSettings(instruction: "")) {
+    public let improvementNotes: ImprovementNoteSettings
+
+    public init(
+        settings: PromptSettings, held: HeldSettings = HeldSettings(instruction: ""),
+        improvementNotes: ImprovementNoteSettings = ImprovementNoteSettings()
+    ) {
         self.settings = settings
         self.held = held
+        self.improvementNotes = improvementNotes
     }
 
     /// The brief for `item`: its class's template with every placeholder filled, then, when
     /// `traps` holds any, a blank line and the traps exactly as the receipt had them, then, when
-    /// the held instruction is set, a blank line and the instruction. A class with no template is
-    /// refused, never guessed.
+    /// set, the held and improvement instructions, each preceded by a blank line. A class with
+    /// no template is refused.
     public func brief(for item: QueueItem, traps: String) throws(BriefRefusal) -> String {
         guard let template = settings.template(for: item.itemClass) else { throw .noTemplate(item.itemClass) }
         var brief = Self.fill(template, with: item)
-        for part in [traps, held.briefInstruction ?? ""] where !part.isEmpty {
+        for part in [traps, held.briefInstruction ?? "", improvementNotes.briefInstruction] where !part.isEmpty {
             brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part
         }
         return brief
@@ -123,12 +128,15 @@ public struct BriefWriter: Sendable {
     /// `template` with each placeholder replaced by `item`'s field, in one pass, so a field whose
     /// text looks like a placeholder is never filled again.
     static func fill(_ template: String, with item: QueueItem) -> String {
-        let values: [String: String] = [
+        fill(template, values: [
             "{id}": item.id, "{title}": item.title, "{repository}": item.repository,
             "{class}": item.itemClass.settingName, "{version}": item.version, "{lane}": item.lane,
             "{tier}": item.tier.description, "{landing}": item.landing, "{brief}": item.brief ?? "",
             "{skill}": item.skill ?? "",
-        ]
+        ])
+    }
+
+    static func fill(_ template: String, values: [String: String]) -> String {
         var result = ""
         var rest = template[...]
         while let open = rest.firstIndex(of: "{") {

@@ -2,9 +2,8 @@ import CroisquesseinKit
 import Foundation
 import SwiftUI
 
-/// Settings → Improvements (S-60): the flag factor. A session's tokens, tool calls, duration or
-/// lease time strictly over this many times the median of its class and tier is a flag. It edits
-/// an `ImprovementSettings` value and stores nothing itself; `SettingsView` binds it to the store.
+/// Settings → Improvements: the flag factor and the worker receipt format. The section edits an
+/// `ImprovementSettings` value; `SettingsView` binds it to the store.
 public struct ImprovementSettingsSection: View {
     @Binding private var settings: ImprovementSettings
 
@@ -18,7 +17,19 @@ public struct ImprovementSettingsSection: View {
         public static let titleKey = "improvementSettings.title"
         public static let factorKey = "improvementSettings.factor"
         public static let footerKey = "improvementSettings.footer"
-        public static let keys = [titleKey, factorKey, footerKey]
+        public static let instructionKey = "improvementSettings.instruction"
+        public static let limitKey = "improvementSettings.noteLimit"
+        public static let headingKey = "improvementSettings.heading"
+        public static let categoryKey = "improvementSettings.category"
+        public static let observationKey = "improvementSettings.observation"
+        public static let evidenceKey = "improvementSettings.evidence"
+        public static let proposalKey = "improvementSettings.proposal"
+        public static let targetKey = "improvementSettings.target"
+        public static let placeholderHelpKey = "improvementSettings.placeholderHelp"
+        public static let keys = [
+            titleKey, factorKey, footerKey, instructionKey, limitKey, headingKey, categoryKey, observationKey,
+            evidenceKey, proposalKey, targetKey, placeholderHelpKey,
+        ]
 
         /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
         public static func string(_ key: String, bundle: Bundle? = nil) -> String {
@@ -36,10 +47,35 @@ public struct ImprovementSettingsSection: View {
             Stepper(value: $settings.flagFactor, in: ImprovementSettings.flagFactorRange, step: 0.5) {
                 LabeledContent(Strings.string(Strings.factorKey), value: Self.factorText(settings.flagFactor))
             }
+            Text(Strings.string(Strings.footerKey))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Strings.string(Strings.instructionKey))
+                    .accessibilityHidden(true)
+                TextField(
+                    Strings.string(Strings.instructionKey), text: $settings.receiptNotes.instruction, axis: .vertical
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3...7)
+                Text(Strings.string(Strings.placeholderHelpKey))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Stepper(value: $settings.receiptNotes.limit, in: 0...Int.max) {
+                LabeledContent(
+                    Strings.string(Strings.limitKey), value: settings.receiptNotes.limit.formatted())
+            }
+            TextField(Strings.string(Strings.headingKey), text: $settings.receiptNotes.heading)
+            TextField(Strings.string(Strings.categoryKey), text: $settings.receiptNotes.category)
+            TextField(Strings.string(Strings.observationKey), text: $settings.receiptNotes.observation)
+            TextField(Strings.string(Strings.evidenceKey), text: $settings.receiptNotes.evidence)
+            TextField(Strings.string(Strings.proposalKey), text: $settings.receiptNotes.proposal)
+            TextField(Strings.string(Strings.targetKey), text: $settings.receiptNotes.target)
         } header: {
             Text(Strings.string(Strings.titleKey))
-        } footer: {
-            Text(Strings.string(Strings.footerKey))
         }
     }
 }

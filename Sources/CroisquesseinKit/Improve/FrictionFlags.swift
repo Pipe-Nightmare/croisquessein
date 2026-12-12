@@ -1,7 +1,7 @@
 import Foundation
 
 /// Settings → Improvements (S-60): how far over its peers' median a session's figure must be to
-/// raise a flag.
+/// raise a flag, and how to ask for and read notes in its receipt.
 public struct ImprovementSettings: Codable, Equatable, Sendable {
     /// The `settings` key the value is stored under.
     public static let settingKey = "improve.settings"
@@ -13,18 +13,26 @@ public struct ImprovementSettings: Codable, Equatable, Sendable {
     /// A figure strictly over this many times its median is a flag.
     public var flagFactor: Double
 
-    public init(flagFactor: Double = ImprovementSettings.defaultFlagFactor) {
+    public var receiptNotes: ImprovementNoteSettings
+
+    public init(
+        flagFactor: Double = ImprovementSettings.defaultFlagFactor,
+        receiptNotes: ImprovementNoteSettings = ImprovementNoteSettings()
+    ) {
         self.flagFactor = flagFactor
+        self.receiptNotes = receiptNotes
     }
 
     private enum CodingKeys: String, CodingKey {
-        case flagFactor
+        case flagFactor, receiptNotes
     }
 
     /// A missing field reads its default, so a value stored before a field existed still decodes.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         flagFactor = try container.decodeIfPresent(Double.self, forKey: .flagFactor) ?? Self.defaultFlagFactor
+        receiptNotes = try container.decodeIfPresent(ImprovementNoteSettings.self, forKey: .receiptNotes)
+            ?? ImprovementNoteSettings()
     }
 }
 

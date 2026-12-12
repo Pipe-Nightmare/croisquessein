@@ -10,6 +10,12 @@ private let item = QueueItem(
     version: "v1.0.0", lane: "AGENTS", tier: .tier(1), landing: "origin/master", brief: "SLICES.md#s-14",
     skill: "do-slice")
 
+private var disabledNotes: ImprovementNoteSettings {
+    var settings = ImprovementNoteSettings()
+    settings.instruction = ""
+    return settings
+}
+
 private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in a trap is left as written."
 
 @Suite struct BriefWriterTests {
@@ -17,7 +23,7 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         let writer = BriefWriter(settings: PromptSettings(templates: [
             .slice: "Run /{skill} {id}: {title} ({tier}, {class}, {version}, {lane}) in {repository}; "
                 + "brief {brief}, landing {landing}. {unknown} stays.",
-        ]))
+        ]), improvementNotes: disabledNotes)
         #expect(try writer.brief(for: item, traps: "") == "Run /do-slice S-14: The watcher snapshots every few minutes "
             + "(tier 1, slice, v1.0.0, AGENTS) in example/alpha; brief SLICES.md#s-14, landing origin/master. "
             + "{unknown} stays.")
@@ -28,29 +34,62 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         odd.title = "Mentions {id}"
         odd.brief = nil
         odd.tier = .untiered
-        let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "{title} | {brief} | {tier} | {"]))
+        let writer = BriefWriter(
+            settings: PromptSettings(templates: [.slice: "{title} | {brief} | {tier} | {"]),
+            improvementNotes: disabledNotes)
         #expect(try writer.brief(for: odd, traps: "") == "Mentions {id} |  | untiered | {")
     }
 
     @Test func theBriefCarriesThePreviousTrapsVerbatimAfterTheTemplate() throws {
-        let writer = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}."]))
+        let writer = BriefWriter(
+            settings: PromptSettings(templates: [.slice: "Run /do-slice {id}."]), improvementNotes: disabledNotes)
         #expect(try writer.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
-        let ending = BriefWriter(settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.\n"]))
+        let ending = BriefWriter(
+            settings: PromptSettings(templates: [.slice: "Run /do-slice {id}.\n"]), improvementNotes: disabledNotes)
         #expect(try ending.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
     }
 
     @Test func theBriefEndsWithTheHeldInstructionAndAnEmptySettingAddsNothing() throws {
         let prompts = PromptSettings(templates: [.slice: "Run /do-slice {id}."])
-        let held = BriefWriter(settings: prompts, held: HeldSettings())
+        let held = BriefWriter(settings: prompts, held: HeldSettings(), improvementNotes: disabledNotes)
         #expect(try held.brief(for: item, traps: "") == "Run /do-slice S-14.\n\n" + HeldSettings.defaultInstruction)
         #expect(try held.brief(for: item, traps: traps)
             == "Run /do-slice S-14.\n\n" + traps + "\n\n" + HeldSettings.defaultInstruction)
-        let custom = BriefWriter(settings: prompts, held: HeldSettings(instruction: "  End with outcome held.\n"))
+        let custom = BriefWriter(
+            settings: prompts, held: HeldSettings(instruction: "  End with outcome held.\n"),
+            improvementNotes: disabledNotes)
         #expect(try custom.brief(for: item, traps: "") == "Run /do-slice S-14.\n\nEnd with outcome held.")
         for empty in ["", " \n "] {
-            let none = BriefWriter(settings: prompts, held: HeldSettings(instruction: empty))
+            let none = BriefWriter(
+                settings: prompts, held: HeldSettings(instruction: empty), improvementNotes: disabledNotes)
             #expect(try none.brief(for: item, traps: "") == "Run /do-slice S-14.")
             #expect(try none.brief(for: item, traps: traps) == "Run /do-slice S-14.\n\n" + traps)
+        }
+    }
+
+    @Test func theImprovementInstructionEndsTheBriefAfterTrapsAndHeldAndBlankAddsNothing() throws {
+        let prompts = PromptSettings(templates: [.slice: "Run {id}."])
+        let held = HeldSettings(instruction: "Held instruction.")
+        let writer = BriefWriter(settings: prompts, held: held)
+        let base = "Run S-14.\n\n" + traps + "\n\nHeld instruction."
+        let instruction = ImprovementNoteSettings().briefInstruction
+        #expect(try writer.brief(for: item, traps: traps) == base + "\n\n" + instruction)
+        #expect(instruction.split(whereSeparator: \.isWhitespace).count <= 120)
+        #expect(instruction.contains("at most 2 notes"))
+        for category in ImprovementCategory.allCases { #expect(instruction.contains(category.rawValue)) }
+
+        var custom = ImprovementNoteSettings()
+        custom.heading = "Feedback"
+        custom.evidence = "Proof"
+        custom.limit = 5
+        let configured = BriefWriter(settings: prompts, held: held, improvementNotes: custom)
+        let brief = try configured.brief(for: item, traps: traps)
+        #expect(brief.contains("`## Feedback`") && brief.contains("`Proof:`") && brief.contains("at most 5 notes"))
+
+        for empty in ["", " \n "] {
+            custom.instruction = empty
+            let silent = BriefWriter(settings: prompts, held: held, improvementNotes: custom)
+            #expect(try silent.brief(for: item, traps: traps) == base)
         }
     }
 

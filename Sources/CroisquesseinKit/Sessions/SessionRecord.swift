@@ -180,29 +180,40 @@ extension Store {
     public func recordSession(_ record: SessionRecord, sizingItem: QueueItem? = nil) throws -> Int64 {
         let connection = try open()
         let sizingItem = sizingItem.flatMap { $0.id == record.item ? $0 : nil }
-        try connection.query(
-            """
-            INSERT INTO sessions (
-                item, provider, started_at, ended_at, exit_class, input_tokens, output_tokens, cache_write_tokens,
-                cache_read_tokens, config_commit, folder, record, sizing_repository, sizing_tier, sizing_class)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                .text(record.item), .text(record.account.rawValue),
-                .integer(Int64(record.startedAt.timeIntervalSince1970.rounded(.down))),
-                .integer(Int64(record.endedAt.timeIntervalSince1970.rounded(.down))),
-                .text(record.exit.name), .integer(Int64(record.tokens.input)), .integer(Int64(record.tokens.output)),
-                .integer(Int64(record.tokens.cacheWrite)), .integer(Int64(record.tokens.cacheRead)),
-                record.configCommit.map { .text($0.sha) } ?? .null, record.folder.map { .text($0) } ?? .null,
-                .text(String(decoding: try record.encoded(), as: UTF8.self)),
-                sizingItem.map { .text($0.repository) } ?? .null,
-                sizingItem.map { .integer(Int64(AccountChooser.tier($0.tier))) } ?? .null,
-                sizingItem?.size.map { .text($0.rawValue) } ?? .null,
-            ])
-        guard case .integer(let id) = try connection.query("SELECT last_insert_rowid()").first?.first else {
-            throw StoreError.sqlite(code: 0, message: "no row id after storing a session")
+        let notes = ImprovementNotes.parse(record.receipt, settings: try improvementSettings().receiptNotes)
+        try connection.execute("BEGIN IMMEDIATE")
+        do {
+            try connection.query(
+                """
+                INSERT INTO sessions (
+                    item, provider, started_at, ended_at, exit_class, input_tokens, output_tokens, cache_write_tokens,
+                    cache_read_tokens, config_commit, folder, record, sizing_repository, sizing_tier, sizing_class)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    .text(record.item), .text(record.account.rawValue),
+                    .integer(Int64(record.startedAt.timeIntervalSince1970.rounded(.down))),
+                    .integer(Int64(record.endedAt.timeIntervalSince1970.rounded(.down))),
+                    .text(record.exit.name), .integer(Int64(record.tokens.input)), .integer(Int64(record.tokens.output)),
+                    .integer(Int64(record.tokens.cacheWrite)), .integer(Int64(record.tokens.cacheRead)),
+                    record.configCommit.map { .text($0.sha) } ?? .null, record.folder.map { .text($0) } ?? .null,
+                    .text(String(decoding: try record.encoded(), as: UTF8.self)),
+                    sizingItem.map { .text($0.repository) } ?? .null,
+                    sizingItem.map { .integer(Int64(AccountChooser.tier($0.tier))) } ?? .null,
+                    sizingItem?.size.map { .text($0.rawValue) } ?? .null,
+                ])
+            guard case .integer(let id) = try connection.query("SELECT last_insert_rowid()").first?.first else {
+                throw StoreError.sqlite(code: 0, message: "no row id after storing a session")
+            }
+            try connection.query(
+                "INSERT INTO improvement_notes (session_id, record) VALUES (?, ?)",
+                [.integer(id), .text(String(decoding: try JSONEncoder().encode(notes), as: UTF8.self))])
+            try connection.execute("COMMIT")
+            return id
+        } catch {
+            try? connection.execute("ROLLBACK")
+            throw error
         }
-        return id
     }
 
     /// Every stored session, oldest first, or only `item`'s.
