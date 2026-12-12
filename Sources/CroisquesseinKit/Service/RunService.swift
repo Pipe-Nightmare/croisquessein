@@ -93,6 +93,9 @@ public actor RunService {
 
     /// Applies `request` and answers with the state after it.
     public func handle(_ request: ServiceRequest) async -> ServiceResponse {
+        if case .setRunawaySettings(let settings) = request, !settings.refusals.isEmpty { // S-81: stores nothing
+            return .refused(settings.refusals.map(\.reason).joined(separator: "; "))
+        }
         var refusal: String?
         if let store, storeStatus == .open {
             do {
@@ -123,6 +126,8 @@ public actor RunService {
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
+                case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
+                    try await store.setRunawaySettings(try await store.runawaySettings().takingRules(of: settings))
                 case .setCheckout(let repository, let folder): // S-80
                     let settings = try await store.checkoutSettings()
                     if folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -224,6 +229,7 @@ public actor RunService {
         var resume = ResumeSettings()
         var held = HeldSettings()
         var usage = UsageSettings()
+        var runaway = RunawaySettings()
         var checkoutSettings = CheckoutSettings()
         var improvement = ImprovementSettings()
         if let store, storeStatus == .open {
@@ -246,6 +252,7 @@ public actor RunService {
                 resume = try await store.resumeSettings()
                 held = try await store.heldSettings()
                 usage = try await store.usageSettings()
+                runaway = try await store.runawaySettings()
                 checkoutSettings = try await store.checkoutSettings()
                 improvement = try await store.improvementSettings()
             } catch {
@@ -260,6 +267,7 @@ public actor RunService {
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
             accountOrder: order, resumeSettings: resume, heldSettings: held, usageSettings: usage,
+            runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
             improvementSettings: improvement)
     }

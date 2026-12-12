@@ -49,6 +49,10 @@ public final class MenuBarModel {
     public private(set) var heldSettings = HeldSettings()
     /// Settings → Usage: where each account's usage figures are read from (S-78).
     public private(set) var usageSettings = UsageSettings()
+    /// Settings → Runaway detection, with each account's limits as last read (S-81).
+    public private(set) var runawaySettings = RunawaySettings()
+    /// Why the runaway settings as typed were not stored; empty once a value in range is stored.
+    public private(set) var runawayRefusals: [RunawaySettingsRefusal] = []
     /// Settings → Checkouts as the service last answered (S-80): stored rows, then the queue's repositories with none.
     public private(set) var checkouts: [Checkout] = []
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
@@ -152,6 +156,8 @@ public final class MenuBarModel {
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
             usageSettings = answer.usageSettings
+            runawaySettings = answer.runawaySettings
+            runawayRefusals = []
             checkouts = answer.checkouts
             improvementSettings = answer.improvementSettings
         }
@@ -278,6 +284,17 @@ public final class MenuBarModel {
     public func setUsageSettings(_ settings: UsageSettings) -> Task<Void, Never> {
         usageSettings = settings
         return write(.setUsageSettings(settings)) {}
+    }
+
+    /// Takes Settings → Runaway detection at once, then stores it (S-81). A value out of range is
+    /// kept as typed, with the reasons in `runawayRefusals`, and not sent. The service ignores the
+    /// account limits it carries, so each account card keeps what it set.
+    @discardableResult
+    public func setRunawaySettings(_ settings: RunawaySettings) -> Task<Void, Never> {
+        runawaySettings = settings
+        runawayRefusals = settings.refusals
+        guard runawayRefusals.isEmpty else { return Task {} }
+        return write(.setRunawaySettings(settings)) {}
     }
 
     /// Stores `folder` as `repository`'s checkout, or removes it when empty (S-80). The folder is sent once, when
