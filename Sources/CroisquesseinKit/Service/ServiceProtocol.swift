@@ -58,6 +58,9 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setUsageSettings(UsageSettings)
     /// Read what the window shows, answered with `.snapshot` (S-77).
     case snapshot
+    /// Settings → Checkouts: `repository`'s main checkout (S-80). An empty folder removes the row; a folder that
+    /// is no main checkout is answered `.refused` with the reason and not stored.
+    case setCheckout(repository: String, folder: String)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -113,6 +116,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var heldSettings: HeldSettings
     /// Settings → Usage (S-78).
     public var usageSettings: UsageSettings
+    /// Settings → Checkouts (S-80): every stored row, then each repository the live queue names with none.
+    public var checkouts: [Checkout]
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -124,7 +129,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(),
-        heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings()
+        heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(), checkouts: [Checkout] = []
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -147,6 +152,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.resumeSettings = resumeSettings
         self.heldSettings = heldSettings
         self.usageSettings = usageSettings
+        self.checkouts = checkouts
     }
 }
 

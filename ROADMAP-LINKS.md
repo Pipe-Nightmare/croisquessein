@@ -355,6 +355,47 @@ rows say "not sliced".
       "acceptance": {
         "state": "not-required"
       }
+    },
+    {
+      "id": "F-25",
+      "milestone": "v1.2.0 \u2014 Native remote control",
+      "title": "Private connection to the Studio",
+      "slices": [
+        "S-98",
+        "S-99",
+        "S-100"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "not-required"
+      }
+    },
+    {
+      "id": "F-26",
+      "milestone": "v1.2.0 \u2014 Native remote control",
+      "title": "Live work on Mac and iPad",
+      "slices": [
+        "S-101",
+        "S-102",
+        "S-103"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "not-required"
+      }
+    },
+    {
+      "id": "F-27",
+      "milestone": "v1.2.0 \u2014 Native remote control",
+      "title": "Remote pause and clean stop",
+      "slices": [
+        "S-104",
+        "S-105"
+      ],
+      "remaining": [],
+      "acceptance": {
+        "state": "not-required"
+      }
     }
   ],
   "slice_only": {}

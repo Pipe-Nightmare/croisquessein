@@ -31,6 +31,7 @@ starts with `#` is a directive:
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
 | `#env-names` | Prints `env-names: ` and the name of every variable in its environment, sorted and space-separated, without values; `PWD`, `OLDPWD` and `SHLVL`, which bash sets itself, are left out (S-25) |
 | `#record-prompt` | Writes `cwd: ` and its working directory, then its last argument (the prompt), to `$HOME/<name>-prompt.txt`, `<name>` being `claude` or `codex`, replacing what was there (S-22) |
+| `#commit MESSAGE` | Makes an empty commit with `MESSAGE` on the branch of its working directory, so a claimed landing has a commit the remote does not hold (S-43) |
 | `#spawn N` | Starts `N` child processes named like the script (`claude` or `codex`) in its process group, each sleeping until signalled with its output sent to `/dev/null`; `SIGINT` ends them (S-24) |
 
 Reaching the end of the file exits 0. Slices that need more add a directive here and to both

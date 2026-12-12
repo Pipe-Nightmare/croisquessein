@@ -380,6 +380,41 @@ private struct Bench {
         #expect(run.ledger.first?.outcomes == ["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
     }
 
+    @Test func aSessionRepeatingACallIsParkedWithItsRuleAndReleasedAndTheRunTakesTheNextItem() async throws {
+        let bench = try await Bench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
+        let usage: [any UsageSource] = [
+            ScriptedUsage(.claudeCode, [20, 60], clock: bench.clock), ScriptedUsage(.codex, [60, 20], clock: bench.clock),
+        ]
+        // S-901 goes to Claude Code, whose session repeats one call six times; S-902 to Codex, which lands.
+        let loop = try await bench.loop(.items(2), adapters: bench.adapters(claude: "runaway-repeat.jsonl"), usage: usage)
+        let stop = try await loop.run()
+        let items = await loop.items
+        #expect(items.map(\.item) == ["S-901", "S-902"])
+        #expect(items.map(\.step) == ["park", "closed"])
+        #expect(items.first?.reason.hasPrefix("repetition: ") == true)
+        #expect(items.first?.sessions.first?.runaway?.rule == "repetition")
+        #expect(stop.reason == "the bound is reached: 2 of 2 items taken")
+        #expect(try await bench.store.parkedItems(item: "S-901").map(\.reason) == ["repetition"])
+        #expect(try await bench.store.liveLease(item: "S-901", repository: "example/alpha") == nil)
+        #expect(try await bench.store.latestOutcome(item: "S-901") == nil, "a runaway stop is not an outcome")
+        #expect(try await bench.store.decisions(item: "S-901").map(\.kind) == [.dispatch, .park])
+        #expect(try RunFolder.ledger(runFolder: bench.runFolder.url).map(\.step) == ["park", "closed", "stopped"])
+        #expect(try await bench.store.sessions(item: "S-901").count == 1)
+    }
+
+    @Test func theUnattendedRunawayScenarioParksTheFirstItemWithItsRuleAndTakesTheSecond() async throws {
+        let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/unattended-runaway.json"))
+        let run = try #require(export.unattended?.first)
+        #expect(run.items.map(\.item) == ["S-901", "S-902"])
+        #expect(run.items.map(\.accounts) == [[.claudeCode], [.codex]])
+        #expect(run.items.map(\.step) == ["park", "closed"])
+        #expect(run.items.first?.reason.hasPrefix("repetition: ") == true)
+        #expect(run.items.first?.exits == ["killed"])
+        #expect(run.ledger.map(\.step) == ["park", "closed", "stopped"])
+        #expect(run.stop.reason == "the bound is reached: 2 of 2 items taken")
+        #expect(export.decisions?.map(\.kind) == [.dispatch, .park, .dispatch, .outcome, .stop])
+    }
+
     @Test func aBoundReadsAndWritesAsOneFieldAndOnlyOne() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

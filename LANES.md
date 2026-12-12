@@ -3,12 +3,13 @@
 The ninety-seven v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-97, and the open issues in [ISSUES.md](ISSUES.md),
 arranged into fourteen lanes. Every one of the twenty-one v1.0.0 features has its complete slice set in
 [ROADMAP-LINKS.md](ROADMAP-LINKS.md); features close as soon as their slices land ([D-34](DECISIONS.md)). Lanes assign ownership; they add
-no scope and never let an item skip its `Depends on`.
+no scope and never let an item skip its `Depends on`. The eight v1.2.0 slices are assigned below
+under [Native remote control](#native-remote-control).
 
 ## Concurrency
 
 ```yaml
-lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE]
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # any set of lanes may run at once
@@ -237,5 +238,47 @@ side by side; each lane takes its items in its own order as their dependencies l
 11. Once lockkeeper S-12 lands, LOOP takes S-94, then S-95 ([D-56](DECISIONS.md) ruled A) and S-97; INTERFACE
     takes S-96 beside them; S-92 (FORGE) follows S-94.
 
-Never run two items that drive the real pointer or a real CLI at once; no slice in this cut needs to, because every
+Never run two items that drive the real pointer or a real CLI at once; no v1.0.0 slice needs to, because every
 test and capture is headless and fixture-driven.
+
+## Native remote control
+
+The plan follows the current v1.0.0 work and the v1.1.0 provider milestone in
+[ROADMAP.md](ROADMAP.md). The default project queue takes the earlier open milestone
+first, including the unsliced provider work. The dependencies in [SLICES.md](SLICES.md)
+also describe what each row needs if v1.2.0 is explicitly selected. S-98 is the first
+buildable row in that case, since S-59 has landed.
+
+| Lane | Pending | Responsibility | Skills a contributor needs |
+|---|---|---|---|
+| REMOTE-HOST | S-98, S-104, S-105 | Host listener, authentication, endpoint contract and scoped actions through the Studio engine | Swift concurrency, Network and Security frameworks, fixture service integration |
+| REMOTE-MAC | S-99 | Existing Mac window and Board presentation of the remote queue, including fresh and stale states | SwiftUI, existing Mac captures and XPC regression checks |
+| REMOTE-IPAD | S-100 | Native iPad target and scheme, shared Board presentation, iPad navigation and build check | Xcode targets, SwiftUI on iPad and app testing |
+| REMOTE-BOARD | S-101 | Board's recent outcomes from existing Studio landing state | SwiftUI, fixture landing tests |
+| REMOTE-SESSIONS | S-102 | Shared Sessions presentation and the typed remote session projection | SwiftUI, session fixtures and platform adapters |
+| REMOTE-ACCOUNTS | S-103 | Shared Accounts presentation and the typed remote account projection | SwiftUI, usage fixtures and localization |
+
+S-98 opens S-99, which opens S-100. After S-100, S-101, S-102 and S-103 can run
+side by side as their live-state dependencies land. S-104 follows S-103. S-105
+follows S-101, S-102 and S-104 so the final device walkthrough covers one coherent app pair.
+
+- **Host, app entry and view boundary.** S-98 adds to the agent and Mac app entry points
+  after S-59 and uses the existing run service. S-99 takes the Board and main-window
+  path after S-77. S-100 takes `Package.swift`, the app project, Board sharing and
+  the build script after S-99. These are the v1.2.0 exceptions to the v1.0.0 app
+  project hub row and to its package layout.
+- **Parallel view files.** S-101, S-102 and S-103 own separate wire types, host
+  projections, views, resources and suites. Their small registrations in the shared
+  remote protocol, Mac sidebar and iPad navigation are hub additions. If a change
+  needs common behavior beyond registration, coordinate with the hub owner before
+  starting it. S-101 waits for S-96 before touching the shared Board outcome path.
+- **Actions.** S-104 continues S-103's Accounts files and starts the host action
+  receipt boundary. S-105 continues S-102's Sessions files and extends that same
+  boundary serially after S-104. Additions to the local service/engine use the
+  existing hub rules. Before starting a row out of milestone order, compare its
+  **Owns** with any in-flight earlier row.
+- **Device evidence.** CI runs without personal credentials or a live private route.
+  Use a dedicated fixture store and client identities for the remote walkthrough.
+  Use the normal device lease for the physical iPad and keep one owner for the test
+  Studio agent. Record MacBook and iPad observations separately from simulator and
+  CI results. The Studio's local app window can stay closed.

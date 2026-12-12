@@ -1,6 +1,6 @@
 ---
 roadmap:
-  updated: 2026-12-11
+  updated: 2026-12-12
   milestone: "v1.0.0 — Claude and Codex, unattended"
   state: in-progress
   target: null
@@ -28,11 +28,11 @@ the views that use them.
 | Config rendering and canaries | F-05; Render a user-named config source to Claude Code and Codex, a debounced watcher, generated rules files with a canary line, the canary check, and the Config view. | F-05: 5/6 slices; open: S-79; acceptance: not-required |
 | ~~CLI adapters~~ | F-06; Claude Code and Codex adapters: headless launch, parsed event stream, exit classification, limit patterns and clean stop. | F-06: 3/3 slices; acceptance: not-required |
 | Worktrees, snapshots and hand-off | F-07; A worktree per item, hidden snapshot refs every few minutes and on exit, capture on exit, the hand-off bundle and the resume policy. | F-07: 5/7 slices; open: S-85, S-86; acceptance: not-required |
-| Runaway detection and environment | F-08; Lease-aware no-progress, repetition, burn-rate, process-count and ceiling rules; the clean stop that releases leases; per-adapter environment allowlists. | F-08: 4/6 slices; open: S-81, S-82; acceptance: not-required |
+| Runaway detection and environment | F-08; Lease-aware no-progress, repetition, burn-rate, process-count and ceiling rules; the clean stop that releases leases; per-adapter environment allowlists. | F-08: 5/6 slices; open: S-81; acceptance: not-required |
 | ~~Usage ledger and session rules~~ | F-09; Usage from each adapter with its source, reserve, weekly pacing, cooldowns, capacity profiles and reset-aware scheduling. | F-09: 7/7 slices; acceptance: not-required |
 | Board, accounts and sessions | F-10; The board, account cards, live sessions and decision log views, and the menu bar item's compact state. | F-10: 9/11 slices; open: S-84, S-89; acceptance: not-required |
-| Manual dispatch | F-11; Drag an item onto an account, or Dispatch to let Croisquessein choose; tier overrides logged. | F-11: 2/4 slices; open: S-80, S-83; acceptance: not-required |
-| The unattended work loop | F-12; Work-source adapter, the ranked order, up-front gate and milestones, attended and unattended modes, outcomes, landing confirmation on the remote, and stop conditions. | F-12: 4/13 slices; open: S-43, S-44, S-45, S-46, S-82, S-87, S-88, S-92, S-93; acceptance: not-required |
+| Manual dispatch | F-11; Drag an item onto an account, or Dispatch to let Croisquessein choose; tier overrides logged. | F-11: 3/4 slices; open: S-83; acceptance: not-required |
+| The unattended work loop | F-12; Work-source adapter, the ranked order, up-front gate and milestones, attended and unattended modes, outcomes, landing confirmation on the remote, and stop conditions. | F-12: 6/13 slices; open: S-44, S-45, S-46, S-87, S-88, S-92, S-93; acceptance: not-required |
 | Tiers, sizing and escalation | F-13; Tier and size fields read from slices, eligibility by tier, sizing against capacity, escalation after two failures. | F-13: 1/2 slices; open: S-49; acceptance: not-required |
 | Inbox, notifications and morning summary | F-14; One inbox for owed decisions, gate digests, built items, runaway stops and failed canaries; Mac notifications with quiet hours; the morning summary. | F-14: 0/6 slices; open: S-51, S-52, S-53, S-54, S-88, S-90; acceptance: not-required |
 | Metrics and config versioning | F-15; Per-account metrics over 7 and 30 days, split by config commit, and the Metrics view. | F-15: 1/3 slices; open: S-56, S-91; acceptance: not-required |
@@ -52,6 +52,19 @@ Phase 5. Work from these accounts stops at `built` ([D-03](DECISIONS.md)).
 | Antigravity | F-16; Adapter and render target, with quota per model group. | F-16: not sliced; acceptance: not-required. |
 | Kiro | F-17; Adapter and render target, with monthly credits and copied steering. | F-17: not sliced; acceptance: not-required. |
 | Cursor | F-18; Adapter and render target, with estimated usage and a strict child-process limit. | F-18: not sliced; acceptance: not-required. |
+
+## v1.2.0 — Native remote control
+
+Open Croisquessein from a MacBook or iPad while one Mac Studio keeps the queue, agents
+and worktrees. The Mac uses the existing native window; the iPad shares the views and adapts
+navigation for touch. See [Native remote control](SPEC.md#native-remote-control) for the
+connection, visible state and controls.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| Private connection to the Studio | F-25; The existing Mac window and a native iPad app open the Studio's Board over an authenticated private connection and show when their last reading is stale. | F-25: 0/3 slices; open: S-98, S-99, S-100; acceptance: not-required |
+| Live work on Mac and iPad | F-26; The Board shows recent outcomes; Sessions and Accounts show the Studio's active work and account capacity. | F-26: 0/3 slices; open: S-101, S-102, S-103; acceptance: not-required |
+| Remote pause and clean stop | F-27; Pause or resume new work on an account, and stop one identified session through the Studio's existing clean-stop path. | F-27: 0/2 slices; open: S-104, S-105; acceptance: not-required |
 
 ## Deliberately not doing
 

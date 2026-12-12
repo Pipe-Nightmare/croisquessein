@@ -540,6 +540,55 @@ An icon whose state reads at a glance (running, idle, needs attention, all accou
 compact list of accounts with usage and next reset; the best account now; inbox count, active
 sessions, and controls to pause everything or start an unattended run.
 
+## Native remote control
+
+One Mac, the Mac Studio in the reference setup, hosts the existing background agent
+([D-06](DECISIONS.md)). Its store, queue, dispatch, rules, leases, CLI credentials, sessions
+and worktrees stay there. A client disconnect, quit or app suspension leaves the agent
+running. The MacBook uses the Mac app's existing Board, Sessions and Accounts views, with
+a choice of local or remote use. The iPad runs a native SwiftUI client with the same view
+content and touch navigation. On the Studio the existing XPC connection, menu bar and host
+settings remain available through the local app.
+
+### Connection and visible state
+
+Remote access is off by default. Enable it on the host for a configured address on a
+private network, reachable through the operator's private route when away. The client pins
+the host's TLS identity obtained at setup. The host authenticates each enrolled client
+with its own high-entropy credential before responding and can revoke that credential
+locally. Store credentials in the platform Keychain and keep them out of diagnostics and
+project files. Setup uses an explicit host address. The private route is a deployment
+setting; Croisquessein provides no VPN, public listener, web UI or cloud relay.
+
+The remote protocol is versioned and covers the views and actions below. The host
+constructs its replies from the existing authoritative state through explicit field
+lists. The raw XPC request and response types, command and environment settings, raw
+output or prompts, and filesystem paths stay on the host. Both clients show the host
+name and last successful update. Link loss keeps the last view visibly stale during this
+app session, with controls disabled until a fresh authenticated read. Changing hosts,
+failing host verification or refusing a client credential clears the last view and its
+controls. Renew a rejected credential through local enrollment. Incompatible versions and
+a valid empty view each have their own status. A client in the background stops polling
+and refreshes when it returns.
+
+| View | Remote content | Remote action |
+| --- | --- | --- |
+| Board | Ranked queue, statuses and recent outcomes, with confirmed landings distinguished from worker reports | — |
+| Sessions | Active item, account, elapsed time, tokens, diffstat summary and lease state | Stop cleanly. Opening a worktree in Finder stays on the host. |
+| Accounts | Account usage with source, next reset, cooldown, pause and active worker count | Pause or resume new work on that account |
+
+### Remote actions
+
+The host accepts only explicit account pause/resume and clean stop operations. The account
+action sets the requested pause state and lets existing work finish. Stop identifies
+one execution, so a stale row cannot stop a replacement session for the same item. The
+Studio applies its existing eligibility and stop logic and reports the result. A
+duplicate delivery cannot apply the action twice. If a reply is lost, the client
+re-reads state and presents an unknown outcome until confirmed, with no automatic replay
+or offline queue. Record the client, action, target and result on the host without
+credentials. Dispatch, unattended run setup, gate and inbox answers, and editing host
+settings remain local.
+
 ## Integration
 
 Croisquessein adds accounts and a mechanical parent; everything else it calls. In the reference setup:
@@ -587,6 +636,10 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
 5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work
    stopping at `built`. Exit: a tier-1 item built on each, then checked and landed through a Claude
    or Codex worker.
+6. **Native remote control (1.2)** — open the Studio's queue, live sessions and recent
+   outcomes in the native Mac and iPad apps; control account pause and clean stop there.
+   Exit: both clients read one Studio run, recover after losing the link, and send a
+   scoped control the Studio applies while its local app is closed.
 
 ## Open questions
 

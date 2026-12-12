@@ -1,0 +1,258 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "checkoutSettings.folder.prompt" : {
+      "comment" : "Placeholder in a repository's folder field.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner der Hauptarbeitskopie, etwa ~/Projects/name"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder of the main checkout, such as ~/Projects/name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carpeta de la copia principal, como ~/Projects/name"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier de la copie principale, par exemple ~/Projects/name"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メインのチェックアウトのフォルダ（例: ~/Projects/name）"
+          }
+        }
+      }
+    },
+    "checkoutSettings.footer" : {
+      "comment" : "Footer explaining the checkouts section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Ordner der Hauptarbeitskopie jedes Repositorys ein und drücke den Zeilenschalter. Worktrees entstehen daraus im Worktree-Ordner; Croisquessein ändert die Arbeitskopie selbst nie. Ein verknüpfter Worktree oder ein Ordner, der keine Arbeitskopie ist, wird abgelehnt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the folder of each repository's main checkout and press Return. Worktrees are made from it under the worktree folder; Croisquessein never changes the checkout itself. A linked worktree or a folder that is no checkout is refused."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe la carpeta de la copia principal de cada repositorio y pulsa Retorno. Los worktrees se crean a partir de ella en la carpeta de worktrees; Croisquessein nunca modifica la copia. Se rechaza un worktree enlazado o una carpeta que no es una copia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez le dossier de la copie principale de chaque dépôt et appuyez sur Retour. Les worktrees en sont créés dans le dossier des worktrees ; Croisquessein ne modifie jamais la copie elle-même. Un worktree lié ou un dossier qui n'est pas une copie est refusé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各リポジトリのメインのチェックアウトのフォルダを入力して Return を押します。ワークツリーはそこからワークツリーフォルダに作られ、Croisquessein がチェックアウト自体を変更することはありません。リンクされたワークツリーやチェックアウトでないフォルダは拒否されます。"
+          }
+        }
+      }
+    },
+    "checkoutSettings.missing" : {
+      "comment" : "Under a repository the queue names that has no folder set.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Ordner gesetzt: Ein Eintrag dieses Repositorys kann nicht gestartet werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No folder set: an item of this repository cannot be dispatched"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin carpeta: no se puede despachar un elemento de este repositorio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun dossier : un élément de ce dépôt ne peut pas être lancé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ未設定: このリポジトリの項目は送り出せません"
+          }
+        }
+      }
+    },
+    "checkoutSettings.none" : {
+      "comment" : "Shown when no checkout is stored and the queue names no repository.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch kein Repository: Keines ist gespeichert und die Warteschlange nennt keines"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No repository yet: none is stored and the queue names none"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay repositorios: no hay ninguno guardado y la cola no nombra ninguno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun dépôt pour l'instant : aucun n'est enregistré et la file n'en nomme aucun"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リポジトリはまだありません: 保存されたものも、キューが挙げるものもありません"
+          }
+        }
+      }
+    },
+    "checkoutSettings.refused" : {
+      "comment" : "Under a folder field when the folder was not stored. %@ is the reason, in English.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht gespeichert: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not stored: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No guardada: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non enregistré : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存されませんでした: %@"
+          }
+        }
+      }
+    },
+    "checkoutSettings.title" : {
+      "comment" : "Section header: each repository's main checkout.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitskopien"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checkouts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copias de trabajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies de travail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チェックアウト"
+          }
+        }
+      }
+    },
+    "checkoutSettings.warning" : {
+      "comment" : "Under a folder stored with a warning. %@ is the warning, in English, e.g. that origin names another repository.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert, mit einer Warnung: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stored, with a warning: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardada, con un aviso: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistré, avec un avertissement : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しました（警告あり）: %@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

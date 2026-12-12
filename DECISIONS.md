@@ -1722,3 +1722,40 @@ never calls Lockkeeper.
   tests itself (the gate contract's `--only` makes that cheap). Nothing to change anywhere, but short of the ruling.
 
 Until this is answered, S-94 records an empty log, shown as "not published by the queue".
+
+## D-59 · How does S-43 recognise a hard ask, count escalations and failed landings, and wait while rows wait on a ruling? — UNATTENDED AGENT DECISION
+
+> **Unattended agent decision, 2026-12-12, made by Kiro during an unattended `/work-project` run. It is not Greg's
+> ruling and records no approval.** A hard ask is a line of the worker's receipt holding a hard-ask pattern, `Hard ask:`
+> by default, set in Settings → Runs beside S-41's outcome patterns (`runs.stops`). It stops the run after the item's
+> own outcome has been acted on, naming the item and the line. A queue row needing the maintainer is left to S-44,
+> which defines maintainer rows. Two escalations in a row are two consecutive items of the run whose own outcome is
+> `escalated`; any other end, a runaway park included, starts the count again. A landing failed twice is the same item's
+> `failed landing` step twice in one run. While nothing is eligible and a row waits on a ruling (the order's
+> `waits on decision` reason), the run rechecks every 30 minutes by default, kept within SPEC's 30 to 60, each recheck
+> a `wait` in the log under the run's name, and stops 12 hours after the first recheck began.
+
+**Context.** SPEC.md's stop conditions name a hard ask's kinds (money, permanent deletion, publishing, a product
+ruling with no precedent) and S-43 says it arrives as the worker's outcome or a queue row needing the maintainer,
+never inferred from free text by a model. S-41's outcome patterns have no hard-ask outcome, and the work-source format
+has no field marking a row as the maintainer's. SPEC does not say whether consecutive escalations or a twice-failed
+landing count across runs, or when the 12 hours start.
+
+**Options considered.** For the hard ask: (1) a receipt pattern of its own, read beside the outcome (chosen); (2) a
+ninth `Outcome`, which changes S-41's outcome reading, its settings and every switch over it; (3) a new work-source
+field, which changes the command's format for every adapter. For the counts: (a) within one run (chosen); (b) across
+runs from the store, which stops a fresh run at its first item for yesterday's failures. For the wait: (x) 12 hours
+from the first recheck of the current wait, reset once anything is eligible (chosen); (y) 12 hours from the run's start.
+
+**Reasons.** (1) is the smallest change that meets "the worker's outcome" literally: the receipt says it in its own
+words and Croisquessein matches them mechanically, and the item's other outcome is still acted on. (a) keeps each
+run's stop about what that run saw. (x) is SPEC's "a wait … for up to 12 hours".
+
+**Consequences.** A receipt can carry both an outcome and a hard ask; both are acted on, the outcome first. The
+recheck interval and hard-ask patterns are stored but not yet shown in Settings. A run that stops on a hard ask
+notifies no one until S-53.
+
+**Affected items.** S-43; S-44 (maintainer rows in the gate); S-53 (notifies the stop); S-87 (the agent's runs stop
+the same way).
+
+**Reconsider when** Greg names a hard-ask format, or the work-source format gains a field for rows needing him.
