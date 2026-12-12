@@ -732,7 +732,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
 | **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Settings → Runs' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
 | **Tokens, duration, account** | Every `tokens` event summed by kind; the clock from start to capture; the adapter's provider |
-| **Tool calls** | How many `tool call` events the session gave (S-60). Lease seconds held and waited are fields of the record that nothing fills yet ([D-58](../DECISIONS.md)) |
+| **Tool calls** | How many `tool call` events the session gave (S-60). Lease seconds held and waited are fields of the record that nothing fills yet ([D-58](decisions/D-58.md)) |
 | **Config commit** | The account's last render row (S-14), else the latest render's |
 
 The record goes to the store's `sessions` table (`M006Sessions`, the whole record as JSON beside the columns metrics
@@ -1150,7 +1150,7 @@ The export's `metrics` lists both accounts over both periods and per commit; Cod
 "too few items".
 ## Friction flags
 `FrictionCheck` (`Sources/CroisquesseinKit/Improve/`) measures each stored session against its peers (S-60, [SPEC.md →
-Measured friction](../SPEC.md#measured-friction), [D-58](../DECISIONS.md)): the sessions of the same class and tier
+Measured friction](../SPEC.md#measured-friction), [D-58](decisions/D-58.md)): the sessions of the same class and tier
 that started in the 30 days before it, itself left out. Tokens and tool calls are `tokens` flags; duration and lease
 time held and waited are `tests-and-builds` flags; each is a flag when strictly over Settings → Improvements' flag
 factor (default 2) times its median, carrying the figure, the median and the sample. With fewer peers than

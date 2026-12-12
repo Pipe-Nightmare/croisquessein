@@ -43,6 +43,18 @@ Never conflate passed tests, a whole gate and a verified remote landing. A
 skipped, timed-out or inconclusive check stays inconclusive. Adapters never read, copy or store
 provider tokens, and nothing here calls a model API directly.
 
+
+## Tracker records
+
+Use the version directories in [SLICES.md](SLICES.md) and the record directories for
+[issues](docs/issues/), [decisions](docs/decisions/) and [lanes](docs/lanes/).
+In an implementation pull request, mark the slice landed or strike the issue ID in
+its record. Keep completed briefs and closed issue records in place. Read readiness from the item
+records and the existing dependency and concurrency rules. The lane snapshots record
+historical assignments. Edit lane ownership only when it changes. Run the canonical
+roadmap check and use `roadmap-links.rb --render` for current progress. Change the roadmap
+and its mappings when the plan, feature mapping or acceptance record changes.
+
 ## Landing
 
 Every change lands by pull request: `master` is protected, refuses direct and force pushes, and
@@ -51,7 +63,7 @@ merges only a pull request whose CI `test` check has passed (D-18 in
 only owned paths on a branch in the worktree, fetch, rebase onto `origin/master`, and push the
 branch. Open one pull request per slice or issue against `master`, titled as a Conventional Commit
 ending in its ID (for example `feat(loop): fill the queue from the work-source commands (S-31)`),
-listing the checks run. Reconcile ROADMAP, SLICES and ROADMAP-LINKS in that same pull request.
+listing the checks run.
 
 No review is required, so merge it yourself: `gh pr merge <n> --squash --auto` hands it to GitHub,
 which squash-merges once the check passes. Never bypass the protection, and never edit the primary
