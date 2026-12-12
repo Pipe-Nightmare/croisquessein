@@ -259,17 +259,34 @@ public struct ConfigToolRow: Identifiable, Equatable, Sendable {
     public var getsNoWork: Bool { status == .unconfigured || status == .due }
 }
 
-/// The Config view, composed from `ConfigState` alone: the source the latest render read, then
-/// each tool's render and canary, an unconfigured tool first.
+/// A config version observed in the monthly metrics, with each account's first-attempt results.
+public struct ConfigHistoryRow: Equatable, Sendable, Identifiable {
+    public let commit: String
+    public let firstSeenAt: Date?
+    public let accounts: [AccountResult]
+
+    public var id: String { commit }
+
+    public struct AccountResult: Equatable, Sendable, Identifiable {
+        public let provider: Provider
+        public let rate: MetricsRatio?
+        public let tooFewItems: Bool
+
+        public var id: Provider { provider }
+    }
+}
+
+/// The source the latest render read, each tool's render and canary, and commit history.
 public struct ConfigViewModel: Equatable, Sendable {
     /// Nil before the first render.
     public let source: ConfigSourceRow?
     /// Every tool, `Provider.allCases` order within each status, unconfigured first.
     public let tools: [ConfigToolRow]
+    public let history: [ConfigHistoryRow]
 
     /// - Parameter now: The snapshot's "now". Without one, the latest moment the state records
     ///   (the render, or a canary's start) stands in, so a capture never reads the wall clock.
-    public init(config: ConfigState, now: Date? = nil) {
+    public init(config: ConfigState, now: Date? = nil, metrics: MetricsState = MetricsState()) {
         let recorded = [config.render?.renderedAt].compactMap { $0 }
             + config.tools.flatMap { [$0.lastRun, $0.target?.renderedAt].compactMap { $0 } }
         let reference = now ?? recorded.max() ?? Date(timeIntervalSince1970: 0)
@@ -289,6 +306,28 @@ public struct ConfigViewModel: Equatable, Sendable {
             .sorted { $0.element.status.rank != $1.element.status.rank
                 ? $0.element.status.rank < $1.element.status.rank : $0.offset < $1.offset }
             .map(\.element)
+        history = Self.history(metrics)
+    }
+
+    private static func history(_ metrics: MetricsState) -> [ConfigHistoryRow] {
+        let providers = Provider.allCases
+        let periods = providers.map { metrics.account($0)?.period(days: MetricsPeriod.month.rawValue) }
+        let commits = periods.compactMap { $0 }.flatMap(\.commits)
+        let versions = Dictionary(grouping: commits, by: \.commit)
+        return versions.map { commit, records in
+            ConfigHistoryRow(
+                commit: commit,
+                firstSeenAt: records.compactMap(\.firstSeenAt).min(),
+                accounts: zip(providers, periods).map { provider, period in
+                    let figures = period?.commit(commit)
+                    return ConfigHistoryRow.AccountResult(
+                        provider: provider, rate: figures?.firstAttempt, tooFewItems: figures?.tooFewItems ?? false)
+                })
+        }.sorted {
+            let left = $0.firstSeenAt ?? .distantPast
+            let right = $1.firstSeenAt ?? .distantPast
+            return left == right ? $0.commit < $1.commit : left > right
+        }
     }
 
     static func row(_ provider: Provider, _ tool: ToolConfig?, now: Date) -> ConfigToolRow {

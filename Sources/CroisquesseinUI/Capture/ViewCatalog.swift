@@ -48,6 +48,8 @@ public enum ViewCatalog {
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },
             CatalogEntry("gate") { GateSheet.capture($0) },
             CatalogEntry("digest") { DigestSheet.capture($0) },
+            CatalogEntry("metrics", placement: .sidebar(title: { MetricsStrings.string("metrics.title") },
+                                                        symbol: "chart.bar.xaxis")) { MetricsView(snapshot: $0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
     }
