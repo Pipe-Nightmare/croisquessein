@@ -47,6 +47,7 @@ public final class MenuBarModel {
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var heldSettings = HeldSettings()
+    public private(set) var improvementSettings = ImprovementSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
@@ -137,6 +138,7 @@ public final class MenuBarModel {
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
             heldSettings = answer.heldSettings
+            improvementSettings = answer.improvementSettings
         }
     }
 
@@ -254,6 +256,13 @@ public final class MenuBarModel {
     public func setHeldSettings(_ settings: HeldSettings) -> Task<Void, Never> {
         heldSettings = settings
         return write(.setHeldSettings(settings)) {}
+    }
+
+    /// Takes Settings → Improvements at once, then stores them (S-60).
+    @discardableResult
+    public func setImprovementSettings(_ settings: ImprovementSettings) -> Task<Void, Never> {
+        improvementSettings = settings
+        return write(.setImprovementSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

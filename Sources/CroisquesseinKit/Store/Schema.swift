@@ -21,6 +21,7 @@ public enum Schema {
         M014Held.migration, // S-73
         M015DecisionInputs.migration, // S-75
         M016TierFailures.migration, // S-48
+        M017FrictionFlags.migration, // S-60
     ]
 
     /// The version a fully migrated file is at.

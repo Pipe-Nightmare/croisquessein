@@ -54,6 +54,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setResumeSettings(ResumeSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
+    /// Settings → Improvements: the factor a figure must exceed its median by to be flagged (S-60).
+    case setImprovementSettings(ImprovementSettings)
     /// Read what the window shows, answered with `.snapshot` (S-77).
     case snapshot
 }
@@ -109,6 +111,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var resumeSettings: ResumeSettings
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
+    /// Settings → Improvements (S-60).
+    public var improvementSettings: ImprovementSettings
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -120,7 +124,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(),
-        heldSettings: HeldSettings = HeldSettings()
+        heldSettings: HeldSettings = HeldSettings(),
+        improvementSettings: ImprovementSettings = ImprovementSettings()
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -142,6 +147,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.heldSettings = heldSettings
+        self.improvementSettings = improvementSettings
     }
 }
 

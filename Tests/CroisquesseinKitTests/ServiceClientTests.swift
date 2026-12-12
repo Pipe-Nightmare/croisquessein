@@ -25,6 +25,7 @@ import Testing
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
+        .setImprovementSettings(ImprovementSettings(flagFactor: 3)),
         .snapshot,
     ]
 
@@ -88,6 +89,7 @@ import Testing
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
+            case .setImprovementSettings(let settings): #expect(answer.improvementSettings == settings)
             }
         }
         #expect(await client.connections == 1)

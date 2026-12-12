@@ -104,17 +104,25 @@ public struct ItemInputs: Codable, Equatable, Sendable {
     public var tierByHand: Int?
     /// Whether it was parked by hand (S-37).
     public var parked: Bool
+    /// Its class as the work source gave it, which S-60 compares sessions by; nil in a record
+    /// written before S-60, or for a decision that read no queue row.
+    public var itemClass: QueueItem.ItemClass?
 
-    public init(id: String, tier: Int?, tierByHand: Int? = nil, parked: Bool = false) {
+    public init(
+        id: String, tier: Int?, tierByHand: Int? = nil, parked: Bool = false, itemClass: QueueItem.ItemClass? = nil
+    ) {
         self.id = id
         self.tier = tier
         self.tierByHand = tierByHand
         self.parked = parked
+        self.itemClass = itemClass
     }
 
     /// `item` (as judged, its override applied) with its `override`.
     public init(_ item: QueueItem, override: ItemOverride) {
-        self.init(id: item.id, tier: ItemInputs.number(item.tier), tierByHand: override.tier, parked: override.parked)
+        self.init(
+            id: item.id, tier: ItemInputs.number(item.tier), tierByHand: override.tier, parked: override.parked,
+            itemClass: item.itemClass)
     }
 
     static func number(_ tier: QueueItem.Tier) -> Int? {
@@ -124,6 +132,7 @@ public struct ItemInputs: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, tier, tierByHand, parked
+        case itemClass = "class"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -132,6 +141,7 @@ public struct ItemInputs: Codable, Equatable, Sendable {
         tier = try container.decodeIfPresent(Int.self, forKey: .tier)
         tierByHand = try container.decodeIfPresent(Int.self, forKey: .tierByHand)
         parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? false
+        itemClass = try container.decodeIfPresent(QueueItem.ItemClass.self, forKey: .itemClass)
     }
 }
 

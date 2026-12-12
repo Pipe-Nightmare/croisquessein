@@ -185,7 +185,7 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 | ~~S-57~~ | Account rules are set from the card | Setting Codex's reserve to 70% and a maximum session length on its card changes its figures and the next eligibility decision; pause, resume and run canary act from the card | S-24; S-28; S-33 | 2026-12-11 | ACCOUNTS |
 | ~~S-58~~ | The README shows the real board | The README's hero picture is the board's capture pair, light and dark, replacing S-06's banner | S-06; S-32; S-47 | 2026-12-11 | DESIGN |
 | ~~S-59~~ | Croisquessein's service starts at login and comes back after a crash | With the Settings switch on the agent runs after logging in before the app opens, comes back after being killed, and Settings shows each registration state | S-10 | 2026-12-10 | FOUNDATION |
-| S-60 | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | | IMPROVE |
+| ~~S-60~~ | Each session's friction is measured against its peers | From the fixture month, a session at three times its class-and-tier median tokens exports a tokens flag with both figures, an escalated session exports a dispatch flag, and a tier with too few sessions exports none with that reason | S-23; S-48; S-55 | 2026-12-12 | IMPROVE |
 | S-61 | Workers are asked for improvement notes, and their notes are read | A launched brief ends with the improvement instruction; a fixture receipt with three notes, one lacking evidence, records two notes and one rejection with its reason, and a receipt reading "None" records no notes | S-21; S-34; S-60 | | IMPROVE |
 | S-62 | Recurring friction becomes an improvement candidate | Notes with the same category and target on three fixture items make one candidate holding all three sightings' evidence, two items make none, and the next milestone digest lists the candidate | S-44; S-61 | | IMPROVE |
 | S-63 | A candidate is accepted or dropped from the inbox | The Inbox capture pair shows a candidate with its sightings; Accept calls the fixture filing command and stores the row id it prints, Drop mutes the fingerprint with its reason, and a failing command keeps the entry with its error | S-52; S-62 | | IMPROVE |
@@ -510,44 +510,6 @@ framework), in palette roles. "Too few items" from S-55 is shown as such, never 
 with the same state. Acceptance note: Greg reads a week of real figures and compares two commits.
 
 **Out of scope** New figures beyond SPEC's list.
-
-### S-60 — Each session's friction is measured against its peers
-
-**Feature** F-19 — Continuous improvement.
-
-**Owns** new `Sources/CroisquesseinKit/Improve/FrictionFlags.swift`, `Improve/ImprovementCategory.swift` (the seven
-categories); new `Store/Migrations/M00xFrictionFlags.swift` and its line in `Schema.swift`; new
-`Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift` (the flag factor),
-`Resources/ImprovementSettings.xcstrings`, and its line in `SettingsView.swift`; new `Tests/Fixtures/improve/flags-month.json`,
-`Tests/Fixtures/scenarios/friction-flags.json`; new `Tests/CroisquesseinKitTests/FrictionFlagTests.swift`.
-
-**Context** [Measured friction](SPEC.md#measured-friction) and [Categories](SPEC.md#categories). Runs after S-21's
-capture, over its session records, S-23's lease time and S-48's tier. Take the median and the minimum count from S-55's
-`MetricsQuery`; a second median here would disagree with the Metrics view within a week. Each of tokens, duration,
-lease held and waited, and tool-call count is compared with the median of the same class and tier over the 30 days
-before the session, the session itself excluded. The factor is a setting (default 2), strictly over. An escalation
-(S-48), a hand-off (S-22) and a failed or crashed exit class (S-21) are flags with no median. A flag stores its
-category, figure, median, sample size, and target: the item's class. No receipt is read here and no model is asked.
-The trap: a lease wait can rightly last hours ([Safety](SPEC.md#safety)); a long one is a tests-and-builds flag and
-nothing more. This slice never stops, parks or reorders anything.
-
-**Tests** in `FrictionFlagTests.swift`, Swift Testing, over the fixture month and `ManualClock`:
-- a session at 3× its class-and-tier median tokens gets a tokens flag carrying figure, median and sample size;
-- one at exactly 2× gets none;
-- the session's own figures are left out of its median, and sessions older than 30 days are outside it;
-- a class and tier with fewer sessions than S-55's minimum gets no flag and records "too few sessions";
-- escalated, handed-off and crashed sessions get dispatch, dispatch and tooling flags with no median;
-- with the factor set to 3, a 2.5× session gets no flag at the next evaluation;
-- every flag's target is its item's class.
-The fixture month is about twenty session records over two classes and two tiers, the smallest set reaching each case;
-reuse S-55's `month.json` where it already does.
-
-**Demonstrate** A scenario run of `friction-flags`: the export lists each session's flags with figure and median, and
-the too-few case with its reason.
-
-**Out of scope** Notes from receipts S-61; recurrence S-62.
-
----
 
 ### S-61 — Workers are asked for improvement notes, and their notes are read
 
