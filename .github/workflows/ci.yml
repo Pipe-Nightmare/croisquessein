@@ -1,9 +1,16 @@
 name: CI
 
+# Every pull request runs the gate. `master` does not run it on each push: branch protection
+# requires only `test` and does not require branches to be up to date, so a merged pull request
+# has already passed, and a push run was usually cancelled by the next merge while holding one
+# of the five macOS jobs the free plan allows. Instead the full gate runs on `master` once a
+# day, to catch two pull requests that each passed but conflict together, and on demand. Both
+# also save the Swift build cache that pull requests restore.
 on:
   pull_request:
-  push:
-    branches: [master]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +22,8 @@ concurrency:
 jobs:
   changes:
     # Classifies the change so a docs-only one skips the macOS build. Any failure here leaves
-    # docs_only unset, and `test` then runs the full gate: the safe default.
+    # docs_only unset, and `test` then runs the full gate: the safe default. A scheduled or
+    # dispatched run has no base commit, so it always takes the full gate.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -57,10 +65,47 @@ jobs:
         if: ${{ needs.changes.outputs.docs_only == 'true' }}
         run: ./test/run.sh --docs-only
       - name: Show toolchain
+        id: toolchain
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: |
-          xcodebuild -version
-          swift --version
+          versions=$({ xcodebuild -version; swift --version; } 2>&1)
+          printf '%s\n' "$versions"
+          echo "hash=$(printf '%s\n' "$versions" | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      # The Swift build cache: SwiftPM's `.build` and the app's derived data in `build/dd`
+      # (test/run.sh passes -derivedDataPath build/dd). The package has no remote dependencies,
+      # so there is no package cache to keep. Keyed on the toolchain and the package and
+      # project files; the run id makes each save a new entry, and the restore keys take the
+      # newest entry for the same toolchain. Restored on every run, saved only by the scheduled
+      # or dispatched run on `master`: a pull request's cache is visible to that pull request
+      # alone and would push `master`'s out of the 10 GB limit. A restored build cannot hide a
+      # change: checkout gives every tracked file a fresh modification time, so the compilers
+      # treat every source as changed and rebuild it, and what the cache saves is the work
+      # with no checked-out input, such as the SDK modules.
+      - name: Restore Swift build cache
+        id: swift-cache
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .build
+            build/dd
+            !build/dd/Index.noindex
+            !build/dd/Logs
+          key: swift-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'Package.resolved', 'App/**/*.pbxproj') }}-${{ github.run_id }}
+          restore-keys: |
+            swift-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'Package.resolved', 'App/**/*.pbxproj') }}-
+            swift-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-
       - name: Test
+        id: test
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: ./test/run.sh
+      - name: Save Swift build cache
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .build
+            build/dd
+            !build/dd/Index.noindex
+            !build/dd/Logs
+          key: ${{ steps.swift-cache.outputs.cache-primary-key }}
