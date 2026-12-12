@@ -858,6 +858,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `title`, `repository`, `version`, `lane` | yes | Text, shown as given |
 | `class` | yes | The rank from [Order](../SPEC.md#order): 0 decision owed, 1 defect at P1 or P2, 2 slice, 3 roadmap feature, 4 standards violation, 5 chore or P3 defect, 6 coverage gap, 7 refactor candidate |
 | `tier` | no | 1, 2 or 3. Absent or `null` reads *untiered*, treated as tier 2 |
+| `size` | no | `small`, `medium` or `large`. Absent or `null` uses tier history |
 | `waitsOnItems`, `waitsOnDecisions` | no | Ids this item still waits on; absent means none. The command lists only open waits: every id listed keeps the row from being eligible |
 | `ownedPaths` | no | Paths the item may change; absent means none |
 | `landing` | yes | Where and how it lands, compared as text (`origin/master`, `merge-queue`) |
@@ -926,11 +927,11 @@ is Dispatch's (below); releasing the lease once the session's outcome is acted o
 
 | | |
 | --- | --- |
-| **Checks** | All before anything is written, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), a live lease, a known main checkout, an adapter for the account, and a prompt template for the item's class |
+| **Checks** | All before the lease, worktree or launch, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), [size against remaining budget](#sizing), a live lease, a known main checkout, an adapter for the account, and a prompt template for the item's class |
 | **Lease** | One `leases` row per dispatch (`M009Decisions`); a partial unique index allows one live lease per repository and item, so an item cannot be dispatched twice while it runs. `Dispatcher.release(_:)` ends it |
 | **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Settings → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
 | **Launch** | The item's worktree (S-19), then the account's adapter `launch` there with the brief as its prompt |
-| **Decision** | `DecisionLog` (`Dispatch/DecisionLog.swift`): one `decisions` row and one line of `<run>/decisions.jsonl`, reading `S-14 → Codex, chosen by hand`. A departure from the order is also logged in the work source's `departures`. A refused drop logs nothing |
+| **Decision** | `DecisionLog` (`Dispatch/DecisionLog.swift`): one `decisions` row and one line of `<run>/decisions.jsonl`, reading `S-14 → Codex, chosen by hand`. A departure from the order is also logged in the work source's `departures`. A drop refused for size logs a `wait` decision |
 
 In the app, a board card is dragged by its item's id and an account card takes the drop (`BoardDragDrop.swift`,
 `AccountDropTarget.swift`), calling the window's `dispatchActions`; a refused drop shows its reasons beside the card.
@@ -952,7 +953,7 @@ paused, a decision owed), then `decision: S-14 → Codex, chosen by hand`.
 | | |
 | --- | --- |
 | **Order** | Settings → Account order (`dispatch.accountOrder`): each account's place, 1 the cheapest; Codex 1 and Claude Code 2 until the user sets one. Two accounts may share a place |
-| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (`AccountTiers`, [Tiers](#tiers); an untiered item is tier 2), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
+| **Choice** | `AccountChooser` (`Dispatch/AccountChooser.swift`): among the accounts that may take new work and allow the item's tier (`AccountTiers`, [Tiers](#tiers); an untiered item is tier 2) and fit its [size](#sizing), the first in the order; a tie goes to the one with more of its tightest window left (100% with no current figure) |
 | **Decision** | `S-14 → Codex, tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order`. Each other account is named with its eligibility reasons, `tier 3 not allowed`, `later in the cost order`, or the tie's two shares |
 | **No account** | Nothing starts; a `wait` decision logs `S-14: tier 1, no account may take it; …; held until <time> for codex`, the wait being S-30's |
 | **Overrides** | A tier changed by hand (`setTier`) and a park (`setParked`) are rows of `item_overrides` (`M011ItemOverrides`), each logged: `tier changed by hand from tier 1 to tier 3`, `parked by hand`, `unparked by hand`. A parked item is refused by Dispatch and by a drop until unparked; the tier set by hand is the one judged and filled into the brief |
@@ -968,6 +969,30 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/auto-dispatc
 
 prints `dispatch S-14: started on Codex`, `dispatch S-15: refused (parked by hand)`, `dispatch S-15: started on
 Codex`, each decision line, and `best account now: Codex`; the export's `decisions` carry each decision's `inputs`.
+
+### Sizing
+
+[Decision D-07](decisions/D-07.md) makes sizing specific to each account. Dispatch estimates the tokens using the
+median of the 20 most recent token-bearing completions in the item's effective tier and declared size class, with
+one sample per repository and item. It falls back to recent completions in the tier, then the positive integer
+setting `dispatch.startingSizeTokens` (10,000 tokens by default). Sessions captured before historical tier and size
+were stored still count toward usage. Sizing learns from captures with historical queue metadata.
+
+The estimate must fit every window with a known token capacity. A current reported figure gives its share used;
+otherwise the account's recorded tokens give the spend. A window whose token capacity is unknown adds no sizing
+refusal, and the decision inputs record an unknown remaining budget when none can be measured. This keeps dispatch
+available with the default account rules until a report or limit teaches capacity or a user sets a window capacity
+guess. The decision shows the estimate as a percentage of remaining tokens when measurable, including when it
+refuses the item. An account can take the item after all its blocking windows reset, provided the estimate fits
+each full window. When none can take the item, Dispatch uses the earliest suitable account reset.
+
+`Tests/Fixtures/scenarios/sizing.json` shows a first completion teaching the estimate, a refusal at the learned
+budget, and dispatch after the reset. The export records the estimate and its basis, remaining tokens and wait
+in the decisions' account inputs. Run it with:
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/sizing.json --export <out>/sizing.json
+```
 
 ### Tiers
 

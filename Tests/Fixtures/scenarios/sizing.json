@@ -1,0 +1,18 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": { "slice": "Run /do-slice {id} ({title}, {tier})." },
+  "paused": ["claude-code"],
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/sizing.json",
+        "bound": { "items": 2 },
+        "streams": { "codex": "../streams/codex-landed.jsonl" },
+        "usage": { "codex": [0, 60] },
+        "sessionSeconds": 60
+      }
+    }
+  ]
+}

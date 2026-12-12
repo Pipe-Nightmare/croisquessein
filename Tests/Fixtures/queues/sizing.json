@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-951",
+      "title": "Complete one item to teach the estimate",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "DISPATCH",
+      "tier": 1,
+      "size": "medium",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-952",
+      "title": "Wait until the learned estimate fits",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "DISPATCH",
+      "tier": 1,
+      "size": "medium",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    }
+  ]
+}

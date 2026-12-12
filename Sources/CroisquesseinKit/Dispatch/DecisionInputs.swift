@@ -107,22 +107,25 @@ public struct ItemInputs: Codable, Equatable, Sendable {
     /// Its class as the work source gave it, which S-60 compares sessions by; nil in a record
     /// written before S-60, or for a decision that read no queue row.
     public var itemClass: QueueItem.ItemClass?
+    public var size: QueueItem.Size?
 
     public init(
-        id: String, tier: Int?, tierByHand: Int? = nil, parked: Bool = false, itemClass: QueueItem.ItemClass? = nil
+        id: String, tier: Int?, tierByHand: Int? = nil, parked: Bool = false, itemClass: QueueItem.ItemClass? = nil,
+        size: QueueItem.Size? = nil
     ) {
         self.id = id
         self.tier = tier
         self.tierByHand = tierByHand
         self.parked = parked
         self.itemClass = itemClass
+        self.size = size
     }
 
     /// `item` (as judged, its override applied) with its `override`.
     public init(_ item: QueueItem, override: ItemOverride) {
         self.init(
             id: item.id, tier: ItemInputs.number(item.tier), tierByHand: override.tier, parked: override.parked,
-            itemClass: item.itemClass)
+            itemClass: item.itemClass, size: item.size)
     }
 
     static func number(_ tier: QueueItem.Tier) -> Int? {
@@ -131,7 +134,7 @@ public struct ItemInputs: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, tier, tierByHand, parked
+        case id, tier, tierByHand, parked, size
         case itemClass = "class"
     }
 
@@ -142,6 +145,7 @@ public struct ItemInputs: Codable, Equatable, Sendable {
         tierByHand = try container.decodeIfPresent(Int.self, forKey: .tierByHand)
         parked = try container.decodeIfPresent(Bool.self, forKey: .parked) ?? false
         itemClass = try container.decodeIfPresent(QueueItem.ItemClass.self, forKey: .itemClass)
+        size = try container.decodeIfPresent(QueueItem.Size.self, forKey: .size)
     }
 }
 
@@ -226,29 +230,31 @@ public struct AccountInputs: Codable, Equatable, Sendable {
     public var cooldown: Cooldown?
     /// The earliest reset ahead among its windows (S-30), or nil when none is known.
     public var nextReset: Date?
+    public var sizing: SizeAssessment?
 
     public init(
         provider: Provider, refusals: [WorkRefusal], windows: [UsageWindowReading], cooldown: Cooldown? = nil,
-        nextReset: Date? = nil
+        nextReset: Date? = nil, sizing: SizeAssessment? = nil
     ) {
         self.provider = provider
         self.refusals = refusals
         self.windows = windows
         self.cooldown = cooldown
         self.nextReset = nextReset
+        self.sizing = sizing
     }
 
     /// The account the chooser judged.
     public init(_ candidate: AccountCandidate) {
         self.init(
             provider: candidate.provider, refusals: candidate.eligibility.refusals, windows: candidate.usage.windows,
-            cooldown: candidate.usage.cooldown, nextReset: candidate.usage.nextReset)
+            cooldown: candidate.usage.cooldown, nextReset: candidate.usage.nextReset, sizing: candidate.sizing)
     }
 
     public var eligibility: Eligibility { Eligibility(refusals) }
 
     private enum CodingKeys: String, CodingKey {
-        case provider, eligibility, refusals, windows, cooldown, nextReset
+        case provider, eligibility, refusals, windows, cooldown, nextReset, sizing
     }
 
     /// `eligibility` is written for a reader of the record and never read: it comes from `refusals`.
@@ -261,6 +267,7 @@ public struct AccountInputs: Codable, Equatable, Sendable {
         nextReset = try container.decodeIfPresent(String.self, forKey: .nextReset).map {
             try ISO8601Text.date($0, key: CodingKeys.nextReset, in: container)
         }
+        sizing = try container.decodeIfPresent(SizeAssessment.self, forKey: .sizing)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -271,6 +278,7 @@ public struct AccountInputs: Codable, Equatable, Sendable {
         try container.encode(windows, forKey: .windows)
         try container.encodeIfPresent(cooldown, forKey: .cooldown)
         try container.encodeIfPresent(nextReset.map(ISO8601Text.text), forKey: .nextReset)
+        try container.encodeIfPresent(sizing, forKey: .sizing)
     }
 }
 

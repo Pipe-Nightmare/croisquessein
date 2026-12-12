@@ -96,27 +96,30 @@ private let manualDropQueue = QueueInputs(currentVersion: "v1.0.0", next: "S-14"
 ])
 
 /// Both accounts as the bench leaves them: Claude Code over its reserve, Codex eligible.
-private let benchAccounts = [
-    AccountInputs(
-        provider: .claudeCode,
-        refusals: [.reserve(window: .fiveHour, usedPercent: 75, reservePercent: 70)],
-        windows: [
-            UsageWindowReading(
-                kind: .fiveHour, figure: UsageWindow(kind: .fiveHour, usedPercent: 75, resetsAt: fiveHourReset),
-                source: .reported, observedAt: noon),
-            UsageWindowReading(kind: .weekly),
-        ],
-        nextReset: fiveHourReset),
-    AccountInputs(
-        provider: .codex, refusals: [],
-        windows: [
-            UsageWindowReading(
-                kind: .fiveHour, figure: UsageWindow(kind: .fiveHour, usedPercent: 20, resetsAt: fiveHourReset),
-                source: .reported, observedAt: noon),
-            UsageWindowReading(kind: .weekly),
-        ],
-        nextReset: fiveHourReset),
-]
+private func benchAccounts(mode: DecisionInputs.Mode) -> [AccountInputs] {
+    let sizing = SizeAssessment(tokens: 10_000, basis: .startingGuess, remainingTokens: nil, resetsAt: nil)
+    return [
+        AccountInputs(
+            provider: .claudeCode,
+            refusals: [.reserve(window: .fiveHour, usedPercent: 75, reservePercent: 70)],
+            windows: [
+                UsageWindowReading(
+                    kind: .fiveHour, figure: UsageWindow(kind: .fiveHour, usedPercent: 75, resetsAt: fiveHourReset),
+                    source: .reported, observedAt: noon),
+                UsageWindowReading(kind: .weekly),
+            ],
+            nextReset: fiveHourReset, sizing: mode == .automatic ? sizing : nil),
+        AccountInputs(
+            provider: .codex, refusals: [],
+            windows: [
+                UsageWindowReading(
+                    kind: .fiveHour, figure: UsageWindow(kind: .fiveHour, usedPercent: 20, resetsAt: fiveHourReset),
+                    source: .reported, observedAt: noon),
+                UsageWindowReading(kind: .weekly),
+            ],
+            nextReset: fiveHourReset, sizing: sizing),
+    ]
+}
 
 private let benchSettings = SettingsInputs(
     accountRules: Bench.rules, accountOrder: .standard,
@@ -131,7 +134,7 @@ private let benchSettings = SettingsInputs(
         let inputs = try #require(started.decision.inputs)
         #expect(inputs == DecisionInputs(
             mode: .automatic, item: ItemInputs(id: "S-14", tier: 1, itemClass: .slice), queue: manualDropQueue,
-            departure: nil, accounts: benchAccounts, settings: benchSettings))
+            departure: nil, accounts: benchAccounts(mode: .automatic), settings: benchSettings))
         #expect(inputs.version == DecisionInputs.currentVersion)
         #expect(inputs.account(.claudeCode)?.eligibility.description
             == "reserve: five-hour window at 75% is above the 70% reserve")
@@ -140,7 +143,7 @@ private let benchSettings = SettingsInputs(
         let candidates = inputs.accounts.map { account in
             AccountCandidate(
                 provider: account.provider, eligibility: account.eligibility,
-                usage: AccountUsage(provider: account.provider))
+                usage: AccountUsage(provider: account.provider), sizing: account.sizing)
         }
         let settings = try #require(inputs.settings)
         let again = AccountChooser.choose(
@@ -167,7 +170,7 @@ private let benchSettings = SettingsInputs(
         #expect(started.decision.line == "S-14 → Codex, chosen by hand")
         #expect(started.decision.inputs == DecisionInputs(
             mode: .byHand, item: ItemInputs(id: "S-14", tier: 1, itemClass: .slice), queue: manualDropQueue,
-            departure: nil, accounts: benchAccounts, settings: benchSettings))
+            departure: nil, accounts: benchAccounts(mode: .byHand), settings: benchSettings))
         let line = try String(contentsOf: bench.runFolder.url.appendingPathComponent("decisions.jsonl"), encoding: .utf8)
         #expect(line.contains(#""mode":"by hand""#), "\(line)")
         // A change by hand to the item reads no account or setting, and says so.

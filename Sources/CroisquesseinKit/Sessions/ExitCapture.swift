@@ -101,13 +101,18 @@ public struct ExitCapture: Sendable {
     public let clock: any CroisquesseinClock
     public let settings: CaptureSettings
     public let runFolder: RunFolder
+    private let sizingItem: QueueItem?
 
-    public init(git: Git, store: Store, clock: any CroisquesseinClock, settings: CaptureSettings, runFolder: RunFolder) {
+    public init(
+        git: Git, store: Store, clock: any CroisquesseinClock, settings: CaptureSettings, runFolder: RunFolder,
+        sizingItem: QueueItem? = nil
+    ) {
         self.git = git
         self.store = store
         self.clock = clock
         self.settings = settings
         self.runFolder = runFolder
+        self.sizingItem = sizingItem
     }
 
     /// Captures a session that has exited. `events` is every event it gave, ending with `.exit`;
@@ -133,7 +138,7 @@ public struct ExitCapture: Sendable {
             runaway: runaway, toolCalls: summary.toolCalls)
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
-        try await store.recordSession(written)
+        try await store.recordSession(written, sizingItem: sizingItem)
         return written
     }
 
