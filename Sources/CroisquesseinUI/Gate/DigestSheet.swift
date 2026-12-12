@@ -32,6 +32,14 @@ public struct DigestSheet: View {
             }
             CheckpointSection(title: GateStrings.text("section.decisions"), rows: GateRow.owed(digest.decisions))
             CheckpointSection(title: GateStrings.text("section.acceptance"), rows: digest.awaitingAcceptance)
+            if let candidates = digest.improvementCandidates, !candidates.isEmpty {
+                CheckpointSection(title: GateStrings.text("section.candidates"), rows: candidates.map { candidate in
+                    GateRow(
+                        id: candidate.fingerprint.category.rawValue, title: candidate.fingerprint.target, repository: "",
+                        nextAction: String(
+                            format: GateStrings.text("digest.candidate.sightings"), candidate.sightingCount))
+                })
+            }
         }
     }
 

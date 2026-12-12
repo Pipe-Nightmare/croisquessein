@@ -208,6 +208,7 @@ extension Store {
             try connection.query(
                 "INSERT INTO improvement_notes (session_id, record) VALUES (?, ?)",
                 [.integer(id), .text(String(decoding: try JSONEncoder().encode(notes), as: UTF8.self))])
+            if !notes.notes.isEmpty { try updateImprovementCandidates(at: record.endedAt) }
             try connection.execute("COMMIT")
             return id
         } catch {

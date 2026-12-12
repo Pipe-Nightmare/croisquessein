@@ -137,6 +137,11 @@ enum RunCommand {
                         + item.accounts.map(\.displayName).joined(separator: " then ")
                         + " at \(item.at.formatted(.iso8601)): \(item.step) (\(item.reason)), brief \(item.brief)")
             }
+            for digest in run.digests ?? [] {
+                for candidate in digest.improvementCandidates ?? [] {
+                    print("milestone after \(digest.taken) items: \(candidate.fingerprint.key) (sightings: \(candidate.sightingCount))")
+                }
+            }
             print("\(run.step) stopped at \(run.stop.at.formatted(.iso8601)): \(run.stop.reason)")
             print("\(run.step) run folder: \(run.files.joined(separator: ", "))")
         }

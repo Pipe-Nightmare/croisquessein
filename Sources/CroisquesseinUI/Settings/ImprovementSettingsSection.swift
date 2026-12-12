@@ -2,7 +2,7 @@ import CroisquesseinKit
 import Foundation
 import SwiftUI
 
-/// Settings → Improvements: the flag factor and the worker receipt format. The section edits an
+/// Settings → Improvements: friction detection, recurrence and the worker receipt format. The section edits an
 /// `ImprovementSettings` value; `SettingsView` binds it to the store.
 public struct ImprovementSettingsSection: View {
     @Binding private var settings: ImprovementSettings
@@ -17,6 +17,9 @@ public struct ImprovementSettingsSection: View {
         public static let titleKey = "improvementSettings.title"
         public static let factorKey = "improvementSettings.factor"
         public static let footerKey = "improvementSettings.footer"
+        public static let sightingsKey = "improvementSettings.sightings"
+        public static let windowKey = "improvementSettings.windowDays"
+        public static let consecutiveKey = "improvementSettings.consecutiveItems"
         public static let instructionKey = "improvementSettings.instruction"
         public static let limitKey = "improvementSettings.noteLimit"
         public static let headingKey = "improvementSettings.heading"
@@ -27,7 +30,8 @@ public struct ImprovementSettingsSection: View {
         public static let targetKey = "improvementSettings.target"
         public static let placeholderHelpKey = "improvementSettings.placeholderHelp"
         public static let keys = [
-            titleKey, factorKey, footerKey, instructionKey, limitKey, headingKey, categoryKey, observationKey,
+            titleKey, factorKey, footerKey, sightingsKey, windowKey, consecutiveKey, instructionKey, limitKey,
+            headingKey, categoryKey, observationKey,
             evidenceKey, proposalKey, targetKey, placeholderHelpKey,
         ]
 
@@ -42,6 +46,18 @@ public struct ImprovementSettingsSection: View {
         factor.formatted(.number.precision(.fractionLength(0...1))) + "×"
     }
 
+    @ViewBuilder private var recurrenceControls: some View {
+        Stepper(value: $settings.noteSightings, in: 1...Int.max) {
+            LabeledContent(Strings.string(Strings.sightingsKey), value: settings.noteSightings.formatted())
+        }
+        Stepper(value: $settings.sightingWindowDays, in: 1...Int.max) {
+            LabeledContent(Strings.string(Strings.windowKey), value: settings.sightingWindowDays.formatted())
+        }
+        Stepper(value: $settings.consecutiveFlagItems, in: 1...Int.max) {
+            LabeledContent(Strings.string(Strings.consecutiveKey), value: settings.consecutiveFlagItems.formatted())
+        }
+    }
+
     public var body: some View {
         Section {
             Stepper(value: $settings.flagFactor, in: ImprovementSettings.flagFactorRange, step: 0.5) {
@@ -50,6 +66,7 @@ public struct ImprovementSettingsSection: View {
             Text(Strings.string(Strings.footerKey))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            recurrenceControls
             VStack(alignment: .leading, spacing: 6) {
                 Text(Strings.string(Strings.instructionKey))
                     .accessibilityHidden(true)

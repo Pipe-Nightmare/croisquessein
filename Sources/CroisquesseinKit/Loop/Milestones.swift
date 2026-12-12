@@ -11,9 +11,13 @@ public struct MilestoneDigest: Codable, Equatable, Sendable {
     public var decisions: [OwedDecision]
     public var awaitingAcceptance: [GateRow]
 
+    // Historic digests and milestones without candidates omit this field.
+    public var improvementCandidates: [ImprovementCandidate.Summary]?
+
     public init(
         taken: Int, sinceGate: Int, intervalReached: Bool, emptiedVersion: String? = nil, imminentStop: RunStop? = nil,
-        decisions: [OwedDecision], awaitingAcceptance: [GateRow]
+        decisions: [OwedDecision], awaitingAcceptance: [GateRow],
+        improvementCandidates: [ImprovementCandidate.Summary] = []
     ) {
         self.taken = taken
         self.sinceGate = sinceGate
@@ -22,6 +26,7 @@ public struct MilestoneDigest: Codable, Equatable, Sendable {
         self.imminentStop = imminentStop
         self.decisions = decisions
         self.awaitingAcceptance = awaitingAcceptance
+        self.improvementCandidates = improvementCandidates.isEmpty ? nil : improvementCandidates
     }
 }
 
