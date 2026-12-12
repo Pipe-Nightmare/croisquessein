@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-901",
+      "title": "Fixture worker Alpha",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Alpha/**"
+      ],
+      "landing": "landing/alpha",
+      "brief": "SLICES.md#s-901",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-902",
+      "title": "Fixture worker Beta",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Beta/**"
+      ],
+      "landing": "landing/beta",
+      "brief": "SLICES.md#s-902",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-903",
+      "title": "Fixture worker Gamma",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Gamma/**"
+      ],
+      "landing": "landing/gamma",
+      "brief": "SLICES.md#s-903",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-904",
+      "title": "Fixture worker Delta",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "ownedPaths": [
+        "Sources/Delta/**"
+      ],
+      "landing": "landing/delta",
+      "brief": "SLICES.md#s-904",
+      "skill": "do-slice"
+    }
+  ]
+}

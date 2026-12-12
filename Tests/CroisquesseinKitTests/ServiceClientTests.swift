@@ -24,6 +24,7 @@ import Testing
         .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
+        .setWorkerPoolSettings(WorkerPoolSettings(allowThirdWorker: true)),
         .setHeldSettings(HeldSettings(instruction: "", trackerPatterns: "ISSUES.md\nbacklog/*")),
         .setUsageSettings(UsageSettings(claudeStatusFile: "~/status.json", codexSessions: "")),
         .setImprovementSettings(ImprovementSettings(flagFactor: 3)),
@@ -92,6 +93,7 @@ import Testing
             case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
+            case .setWorkerPoolSettings(let settings): #expect(answer.workerPoolSettings == settings)
             case .setHeldSettings(let settings): #expect(answer.heldSettings == settings)
             case .setUsageSettings(let settings): #expect(answer.usageSettings == settings)
             case .setRunawaySettings(let settings): #expect(answer.runawaySettings == settings)

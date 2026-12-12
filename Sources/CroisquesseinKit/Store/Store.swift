@@ -55,6 +55,7 @@ public actor Store {
 
     public nonisolated let fileURL: URL
     private var connection: SQLiteConnection?
+    var workerPoolObservers: [UUID: AsyncStream<WorkerPoolSettings>.Continuation] = [:]
 
     /// Opens, creating if need be, the store in `folder` and migrates it to the last of
     /// `migrations`. A file from a newer build throws `StoreError.newerDatabase` before

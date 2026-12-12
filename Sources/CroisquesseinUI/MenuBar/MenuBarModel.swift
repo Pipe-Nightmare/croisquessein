@@ -46,6 +46,7 @@ public final class MenuBarModel {
     public private(set) var accountOrder = AccountOrder.standard
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
+    public private(set) var workerPoolSettings = WorkerPoolSettings()
     public private(set) var heldSettings = HeldSettings()
     /// Settings → Usage: where each account's usage figures are read from (S-78).
     public private(set) var usageSettings = UsageSettings()
@@ -154,6 +155,7 @@ public final class MenuBarModel {
             outcomeSettings = answer.outcomeSettings
             accountOrder = answer.accountOrder
             resumeSettings = answer.resumeSettings
+            workerPoolSettings = answer.workerPoolSettings ?? WorkerPoolSettings()
             heldSettings = answer.heldSettings
             usageSettings = answer.usageSettings
             runawaySettings = answer.runawaySettings
@@ -263,6 +265,12 @@ public final class MenuBarModel {
     public func setAccountOrder(_ order: AccountOrder) -> Task<Void, Never> {
         accountOrder = order
         return write(.setAccountOrder(order)) {}
+    }
+
+    /// Requests a third worker across accounts.
+    public func setWorkerPoolSettings(_ settings: WorkerPoolSettings) -> Task<Void, Never> {
+        workerPoolSettings = settings
+        return write(.setWorkerPoolSettings(settings)) {}
     }
 
     /// Takes Settings → Runs' resume settings at once, then stores them (S-50).

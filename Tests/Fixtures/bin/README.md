@@ -27,6 +27,7 @@ starts with `#` is a directive:
 | `#exit N` | Exits at once with status `N`; later lines are not replayed |
 | `#stderr TEXT` | Prints `TEXT` to standard error |
 | `#ignore-sigint` | Ignores `SIGINT` from here on |
+| `#worker-gate` | Waits on a FIFO in the temporary CLI worktree until a worker scenario releases it. Exits with 75 if no release arrives within 15 seconds. |
 | `#hang` | Becomes `sleep`, one process, so it keeps running and prints nothing more until it is signalled; an earlier `#ignore-sigint` still holds (S-18) |
 | `#env NAME…` | Prints `NAME=value` for each variable named, or `NAME unset` |
 | `#env-names` | Prints `env-names: ` and the name of every variable in its environment, sorted and space-separated, without values; `PWD`, `OLDPWD` and `SHLVL`, which bash sets itself, are left out (S-25) |

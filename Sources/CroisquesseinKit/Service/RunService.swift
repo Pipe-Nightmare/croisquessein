@@ -125,6 +125,7 @@ public actor RunService {
                 case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
+                case .setWorkerPoolSettings(let settings): try await store.setWorkerPoolSettings(settings)
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
                 case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
                     try await store.setRunawaySettings(try await store.runawaySettings().takingRules(of: settings))
@@ -227,6 +228,7 @@ public actor RunService {
         var outcomes = OutcomeSettings()
         var order = AccountOrder.standard
         var resume = ResumeSettings()
+        var workers = WorkerPoolSettings()
         var held = HeldSettings()
         var usage = UsageSettings()
         var runaway = RunawaySettings()
@@ -250,6 +252,7 @@ public actor RunService {
                 outcomes = try await store.outcomeSettings()
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
+                workers = try await store.workerPoolSettings()
                 held = try await store.heldSettings()
                 usage = try await store.usageSettings()
                 runaway = try await store.runawaySettings()
@@ -266,7 +269,7 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
-            accountOrder: order, resumeSettings: resume, heldSettings: held, usageSettings: usage,
+            accountOrder: order, resumeSettings: resume, workerPoolSettings: workers, heldSettings: held, usageSettings: usage,
             runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
             improvementSettings: improvement)

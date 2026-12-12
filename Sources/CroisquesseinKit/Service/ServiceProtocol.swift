@@ -52,6 +52,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setAccountOrder(AccountOrder)
     /// Settings → Runs: the resume wait limit and hand-off limit (S-50).
     case setResumeSettings(ResumeSettings)
+    /// Settings → Runs: an explicit third-worker request (S-46).
+    case setWorkerPoolSettings(WorkerPoolSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
     /// Settings → Usage: Claude Code's status file and Codex's sessions folder (S-78).
@@ -117,6 +119,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var accountOrder: AccountOrder
     /// Settings → Runs, when a stopped item resumes (S-50).
     public var resumeSettings: ResumeSettings
+    /// Absent in state from an older service.
+    public var workerPoolSettings: WorkerPoolSettings?
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
     /// Settings → Usage (S-78).
@@ -137,7 +141,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
         outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
-        resumeSettings: ResumeSettings = ResumeSettings(),
+        resumeSettings: ResumeSettings = ResumeSettings(), workerPoolSettings: WorkerPoolSettings? = nil,
         heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
         runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
         improvementSettings: ImprovementSettings = ImprovementSettings()
@@ -161,6 +165,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.outcomeSettings = outcomeSettings
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
+        self.workerPoolSettings = workerPoolSettings
         self.heldSettings = heldSettings
         self.usageSettings = usageSettings
         self.runawaySettings = runawaySettings

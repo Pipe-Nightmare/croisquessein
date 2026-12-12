@@ -82,8 +82,8 @@ public enum RunStep: Equatable, Sendable {
 /// `ItemWorker` (S-82) runs each session under runaway detection (S-23, S-24) and captures it on exit
 /// (S-21), resumes a stop at a limit by hand-off where the resume policy says (S-22, S-50), leaves a
 /// runaway stop parked, and acts on any other outcome (S-41); then the lease is released and the run
-/// repeats until its bound, taking the next item past a parked one. One worker at a time; S-46 adds
-/// a second.
+/// repeats until its bound, taking the next item past a parked one. Workers share a pool that holds
+/// the claims of active items and admits a third worker only on request (S-46).
 ///
 /// Every dispatch and wait is in the decision log with its reason (S-34, S-37), and so is every
 /// hand-off, outcome and stop (B-02): a `resume` to the account handed to, an `outcome` per step
@@ -106,6 +106,13 @@ public actor UnattendedRun {
     public private(set) var items: [RunItem] = []
     public private(set) var stop: RunStop?
     public private(set) var checkpoint: RunCheckpoint?
+    private var pool = WorkerPool()
+    private var started = 0
+    private var poolChanged: CheckedContinuation<Void, Never>?
+    private var workerWaitReasons: [String: String] = [:]
+    /// The active sessions and wait reasons used by deterministic scenario checks.
+    var activeSessions: [AgentSession] { pool.active.map { $0.dispatch.session } }
+    func workerWaitReason(item: String) -> String? { workerWaitReasons[item] }
     private var begun = false
     private var stepping = false
     private var needsGate: Bool
@@ -195,6 +202,19 @@ public actor UnattendedRun {
         guard !stepping else { throw RunCheckpointError.boundaryInProgress }
         stepping = true
         defer { stepping = false }
+        do {
+            return try await advance()
+        } catch {
+            // Already launched sessions keep their own supervision and release their leases.
+            // Drain them before reporting an error, so no work is left running behind the caller.
+            while !pool.isEmpty { _ = try? await waitForWorker() }
+            throw error
+        }
+    }
+
+    private func advance() async throws -> RunStep {
+        if let completion = pool.popCompletion() { return try await settle(completion) }
+        try Task.checkCancellation()
         if !begun {
             try await store.recordRunStart(run: run, bound: bound, at: clock.now)
             begun = true
@@ -220,51 +240,161 @@ public actor UnattendedRun {
                 decisions: queue.decisions, maintainerRows: maintainerRows, plan: plan.map { GateRow($0) }, bound: bound)),
                 queue: queue)
         }
-        if terminal == nil {
-            if let reason = bound.reached(taken: items.count, at: clock.now) {
-                terminal = proposal(.bound, reason)
-            } else if source == nil {
-                terminal = proposal(.nothingEligible, "no work source is set")
-            }
-        }
-        if terminal != nil {
-            return try await finish(queue, order: order)
-        }
-        guard let row = try await candidates(in: queue, order: order, limit: 1).first else {
-            return try await nothingToTake(queue, order: order)
-        }
-        if let step = try await milestone(queue, order: order) { return step }
-        await ledger.setItemTiers(Dictionary(
-            queue.items.map { ($0.id, Tiers.judged($0).tier) }, uniquingKeysWith: { first, _ in first }))
-        await ledger.refresh()
-        nothingEligible.reset()
-        let dispatchedAt = clock.now
-        let result = try await dispatcher.dispatch(item: row)
-        switch result {
-        case .started(let dispatched):
-            let (taken, action) = try await work(dispatched, startedAt: dispatchedAt, queue: queue.items)
-            let hardAsk = try await store.runStopSettings().hardAsk(in: taken.sessions.last?.receipt)
-            if let (kind, reason) = conditions.after(item: taken.item, action: action, hardAsk: hardAsk) {
-                terminal = proposal(kind, reason)
-            }
-            return .took(taken)
-        case .refused(let refusals):
-            passedOver.insert(row.id)
-            let reason = refusals.map(\.description).joined(separator: "; ")
-            try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "refused", reason: reason))
-            return .passed(item: row.id, reason: reason)
-        case .waiting(let decision, let wait):
-            guard case .held(let until, _) = wait else {
-                terminal = proposal(.noAccount, decision.reason)
+        let interval = try await store.milestoneSettings().itemInterval
+        while true {
+            if let completion = pool.popCompletion() { return try await settle(completion) }
+            try Task.checkCancellation()
+            if terminal != nil || bound.reached(taken: started, at: clock.now) != nil || source == nil {
+                if !pool.isEmpty { return try await waitForWorker() }
+                if terminal == nil {
+                    terminal = bound.reached(taken: started, at: clock.now).map { proposal(.bound, $0) }
+                        ?? proposal(.nothingEligible, "no work source is set")
+                }
                 return try await finish(queue, order: order)
             }
-            try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "waiting", reason: decision.reason))
-            // Wait for the reset, or only to the wall-clock bound when it comes first.
-            var wake = until
-            if case .until(let deadline) = bound, deadline < until { wake = deadline }
-            try await sleep(wake)
-            return .waited(item: row.id, until: wake)
+
+            // Drain workers already started before an upcoming checkpoint. Never start a worker
+            // past the item interval or while a newly emptied version needs to be reviewed.
+            let newCut = order.newCutOwed.map { !reportedVersions.contains($0) } ?? false
+            if !pool.isEmpty, started - lastGateCount >= interval || newCut {
+                return try await waitForWorker()
+            }
+            let rows = try await candidates(in: queue, order: order)
+            if let completion = pool.popCompletion() { return try await settle(completion) }
+            if rows.isEmpty {
+                if !pool.isEmpty { return try await waitForWorker() }
+                return try await nothingToTake(queue, order: order)
+            }
+            if pool.isEmpty, let step = try await milestone(queue, order: order) { return step }
+            let settings = try await store.workerPoolSettings()
+            guard let row = try nextWorker(in: rows, settings: settings) else {
+                if !settings.allowThirdWorker, pool.count == settings.limit {
+                    if let step = try await waitForWorkerOrRequest() { return step }
+                    continue
+                }
+                return try await waitForWorker()
+            }
+            await ledger.setItemTiers(Dictionary(
+                queue.items.map { ($0.id, Tiers.judged($0).tier) }, uniquingKeysWith: { first, _ in first }))
+            await ledger.refresh()
+            if let completion = pool.popCompletion() { return try await settle(completion) }
+            try Task.checkCancellation()
+            if bound.reached(taken: started, at: clock.now) != nil { continue }
+            nothingEligible.reset()
+            let dispatchedAt = clock.now
+            switch try await dispatcher.dispatch(item: row) {
+            case .started(let dispatched):
+                try start(dispatched, at: dispatchedAt, queue: queue.items)
+            case .refused(let refusals):
+                passedOver.insert(row.id)
+                let reason = refusals.map(\.description).joined(separator: "; ")
+                try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "refused", reason: reason))
+                return .passed(item: row.id, reason: reason)
+            case .waiting(let decision, let wait):
+                // An active worker may free an account or produce a stop before the known reset.
+                if !pool.isEmpty { return try await waitForWorker() }
+                return try await waitForAccount(row, decision: decision, wait: wait, queue: queue, order: order)
+            }
         }
+    }
+
+    private func nextWorker(in rows: [QueueItem], settings: WorkerPoolSettings) throws -> QueueItem? {
+        for row in rows {
+            guard let reason = pool.waitReason(for: row, settings: settings) else { return row }
+            // Legacy queues with no path claims ran serially and had no worker wait entries.
+            if !CollisionTest.hasPaths(row), !pool.active.contains(where: { CollisionTest.hasPaths($0.dispatch.item) }) {
+                continue
+            }
+            guard workerWaitReasons[row.id] != reason else { continue }
+            try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "worker waiting", reason: reason))
+            workerWaitReasons[row.id] = reason
+        }
+        return nil
+    }
+
+    private func start(_ dispatched: Dispatched, at date: Date, queue: [QueueItem]) throws {
+        let item = dispatched.item
+        let alongside = pool.active.map { $0.dispatch.item.id }
+        started += 1
+        let active = WorkerPool.Active(dispatch: dispatched, number: started)
+        pool.start(active)
+        let worker = ItemWorker(dispatcher: dispatcher, git: git, runner: runner, home: home, watch: watch)
+        Task {
+            let result: Result<WorkedItem, any Error>
+            do {
+                result = .success(try await worker.work(dispatched, startedAt: date, queue: queue))
+            } catch {
+                result = .failure(error)
+            }
+            pool.complete(active, result: result)
+            wakePool()
+        }
+        workerWaitReasons[item.id] = nil
+        if CollisionTest.hasPaths(item) {
+            let reason = switch alongside.count {
+            case 0: "started alone"
+            case 1: "started alongside " + alongside[0]
+            default: "started alongside " + alongside.joined(separator: ", ") + " after an explicit third-worker request"
+            }
+            try runFolder.append(RunLedgerEntry(
+                at: date, item: item.id, number: started, accounts: [dispatched.account], step: "worker started", reason: reason))
+        }
+    }
+
+    private func wakePool() {
+        let waiter = poolChanged
+        poolChanged = nil
+        waiter?.resume()
+    }
+
+    private func waitForWorker() async throws -> RunStep {
+        if let completion = pool.popCompletion() { return try await settle(completion) }
+        await withCheckedContinuation { poolChanged = $0 }
+        guard let completion = pool.popCompletion() else {
+            preconditionFailure("a worker must finish before resuming the run")
+        }
+        return try await settle(completion)
+    }
+
+    private func waitForWorkerOrRequest() async throws -> RunStep? {
+        let changes = try await store.workerPoolChanges()
+        if let completion = pool.popCompletion() { return try await settle(completion) }
+        let observer = Task {
+            for await settings in changes where settings.allowThirdWorker {
+                guard !Task.isCancelled else { return }
+                wakePool()
+                return
+            }
+        }
+        defer { observer.cancel() }
+        await withCheckedContinuation { poolChanged = $0 }
+        guard let completion = pool.popCompletion() else { return nil }
+        return try await settle(completion)
+    }
+
+    private func settle(_ completion: WorkerPool.Completion) async throws -> RunStep {
+        let worked = try completion.result.get()
+        let taken = try await record(worked, for: completion.worker)
+        let hardAsk = try await store.runStopSettings().hardAsk(in: taken.sessions.last?.receipt)
+        if terminal == nil, let (kind, reason) = conditions.after(item: taken.item, action: worked.action, hardAsk: hardAsk) {
+            terminal = proposal(kind, reason)
+        }
+        return .took(taken)
+    }
+
+    private func waitForAccount(
+        _ row: QueueItem, decision: Decision, wait: ItemWait, queue: QueueState, order: OrderDecision
+    ) async throws -> RunStep {
+        guard case .held(let until, _) = wait else {
+            terminal = proposal(.noAccount, decision.reason)
+            return try await finish(queue, order: order)
+        }
+        try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "waiting", reason: decision.reason))
+        // Wait for the reset, or only to the wall-clock bound when it comes first.
+        var wake = until
+        if case .until(let deadline) = bound, deadline < until { wake = deadline }
+        try await sleep(wake)
+        return .waited(item: row.id, until: wake)
     }
 
     /// Nothing is left to take: while rows wait on a ruling, wait for the next recheck (or the
@@ -296,7 +426,7 @@ public actor UnattendedRun {
     }
 
     private func proposal(_ kind: RunStop.Kind, _ reason: String) -> RunStop {
-        RunStop(kind: kind, reason: reason, at: clock.now, taken: items.count)
+        RunStop(kind: kind, reason: reason, at: clock.now, taken: started)
     }
 
     /// Preserves an automatic stop through the milestone. A continue acknowledges the digest.
@@ -342,11 +472,11 @@ public actor UnattendedRun {
     }
 
     /// The rows in dispatch order, with leases, parks and settled outcomes omitted.
-    private func candidates(in queue: QueueState, order: OrderDecision, limit: Int? = nil) async throws -> [QueueItem] {
+    private func candidates(in queue: QueueState, order: OrderDecision) async throws -> [QueueItem] {
         let rows = Dictionary(queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var candidates: [QueueItem] = []
         for id in order.eligible {
-            guard !passedOver.contains(id), let row = rows[id] else { continue }
+            guard !passedOver.contains(id), !pool.contains(id), let row = rows[id] else { continue }
             if try await store.liveLease(item: row.id, repository: row.repository) != nil { continue }
             if try await store.itemOverride(item: row.id, repository: row.repository).parked { continue }
             if try await !store.parkedItems(item: row.id).isEmpty { continue }
@@ -355,7 +485,6 @@ public actor UnattendedRun {
             // Taken already this run: only a retry goes again.
             if items.contains(where: { $0.item == id }), latest.map(Self.retries) != true { continue }
             candidates.append(Tiers.judged(row))
-            if candidates.count == limit { break }
         }
         return candidates
     }
@@ -367,27 +496,22 @@ public actor UnattendedRun {
         action.step == .failedLanding || (action.step == .marked && action.outcome == .failed)
     }
 
-    /// Runs a started item to its end through `ItemWorker` (S-82): each session supervised under
-    /// runaway detection, a stop at a limit resumed where the resume policy says, a runaway stop
-    /// parked, any other outcome acted on, and the lease released; then records the item.
-    private func work(
-        _ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem]
-    ) async throws -> (RunItem, OutcomeAction?) {
+    /// Persists the result with the worker's start number, even if a later worker finished first.
+    private func record(_ worked: WorkedItem, for worker: WorkerPool.Active) async throws -> RunItem {
+        let dispatched = worker.dispatch
         let item = dispatched.item
-        let worked = try await ItemWorker(
-            dispatcher: dispatcher, git: git, runner: runner, home: home, watch: watch
-        ).work(dispatched, startedAt: dispatchedAt, queue: queue)
         let taken = RunItem(
-            item: item.id, repository: item.repository, number: items.count + 1, accounts: worked.accounts,
+            item: item.id, repository: item.repository, number: worker.number, accounts: worked.accounts,
             briefFile: relative(dispatched.briefFile.path), sessions: worked.sessions, resumes: worked.resumes,
             outcomes: worked.outcomes, step: worked.step, reason: worked.reason, at: clock.now)
-        items.append(taken)
+        let insertion = items.firstIndex { $0.number > taken.number } ?? items.endIndex
+        items.insert(taken, at: insertion)
         try runFolder.append(RunLedgerEntry(
             at: taken.at, item: taken.item, number: taken.number, accounts: taken.accounts, brief: taken.briefFile,
             sessions: taken.sessions.compactMap { $0.folder.map(relative) }, exit: taken.sessions.last?.exit.name,
             resumes: taken.resumes, outcomes: taken.outcomes, step: taken.step, reason: taken.reason))
         try await store.recordRunItem(taken, run: run)
-        return (taken, worked.action)
+        return taken
     }
 
     /// Stops the run: writes the ledger's last line, stores the stop and logs it under the run's
@@ -443,7 +567,7 @@ extension Store {
                 .text(item.accounts.map(\.rawValue).joined(separator: ",")), .text(item.step), .text(item.reason),
                 .integer(Self.seconds(item.at)),
             ])
-        try connection.query("UPDATE runs SET items = ? WHERE run = ?", [.integer(Int64(item.number)), .text(run)])
+        try connection.query("UPDATE runs SET items = MAX(items, ?) WHERE run = ?", [.integer(Int64(item.number)), .text(run)])
     }
 
     /// Records why and when `run` stopped.
