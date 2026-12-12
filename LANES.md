@@ -15,7 +15,7 @@ lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER,
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # any set of lanes may run at once
-hub_contact: allowed       # lanes in flight may both add to a hub file; whichever is ready lands first
+hub_contact: allowed       # overlapping additions have one landing owner at a time
 within_lane_order: P1 and P2 issues by ID, then critical-path overrides below (LOOP takes S-48 right after S-42, then S-82; DISPATCH takes S-80 as soon as it is ready), then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
 never_together: two items that drive the real pointer or a real CLI (none in v1.0.0)
 ```
@@ -187,9 +187,11 @@ property, a subcommand or an adapter's section. Rules:
 
 - An addition is the smallest change that registers the new thing; anything larger is a change to the hub's owner's
   code and needs that lane's agreement.
-- Two slices in flight may both add to one hub file. **Whichever is ready lands first**, whatever its ID; neither waits
-  for the other. The other merges the current `master` and keeps both additions. Never resolve a hub conflict by
-  dropping the other line.
+- Two slices in flight may both add to one hub file. **Whichever is ready lands first**, whatever its ID. One
+  integration owner at a time coordinates overlapping additions from the refresh against current `master`
+  through required checks and merge. The next owner refreshes from the landed `master`, keeps both additions,
+  and runs the required checks before merging. Disjoint implementation and checks continue in parallel, and
+  changes confirmed free of conflicts can land independently.
 - **Migrations are numbered when the slice lands, not when it starts.** A slice names its migration `M00x…` while in
   flight and takes the next free number in `Schema.swift` as it rebases onto the current `master`, so two slices never
   both claim the same version.
