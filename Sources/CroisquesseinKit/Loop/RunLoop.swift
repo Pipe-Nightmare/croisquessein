@@ -119,6 +119,7 @@ public actor UnattendedRun {
     private var checkpointNumber = 0
     private var checkpointQueue: QueueState?
     private var lastGateCount = 0
+    private var improvementLookbackStart: Int?
     private var reportedVersions: Set<String> = []
     private var terminal: RunStop?
     private var terminalReviewed = false
@@ -269,8 +270,15 @@ public actor UnattendedRun {
                 return try await nothingToTake(queue, order: order)
             }
             if pool.isEmpty, let step = try await milestone(queue, order: order) { return step }
+            let turn = try await improvementDeparture(in: rows)
+            // Let priority work already launched settle before taking the turn, including a
+            // filed improvement that ran as a repair or at an explicit first placement.
+            if turn.departure != nil, !pool.isEmpty { return try await waitForWorker() }
+            let dispatchOrder = turn.departure.map { departure in
+                rows.filter { $0.id == departure.chosen }
+            } ?? rows
             let settings = try await store.workerPoolSettings()
-            guard let row = try nextWorker(in: rows, settings: settings) else {
+            guard let row = try nextWorker(in: dispatchOrder, settings: settings) else {
                 if !settings.allowThirdWorker, pool.count == settings.limit {
                     if let step = try await waitForWorkerOrRequest() { return step }
                     continue
@@ -285,9 +293,12 @@ public actor UnattendedRun {
             if bound.reached(taken: started, at: clock.now) != nil { continue }
             nothingEligible.reset()
             let dispatchedAt = clock.now
-            switch try await dispatcher.dispatch(item: row) {
+            switch try await dispatcher.dispatch(item: row, orderDeparture: turn.departure) {
             case .started(let dispatched):
                 try start(dispatched, at: dispatchedAt, queue: queue.items)
+                if !turn.waitingForPriority {
+                    improvementLookbackStart = nil
+                }
             case .refused(let refusals):
                 passedOver.insert(row.id)
                 let reason = refusals.map(\.description).joined(separator: "; ")
@@ -299,6 +310,27 @@ public actor UnattendedRun {
                 return try await waitForAccount(row, decision: decision, wait: wait, queue: queue, order: order)
             }
         }
+    }
+
+    private func improvementDeparture(in rows: [QueueItem]) async throws
+        -> (departure: OrderDeparture?, waitingForPriority: Bool)
+    {
+        guard let improvementLookbackStart, try await store.improvementSettings().turnsPerMilestone > 0 else {
+            return (nil, false)
+        }
+        if rows.first?.placement == .first { return (nil, true) }
+        let filed = try await store.filedImprovements()
+        let recent = items.dropFirst(improvementLookbackStart)
+        guard let departure = Order.improvementDeparture(in: rows, filed: filed, recent: recent, at: clock.now) else {
+            return (nil, false)
+        }
+        for row in rows {
+            if let repair = try await store.latestOutcome(item: row.id), repair.step == .repair,
+               repair.repository == nil || repair.repository == row.repository {
+                return (nil, true)
+            }
+        }
+        return (departure, false)
     }
 
     private func nextWorker(in rows: [QueueItem], settings: WorkerPoolSettings) throws -> QueueItem? {
@@ -522,6 +554,9 @@ public actor UnattendedRun {
             imminentStop: imminentStop, decisions: queue.decisions,
             awaitingAcceptance: try await awaitingAcceptance(in: queue), improvementCandidates: candidates)
         try runFolder.append(digest: digest)
+        if imminentStop == nil {
+            improvementLookbackStart = digest.previousBoundaryCount
+        }
         lastGateCount = items.count
         if let version { reportedVersions.insert(version) }
         if imminentStop != nil { terminalReviewed = true }

@@ -51,6 +51,108 @@ private func row(
 }
 
 @Suite struct OrderTests {
+    @Test func theDefaultAndOldSettingsAllowOneTurnAndTheSavedZeroPersists() async throws {
+        let home = try TempFolder()
+        let store = try Store(folder: home.url)
+        #expect(try await store.improvementSettings().turnsPerMilestone == 1)
+        try await store.setSetting("{\"muteDays\":14}", for: ImprovementSettings.settingKey)
+        let old = try await store.improvementSettings()
+        #expect(old.turnsPerMilestone == 1 && old.muteDays == 14)
+        try await store.setImprovementSettings(ImprovementSettings(turnsPerMilestone: 0))
+        #expect(try await store.improvementSettings().turnsPerMilestone == 0)
+    }
+
+    @Test func theTurnUsesStoredIDsAndLeavesEveryKindOfWaitingRowOut() throws {
+        var decoy = row("B-900", .chore)
+        decoy.title = "Filed improvement"
+        var otherRepo = row("B-901", .chore)
+        otherRepo.repository = "example/beta"
+        let waitingItem = row("B-902", .chore, waitsOnItems: ["S-901"])
+        let waitingDecision = row("B-903", .chore, waitsOnDecisions: ["D-91"])
+        let timing = row("B-904", .chore, placement: .lastAlone)
+        let parked = row("B-905", .chore)
+        let filed = ["B-901", "B-902", "B-903", "B-904", "B-905"].map { filedRow($0) }
+        let queue = [row("S-901", .slice), decoy, otherRepo, waitingItem, waitingDecision, timing, parked]
+        let ranked = Order.decide(queue, currentVersion: "v1.0.0", parked: [parked.id: "held"])
+        let eligible = ranked.eligible.compactMap { id in queue.first { $0.id == id } }
+        #expect(eligible.map(\.id) == ["S-901", "B-900", "B-901", "B-904"])
+        #expect(Order.improvementDeparture(in: eligible, filed: filed, recent: [], at: .distantPast) == nil)
+        #expect(Order.decide([timing], currentVersion: nil).next == NextItem(id: timing.id, runsAlone: true))
+    }
+
+    @Test func theTurnTakesTheFirstStoredRowUnlessOneRanAlreadyOrGateWorkComesFirst() throws {
+        let slice = row("S-901", .slice)
+        let first = row("B-901", .chore)
+        let second = row("B-902", .chore)
+        let filed = [filedRow(second.id), filedRow(first.id), filedRow("B-900")]
+        let now = Date(timeIntervalSince1970: 123)
+        let eligible = [slice, first, second]
+        #expect(Order.improvementDeparture(in: eligible, filed: filed, recent: [], at: now)
+            == OrderDeparture(chosen: first.id, orderNext: slice.id, reason: "improvement turn", at: now))
+
+        // A filed improvement that already ran at its ordinary rank uses this milestone's turn.
+        let prior = RunItem(item: "B-900", repository: slice.repository, number: 5, accounts: [.codex],
+                            briefFile: "", sessions: [], resumes: [], outcomes: [], step: "closed", reason: "", at: now)
+        #expect(Order.improvementDeparture(in: eligible, filed: filed, recent: [prior], at: now) == nil)
+        #expect(Order.improvementDeparture(in: [first, second], filed: filed, recent: [], at: now) == nil)
+        let gate = row("GATE-01", .chore, placement: .first)
+        #expect(Order.improvementDeparture(in: [gate] + eligible, filed: filed, recent: [], at: now) == nil)
+    }
+
+    @Test func theFixturePromotesTheStoredChoreAtFiveAndZeroKeepsItsRank() async throws {
+        let home = try TempFolder()
+        for (scenario, expectedIndex) in [("improvement-turn", 5), ("improvement-turn-disabled", 10)] {
+            let result = try await ScenarioRunner().run(
+                scenarioAt: Repository.fixture("scenarios/\(scenario).json"),
+                runsFolder: home.url.appendingPathComponent(scenario))
+            let run = try #require(result.unattended?.first)
+            #expect(run.digests?.first?.sinceGate == 5)
+            #expect(run.items.count == 11)
+            #expect(run.items.firstIndex { $0.item == "B-901" } == expectedIndex)
+            #expect(run.items.filter { $0.item != "B-901" }.map(\.item) == (901...910).map { "S-\($0)" })
+            let dispatch = try #require(result.decisions?.first { $0.kind == .dispatch && $0.item == "B-901" })
+            let departure = dispatch.inputs?.departure
+            #expect((departure?.reason == "improvement turn") == (expectedIndex == 5))
+            #expect(dispatch.reason.contains("improvement turn") == (expectedIndex == 5))
+            if expectedIndex == 5 {
+                #expect(departure?.orderNext == "S-906")
+                #expect(departure?.overrides.isEmpty == true)
+            }
+        }
+    }
+
+    @Test func aPendingRepairRunsBeforeAnImprovementTurn() async throws {
+        let fixture = "queues/improvement-turn.json"
+        let bench = try await RunLoopBench.make(queue: fixture)
+        try bench.writeQueue(["S-901", "S-902", "S-903", "S-904", "B-901"], from: fixture)
+        try await bench.store.setMilestoneSettings(MilestoneSettings(itemInterval: 2))
+        try await bench.store.setPromptSettings(PromptSettings(templates: [.slice: "Run {id}", .chore: "Run {id}"]))
+        try await UnattendedScenario.seedFiling(.init(id: "B-901", repository: "example/alpha"),
+                                               store: bench.store, clock: ScenarioClock(now: bench.clock.now))
+        let loop = try await bench.loop(.items(5))
+        for _ in 0..<2 {
+            guard case .took = try await loop.next() else {
+                Issue.record("Expected one of the two pre-milestone slices to finish")
+                return
+            }
+        }
+        let date = bench.clock.now
+        let repair = RepairItem(id: "repair-S-903-1", item: "S-903", branch: "croisquessein/S-903",
+                                blocker: "check failed", log: "/fixture/log", createdAt: date)
+        try await bench.store.recordOutcomes([
+            OutcomeAction(item: repair.item, outcome: .queued, step: .repair, reason: repair.blocker,
+                          branch: repair.branch, repair: repair, repository: "example/alpha", at: date),
+        ])
+        _ = try await loop.run()
+        #expect(await loop.items.map(\.item) == ["S-901", "S-902", "S-903", "B-901", "S-904"])
+        let decisions = try await bench.store.decisions(item: "B-901")
+        #expect(decisions.first { $0.kind == .dispatch }?.inputs?.departure?.reason == "improvement turn")
+    }
+
+    private func filedRow(_ id: String) -> FiledImprovement {
+        FiledImprovement(fingerprint: id, rowID: id, repository: "example/alpha", filedAt: .distantPast)
+    }
+
     @Test func theNextItemIsTheHighestRankedEligibleRow() async throws {
         let home = try TempFolder()
         let (_, state) = await readFixture("order-ranked.json", home: home.url)

@@ -5,6 +5,10 @@ public struct FiledImprovement: Codable, Equatable, Sendable {
     public let rowID: String
     public let repository: String?
     public let filedAt: Date
+
+    func matches(id: String, repository: String) -> Bool {
+        rowID == id && (self.repository == nil || self.repository == repository)
+    }
 }
 
 extension ImprovementCandidate {

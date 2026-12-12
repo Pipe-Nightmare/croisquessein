@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-901",
+      "title": "Fixture slice 901",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-902",
+      "title": "Fixture slice 902",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-903",
+      "title": "Fixture slice 903",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-904",
+      "title": "Fixture slice 904",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-905",
+      "title": "Fixture slice 905",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-906",
+      "title": "Fixture slice 906",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-907",
+      "title": "Fixture slice 907",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-908",
+      "title": "Fixture slice 908",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-909",
+      "title": "Fixture slice 909",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-910",
+      "title": "Fixture slice 910",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "do-slice"
+    },
+    {
+      "id": "B-901",
+      "title": "Reuse the fixture helper",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "",
+      "lane": "IMPROVE",
+      "landing": "origin/master",
+      "skill": "fix-issue"
+    }
+  ]
+}

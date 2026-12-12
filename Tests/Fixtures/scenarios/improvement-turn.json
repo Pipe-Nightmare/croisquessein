@@ -1,0 +1,27 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "steps": [
+    {
+      "unattended": {
+        "queue": "../queues/improvement-turn.json",
+        "bound": {
+          "items": 11
+        },
+        "streams": {
+          "claude-code": "../streams/claude-landed.jsonl",
+          "codex": "../streams/codex-landed.jsonl"
+        },
+        "filedImprovement": {
+          "id": "B-901",
+          "repository": "example/alpha"
+        }
+      }
+    }
+  ],
+  "prompts": {
+    "slice": "Run /do-slice {id}.",
+    "chore": "Run /fix-issue {id}."
+  }
+}

@@ -24,6 +24,7 @@ public struct ImprovementSettingsSection: View {
         public static let pushPatternsKey = "improvementSettings.pushPatterns"
         public static let instructionFilesKey = "improvementSettings.instructionFiles"
         public static let filingCommandKey = "improvementSettings.filingCommand"
+        public static let turnsPerMilestoneKey = "improvementSettings.turnsPerMilestone"
         public static let muteDaysKey = "improvementSettings.muteDays"
         public static let instructionKey = "improvementSettings.instruction"
         public static let limitKey = "improvementSettings.noteLimit"
@@ -36,6 +37,7 @@ public struct ImprovementSettingsSection: View {
         public static let placeholderHelpKey = "improvementSettings.placeholderHelp"
         public static let keys = [
             titleKey, factorKey, footerKey, sightingsKey, windowKey, consecutiveKey, filingCommandKey, muteDaysKey,
+            turnsPerMilestoneKey,
             instructionKey, limitKey, pushPatternsKey, instructionFilesKey, headingKey, categoryKey, observationKey,
             evidenceKey, proposalKey, targetKey, placeholderHelpKey,
         ]
@@ -86,6 +88,9 @@ public struct ImprovementSettingsSection: View {
                 .foregroundStyle(.secondary)
             recurrenceControls
             TextField(Strings.string(Strings.filingCommandKey), text: $settings.filingCommand)
+            Stepper(value: $settings.turnsPerMilestone, in: ImprovementSettings.milestoneTurnRange) {
+                LabeledContent(Strings.string(Strings.turnsPerMilestoneKey), value: settings.turnsPerMilestone.formatted())
+            }
             Stepper(value: $settings.muteDays, in: 1...Int.max) {
                 LabeledContent(Strings.string(Strings.muteDaysKey), value: settings.muteDays.formatted())
             }

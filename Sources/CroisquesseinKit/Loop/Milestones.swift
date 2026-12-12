@@ -5,6 +5,8 @@ public struct MilestoneDigest: Codable, Equatable, Sendable {
     /// The number taken across the run and since the previous checkpoint, respectively.
     public var taken: Int
     public var sinceGate: Int
+    /// The first position after the preceding checkpoint, in the zero-based run history.
+    var previousBoundaryCount: Int { taken - sinceGate }
     public var intervalReached: Bool
     public var emptiedVersion: String?
     public var imminentStop: RunStop?
