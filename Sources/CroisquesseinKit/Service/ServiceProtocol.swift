@@ -55,8 +55,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setCaptureSettings(CaptureSettings)
     /// Settings → Prompts: the prompt template for each class (S-34).
     case setPromptSettings(PromptSettings)
-    /// Settings → Runs: the outcome patterns and the merge queue command (S-41).
+    /// Settings → Runs: the outcome patterns (S-41).
     case setOutcomeSettings(OutcomeSettings)
+    /// Replaces the list atomically. Malformed and duplicate rows are refused (S-95).
+    case setMergeQueueSettings(MergeQueueSettings)
     /// Settings → Account order: each account's place in the cost order (S-37).
     case setAccountOrder(AccountOrder)
     /// Settings → Runs: the resume wait limit and hand-off limit (S-50).
@@ -97,6 +99,17 @@ public struct EngineIdentity: Codable, Equatable, Sendable {
     }
 }
 
+/// The stored merge queues and the agent's current read of each publication.
+public struct MergeQueueState: Codable, Equatable, Sendable {
+    public var settings: MergeQueueSettings
+    public var issues: [String: QueueStatusIssue]
+
+    public init(settings: MergeQueueSettings = MergeQueueSettings(), issues: [String: QueueStatusIssue] = [:]) {
+        self.settings = settings
+        self.issues = issues
+    }
+}
+
 /// Everything the run service holds that a client shows.
 public struct ServiceState: Codable, Equatable, Sendable {
     public var engine: EngineIdentity
@@ -128,6 +141,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var promptSettings: PromptSettings
     /// Settings → Runs, how an outcome is read (S-41).
     public var outcomeSettings: OutcomeSettings
+    /// Absent in state from an older service.
+    public var mergeQueues: MergeQueueState?
     /// Settings → Account order (S-37).
     public var accountOrder: AccountOrder
     /// Settings → Runs, when a stopped item resumes (S-50).
@@ -153,7 +168,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         environmentSettings: EnvironmentSettings = EnvironmentSettings(),
         remoteCISettings: RemoteCISettings = RemoteCISettings(), accountRules: AccountRules = AccountRules(),
         captureSettings: CaptureSettings = CaptureSettings(), promptSettings: PromptSettings = PromptSettings(),
-        outcomeSettings: OutcomeSettings = OutcomeSettings(), accountOrder: AccountOrder = .standard,
+        outcomeSettings: OutcomeSettings = OutcomeSettings(), mergeQueues: MergeQueueState? = nil,
+        accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(), workerPoolSettings: WorkerPoolSettings? = nil,
         heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
         runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
@@ -176,6 +192,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.captureSettings = captureSettings
         self.promptSettings = promptSettings
         self.outcomeSettings = outcomeSettings
+        self.mergeQueues = mergeQueues
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.workerPoolSettings = workerPoolSettings

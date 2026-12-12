@@ -164,6 +164,12 @@ public actor RunService {
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
                 case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
                 case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
+                case .setMergeQueueSettings(let settings):
+                    do {
+                        try await store.setMergeQueueSettings(settings)
+                    } catch let reason as MergeQueueSettings.Refusal {
+                        refusal = reason.description
+                    }
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
                 case .setWorkerPoolSettings(let settings): try await store.setWorkerPoolSettings(settings)
@@ -313,6 +319,7 @@ public actor RunService {
         var capture = CaptureSettings()
         var prompts = PromptSettings()
         var outcomes = OutcomeSettings()
+        var mergeQueues = MergeQueueSettings()
         var order = AccountOrder.standard
         var resume = ResumeSettings()
         var workers = WorkerPoolSettings()
@@ -337,6 +344,7 @@ public actor RunService {
                 capture = try await store.captureSettings()
                 prompts = try await store.promptSettings()
                 outcomes = try await store.outcomeSettings()
+                mergeQueues = try await store.mergeQueueSettings()
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
                 workers = try await store.workerPoolSettings()
@@ -356,6 +364,7 @@ public actor RunService {
             loginSettings: login, worktreeSettings: worktrees, config: canaries,
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
+            mergeQueues: MergeQueueState(settings: mergeQueues, issues: mergeQueues.issues(home: home, at: clock.now)),
             accountOrder: order, resumeSettings: resume, workerPoolSettings: workers, heldSettings: held, usageSettings: usage,
             runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),

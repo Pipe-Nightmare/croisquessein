@@ -164,6 +164,28 @@ private let codexRepeating: [String] = [#"{"type":"thread.started","thread_id":"
 
 /// One test at a time: each runs fake CLIs and git beside time-limited suites.
 @Suite(.serialized) struct ItemWorkerTests {
+    @Test func aNormalWorkerConfirmsLandedThroughTheConfiguredRepositorysPublication() async throws {
+        let bench = try await Bench.make()
+        let (dispatched, dispatcher, queue) = try await bench.dispatch(
+            bench.adapters(claude: Repository.fixture("streams/claude-landed.jsonl")))
+        let branch = WorktreeManager.branch(for: dispatched.item.id)
+        let at = bench.clock.now.timeIntervalSince1970
+        try lockkeeperFixture("idle") {
+            $0["observed_at"] = at
+            $0["expires_at"] = at + 60
+            $0["items"] = [["branch": branch, "state": "landed", "status_code": 0, "detail": ""]]
+        }.write(to: bench.home.appendingPathComponent(QueueObservation.filename))
+        try await bench.store.setMergeQueueSettings(MergeQueueSettings(rows: [
+            .init(repository: dispatched.item.repository, key: "example", home: "~"),
+        ]))
+
+        let result = try await ItemWorker(dispatcher: dispatcher, git: bench.repo.git, home: bench.home)
+            .work(dispatched, startedAt: noon, queue: queue)
+        #expect(result.action?.step == .closed)
+        #expect(result.action?.reason == "Lockkeeper says landed")
+        #expect(result.action?.journey?.state == .landed)
+    }
+
     @Test func aSessionRepeatingACallIsStoppedParkedWithTheRuleAndItsLeaseReleased() async throws {
         let bench = try await Bench.make()
         let (dispatched, dispatcher, queue) = try await bench.dispatch(

@@ -94,8 +94,7 @@ public struct RunCaptureSettingsSection: View {
 }
 
 /// Settings → Runs, how an outcome is read (`docs/ADAPTERS.md#outcomes`, S-41): the text that
-/// marks each outcome in a worker's receipt, one pattern per line, and the command that prints
-/// the repository's merge queue. It edits an `OutcomeSettings` value and stores nothing itself;
+/// marks each outcome in a worker's receipt, one pattern per line. It edits an `OutcomeSettings` value and stores nothing itself;
 /// `SettingsView` binds it to the store.
 public struct RunOutcomeSettingsSection: View {
     @Binding private var settings: OutcomeSettings
@@ -108,14 +107,12 @@ public struct RunOutcomeSettingsSection: View {
     public enum Strings {
         public static let table = RunSettingsSection.Strings.table
         public static let titleKey = "runSettings.outcomes.title"
-        public static let mergeQueueKey = "runSettings.outcomes.mergeQueue"
-        public static let mergeQueuePromptKey = "runSettings.outcomes.mergeQueue.prompt"
         public static let footerKey = "runSettings.outcomes.footer"
 
         /// The label of `outcome`'s patterns field: `runSettings.outcomes.landed`.
         public static func patternKey(_ outcome: Outcome) -> String { "runSettings.outcomes.\(outcome.rawValue)" }
 
-        public static let keys = [titleKey] + Outcome.allCases.map(patternKey) + [mergeQueueKey, mergeQueuePromptKey, footerKey]
+        public static let keys = [titleKey] + Outcome.allCases.map(patternKey) + [footerKey]
 
         /// The string for `key`, looked up in this package's bundle (or `bundle`), never the app's.
         public static func string(_ key: String, bundle: Bundle? = nil) -> String {
@@ -132,13 +129,111 @@ public struct RunOutcomeSettingsSection: View {
                     prompt: Text(OutcomeSettings.defaultPatterns(outcome)), axis: .vertical)
                     .lineLimit(1...3)
             }
-            TextField(
-                Strings.string(Strings.mergeQueueKey), text: $settings.mergeQueueCommand,
-                prompt: Text(Strings.string(Strings.mergeQueuePromptKey)))
         } header: {
             Text(Strings.string(Strings.titleKey))
         } footer: {
             Text(Strings.string(Strings.footerKey))
+        }
+    }
+}
+
+/// Settings → Runs → Merge queues. The agent owns the rows and checks the files under its own permissions.
+struct MergeQueueSettingsSection: View {
+    let state: MergeQueueState
+    let save: (MergeQueueSettings) async -> String?
+    @State private var editing: String?
+    @State private var draft = MergeQueueSettings.Row(repository: "", key: "", home: "")
+    @State private var error: String?
+    @State private var saving = false
+
+    enum Strings {
+        static let prefix = "runSettings.mergeQueues."
+        static let fields = ["title", "footer", "repository", "key", "home", "add", "save", "edit", "remove", "cancel", "ready"]
+        static let keys = fields + QueueStatusIssue.allCases.map(issueKey) + MergeQueueSettings.Refusal.allCases.map(refusalKey)
+
+        static func issueKey(_ issue: QueueStatusIssue) -> String { "issue.\(issue.rawValue)" }
+        static func refusalKey(_ refusal: MergeQueueSettings.Refusal) -> String { "refusal.\(refusal.rawValue)" }
+
+        static func string(_ key: String, bundle: Bundle? = nil) -> String {
+            RunSettingsSection.Strings.string(prefix + key, bundle: bundle)
+        }
+    }
+
+    var body: some View {
+        Section {
+            ForEach(state.settings.rows, id: \.repository) { row in
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(row.repository).fontWeight(.semibold)
+                        LabeledContent(Strings.string("key"), value: row.key)
+                        LabeledContent(Strings.string("home")) {
+                            Text(row.home).textSelection(.enabled).multilineTextAlignment(.trailing)
+                        }
+                        if let issue = state.issues[row.repository] {
+                            Label(Strings.string(Strings.issueKey(issue)), systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Label(Strings.string("ready"), systemImage: "checkmark.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button(Strings.string("edit")) {
+                        editing = row.repository
+                        draft = row
+                        error = nil
+                    }
+                }
+            }
+            TextField(Strings.string("repository"), text: $draft.repository, prompt: Text(verbatim: "owner/name"))
+            TextField(Strings.string("key"), text: $draft.key)
+            TextField(Strings.string("home"), text: $draft.home)
+            HStack {
+                if let editing {
+                    Button(Strings.string("cancel"), action: reset)
+                    Button(Strings.string("remove"), role: .destructive) { submit(replacing: editing, with: nil) }
+                }
+                Spacer()
+                Button(Strings.string(editing == nil ? "add" : "save")) { submit(replacing: editing, with: draft) }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
+        } header: {
+            Text(Strings.string("title"))
+        } footer: {
+            Text(Strings.string("footer"))
+        }
+        .disabled(saving)
+    }
+
+    private func reset() {
+        editing = nil
+        draft = .init(repository: "", key: "", home: "")
+        error = nil
+    }
+
+    private func submit(replacing repository: String?, with row: MergeQueueSettings.Row?) {
+        var rows = state.settings.rows
+        if let repository, let index = rows.firstIndex(where: { $0.repository == repository }) {
+            rows.replaceSubrange(index...index, with: row.map { [$0] } ?? [])
+        } else if let row {
+            rows.append(row)
+        }
+        let settings: MergeQueueSettings
+        do {
+            settings = try MergeQueueSettings(rows: rows).validated()
+        } catch {
+            self.error = Strings.string(Strings.refusalKey(error))
+            return
+        }
+        saving = true
+        Task { @MainActor in
+            if let reason = await save(settings) {
+                error = reason
+            } else {
+                reset()
+            }
+            saving = false
         }
     }
 }

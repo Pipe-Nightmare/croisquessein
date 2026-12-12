@@ -42,8 +42,6 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     public var deferred: String
     public var escalated: String
     public var failed: String
-    /// The old command field remains in saved settings until S-95. Outcomes never reads it.
-    public var mergeQueueCommand: String
 
     public init(
         landed: String = OutcomeSettings.defaultPatterns(.landed),
@@ -57,8 +55,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         blocked: String = OutcomeSettings.defaultPatterns(.blocked),
         deferred: String = OutcomeSettings.defaultPatterns(.deferred),
         escalated: String = OutcomeSettings.defaultPatterns(.escalated),
-        failed: String = OutcomeSettings.defaultPatterns(.failed),
-        mergeQueueCommand: String = ""
+        failed: String = OutcomeSettings.defaultPatterns(.failed)
     ) {
         self.landed = landed
         self.queued = queued
@@ -72,11 +69,10 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         self.deferred = deferred
         self.escalated = escalated
         self.failed = failed
-        self.mergeQueueCommand = mergeQueueCommand
     }
 
     private enum CodingKeys: String, CodingKey {
-        case landed, queued, held, built, blocked, deferred, escalated, failed, mergeQueueCommand
+        case landed, queued, held, built, blocked, deferred, escalated, failed
         case pullRequest, pullRequestStatusCommand, pullRequestUpdateCommand, pullRequestUpdateLimit
     }
 
@@ -99,7 +95,6 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         deferred = try patterns(.deferred, .deferred)
         escalated = try patterns(.escalated, .escalated)
         failed = try patterns(.failed, .failed)
-        mergeQueueCommand = try container.decodeIfPresent(String.self, forKey: .mergeQueueCommand) ?? ""
     }
 
     /// The field holding `outcome`'s patterns, for Settings to bind.

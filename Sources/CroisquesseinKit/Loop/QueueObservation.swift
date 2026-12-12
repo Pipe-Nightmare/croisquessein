@@ -28,26 +28,27 @@ public struct QueueJourney: Codable, Equatable, Sendable {
     public var elapsedSeconds: Double?
 }
 
-struct QueueObservation: Decodable, Sendable {
-    static let filename = "queue-observation-v2.json"
-    static let maximumBytes = 1_048_576
+public enum QueueStatusIssue: String, Error, CaseIterable, Codable, Sendable, CustomStringConvertible {
+    case missing, unreadable, oversized, undecodable, schema, wrongKey, future, expired
 
-    enum ReadError: Error, Equatable, CustomStringConvertible {
-        case missing, unreadable, oversized, undecodable, schema, wrongKey, future, expired
-
-        var description: String {
-            switch self {
-            case .missing: "Lockkeeper status file is missing"
-            case .unreadable: "Lockkeeper status file is unreadable or not a regular file"
-            case .oversized: "Lockkeeper status file exceeds 1 MiB"
-            case .undecodable: "Lockkeeper status file cannot be decoded"
-            case .schema: "Lockkeeper status file uses another schema"
-            case .wrongKey: "Lockkeeper status file names another queue"
-            case .future: "Lockkeeper status file was observed ahead of the clock"
-            case .expired: "Lockkeeper status file has expired"
-            }
+    public var description: String {
+        switch self {
+        case .missing: "Lockkeeper status file is missing"
+        case .unreadable: "Lockkeeper status file is unreadable or not a regular file"
+        case .oversized: "Lockkeeper status file exceeds 1 MiB"
+        case .undecodable: "Lockkeeper status file cannot be decoded"
+        case .schema: "Lockkeeper status file uses another schema"
+        case .wrongKey: "Lockkeeper identity mismatch"
+        case .future: "Lockkeeper status file was observed ahead of the clock"
+        case .expired: "Lockkeeper status file has expired"
         }
     }
+}
+
+struct QueueObservation: Decodable, Sendable {
+    typealias ReadError = QueueStatusIssue
+    static let filename = "queue-observation-v2.json"
+    static let maximumBytes = 1_048_576
 
     struct Item: Decodable, Sendable {
         var branch: String
