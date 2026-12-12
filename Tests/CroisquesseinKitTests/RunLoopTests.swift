@@ -381,6 +381,74 @@ struct RunLoopBench {
         #expect(run.ledger.first?.outcomes == ["S-901: landed → closed (origin/master..HEAD counts 0 after a fetch)"])
     }
 
+    @Test func theRepairScenarioDispatchesOnlyTheRejectedItemAndClosesItFromLockkeeper() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("repair-runs-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let export = try await ScenarioRunner().run(
+            scenarioAt: Repository.fixture("scenarios/repair.json"), runsFolder: folder)
+        let runs = try #require(export.unattended)
+        #expect(runs.map { $0.items.map(\.item).sorted() } == [["S-903", "S-922"], ["S-903"]])
+        #expect(runs.flatMap(\.items).map(\.step) == Array(repeating: "following the merge queue", count: 3))
+        #expect(runs.last?.stop.kind == .nothingEligible)
+        let repair = try #require(export.repairs?.first)
+        #expect(repair.branch == "croisquessein/S-903")
+        #expect(repair.failingTests == ["Tests/first", "Tests/second"])
+        let actions = try #require(export.outcomes)
+        #expect(actions.filter { $0.item == "S-903" }.map(\.next) == ["repair", "closed"])
+        #expect(actions.filter { $0.item == "S-922" }.map(\.next) == ["following the merge queue"])
+        #expect(actions.last?.reason == "Lockkeeper says landed")
+        let second = try #require(runs.last?.items.first)
+        #expect(second.brief == "S-903/brief-2.md")
+        let runFolders = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let briefFile = try #require(runFolders.map { $0.appendingPathComponent(second.brief) }
+            .first { FileManager.default.fileExists(atPath: $0.path) })
+        let brief = try String(contentsOf: briefFile, encoding: .utf8)
+        #expect(brief.contains("- Branch: croisquessein/S-903"))
+        #expect(brief.contains("- Failing tests: Tests/first, Tests/second"))
+        #expect(brief.contains("- Log: /example/logs/batch-1.log"))
+    }
+
+    @Test func aRepairReusesTheRejectedBranchAndLeavesFailureCountersAlone() async throws {
+        let bench = try await RunLoopBench.make(order: AccountOrder(places: [.codex: 1, .claudeCode: 2]))
+        try bench.writeQueue(["S-901", "S-902"])
+        let manager = WorktreeManager(git: bench.repo.git, store: bench.store, root: bench.repo.worktreeRoot,
+                                      clock: bench.clock)
+        let previous = try await manager.worktree(for: "S-902", in: bench.repo.clone)
+        let worktree = URL(fileURLWithPath: previous.path, isDirectory: true)
+        let rejected = try await bench.repo.commit("candidate.txt", "First attempt\n", message: "Rejected candidate", in: worktree)
+        let repair = RepairItem(
+            id: "repair-S-902-1", item: "S-902", branch: previous.branch, blocker: "check failed", log: "",
+            createdAt: noon)
+        let waiting = OutcomeAction(
+            item: "S-901", outcome: .queued, step: .followingQueue, reason: "waiting for Lockkeeper status",
+            repository: "example/alpha", at: noon)
+        let rejection = OutcomeAction(
+            item: "S-902", outcome: .queued, step: .repair, reason: repair.blocker, branch: previous.branch,
+            repair: repair, repository: "example/alpha", at: noon)
+        try await bench.store.recordOutcomes([waiting, rejection])
+        let loop = try await bench.loop(.items(2), adapters: bench.adapters(codex: "codex-repair-queued.jsonl"))
+        let stop = try await loop.run()
+        let items = await loop.items
+        #expect(items.count == 1)
+        let taken = try #require(items.first)
+        #expect(stop.kind == .nothingEligible)
+        #expect(taken.item == repair.item)
+        #expect(taken.sessions.first?.worktree == previous.path)
+        #expect(try await bench.store.liveWorktree(item: repair.item, repository: bench.repo.clone.path) == previous)
+        #expect(try await bench.repo.git.run(["branch", "--show-current"], in: worktree).first == previous.branch)
+        #expect(try await bench.repo.git.commit("HEAD^", in: worktree) == rejected)
+        #expect(try await bench.store.latestOutcome(item: repair.item)?.step == .followingQueue)
+        #expect(try await bench.store.tierFailures(item: repair.item, repository: "example/alpha").isEmpty)
+        #expect(try await bench.store.outcomes(item: repair.item).map(\.step) == [.repair, .followingQueue])
+
+        var conditions = StopConditions()
+        let failed = OutcomeAction(
+            item: repair.item, outcome: .landed, step: .failedLanding, reason: "unconfirmed", at: noon)
+        #expect(conditions.after(item: repair.item, action: rejection, hardAsk: nil) == nil)
+        #expect(conditions.after(item: repair.item, action: failed, hardAsk: nil) == nil)
+        #expect(conditions.after(item: repair.item, action: failed, hardAsk: nil)?.0 == .failedLanding)
+    }
+
     @Test func aSessionRepeatingACallIsParkedWithItsRuleAndReleasedAndTheRunTakesTheNextItem() async throws {
         let bench = try await RunLoopBench.make(order: AccountOrder(places: [.claudeCode: 1, .codex: 1]))
         let usage: [any UsageSource] = [

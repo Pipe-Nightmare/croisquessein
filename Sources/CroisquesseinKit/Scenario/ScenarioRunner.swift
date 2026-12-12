@@ -1114,7 +1114,7 @@ public struct ScenarioRunner: Sendable {
                     runControlEvents = try await scheduler.history()
                 }
                 steps.append(.init(step: label, clock: clock.now))
-                let runStart = step.runAtReset == nil ? scenario.start : clock.now
+                let runStart = unattended.isEmpty && step.runAtReset == nil ? scenario.start : clock.now
                 let clone = repository.clone
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,

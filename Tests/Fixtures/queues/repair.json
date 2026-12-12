@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    { "id": "S-922", "title": "Still gating", "repository": "example/protected", "class": 2, "version": "v1.0.0", "lane": "LOOP", "landing": "merge queue", "skill": "do-slice" },
+    { "id": "S-903", "title": "Rejected by the gate", "repository": "example/alpha", "class": 2, "version": "v1.0.0", "lane": "LOOP", "landing": "merge queue", "skill": "do-slice" }
+  ]
+}

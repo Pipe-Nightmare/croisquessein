@@ -94,7 +94,8 @@ public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
 
 /// Writes an item's worker brief (SPEC.md, Work model → Unattended dispatch): its class's prompt
 /// template filled with the item, then the previous receipt's traps for the same repository,
-/// unedited (S-21 keeps them), the held instruction (S-73), and the improvement instruction (S-61).
+/// unedited (S-21 keeps them), any repair evidence (S-97), the held instruction (S-73), and the
+/// improvement instruction (S-61).
 public struct BriefWriter: Sendable {
     public let settings: PromptSettings
     /// Settings → Held results: the instruction to commit a tracker-only change and stop with
@@ -113,16 +114,29 @@ public struct BriefWriter: Sendable {
     }
 
     /// The brief for `item`: its class's template with every placeholder filled, then, when
-    /// `traps` holds any, a blank line and the traps exactly as the receipt had them, then, when
-    /// set, the held and improvement instructions, each preceded by a blank line. A class with
-    /// no template is refused.
-    public func brief(for item: QueueItem, traps: String) throws(BriefRefusal) -> String {
+    /// `traps` holds any, a blank line and the traps exactly as the receipt had them, followed by
+    /// any repair, held and improvement instructions. A class with no template is refused.
+    public func brief(for item: QueueItem, traps: String, repair: RepairItem? = nil) throws(BriefRefusal) -> String {
         guard let template = settings.template(for: item.itemClass) else { throw .noTemplate(item.itemClass) }
         var brief = Self.fill(template, with: item)
-        for part in [traps, held.briefInstruction ?? "", improvementNotes.briefInstruction] where !part.isEmpty {
+        let parts = [traps, repair.map(Self.repairSection) ?? "", held.briefInstruction ?? "",
+                     improvementNotes.briefInstruction]
+        for part in parts where !part.isEmpty {
             brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part
         }
         return brief
+    }
+
+    private static func repairSection(_ repair: RepairItem) -> String {
+        var lines = ["## Repair", "", "- Branch: \(repair.branch)", "- Blocker: \(repair.blocker)"]
+        if let tests = repair.failingTests, !tests.isEmpty {
+            lines.append("- Failing tests: \(tests.joined(separator: ", "))")
+        }
+        lines.append("- Log: " + (repair.log.isEmpty ? "not published by the queue" : repair.log))
+        lines.append("")
+        lines.append("Repair this branch in its existing worktree and follow the repository's landing procedure. "
+            + "For a merge queue, enqueue it again and report outcome queued.")
+        return lines.joined(separator: "\n")
     }
 
     /// `template` with each placeholder replaced by `item`'s field, in one pass, so a field whose

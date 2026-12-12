@@ -24,6 +24,8 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case budget(SizeAssessment)
     /// The item already holds a lease: it was dispatched and has not been released.
     case leaseHeld(ItemLease)
+    /// The protected queue already holds this candidate; dispatch waits for its outcome.
+    case followingQueue
     /// No brief could be written: its class has no prompt template.
     case brief(BriefRefusal)
     /// Croisquessein knows no main checkout for the item's repository.
@@ -40,6 +42,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .budget(let sizing): "budget does not fit: \(sizing.reason)"
         case .leaseHeld(let lease):
             "already dispatched to \(lease.account.displayName) at \(ISO8601Text.text(lease.takenAt)); its lease is held"
+        case .followingQueue: "the item is still following the merge queue"
         case .brief(let refusal): refusal.description
         case .noCheckout(let repository): "no checkout of \(repository) is known"
         case .noAdapter(let provider): "no \(provider.displayName) CLI is set up"
@@ -181,8 +184,12 @@ public struct Dispatcher: Sendable {
             improvementNotes: try await store.improvementSettings().receiptNotes)
         var traps = ""
         if let checkout { traps = try await store.previousTraps(repository: checkout.path) }
+        let latest = try await store.latestOutcome(item: item.id)
+        let relevant = latest?.repository == nil || latest?.repository == item.repository
+        if relevant, latest?.step == .followingQueue { refusals.append(.followingQueue) }
+        let repair = relevant && latest?.step == .repair ? latest?.repair : nil
         var brief: String?
-        do throws(BriefRefusal) { brief = try writer.brief(for: item, traps: traps) } catch {
+        do throws(BriefRefusal) { brief = try writer.brief(for: item, traps: traps, repair: repair) } catch {
             refusals.append(.brief(error))
         }
         if !refusals.isEmpty && budgetRefusal == nil { return .refused(refusals) }
