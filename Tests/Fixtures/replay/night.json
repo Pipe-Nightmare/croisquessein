@@ -1,0 +1,226 @@
+{
+  "decisions": [
+    {
+      "at": "2026-12-10T22:00:00Z",
+      "run": "run-20261210T220000Z",
+      "item": "S-901",
+      "repository": "fixture",
+      "kind": "dispatch",
+      "account": "claude-code",
+      "reason": "tier 1, cheapest eligible in the cost order; Codex passed over: later in the cost order",
+      "inputs": {
+        "version": 1,
+        "mode": "automatic",
+        "item": {
+          "id": "S-901",
+          "tier": 1,
+          "parked": false,
+          "class": 2
+        },
+        "queue": {
+          "currentVersion": "v1.0.0",
+          "next": "S-901",
+          "rows": [
+            {
+              "id": "S-901",
+              "tier": 1,
+              "eligible": true,
+              "skipReasons": []
+            },
+            {
+              "id": "S-902",
+              "tier": 2,
+              "eligible": true,
+              "skipReasons": []
+            }
+          ]
+        },
+        "accounts": [
+          {
+            "provider": "claude-code",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 75,
+                "resetsAt": "2026-12-11T03:00:00Z",
+                "observedAt": "2026-12-10T22:00:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          },
+          {
+            "provider": "codex",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 25,
+                "resetsAt": "2026-12-11T03:00:00Z",
+                "observedAt": "2026-12-10T22:00:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          }
+        ],
+        "settings": {
+          "accountOrder": {
+            "claude-code": 1,
+            "codex": 2
+          },
+          "accountRules": {
+            "claude-code": {
+              "reservePercent": 85,
+              "weeklyPacing": false
+            },
+            "codex": {
+              "reservePercent": 85,
+              "weeklyPacing": true
+            }
+          },
+          "tierRules": [
+            {
+              "provider": "claude-code",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "provider": "codex",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-11T03:10:00Z",
+      "run": "run-20261210T220000Z",
+      "item": "S-902",
+      "repository": "fixture",
+      "kind": "dispatch",
+      "account": "claude-code",
+      "reason": "tier 2, cheapest eligible in the cost order; Codex passed over: later in the cost order",
+      "inputs": {
+        "version": 1,
+        "mode": "automatic",
+        "item": {
+          "id": "S-902",
+          "tier": 2,
+          "parked": false,
+          "class": 2
+        },
+        "queue": {
+          "currentVersion": "v1.0.0",
+          "next": "S-902",
+          "rows": [
+            {
+              "id": "S-902",
+              "tier": 2,
+              "eligible": true,
+              "skipReasons": []
+            }
+          ]
+        },
+        "accounts": [
+          {
+            "provider": "claude-code",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 45,
+                "resetsAt": "2026-12-11T08:00:00Z",
+                "observedAt": "2026-12-11T03:10:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          },
+          {
+            "provider": "codex",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 25,
+                "resetsAt": "2026-12-11T08:00:00Z",
+                "observedAt": "2026-12-11T03:10:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          }
+        ],
+        "settings": {
+          "accountOrder": {
+            "claude-code": 1,
+            "codex": 2
+          },
+          "accountRules": {
+            "claude-code": {
+              "reservePercent": 85,
+              "weeklyPacing": false
+            },
+            "codex": {
+              "reservePercent": 85,
+              "weeklyPacing": true
+            }
+          },
+          "tierRules": [
+            {
+              "provider": "claude-code",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "provider": "codex",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-11T04:00:00Z",
+      "run": "run-20261210T220000Z",
+      "item": "S-903",
+      "repository": "fixture",
+      "kind": "dispatch",
+      "account": "codex",
+      "reason": "chosen by hand",
+      "inputs": "inputs not recorded"
+    }
+  ]
+}

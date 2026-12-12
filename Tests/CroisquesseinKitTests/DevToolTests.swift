@@ -1,4 +1,5 @@
 import CroisquesseinKit
+import CroisquesseinTestSupport
 import Foundation
 import Testing
 
@@ -49,6 +50,44 @@ private func devTool(_ arguments: [String]) throws -> Run {
         let run = try devTool([])
         #expect(run.status == 64)
         #expect(run.error.contains("version"))
+    }
+
+
+    @Test func replayExportsTheComparisonAndLeavesItsInputsUntouched() throws {
+        let runFile = Repository.fixture("replay/night.json")
+        let settingsFile = Repository.fixture("replay/reserve-70.json")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let export = folder.appendingPathComponent("report.json")
+        let original = try Data(contentsOf: runFile)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let arguments = ["replay", "--run", runFile.path, "--settings", settingsFile.path, "--export"]
+        let run = try devTool(arguments + [export.path])
+        #expect(run.status == 0)
+        #expect(run.output.contains("S-901: changed from Claude Code to Codex"))
+        #expect(run.output.contains("S-902: unchanged"))
+        #expect(run.output.contains("S-903: not replayable (inputs not recorded)"))
+        let contents = try String(contentsOf: export, encoding: .utf8)
+        #expect(contents.contains("above the 70% reserve"))
+        #expect(contents.contains("later in the cost order"))
+        #expect(contents.contains(#""status" : "changed""#))
+
+        let overwrite = try devTool(arguments + [runFile.path])
+        #expect(overwrite.status == 64)
+        #expect(overwrite.error.contains("--export must differ from the input files"))
+        #expect(try Data(contentsOf: runFile) == original)
+    }
+
+    @Test func replayHelpAndInvalidInputsHaveDistinctStatuses() throws {
+        let help = try devTool(["replay", "--help"])
+        #expect(help.status == 0)
+        #expect(help.output.contains("decisions.jsonl"))
+        let missing = try devTool(["replay", "--run", "/nothing", "--settings", "/nothing"])
+        #expect(missing.status == 64)
+        let duplicate = try devTool(["replay", "--run", "/nothing", "--run", "/nothing"])
+        #expect(duplicate.status == 64)
+        let unreadable = try devTool(["replay", "--run", "/nothing", "--settings", "/nothing", "--export", "/nothing"])
+        #expect(unreadable.status == 1)
     }
 
     /// S-77: `service` never meets the user's own agent or store, and reads its request first.
