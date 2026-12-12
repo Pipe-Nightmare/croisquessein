@@ -21,17 +21,18 @@ public actor LiveState {
 
     /// The snapshot's properties `snapshot(accounts:config:decisions:)` fills.
     public static let filled: Set<String> = [
-        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI",
+        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "sessions": "S-84", "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
+        "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
         "journeys": "S-92",
     ]
 
+    nonisolated let sessions: LiveSessions
     private let runner: any ProcessRunner
     private let clock: any CroisquesseinClock
     private let home: URL
@@ -61,8 +62,10 @@ public actor LiveState {
     private var remoteCIFirstRead: Task<RemoteCIState, Never>?
     public init(
         settings: WorkSourceSettings = WorkSourceSettings(), runner: any ProcessRunner = SystemProcessRunner(),
-        clock: any CroisquesseinClock = SystemClock(), home: URL = FileManager.default.homeDirectoryForCurrentUser
+        clock: any CroisquesseinClock = SystemClock(), home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        sessions: LiveSessions? = nil
     ) {
+        self.sessions = sessions ?? LiveSessions(git: Git(environment: Git.environment(home: home)))
         self.runner = runner
         self.clock = clock
         self.home = home
@@ -248,9 +251,10 @@ public actor LiveState {
         let queue = queueState
         let ledger = await ledgerState
         let remoteCI = await remoteCIState
+        let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
-            decisions: decisions)
+            sessions: sessions, decisions: decisions)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

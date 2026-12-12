@@ -67,6 +67,11 @@ public final class MenuBarModel {
     /// Each account's usage windows as the agent's ledger last read them (S-78), for the menu's
     /// at-a-glance lines: the window's live snapshot, read again by `reload()`.
     public var ledger: LedgerState { window.snapshot.ledger }
+    public var sessions: SessionsState { window.snapshot.sessions }
+
+    public var iconState: MenuBarIconState {
+        MenuBarIconState(config: config, ledger: ledger, sessions: sessions, inbox: window.snapshot.inbox)
+    }
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let locator: CLILocator
@@ -112,6 +117,7 @@ public final class MenuBarModel {
             await login.launch()
             await model.locateCLIs()
         }
+        Task { await model.window.watch() }
         return model
     }
 

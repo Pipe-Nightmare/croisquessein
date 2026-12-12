@@ -60,7 +60,26 @@ private struct UnreachableConnector: ServiceConnector {
         #expect(MenuBarContent.Strings.serviceLine(.unavailable(reason), bundle: english).hasPrefix("Background service unavailable"))
     }
 
-    @Test func anOpenWindowAsksAgainEveryInterval() async throws {
+    @Test func sessionActionSendsStopAndTheIconUsesTheNextLiveSnapshot() async throws {
+        let connection = SessionConnection()
+        let client = ServiceClient(connector: connection)
+        let model = MenuBarModel(client: client, defaultCLISearchPath: .init(folders: []))
+        #expect(model.window.sessionActions == nil)
+        await model.reload()
+        #expect(model.iconState == .running)
+        #expect(model.sessions.running.map(\.item) == ["S-84"])
+
+        let actions = try #require(model.window.sessionActions)
+        await actions.stopCleanly(item: "S-84", provider: .codex)
+        #expect(connection.stops == 1)
+        #expect(model.window.sessionActionFailure == nil)
+        #expect(model.iconState == .idle)
+
+        await actions.stopCleanly(item: "S-84", provider: .codex)
+        #expect(model.window.sessionActionFailure?.contains("session already ended") == true)
+    }
+
+    @Test func theAppAsksAgainEveryInterval() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("croisquessein-window-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -82,5 +101,37 @@ private struct UnreachableConnector: ServiceConnector {
         #expect(await client.connections == 2) // it asked again, and reconnected to ask
         watching.cancel()
         await watching.value
+    }
+}
+
+private final class SessionConnection: ServiceConnector, ServiceConnection, @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var stops: Int { lock.withLock { count } }
+
+    func connect() async throws -> any ServiceConnection { self }
+    func invalidate() {}
+
+    func send(_ data: Data) async throws -> Data {
+        let request = try ServiceWire.decode(ServiceRequest.self, from: data)
+        let state = ServiceState(
+            engine: EngineIdentity(processID: 0, startedAt: .distantPast), heartbeats: 0,
+            lastHeartbeat: .distantPast, accounts: AccountsState(), cliSearchPath: .init(folders: []),
+            configSettings: ConfigSettings(), workSourceSettings: WorkSourceSettings())
+        switch request {
+        case .state: return try ServiceWire.encode(ServiceResponse.state(state))
+        case .snapshot:
+            let rows = stops == 0 ? [LiveSession(item: "S-84", provider: .codex, status: .running)] : []
+            return try ServiceWire.encode(ServiceResponse.snapshot(CroisquesseinSnapshot(sessions: .init(sessions: rows))))
+        case .stopSession(let item, let provider, _) where item == "S-84" && provider == .codex:
+            let stopped = lock.withLock {
+                guard count == 0 else { return false }
+                count += 1
+                return true
+            }
+            return try ServiceWire.encode(stopped ? ServiceResponse.state(state) : .refused("session already ended"))
+        default:
+            return try ServiceWire.encode(ServiceResponse.refused("unexpected request"))
+        }
     }
 }

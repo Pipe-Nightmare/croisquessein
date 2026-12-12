@@ -75,6 +75,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setCheckout(repository: String, folder: String)
     /// Applies one board action. A reconnect repeats the same ID and receives its first answer.
     case work(WorkAction, requestID: UUID)
+    /// Stop the session now on this account. A reconnect reuses the first answer.
+    case stopSession(item: String, provider: Provider, requestID: UUID)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share

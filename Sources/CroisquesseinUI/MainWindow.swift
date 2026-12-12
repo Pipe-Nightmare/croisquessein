@@ -3,8 +3,8 @@ import CroisquesseinKit
 import Observation
 import SwiftUI
 
-/// The window's live state (S-77): the snapshot the background agent's run service last answered,
-/// asked for every `interval` while the window is open, and whether the service answered.
+/// The app's live snapshot (S-77), shared by the window and the menu bar. The app asks for it
+/// every `interval`, including when only the menu bar is visible.
 @MainActor @Observable
 public final class MainWindowModel {
     /// How often an open window asks the service again.
@@ -14,6 +14,7 @@ public final class MainWindowModel {
     public private(set) var snapshot = CroisquesseinSnapshot.empty
     /// Why the last request failed, or nil once the service answers.
     public private(set) var unavailable: String?
+    private(set) var sessionActionFailure: String?
     private var hasSnapshot = false
 
     @ObservationIgnored private let client: ServiceClient
@@ -45,8 +46,19 @@ public final class MainWindowModel {
         return ServiceWorkActions(client: client) { [weak self] in await self?.reload() }
     }
 
-    /// Asks now and every `interval` after, until the task is cancelled: the window's `task`
-    /// runs this while it is open.
+    var sessionActions: ServiceSessionActions? {
+        guard hasSnapshot, unavailable == nil else { return nil }
+        return ServiceSessionActions(client: client) { [weak self] failure in
+            await self?.completedSessionAction(failure: failure)
+        }
+    }
+
+    private func completedSessionAction(failure: String?) async {
+        sessionActionFailure = failure
+        await reload()
+    }
+
+    /// Asks now and every `interval` after, until the app stops watching.
     public func watch() async {
         while !Task.isCancelled {
             await reload()
@@ -98,6 +110,12 @@ public struct MainWindow: View {
         } detail: {
             VStack(spacing: 0) {
                 if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
+                if navigation.view == "sessions", let reason = model?.sessionActionFailure {
+                    Text(reason)
+                        .typeStyle(.body)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Detail(snapshot: snapshot, selection: navigation.view)
             }
         }
@@ -112,7 +130,7 @@ public struct MainWindow: View {
         .environment(\.configActions, model?.configActions)
         .environment(\.dispatchActions, model?.workActions)
         .environment(\.boardActions, model?.workActions)
-        .task { await model?.watch() }
+        .environment(\.sessionActions, model?.sessionActions)
     }
 
     private var sidebarSelection: Binding<String?> {

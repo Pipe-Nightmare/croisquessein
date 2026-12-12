@@ -38,6 +38,7 @@ public struct ItemWorker: Sendable {
     private let runner: any ProcessRunner
     private let home: URL
     private let interval: Duration
+    private let liveSessions: LiveSessions?
     private let watch: (@Sendable (RunawaySupervision) async -> Void)?
 
     /// `runner` and `home` run the lease status command (S-23) during supervision.
@@ -49,6 +50,7 @@ public struct ItemWorker: Sendable {
         dispatcher: Dispatcher, git: Git, runner: any ProcessRunner = SystemProcessRunner(),
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         interval: Duration = RunawayMonitor.checkInterval,
+        liveSessions: LiveSessions? = nil,
         watch: (@Sendable (RunawaySupervision) async -> Void)? = nil
     ) {
         self.dispatcher = dispatcher
@@ -56,6 +58,7 @@ public struct ItemWorker: Sendable {
         self.runner = runner
         self.home = home
         self.interval = interval
+        self.liveSessions = liveSessions
         self.watch = watch
     }
 
@@ -65,19 +68,30 @@ public struct ItemWorker: Sendable {
 
     /// Works `dispatched`, launched at `startedAt`, to its end, reading dependents from `queue`, then
     /// releases its lease, also when something throws.
-    public func work(_ dispatched: Dispatched, startedAt: Date, queue: [QueueItem]) async throws -> WorkedItem {
+    public func work(
+        _ dispatched: Dispatched, startedAt: Date, queue: [QueueItem], liveID: UUID = UUID()
+    ) async throws -> WorkedItem {
         let worked: WorkedItem
         do {
-            worked = try await run(dispatched, startedAt: startedAt, queue: queue)
+            worked = try await run(dispatched, startedAt: startedAt, queue: queue, liveID: liveID)
         } catch {
             _ = try? await dispatcher.release(dispatched.item)
+            await liveSessions?.finish(id: liveID)
             throw error
         }
-        try await dispatcher.release(dispatched.item)
+        do {
+            try await dispatcher.release(dispatched.item)
+        } catch {
+            await liveSessions?.finish(id: liveID)
+            throw error
+        }
+        await liveSessions?.finish(id: liveID)
         return worked
     }
 
-    private func run(_ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem]) async throws -> WorkedItem {
+    private func run(
+        _ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem], liveID: UUID
+    ) async throws -> WorkedItem {
         let item = dispatched.item
         let worktree = URL(fileURLWithPath: dispatched.worktree.path, isDirectory: true)
         let capture = ExitCapture(
@@ -95,10 +109,11 @@ public struct ItemWorker: Sendable {
         while let current = adapter {
             let outcome = try await supervise(
                 session, adapter: current, monitor: monitor, worktree: worktree,
-                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt)
+                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID)
             let record = outcome.record
             worked.sessions.append(record)
             if let stop = outcome.stop {
+                await liveSessions?.park(id: liveID, record: record)
                 // The monitor has parked it; it is not requeued and its outcome is not acted on.
                 worked.step = "park"
                 worked.reason = "\(stop.rule): \(stop.detail)"
@@ -119,13 +134,28 @@ public struct ItemWorker: Sendable {
                     try await logRun(
                         .resume, id: item.id, repository: item.repository, row: item, account: to,
                         reason: "handed off from \(current.provider.displayName): \(decision.reason)")
-                    session = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
-                        .resume(record, brief: dispatched.brief, on: next).session
+                    await liveSessions?.handoff(id: liveID, to: to, record: record, at: clock.now)
+                    do {
+                        session = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
+                            .resume(record, brief: dispatched.brief, on: next).session
+                    } catch {
+                        if let liveSessions {
+                            let reason = String(describing: error)
+                            let snapshot = try? await Snapshotter(git: git, clock: clock).latest(item.id, in: worktree)
+                            let park = ParkedItem(
+                                item: item.id, reason: "hand-off failed", detail: reason, account: current.provider,
+                                snapshot: snapshot, folder: record.folder, parkedAt: clock.now)
+                            try await store.park(park)
+                            await liveSessions.park(id: liveID, record: record)
+                        }
+                        throw error
+                    }
                     adapter = next
                     startedAt = clock.now
                     worked.accounts.append(to)
                     continue
                 }
+                if decision.kind == .park { await liveSessions?.park(id: liveID, record: record) }
                 worked.step = decision.kind.rawValue
                 worked.reason = decision.reason
                 worked.outcomes.append(decision.description)
@@ -165,11 +195,21 @@ public struct ItemWorker: Sendable {
     /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.
     private func supervise(
         _ session: AgentSession, adapter: any AgentAdapter, monitor: RunawayMonitor, worktree: URL,
-        baseCommit: String?, startedAt: Date
+        baseCommit: String?, startedAt: Date, liveID: UUID
     ) async throws -> RunawayOutcome {
         let supervision = monitor.supervise(
             session, adapter: adapter, worktree: worktree, baseCommit: baseCommit, startedAt: startedAt)
-        let watcher = watch.map { watch in Task { await watch(supervision) } }
+        let watcher: Task<Void, Never>?
+        if let liveSessions {
+            await liveSessions.begin(
+                id: liveID, session: session, supervision: supervision, provider: adapter.provider,
+                startedAt: startedAt, worktree: worktree, tailLength: monitor.capture.settings.tailLength)
+            watcher = Task {
+                await liveSessions.observe(id: liveID, supervision: supervision, worktree: worktree, baseCommit: baseCommit)
+            }
+        } else {
+            watcher = watch.map { watch in Task { await watch(supervision) } }
+        }
         do {
             let outcome = try await supervision.outcome()
             await watcher?.value
