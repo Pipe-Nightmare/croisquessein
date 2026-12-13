@@ -1134,6 +1134,9 @@ The wrapper owns its authentication and prints one JSON object:
 to verify. `mergeState` is `clean`, `behind`, `blocked`, `dirty`, or `unknown`.
 Check state is `queued`, `running`, `passed`, `failed`, `cancelled`, `skipped`, or `unknown`.
 Check times are UTC ISO 8601. Times, the log URL and the merge commit may be omitted when unavailable.
+If a wrapper includes optional checks, set `required: false` on those entries and list the checks in the forge's
+order. Checks without `required` are treated as required for compatibility with earlier wrappers. On a confirmed
+merge, the first required check's wait from `queuedAt` to `startedAt` is stored with the item's outcome.
 
 The worker returns before the first status check. The item waits for merge without holding its account or a worker slot.
 An active run checks due requests every three minutes on its clock. A request with auto-merge disabled appears in the
@@ -1284,7 +1287,7 @@ account's repositories with its own login, so Croisquessein holds no forge token
 
 | | |
 | --- | --- |
-| **Command** | Settings → Remote CI → Remote CI command, stored with the interval as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
+| **Command** | Settings → Remote CI → Remote CI command, stored with the interval, queue threshold and repository runner kinds as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
 | **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. The background agent runs the loop while a command is set (S-78), reading at once when it starts and whenever Settings → Remote CI gives a new command, and the window's snapshot carries its state |
 | **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
@@ -1320,6 +1323,12 @@ account's repositories with its own login, so Croisquessein holds no forge token
   queued jobs but no `oldestQueuedAt`, or an earlier row's name is listed in `refused` with its position and reason.
   Unknown fields are ignored.
 
+Settings → Remote CI also sets which runner kind each repository needs (default `macos-latest`) and
+how many jobs that runner may have queued before Croisquessein holds new work (default 5). The Accounts
+card uses the same threshold. Dispatch holds only the affected repositories and keeps live workers running.
+A missing, failed or three-interval-old reading lets work start and logs `remote CI unknown`. A manual
+drop on a saturated runner requires the explicit **Start anyway** action and logs the override.
+
 **Doubles.** `Tests/Fixtures/bin/ci-queue` prints the fixture file named by its first argument from
 [`Tests/Fixtures/forge/`](../Tests/Fixtures/bin/README.md#remote-ci-command): `ci-saturated.json` (macOS 12 queued,
 the oldest since 10:55) and `ci-idle.json` (nothing queued). Tests also drive the adapter through `FakeProcessRunner`
@@ -1331,7 +1340,9 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/remote-ci.js
 ```
 
 The export shows the saturated reading (`macos-latest` 5 running, 12 queued, a 3900-second wait, `reported`) at ages
-0 and 90 seconds, then the idle one at ages 0 and 180.
+0 and 90 seconds, then the idle one at ages 0 and 180. The [hold scenario](../Tests/Fixtures/scenarios/remote-ci-hold.json)
+also shows the macOS item refusing dispatch at 12 queued jobs, starting at 4, and recording a 60-second
+runner wait after a confirmed squash merge.
 
 ## Background agent
 

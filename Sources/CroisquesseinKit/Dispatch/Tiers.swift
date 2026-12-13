@@ -123,17 +123,19 @@ public enum Tiers {
     /// dispatch says so in its logged reason.
     public static func dispatchByHand(
         _ item: QueueItem, to account: Provider, through dispatcher: Dispatcher, tiers: AccountTiers,
-        overridingTierRule: Bool = false
+        overridingTierRule: Bool = false, overridingRemoteCI: Bool = false
     ) async throws -> HandDispatch {
         let override = try await dispatcher.store.itemOverride(item: item.id, repository: item.repository)
         let tier = tier(override.applied(to: item))
         guard !tiers.allows(account, tier) else {
-            return .asked(try await dispatcher.dispatch(item: item, account: account, reason: .byHand))
+            return .asked(try await dispatcher.dispatch(
+                item: item, account: account, reason: .byHand, overridingRemoteCI: overridingRemoteCI))
         }
         let refusal = TierRefusal(account: account, tier: tier, allowed: tiers.tiers(account).sorted())
         guard overridingTierRule else { return .refused(refusal) }
         let reason = DispatchReason("\(DispatchReason.byHand.text), overriding the tier rule: \(refusal.rule)")
-        return .asked(try await dispatcher.dispatch(item: item, account: account, reason: reason))
+        return .asked(try await dispatcher.dispatch(
+            item: item, account: account, reason: reason, overridingRemoteCI: overridingRemoteCI))
     }
 }
 

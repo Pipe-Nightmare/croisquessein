@@ -7,6 +7,7 @@ public enum DropOutcome: Equatable, Sendable {
     case started(decision: String)
     /// Nothing started, for every one of these reasons.
     case refused(reasons: [String])
+    case remoteCIOverrideRequired(String)
     /// Starting failed part way (git, the brief's file, the launch); nothing is left running.
     case failed(String)
     /// Dispatch found no account that may take the item (S-37); the logged decision's line says why.
@@ -17,7 +18,7 @@ public enum DropOutcome: Equatable, Sendable {
         switch self {
         case .started: []
         case .refused(let reasons): reasons
-        case .failed(let reason): [reason]
+        case .failed(let reason), .remoteCIOverrideRequired(let reason): [reason]
         case .waiting(let decision): [decision]
         }
     }
@@ -29,6 +30,7 @@ public enum DropOutcome: Equatable, Sendable {
 public protocol DispatchActions: Sendable {
     /// Starts `item` on `account`, chosen by hand: S-34's `Dispatcher.dispatch(item:account:reason:)`.
     func drop(_ item: QueueItem, on account: Provider) async -> DropOutcome
+    func overrideRemoteCI(for item: QueueItem, on account: Provider) async -> DropOutcome
 }
 
 /// The drop on the engine's own dispatcher.
@@ -40,10 +42,24 @@ public struct DispatchEngineActions: DispatchActions {
     }
 
     public func drop(_ item: QueueItem, on account: Provider) async -> DropOutcome {
+        await drop(item, on: account, overridingRemoteCI: false)
+    }
+
+    public func overrideRemoteCI(for item: QueueItem, on account: Provider) async -> DropOutcome {
+        await drop(item, on: account, overridingRemoteCI: true)
+    }
+
+    private func drop(_ item: QueueItem, on account: Provider, overridingRemoteCI: Bool) async -> DropOutcome {
         do {
-            switch try await dispatcher.dispatch(item: item, account: account, reason: .byHand) {
+            switch try await dispatcher.dispatch(
+                item: item, account: account, reason: .byHand, overridingRemoteCI: overridingRemoteCI
+            ) {
             case .started(let started): return .started(decision: started.decision.line)
-            case .refused(let refusals): return .refused(reasons: refusals.map(\.description))
+            case .refused(let refusals):
+                if refusals.count == 1, case .remoteCISaturated(let reason, _) = refusals[0] {
+                    return .remoteCIOverrideRequired(reason)
+                }
+                return .refused(reasons: refusals.map(\.description))
             case .waiting(let decision, _): return .waiting(decision: decision.line)
             }
         } catch {
@@ -57,7 +73,8 @@ public enum DispatchStrings {
     public static let table = "Dispatch"
     public static let refusedKey = "dispatch.drop.refused"
     public static let hintKey = "dispatch.drop.hint"
-    public static let keys = [refusedKey, hintKey]
+    public static let overrideRemoteCIKey = "dispatch.drop.overrideRemoteCI"
+    public static let keys = [refusedKey, hintKey, overrideRemoteCIKey]
 
     public static func string(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
@@ -77,10 +94,10 @@ public enum DispatchStrings {
 /// A drop that started nothing, as its popover shows it: the item, the account and every reason,
 /// verbatim.
 struct DropRefusal: Identifiable, Equatable {
-    let item: String
+    let item: QueueItem
     let account: Provider
-    let reasons: [String]
-    var id: String { item + "→" + account.rawValue }
+    let outcome: DropOutcome
+    var id: String { item.id + "→" + account.rawValue }
 }
 
 /// Makes an account card take items dragged from the board (S-34): a ring in the account's hue
@@ -108,30 +125,54 @@ struct AccountDropTarget: ViewModifier {
                 Task { @MainActor in
                     let outcome = await actions.drop(item, on: account)
                     refusal = outcome.reasons.isEmpty
-                        ? nil : DropRefusal(item: item.id, account: account, reasons: outcome.reasons)
+                        ? nil : DropRefusal(item: item, account: account, outcome: outcome)
                 }
                 return true
             } isTargeted: { inside in
                 targeted = inside && actions != nil
             }
-            .popover(item: $refusal) { refusal in
-                DropRefusalView(refusal: refusal)
+            .popover(item: $refusal) { current in
+                DropRefusalView(refusal: current) {
+                    guard let actions else { return }
+                    refusal = nil
+                    Task { @MainActor in
+                        let outcome = await actions.overrideRemoteCI(for: current.item, on: current.account)
+                        if !outcome.reasons.isEmpty {
+                            refusal = DropRefusal(item: current.item, account: current.account, outcome: outcome)
+                        }
+                    }
+                }
             }
             .accessibilityHint(actions == nil ? "" : DispatchStrings.hint(account))
     }
 }
 
 /// The reasons a drop started nothing.
-private struct DropRefusalView: View {
+struct DropRefusalView: View {
     let refusal: DropRefusal
+    let confirm: () -> Void
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    static var remoteCICapture: some View {
+        let item = QueueItem(
+            id: "S-14", title: "Sample item", repository: "team/app", itemClass: .slice,
+            version: "v1.0.0", lane: "DISPATCH", landing: "origin/master")
+        return DropRefusalView(refusal: DropRefusal(
+            item: item, account: .codex,
+            outcome: .remoteCIOverrideRequired("remote CI saturated (macos-latest: 12 queued, threshold 5)"))
+        ) {}
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.ground)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(DispatchStrings.refused(refusal.item, on: refusal.account))
+            Text(DispatchStrings.refused(refusal.item.id, on: refusal.account))
                 .typeStyle(.body)
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.textPrimary)
-            ForEach(refusal.reasons, id: \.self) { reason in
+            ForEach(refusal.outcome.reasons, id: \.self) { reason in
                 Label {
                     Text(verbatim: reason)
                 } icon: {
@@ -139,6 +180,18 @@ private struct DropRefusalView: View {
                 }
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
+            }
+            if case .remoteCIOverrideRequired = refusal.outcome {
+                let title = DispatchStrings.string(DispatchStrings.overrideRemoteCIKey)
+                if drawsForCapture {
+                    Text(title)
+                        .typeStyle(.body)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+                } else {
+                    Button(title, action: confirm)
+                }
             }
         }
         .padding(Surfaces.padding)

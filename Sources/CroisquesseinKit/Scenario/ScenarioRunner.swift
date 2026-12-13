@@ -369,6 +369,7 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var configCommit: String?
     /// Settings → Prompts for `drop` steps (S-34). Absent: no template, so every drop is refused.
     public var prompts: PromptSettings?
+    public var remoteCISettings: RemoteCISettings?
     /// Settings → Account order for `dispatch` steps (S-37). Absent: `AccountOrder.standard`.
     public var accountOrder: AccountOrder?
     /// Each account's allowed tiers for `dispatch` and `unattended` steps (S-48). Absent: every tier.
@@ -938,7 +939,9 @@ public struct ScenarioRunner: Sendable {
                 if remoteCI == nil {
                     remoteCI = RemoteCI(settings: RemoteCISettings(), runner: runner, clock: clock, home: home)
                 }
-                await remoteCI?.update(RemoteCISettings(command: command))
+                var settings = scenario.remoteCISettings ?? RemoteCISettings()
+                settings.command = command
+                await remoteCI?.update(settings)
                 await remoteCI?.refresh()
             } else if let handoff = step.handoff ?? resumed {
                 let label = "handoff \(handoff.account.rawValue)"
@@ -1033,10 +1036,17 @@ public struct ScenarioRunner: Sendable {
                 let (adapter, executable) = try self.adapter(
                     for: next, folder: folder, home: home, clock: clock, timeZone: timeZone)
                 let clone = repository.clone
+                let readRemoteCI: (@Sendable () async -> RemoteCIState)? = remoteCI.map { monitor in
+                    { @Sendable in await monitor.state }
+                }
+                if let settings = scenario.remoteCISettings {
+                    try await repository.manager.store.setRemoteCISettings(settings)
+                }
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: [adapter], checkout: { _ in clone },
-                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock)
+                    runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock,
+                    remoteCIState: readRemoteCI)
                 let startedAt = clock.now
                 let result = try await dispatcher.dispatch(item: item, account: drop.account, reason: .byHand)
                 var record = ScenarioExport.DropStepRecord(
@@ -1124,11 +1134,17 @@ public struct ScenarioRunner: Sendable {
                 steps.append(.init(step: label, clock: clock.now))
                 let runStart = unattended.isEmpty && step.runAtReset == nil ? scenario.start : clock.now
                 let clone = repository.clone
+                let readRemoteCI: (@Sendable () async -> RemoteCIState)? = remoteCI.map { monitor in
+                    { @Sendable in await monitor.state }
+                }
+                if let settings = scenario.remoteCISettings {
+                    try await repository.manager.store.setRemoteCISettings(settings)
+                }
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: adapters, checkout: { _ in clone },
                     runFolder: RunFolder(root: runsRoot, startedAt: runStart), clock: clock,
-                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard))
+                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard), remoteCIState: readRemoteCI)
                 dispatcherUsed = dispatcher
                 unattended.append(try await UnattendedScenario.run(
                     run, label: label, dispatcher: dispatcher, git: repository.git, clock: clock, runner: runner,
@@ -1217,11 +1233,17 @@ public struct ScenarioRunner: Sendable {
                         for: next, folder: folder, home: home, clock: clock, timeZone: timeZone))
                 }
                 let clone = repository.clone
+                let readRemoteCI: (@Sendable () async -> RemoteCIState)? = remoteCI.map { monitor in
+                    { @Sendable in await monitor.state }
+                }
+                if let settings = scenario.remoteCISettings {
+                    try await repository.manager.store.setRemoteCISettings(settings)
+                }
                 let dispatcher = Dispatcher(
                     store: repository.manager.store, ledger: ledger, workSource: source, worktrees: repository.manager,
                     adapters: adapters.map(\.adapter), checkout: { _ in clone },
                     runFolder: RunFolder(root: runsRoot, startedAt: scenario.start), clock: clock,
-                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard))
+                    allowsTier: Tiers.rule(scenario.accountTiers ?? .standard), remoteCIState: readRemoteCI)
                 dispatcherUsed = dispatcher
                 if let tier = step.tier {
                     try await dispatcher.setTier(item, to: tier.tier)

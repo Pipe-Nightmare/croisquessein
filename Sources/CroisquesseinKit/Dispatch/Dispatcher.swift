@@ -34,6 +34,8 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case noAdapter(Provider)
     /// The item was parked by hand (S-37); it is not dispatched until it is unparked.
     case parked
+    /// The repository's runner is saturated. Only a confirmed manual drop can start anyway.
+    case remoteCISaturated(reason: String, recheckAt: Date)
 
     public var description: String {
         switch self {
@@ -47,6 +49,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .noCheckout(let repository): "no checkout of \(repository) is known"
         case .noAdapter(let provider): "no \(provider.displayName) CLI is set up"
         case .parked: "parked by hand"
+        case .remoteCISaturated(let reason, _): reason
         }
     }
 }
@@ -117,11 +120,13 @@ public struct Dispatcher: Sendable {
     /// Whether an account may take an item of a tier. Every account takes every tier until S-48
     /// gives each account its allowed tiers.
     public let allowsTier: @Sendable (Provider, Int) -> Bool
+    private let remoteCIState: (@Sendable () async -> RemoteCIState)?
 
     public init(
         store: Store, ledger: Ledger, workSource: WorkSource? = nil, worktrees: WorktreeManager,
         adapters: [any AgentAdapter], checkout: @escaping @Sendable (String) -> URL?, runFolder: RunFolder,
-        clock: any CroisquesseinClock, allowsTier: @escaping @Sendable (Provider, Int) -> Bool = { _, _ in true }
+        clock: any CroisquesseinClock, allowsTier: @escaping @Sendable (Provider, Int) -> Bool = { _, _ in true },
+        remoteCIState: (@Sendable () async -> RemoteCIState)? = nil
     ) {
         self.store = store
         self.ledger = ledger
@@ -134,6 +139,7 @@ public struct Dispatcher: Sendable {
         self.runFolder = runFolder
         self.clock = clock
         self.allowsTier = allowsTier
+        self.remoteCIState = remoteCIState
     }
 
     public var log: DecisionLog { DecisionLog(store: store, runFolder: runFolder) }
@@ -141,8 +147,19 @@ public struct Dispatcher: Sendable {
     /// Dispatches `item` to `account` for `reason`, an account named by hand: its decision's inputs
     /// say "by hand". A refusal starts nothing; a failure after the lease is taken (git, the
     /// brief's file, the launch) releases it and throws.
-    public func dispatch(item original: QueueItem, account: Provider, reason: DispatchReason) async throws -> DispatchResult {
-        try await start(item: original, account: account, reason: reason, chosen: nil)
+    public func dispatch(
+        item original: QueueItem, account: Provider, reason: DispatchReason, overridingRemoteCI: Bool = false
+    ) async throws -> DispatchResult {
+        let hold = try await remoteCIHold(for: original)
+        return try await start(
+            item: original, account: account, reason: reason, chosen: nil,
+            ciHold: hold, overridingRemoteCI: overridingRemoteCI)
+    }
+
+    private func remoteCIHold(for item: QueueItem) async throws -> RemoteCIHold? {
+        guard let remoteCIState else { return nil }
+        let settings = try await store.remoteCISettings()
+        return await RemoteCIHold(repository: item.repository, state: remoteCIState(), settings: settings, at: clock.now)
     }
 
     /// Dispatches `item` to `account`. `chosen` is the chooser's judgement of every account and the
@@ -151,7 +168,8 @@ public struct Dispatcher: Sendable {
     /// nothing refuses the start.
     private func start(
         item original: QueueItem, account: Provider, reason: DispatchReason,
-        chosen: (candidates: [AccountCandidate], order: AccountOrder)?, orderDeparture: OrderDeparture? = nil
+        chosen: (candidates: [AccountCandidate], order: AccountOrder)?, orderDeparture: OrderDeparture? = nil,
+        ciHold: RemoteCIHold?, overridingRemoteCI: Bool = false
     ) async throws -> DispatchResult {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         let item = override.applied(to: original)
@@ -195,7 +213,9 @@ public struct Dispatcher: Sendable {
         do throws(BriefRefusal) { brief = try writer.brief(for: item, traps: traps, repair: repair) } catch {
             refusals.append(.brief(error))
         }
-        if !refusals.isEmpty && budgetRefusal == nil { return .refused(refusals) }
+        let ciRefusal = overridingRemoteCI ? nil : ciHold?.refusal
+        if let ciRefusal { refusals.append(ciRefusal) }
+        if !refusals.isEmpty && budgetRefusal == nil && ciRefusal == nil { return .refused(refusals) }
         var candidates = chosen?.candidates ?? []
         if chosen == nil {
             for provider in Provider.allCases {
@@ -210,10 +230,11 @@ public struct Dispatcher: Sendable {
             mode: chosen == nil ? .byHand : .automatic, item: ItemInputs(item, override: override),
             queue: queueRead.map(QueueInputs.init), departure: departure, accounts: candidates.map(AccountInputs.init),
             settings: await settingsRead(order: chosen?.order))
-        if let budgetRefusal {
+        if budgetRefusal != nil || ciRefusal != nil {
+            let details = [budgetRefusal?.description, ciHold?.reason].compactMap { $0 }
             _ = try await log.record(Decision(
                 at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
-                reason: "\(account.displayName), \(reason.text), \(budgetRefusal.description)", inputs: inputs))
+                reason: ([account.displayName, reason.text] + details).joined(separator: ", "), inputs: inputs))
             return .refused(refusals)
         }
         guard let checkout, let adapter, let brief else { return .refused(refusals) }
@@ -244,7 +265,8 @@ public struct Dispatcher: Sendable {
             do {
                 decision = try await log.record(Decision(
                     at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
-                    reason: loggedReason, inputs: inputs))
+                    reason: [loggedReason, ciHold?.dispatchReason(overriding: overridingRemoteCI)]
+                        .compactMap { $0 }.joined(separator: ", "), inputs: inputs))
             } catch {
                 await adapter.stop(session)
                 throw error
@@ -276,6 +298,17 @@ public struct Dispatcher: Sendable {
         let override = try await store.itemOverride(item: original.id, repository: original.repository)
         if override.parked { return .refused([.parked]) }
         let item = override.applied(to: original)
+        let hold = try await remoteCIHold(for: item)
+        if let refusal = hold?.refusal {
+            let queue = await workSource?.state
+            let inputs = DecisionInputs(
+                mode: .automatic, item: ItemInputs(item, override: override), queue: queue.map(QueueInputs.init),
+                settings: await settingsRead(order: nil))
+            _ = try await log.record(Decision(
+                at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
+                reason: refusal.description, inputs: inputs))
+            return .refused([refusal])
+        }
         let (pick, candidates, order) = try await judge(item)
         guard let account = pick.chosen else {
             let queue = await workSource?.state
@@ -284,12 +317,12 @@ public struct Dispatcher: Sendable {
                 accounts: candidates.map(AccountInputs.init), settings: await settingsRead(order: order))
             let decision = try await log.record(Decision(
                 at: clock.now, run: log.run, item: item.id, repository: item.repository, kind: .wait, account: nil,
-                reason: pick.reason, inputs: inputs))
+                reason: [pick.reason, hold?.reason].compactMap { $0 }.joined(separator: ", "), inputs: inputs))
             return .waiting(decision, pick.wait ?? .noKnownReset)
         }
         return try await start(
             item: item, account: account, reason: DispatchReason(pick.reason), chosen: (candidates, order),
-            orderDeparture: orderDeparture)
+            orderDeparture: orderDeparture, ciHold: hold)
     }
 
     /// The chooser's pick for `item` now, with its tier override applied, under the stored cost order.
@@ -330,7 +363,7 @@ public struct Dispatcher: Sendable {
     public func bestAccount(next items: [QueueItem]) async throws -> Provider? {
         for item in items {
             let override = try await store.itemOverride(item: item.id, repository: item.repository)
-            guard !override.parked else { continue }
+            guard !override.parked, try await remoteCIHold(for: item)?.refusal == nil else { continue }
             return try await judge(override.applied(to: item)).pick.chosen
         }
         return nil

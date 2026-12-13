@@ -29,6 +29,7 @@ public enum Schema {
         M022PullRequests.migration, // S-67
         M023FiledImprovements.migration, // S-63
         M024ImprovementChecks.migration, // S-65
+        M025RunnerWait.migration, // S-70
     ]
 
     /// The version a fully migrated file is at.

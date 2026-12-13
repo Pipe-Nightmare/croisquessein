@@ -258,6 +258,8 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     /// The last current observation of the item's branch.
     public var journey: QueueJourney?
     public var pullRequest: PullRequestFollow?
+    /// Seconds from queue to start for the first required check of a confirmed merge.
+    public var runnerWaitSeconds: TimeInterval?
     public var at: Date
 
     public init(

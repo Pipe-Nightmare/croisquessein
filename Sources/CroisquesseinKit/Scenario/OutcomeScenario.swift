@@ -78,6 +78,7 @@ extension ScenarioExport {
         public var journey: QueueJourney?
         public var pullRequestNumber: Int?
         public var pullRequestStatus: PullRequestStatus?
+        public var runnerWaitSeconds: TimeInterval?
     }
 }
 
@@ -105,7 +106,8 @@ enum OutcomeScenario {
                 records.append(.init(
                     item: action.item, receipt: action.item == actions.first?.item ? receipt : nil,
                     outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason, journey: action.journey,
-                    pullRequestNumber: action.pullRequest?.number, pullRequestStatus: action.pullRequest?.status))
+                    pullRequestNumber: action.pullRequest?.number, pullRequestStatus: action.pullRequest?.status,
+                    runnerWaitSeconds: action.runnerWaitSeconds))
             }
         }
         for worker in step.receipts {

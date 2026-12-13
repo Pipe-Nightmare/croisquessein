@@ -125,6 +125,7 @@ public actor UnattendedRun {
     private var terminalReviewed = false
     /// Rows Dispatch refused this run: not offered again until the next run.
     private var passedOver: Set<String> = []
+    private var remoteCIRechecks: [String: Date] = [:]
     /// Escalations in a row and failed landings so far (S-43).
     private var conditions = StopConditions()
     /// The wait while nothing is eligible and rows wait on a ruling (S-43).
@@ -264,10 +265,18 @@ public actor UnattendedRun {
             if !pool.isEmpty, started - lastGateCount >= interval || newCut {
                 return try await waitForWorker()
             }
-            let rows = try await candidates(in: queue, order: order)
+            let candidates = try await candidates(in: queue, order: order)
+            let rows = candidates.filter { (remoteCIRechecks[$0.repository] ?? .distantPast) <= clock.now }
             if let completion = pool.popCompletion() { return try await settle(completion) }
             if rows.isEmpty {
                 if !pool.isEmpty { return try await waitForWorker() }
+                if let recheck = candidates.compactMap({ remoteCIRechecks[$0.repository] }).min() {
+                    var wake = recheck
+                    if case .until(let deadline) = bound { wake = min(wake, deadline) }
+                    if let poll = try await nextPullRequestPoll() { wake = min(wake, poll) }
+                    try await sleep(wake)
+                    return .rechecked(until: wake, reason: "remote CI saturated")
+                }
                 return try await nothingToTake(queue, order: order)
             }
             if pool.isEmpty, let step = try await milestone(queue, order: order) { return step }
@@ -301,7 +310,11 @@ public actor UnattendedRun {
                     improvementLookbackStart = nil
                 }
             case .refused(let refusals):
-                passedOver.insert(row.id)
+                if refusals.count == 1, case .remoteCISaturated(_, let recheckAt) = refusals[0] {
+                    remoteCIRechecks[row.repository] = recheckAt
+                } else {
+                    passedOver.insert(row.id)
+                }
                 let reason = refusals.map(\.description).joined(separator: "; ")
                 try runFolder.append(RunLedgerEntry(at: clock.now, item: row.id, step: "refused", reason: reason))
                 return .passed(item: row.id, reason: reason)

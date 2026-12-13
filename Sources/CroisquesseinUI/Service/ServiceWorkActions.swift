@@ -13,6 +13,11 @@ struct ServiceWorkActions: DispatchActions, BoardActions {
         outcome(await perform(.drop(item: item.id, repository: item.repository, account: account)))
     }
 
+    func overrideRemoteCI(for item: QueueItem, on account: Provider) async -> DropOutcome {
+        outcome(await perform(.drop(
+            item: item.id, repository: item.repository, account: account, overridingRemoteCI: true)))
+    }
+
     func setTier(_ id: String, to tier: Int) async -> String {
         line(await perform(.setTier(item: id, tier: tier)))
     }
@@ -37,6 +42,7 @@ struct ServiceWorkActions: DispatchActions, BoardActions {
         case .started(let decision): .started(decision: decision.line)
         case .waiting(let decision, _): .waiting(decision: decision.line)
         case .refused(let reasons): .refused(reasons: reasons)
+        case .remoteCIOverrideRequired(let reason): .remoteCIOverrideRequired(reason)
         case .failed(let reason): .failed(reason)
         case .changed(let decision): .failed(decision.line)
         }
