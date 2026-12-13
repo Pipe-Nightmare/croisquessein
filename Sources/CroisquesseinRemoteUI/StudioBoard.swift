@@ -1,0 +1,187 @@
+import CroisquesseinRemote
+import SwiftUI
+
+/// The tablet owns a client identity. Backgrounding cancels the read loop,
+/// while the last authenticated snapshot remains in this scene's memory.
+public struct StudioBoard: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var model = RemoteMode(storage: KeychainStorage(account: "ipad"))
+    @State private var code = ""
+    @State private var selected: String?
+    @State private var restore = true
+
+    public init() {}
+
+    public var body: some View {
+        Group {
+            if let board = model.board, let updated = model.updated {
+                PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected) {
+                    selected = nil
+                    model.disconnect()
+                } refresh: {
+                    await model.refresh()
+                }
+            } else {
+                setup
+            }
+        }
+        .foregroundStyle(Palette.textPrimary)
+        .background(Palette.ground)
+        .onChange(of: model.pollID) { selected = nil }
+        .task(id: phase == .active) {
+            guard phase == .active, restore else { return }
+            restore = false
+            await model.connect(code: "")
+        }
+        .task(id: phase == .active ? model.pollID : nil) {
+            await model.watchScene(active: phase == .active)
+        }
+    }
+
+    private var setup: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Image(systemName: "desktopcomputer").font(.largeTitle).foregroundStyle(Palette.tier2)
+                    .accessibilityHidden(true)
+                Text(RemoteText.title.text()).font(.title.bold())
+                Text(model.status.text()).multilineTextAlignment(.center)
+                    .accessibilityLabel(RemoteText.status.text() + " · " + model.status.text())
+                if let name = model.host { Text(verbatim: name).font(.headline) }
+                SecureField(RemoteText.code.text(), text: $code)
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                Button(RemoteText.connect.text()) {
+                    let input = code
+                    code = ""
+                    Task { await model.connect(code: input) }
+                }
+                .disabled(model.status == .connecting)
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .tint(Palette.textPrimary).foregroundStyle(Palette.surface)
+            }
+            .padding(26).frame(maxWidth: 460)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22))
+            .padding()
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension RemoteMode {
+    func watchScene(active: Bool) async {
+        guard active else { return }
+        await watch()
+    }
+}
+
+struct PadQueue: View {
+    let board: RemoteBoardState
+    let updated: Date
+    let stale: Bool
+    @Binding var selected: String?
+    let changeHost: () -> Void
+    let refresh: () async -> Void
+
+    var body: some View {
+        let model = RemoteBoardPresentation(board, selected: selected)
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 600
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
+                            Spacer()
+                            Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
+                        }
+                        Label((stale ? RemoteText.stale : .fresh).text(),
+                              systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+                            .font(.headline).foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+                        Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                        if board.failedAt != nil, let read = board.readAt {
+                            Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
+                                  systemImage: "exclamationmark.triangle.fill")
+                        }
+                    }.surface(.surface)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                        Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+                    }
+                    if !board.rows.isEmpty {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 18) {
+                                ForEach(model.statuses, id: \.self) { status in
+                                    HStack(spacing: 6) {
+                                        StatusLine(status: status)
+                                        Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
+                                    }.accessibilityElement(children: .combine)
+                                }
+                            }
+                        }
+                    }
+                    if let message = model.emptyMessage {
+                        Label(message, systemImage: "rectangle.split.3x1").font(.headline)
+                    } else if compact {
+                        columns(model, width: nil)
+                    } else {
+                        ScrollView(.horizontal) {
+                            HStack(alignment: .top, spacing: 16) {
+                                columns(model, width: max(246, (proxy.size.width - 80) / 3))
+                            }
+                        }
+                    }
+                }.padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .refreshable { await refresh() }
+            .safeAreaInset(edge: .bottom) {
+                if let row = model.selection {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(verbatim: row.id + " · " + row.title).font(.headline)
+                            Spacer()
+                            Button(RemoteText.close.text()) { selected = nil }.buttonStyle(.bordered).controlSize(.large)
+                        }
+                        StatusLine(status: row.status)
+                        if !row.waitsOn.isEmpty {
+                            Label(BoardStrings.waitsOn(row.waitsOn), systemImage: "arrow.turn.up.left")
+                        }
+                        if !model.dependents.isEmpty {
+                            Label(RemoteText.dependents.text() + " · " + model.dependents.formatted(),
+                                  systemImage: "arrow.turn.down.right")
+                        }
+                    }.padding(20).background(Palette.raised)
+                }
+            }
+        }
+        .onChange(of: model.selection?.id) { if model.selection == nil { selected = nil } }
+    }
+
+    private func columns(_ model: RemoteBoardPresentation, width: CGFloat?) -> some View {
+        ForEach(model.columns, id: \.self) { column in
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(column.title).font(.title3.bold())
+                    Spacer()
+                    Text(verbatim: String(model.groups[column]?.count ?? 0))
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Palette.textSecondary)
+                }
+                if !column.lane.isEmpty {
+                    Text(verbatim: column.lane).font(.caption.monospaced().bold())
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                ForEach(model.groups[column] ?? [], id: \.id) { row in
+                    Button { selected = row.id } label: {
+                        ItemCard(card: row, emphasis: model.emphasis(row.id))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(row.id)
+                    .accessibilityHint(RemoteText.details.text())
+                    .accessibilityAddTraits(selected == row.id ? .isSelected : [])
+                }
+            }
+            .frame(width: width, alignment: .leading)
+        }
+    }
+}

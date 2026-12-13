@@ -20,7 +20,7 @@ private func model(_ url: URL, focus: String? = nil) throws -> BoardViewModel {
 }
 
 private func localisation(_ locale: String) throws -> Bundle {
-    try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
+    try #require(BoardStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
 }
 
 @Suite struct LandingMotionTests {

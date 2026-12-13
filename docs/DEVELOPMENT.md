@@ -32,14 +32,46 @@ already passed. In order:
    `assetutil --info`) holds it at every size macOS 14 needs, in dark, and the menu bar
    glyph as a template image. Without a built app it prints `skipped: no app`.
 
+5. **Agent check** verifies the signed Mac bundle and the agent named by its launch property list.
+6. **iPad build** compiles the shared `CroisquesseinPad` scheme for the generic iOS Simulator
+   into `build/dd-pad`. Install the iOS SDK with Xcode. A simulator build does not test networking
+   on a physical device.
+
 The script stops at the first failure and exits non-zero. When `xcode-select -p` points at
 the Command Line Tools and `/Applications/Xcode.app` exists, it uses that Xcode for the run.
-When `~/.claude/scripts/build-lease.sh` is executable (the maintainer's machine), the two
+When `~/.claude/scripts/build-lease.sh` is executable (the maintainer's machine), the
 heavy steps run through it; otherwise they run plainly.
 
 While developing, run the suite you touched, for example
 `swift test --build-system swiftbuild --filter LocalisationTests`, and the whole script once
 before landing.
+
+## Running the iPad Board
+
+Open `App/Croisquessein.xcodeproj`, select `CroisquesseinPad` and choose an iPad simulator
+running iPadOS 17 or newer. To build and test just this client from the repository root:
+
+```sh
+swift test --build-system swiftbuild --filter RemoteBoardPresentationTests
+xcodebuild -project App/Croisquessein.xcodeproj -scheme CroisquesseinPad \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd-pad CODE_SIGNING_ALLOWED=NO build
+```
+
+Run the scheme in Xcode. Use an isolated Mac host and a dedicated client identity.
+In the Mac's Studio connection settings, enable access at an explicit private address
+(loopback works for the simulator on the host), add a client and copy its private code.
+Enter that code once in the secure field and tap Connect. The client saves the authenticated
+enrollment in Keychain. Leave the field empty to reconnect. Never put codes in logs or arguments.
+
+Compare the items with the Mac Board. Narrow the iPad window below 600 points for a
+vertical stack of lanes. Tap a card to see its dependencies and the items it unblocks.
+Pull down to refresh. Backgrounding suspends polling and returning refreshes the queue.
+Disconnecting the listener should mark the last snapshot stale. Rejected credentials
+or a changed host identity clear it.
+
+For device evidence, select a signed iPad destination and enroll a separate client over
+the private route. Record any local network prompt, host name and an observed queue change
+after refresh. Revoke the test client on the Mac when done.
 
 ## Running the app
 
@@ -83,10 +115,12 @@ sfltool dumpbtm | grep -A6 croisquessein                                        
 |---|---|
 | `Package.swift` | The package `Croisquessein`: everything except the app target |
 | `Sources/CroisquesseinKit` | The engine. Never imports SwiftUI |
-| `Sources/CroisquesseinUI` | The views, and their string tables in `Resources/<Area>.xcstrings` |
+| `App/CroisquesseinPad` | iPad entry point and localized network prompt |
+| `Sources/CroisquesseinRemoteUI` | Shared Board, design, strings and the tablet layout. Depends only on `CroisquesseinRemote` |
+| `Sources/CroisquesseinUI` | The Mac views, and their string tables in `Resources/<Area>.xcstrings` |
 | `Sources/CroisquesseinTestSupport` | Test doubles and fixture helpers; tests only |
 | `Sources/croisquessein-dev` | The dev tool: `swift run croisquessein-dev <command>` |
-| `Tests/CroisquesseinKitTests`, `Tests/CroisquesseinUITests` | Swift Testing suites |
+| `Tests/CroisquesseinKitTests`, `Tests/CroisquesseinUITests`, `Tests/CroisquesseinRemoteUITests` | Swift Testing suites |
 | `Tests/Fixtures` | Fixture files the tests read |
 | `App/Croisquessein.xcodeproj` | The app target and scheme. It refers to the package at `..` |
 | `App/Croisquessein/CroisquesseinApp.swift` | The app: composes the package's scenes, nothing more |
@@ -246,7 +280,7 @@ sqlite3 ~/Library/Application\ Support/Croisquessein/croisquessein.sqlite 'selec
 ## Design system
 
 Views draw colour roles from `Palette`, surfaces from `SurfaceLevel` and type from `TypeStyle`
-(`Sources/CroisquesseinUI/Design/`), never raw colours or fonts. [DESIGN.md](DESIGN.md) lists
+(`Sources/CroisquesseinRemoteUI/`), never raw colours or fonts. [DESIGN.md](DESIGN.md) lists
 every role with its light and dark value; `--view specimen` captures all of them, and
 `--view motion --frames 0,0.25,0.5,0.75,1` the three motions from `Motion`.
 `PaletteTests` checks the WCAG contrast of every role against every ground in both appearances,
@@ -256,7 +290,7 @@ the hue spacing and saturation of the account and tier hues, and that DESIGN.md 
 ## Strings
 
 Every user-facing string lives in a string catalog, one per area, under
-`Sources/CroisquesseinUI/Resources/`, with en, es, de, fr and ja values. `LocalisationTests`
+`Sources/CroisquesseinUI/Resources/` or `Sources/CroisquesseinRemoteUI/Resources/`, with en, es, de, fr and ja values. `LocalisationTests`
 fails naming any key that lacks one. Look strings up in the package's bundle
 (`bundle: .module`); otherwise SwiftUI searches the app bundle and shows the raw key. The
 app's name, `AppIdentity.name`, is not translated.

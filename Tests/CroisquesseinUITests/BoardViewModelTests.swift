@@ -24,7 +24,7 @@ private func item(
 }
 
 private func localisation(_ locale: String) throws -> Bundle {
-    try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
+    try #require(BoardStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
 }
 
 private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }

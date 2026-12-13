@@ -50,7 +50,9 @@ private func hasValue(_ node: Any?) -> Bool {
     static let tablesFolder = Repository.url("Sources/CroisquesseinUI/Resources")
 
     static func tables() throws -> [URL] {
-        try FileManager.default.contentsOfDirectory(at: tablesFolder, includingPropertiesForKeys: nil)
+        try [tablesFolder, Repository.url("Sources/CroisquesseinRemoteUI/Resources")].flatMap {
+            try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+        }
             .filter { $0.pathExtension == "xcstrings" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }

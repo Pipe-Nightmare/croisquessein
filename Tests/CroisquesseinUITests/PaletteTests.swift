@@ -169,7 +169,7 @@ private var hues: [PaletteRole] { Palette.accounts + Palette.tiers }
     @Test func everyStatusRoleHasASymbolAndAWordInAllFiveLocales() throws {
         #expect(StatusRole.allCases.map(\.rawValue) ==
                 ["running", "waiting", "cooling", "attention", "built", "landed", "failed"])
-        let table = Repository.url("Sources/CroisquesseinUI/Resources/Design.xcstrings")
+        let table = Repository.url("Sources/CroisquesseinRemoteUI/Resources/Design.xcstrings")
         let catalog = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: table)) as? [String: Any])
         let keys = Set((catalog["strings"] as? [String: Any] ?? [:]).keys)
@@ -187,7 +187,7 @@ private var hues: [PaletteRole] { Palette.accounts + Palette.tiers }
 
     @Test(arguments: requiredLocales)
     func statusWordsResolveInEachLocale(locale: String) throws {
-        let folder = try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
+        let folder = try #require(BoardStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
         let words = StatusRole.allCases.map { $0.word(bundle: folder) }
         for (status, word) in zip(StatusRole.allCases, words) {
             #expect(!word.isEmpty && word != status.wordKey, "\(locale): \(status) is '\(word)'")

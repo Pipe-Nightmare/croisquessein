@@ -7,8 +7,9 @@ import PackageDescription
 let package = Package(
     name: "Croisquessein",
     defaultLocalization: "en",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
+        .library(name: "CroisquesseinRemoteUI", targets: ["CroisquesseinRemoteUI"]),
         .library(name: "CroisquesseinKit", targets: ["CroisquesseinKit"]),
         .library(name: "CroisquesseinUI", targets: ["CroisquesseinUI"]),
         .executable(name: "croisquessein-dev", targets: ["croisquessein-dev"]),
@@ -17,10 +18,15 @@ let package = Package(
         // The engine. Never imports SwiftUI.
         .target(name: "CroisquesseinRemote"),
         .target(name: "CroisquesseinKit", dependencies: ["CroisquesseinRemote"]),
+        .target(
+            name: "CroisquesseinRemoteUI", dependencies: ["CroisquesseinRemote"],
+            resources: [.process("Resources")]
+        ),
+        .testTarget(name: "CroisquesseinRemoteUITests", dependencies: ["CroisquesseinRemoteUI", "CroisquesseinRemote"]),
         // The views, and their string tables in Resources/<Area>.xcstrings.
         .target(
             name: "CroisquesseinUI",
-            dependencies: ["CroisquesseinKit", "CroisquesseinRemote"],
+            dependencies: ["CroisquesseinKit", "CroisquesseinRemote", "CroisquesseinRemoteUI"],
             resources: [.process("Resources")]
         ),
         // Test doubles and fixture helpers. Not a product: tests only.

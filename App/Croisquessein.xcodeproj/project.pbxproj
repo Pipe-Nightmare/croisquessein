@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1E78785E5A3B9A40A7A6BE88 /* CroisquesseinPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3241EFFAA58A3FFB6BEB39D3 /* CroisquesseinPad.swift */; };
+		9EB032A69F485BE311AA49F9 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 117161443B63998B941F4628 /* InfoPlist.xcstrings */; };
+		BAED97E7A364D3CAC5B5911D /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000019 /* AppIcon.icon */; };
 		CB5E0000000000000000000B /* CroisquesseinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000005 /* CroisquesseinApp.swift */; };
 		CB5E0000000000000000000C /* CroisquesseinUI in Frameworks */ = {isa = PBXBuildFile; productRef = CB5E0000000000000000000F /* CroisquesseinUI */; };
 		CB5E0000000000000000001A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000018 /* Assets.xcassets */; };
@@ -15,7 +18,9 @@
 		CB5E00000000000000000035 /* CroisquesseinKit in Frameworks */ = {isa = PBXBuildFile; productRef = CB5E00000000000000000036 /* CroisquesseinKit */; };
 		CB5E00000000000000000037 /* CroisquesseinAgent in Embed Agent */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000032 /* CroisquesseinAgent */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		CB5E00000000000000000038 /* com.pipe-nightmare.croisquessein.agent.plist in Embed Launch Agent */ = {isa = PBXBuildFile; fileRef = CB5E00000000000000000031 /* com.pipe-nightmare.croisquessein.agent.plist */; };
+		EF5E0BB2A2AE18AC7EB8002D /* CroisquesseinRemoteUI in Frameworks */ = {isa = PBXBuildFile; productRef = 376D1F5FCE37A1C52B0EAF2E /* CroisquesseinRemoteUI */; };
 /* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		CB5E00000000000000000049 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -25,6 +30,7 @@
 			remoteInfo = CroisquesseinAgent;
 		};
 /* End PBXContainerItemProxy section */
+
 /* Begin PBXCopyFilesBuildPhase section */
 		CB5E00000000000000000046 /* Embed Agent */ = {
 			isa = PBXCopyFilesBuildPhase;
@@ -51,16 +57,27 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		117161443B63998B941F4628 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		3241EFFAA58A3FFB6BEB39D3 /* CroisquesseinPad.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CroisquesseinPad.swift; sourceTree = "<group>"; };
+		328977389F1455DF9B6F7CCB /* CroisquesseinPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CroisquesseinPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CB5E00000000000000000005 /* CroisquesseinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CroisquesseinApp.swift; sourceTree = "<group>"; };
+		CB5E00000000000000000006 /* Croisquessein.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Croisquessein.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CB5E00000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		CB5E00000000000000000019 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
-		CB5E00000000000000000006 /* Croisquessein.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Croisquessein.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CB5E00000000000000000030 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		CB5E00000000000000000031 /* com.pipe-nightmare.croisquessein.agent.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "com.pipe-nightmare.croisquessein.agent.plist"; sourceTree = "<group>"; };
 		CB5E00000000000000000032 /* CroisquesseinAgent */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = CroisquesseinAgent; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		C4A89EF2766EAEB747D52DA4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EF5E0BB2A2AE18AC7EB8002D /* CroisquesseinRemoteUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CB5E00000000000000000009 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -80,12 +97,23 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0AE839801A2C9726D3069BB9 /* CroisquesseinPad */ = {
+			isa = PBXGroup;
+			children = (
+				3241EFFAA58A3FFB6BEB39D3 /* CroisquesseinPad.swift */,
+				117161443B63998B941F4628 /* InfoPlist.xcstrings */,
+			);
+			name = CroisquesseinPad;
+			path = CroisquesseinPad;
+			sourceTree = "<group>";
+		};
 		CB5E00000000000000000002 = {
 			isa = PBXGroup;
 			children = (
 				CB5E00000000000000000004 /* Croisquessein */,
 				CB5E00000000000000000033 /* CroisquesseinAgent */,
 				CB5E00000000000000000003 /* Products */,
+				0AE839801A2C9726D3069BB9 /* CroisquesseinPad */,
 			);
 			sourceTree = "<group>";
 		};
@@ -94,6 +122,7 @@
 			children = (
 				CB5E00000000000000000006 /* Croisquessein.app */,
 				CB5E00000000000000000032 /* CroisquesseinAgent */,
+				328977389F1455DF9B6F7CCB /* CroisquesseinPad.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -162,6 +191,26 @@
 			productReference = CB5E00000000000000000032 /* CroisquesseinAgent */;
 			productType = "com.apple.product-type.tool";
 		};
+		D26E3688CF791C5D9C8A965D /* CroisquesseinPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 741F1D731487DC9ADC0CC759 /* Build configuration list for PBXNativeTarget "CroisquesseinPad" */;
+			buildPhases = (
+				6645231265B4AA50C53D4873 /* Sources */,
+				C4A89EF2766EAEB747D52DA4 /* Frameworks */,
+				0446024A843A79853F26E003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CroisquesseinPad;
+			packageProductDependencies = (
+				376D1F5FCE37A1C52B0EAF2E /* CroisquesseinRemoteUI */,
+			);
+			productName = CroisquesseinPad;
+			productReference = 328977389F1455DF9B6F7CCB /* CroisquesseinPad.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -202,11 +251,21 @@
 			targets = (
 				CB5E00000000000000000007 /* Croisquessein */,
 				CB5E00000000000000000040 /* CroisquesseinAgent */,
+				D26E3688CF791C5D9C8A965D /* CroisquesseinPad */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		0446024A843A79853F26E003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BAED97E7A364D3CAC5B5911D /* AppIcon.icon in Resources */,
+				9EB032A69F485BE311AA49F9 /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CB5E0000000000000000000A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -219,6 +278,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		6645231265B4AA50C53D4873 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E78785E5A3B9A40A7A6BE88 /* CroisquesseinPad.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CB5E00000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -236,6 +303,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
 /* Begin PBXTargetDependency section */
 		CB5E00000000000000000048 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -245,6 +313,59 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		91AA87633575F0383FDCBB15 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your Studio to show its queue.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.pipe-nightmare.croisquessein.pad";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		BD295A3EBDB36A0FA3ABBD2F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to your Studio to show its queue.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.pipe-nightmare.croisquessein.pad";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
 		CB5E00000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -347,6 +468,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		741F1D731487DC9ADC0CC759 /* Build configuration list for PBXNativeTarget "CroisquesseinPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				91AA87633575F0383FDCBB15 /* Release */,
+				BD295A3EBDB36A0FA3ABBD2F /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		CB5E00000000000000000011 /* Build configuration list for PBXProject "Croisquessein" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -384,6 +514,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		376D1F5FCE37A1C52B0EAF2E /* CroisquesseinRemoteUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CroisquesseinRemoteUI;
+		};
 		CB5E0000000000000000000F /* CroisquesseinUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CroisquesseinUI;

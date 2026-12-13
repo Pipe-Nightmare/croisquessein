@@ -19,7 +19,7 @@ import Testing
 
     @Test(arguments: ["en", "es", "de", "fr", "ja"])
     func localizedConnectionAndAccessibility(_ language: String) throws {
-        let path = try #require(Bundle.module.path(forResource: language, ofType: "lproj"))
+        let path = try #require(BoardStrings.resources.path(forResource: language, ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
         for key in RemoteText.allCases {
             let text = key.text(bundle)
