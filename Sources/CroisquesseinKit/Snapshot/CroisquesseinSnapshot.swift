@@ -42,6 +42,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var inbox: InboxState
     /// The run control's presentation, when supplied by a capture.
     public var runControl: RunControlState?
+    /// The background agent's run, when the state came from a live agent.
+    public var hostedRun: HostedRunState?
     /// Queue journeys by Board item id (S-96). S-92 supplies these from the live service.
     public var journeys: [String: JourneyState]?
 
@@ -52,7 +54,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil,
-        journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil
+        journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil, hostedRun: HostedRunState? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -68,6 +70,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.runCheckpoint = runCheckpoint
         self.inbox = inbox
         self.runControl = runControl
+        self.hostedRun = hostedRun
         self.journeys = journeys
         self.improvements = improvements
     }
@@ -87,6 +90,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case runCheckpoint
         case inbox
         case runControl
+        case hostedRun
         case journeys
         case improvements
     }
@@ -110,6 +114,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         runCheckpoint = try container.decodeIfPresent(RunCheckpoint.self, forKey: .runCheckpoint)
         inbox = try container.decodeIfPresent(InboxState.self, forKey: .inbox) ?? InboxState()
         runControl = try container.decodeIfPresent(RunControlState.self, forKey: .runControl)
+        hostedRun = try container.decodeIfPresent(HostedRunState.self, forKey: .hostedRun)
         journeys = try container.decodeIfPresent([String: JourneyState].self, forKey: .journeys)
         improvements = try container.decodeIfPresent(ImprovementState.self, forKey: .improvements)
     }
@@ -130,6 +135,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(runCheckpoint, forKey: .runCheckpoint)
         if !inbox.entries.isEmpty { try container.encode(inbox, forKey: .inbox) }
         try container.encodeIfPresent(runControl, forKey: .runControl)
+        try container.encodeIfPresent(hostedRun, forKey: .hostedRun)
         try container.encodeIfPresent(journeys, forKey: .journeys)
         try container.encodeIfPresent(improvements, forKey: .improvements)
     }

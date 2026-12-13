@@ -19,16 +19,17 @@ public actor LiveState {
     /// How often the usage ledger reads its sources again (S-78).
     public static let ledgerInterval: Duration = .seconds(60)
 
-    /// The snapshot's properties `snapshot(accounts:config:decisions:rules:)` fills.
+    /// The snapshot's properties filled by the live service.
     public static let filled: Set<String> = [
         "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
+        "runControl", "hostedRun",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "metrics": "S-91",
+        "runCheckpoint": "S-88", "inbox": "S-88", "metrics": "S-91",
         "journeys": "S-92",
         "improvements": "S-91",
     ]
@@ -250,7 +251,7 @@ public actor LiveState {
     /// command, or on a usage source.
     public func snapshot(
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
-        rules: AccountRulesState = AccountRulesState()
+        rules: AccountRulesState = AccountRulesState(), hostedRun: HostedRunState? = nil
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
         let queue = queueState
@@ -259,7 +260,8 @@ public actor LiveState {
         let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
-            sessions: sessions, decisions: decisions, rules: rules)
+            sessions: sessions, decisions: decisions, rules: rules,
+            runControl: hostedRun?.control, hostedRun: hostedRun)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

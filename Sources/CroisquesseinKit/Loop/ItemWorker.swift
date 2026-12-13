@@ -71,9 +71,16 @@ public struct ItemWorker: Sendable {
     public func work(
         _ dispatched: Dispatched, startedAt: Date, queue: [QueueItem], liveID: UUID = UUID()
     ) async throws -> WorkedItem {
+        try await work(dispatched, startedAt: startedAt, queue: queue, liveID: liveID, stopControl: nil)
+    }
+
+    func work(
+        _ dispatched: Dispatched, startedAt: Date, queue: [QueueItem], liveID: UUID = UUID(),
+        stopControl: RunSessionStops?
+    ) async throws -> WorkedItem {
         let worked: WorkedItem
         do {
-            worked = try await run(dispatched, startedAt: startedAt, queue: queue, liveID: liveID)
+            worked = try await run(dispatched, startedAt: startedAt, queue: queue, liveID: liveID, stopControl: stopControl)
         } catch {
             _ = try? await dispatcher.release(dispatched.item)
             await liveSessions?.finish(id: liveID)
@@ -101,7 +108,8 @@ public struct ItemWorker: Sendable {
     }
 
     private func run(
-        _ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem], liveID: UUID
+        _ dispatched: Dispatched, startedAt dispatchedAt: Date, queue: [QueueItem], liveID: UUID,
+        stopControl: RunSessionStops?
     ) async throws -> WorkedItem {
         let item = dispatched.item
         let worktree = URL(fileURLWithPath: dispatched.worktree.path, isDirectory: true)
@@ -120,7 +128,7 @@ public struct ItemWorker: Sendable {
                 lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), interval: interval)
             let outcome = try await supervise(
                 session, adapter: current, monitor: monitor, worktree: worktree,
-                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID)
+                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID, stopControl: stopControl)
             let record = outcome.record
             worked.sessions.append(record)
             if let stop = outcome.stop {
@@ -209,7 +217,7 @@ public struct ItemWorker: Sendable {
     /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.
     private func supervise(
         _ session: AgentSession, adapter: any AgentAdapter, monitor: RunawayMonitor, worktree: URL,
-        baseCommit: String?, startedAt: Date, liveID: UUID
+        baseCommit: String?, startedAt: Date, liveID: UUID, stopControl: RunSessionStops?
     ) async throws -> RunawayOutcome {
         let supervision = monitor.supervise(
             session, adapter: adapter, worktree: worktree, baseCommit: baseCommit, startedAt: startedAt)
@@ -224,11 +232,14 @@ public struct ItemWorker: Sendable {
         } else {
             watcher = watch.map { watch in Task { await watch(supervision) } }
         }
+        await stopControl?.begin(id: liveID, supervision: supervision)
         do {
             let outcome = try await supervision.outcome()
+            await stopControl?.end(id: liveID)
             await watcher?.value
             return outcome
         } catch {
+            await stopControl?.end(id: liveID)
             watcher?.cancel()
             throw error
         }

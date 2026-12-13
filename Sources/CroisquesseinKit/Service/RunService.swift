@@ -16,6 +16,7 @@ public actor RunService {
     private var heartbeats = 0
     private var lastHeartbeat: Date
     private var beating: Task<Void, Never>?
+    private var starting: Task<Void, Never>?
     private let fileEvents: (any FileEvents)?
     private let home: URL
     private let processRunner: any ProcessRunner
@@ -24,6 +25,7 @@ public actor RunService {
     private let live: LiveState
     private let checkouts: CheckoutValidator
     private let workEngine: Engine?
+    private let runHost: RunHost?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
@@ -33,7 +35,8 @@ public actor RunService {
     public init(
         folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid(),
         fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        processRunner: any ProcessRunner = SystemProcessRunner(), checkoutGit: Git? = nil
+        processRunner: any ProcessRunner = SystemProcessRunner(), checkoutGit: Git? = nil,
+        keepAwake: (@Sendable () throws -> (@Sendable () -> Void))? = nil
     ) {
         self.clock = clock
         self.fileEvents = fileEvents
@@ -50,17 +53,23 @@ public actor RunService {
         do {
             let opened = try Store(folder: folder)
             store = opened
-            workEngine = Engine(
+            let work = Engine(
                 store: opened, support: folder, home: home, runner: processRunner, clock: clock,
                 git: git, identity: identity, live: live)
+            workEngine = work
+            runHost = RunHost(store: opened, clock: clock, acquireAssertion: keepAwake ?? SystemRunWakeAssertion.acquire) {
+                try await work.makeRun(named: $0, request: $1)
+            }
             storeStatus = .open
         } catch let StoreError.newerDatabase(found, supported) {
             store = nil
             workEngine = nil
+            runHost = nil
             storeStatus = .newerDatabase(found: found, supported: supported)
         } catch {
             store = nil
             workEngine = nil
+            runHost = nil
             storeStatus = .failed(String(describing: error))
         }
     }
@@ -68,7 +77,15 @@ public actor RunService {
     /// Starts counting heartbeats on the clock, watching the config source, reading the queue
     /// (S-77), the usage sources and the remote CI command (S-78), once.
     public func start() async {
+        if let starting { return await starting.value }
         guard beating == nil else { return }
+        let task = Task { await startParts() }
+        starting = task
+        await task.value
+        starting = nil
+    }
+
+    private func startParts() async {
         await restartConfigPipeline()
         if let store, storeStatus == .open, let settings = try? await store.workSourceSettings() {
             await live.update(settings)
@@ -78,6 +95,7 @@ public actor RunService {
             if let remoteCI = try? await store.remoteCISettings() { await live.updateRemoteCI(remoteCI) }
         }
         await live.start()
+        await runHost?.restore()
         await workEngine?.sweepIfDue(at: clock.now)
         let clock = clock
         beating = Task { [weak self] in
@@ -90,8 +108,10 @@ public actor RunService {
 
     /// Stops the heartbeat and closes the store.
     public func stop() async {
+        await starting?.value
         beating?.cancel()
         beating = nil
+        await runHost?.finish()
         await live.stop()
         await pipeline?.stop()
         pipeline = nil
@@ -109,6 +129,8 @@ public actor RunService {
 
     /// Applies `request` and answers with the state after it.
     public func handle(_ request: ServiceRequest) async -> ServiceResponse {
+        // XPC may connect while launch is still restoring settings and the reset schedule.
+        await starting?.value
         if case .setRunawaySettings(let settings) = request, !settings.refusals.isEmpty { // S-81: stores nothing
             return .refused(settings.refusals.map(\.reason).joined(separator: "; "))
         }
@@ -117,6 +139,14 @@ public actor RunService {
                 return .work(.failed("the background service's store is unavailable"))
             }
             return .work(await workEngine.perform(action, requestID: requestID))
+        }
+        if case .runControl(let action, let requestID) = request {
+            guard let runHost, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            await start()
+            if let reason = await runHost.perform(action, requestID: requestID) { return .refused(reason) }
+            return .state(await state())
         }
         if case .stopSession(let item, let provider, let requestID) = request {
             guard let workEngine, storeStatus == .open else {
@@ -131,7 +161,7 @@ public actor RunService {
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot, .work, .stopSession: break
+                case .state, .snapshot, .work, .stopSession, .runControl: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
@@ -284,7 +314,8 @@ public actor RunService {
             }
         }
         let rules = AccountRulesState(usage: state.accountRules, limits: state.runawaySettings.accounts)
-        var snapshot = await live.snapshot(accounts: accounts, config: state.config, decisions: decisions, rules: rules)
+        var snapshot = await live.snapshot(
+            accounts: accounts, config: state.config, decisions: decisions, rules: rules, hostedRun: state.hostedRun)
         if let workEngine, storeStatus == .open, let ledger = await live.dispatchContext.1 {
             snapshot.ledger.bestAccount = await workEngine.bestAccount(in: snapshot.queue, using: ledger)
         }
@@ -368,6 +399,6 @@ public actor RunService {
             accountOrder: order, resumeSettings: resume, workerPoolSettings: workers, heldSettings: held, usageSettings: usage,
             runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
-            improvementSettings: improvement)
+            improvementSettings: improvement, hostedRun: storeStatus == .open ? await runHost?.read() : nil)
     }
 }

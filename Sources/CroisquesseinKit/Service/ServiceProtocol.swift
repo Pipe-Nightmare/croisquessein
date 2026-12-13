@@ -83,6 +83,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case work(WorkAction, requestID: UUID)
     /// Stop the session now on this account. A reconnect reuses the first answer.
     case stopSession(item: String, provider: Provider, requestID: UUID)
+    /// Start, schedule or stop work owned by the background agent.
+    case runControl(HostedRunAction, requestID: UUID)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -159,6 +161,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var checkouts: [Checkout]
     /// Settings → Improvements (S-60).
     public var improvementSettings: ImprovementSettings
+    /// Absent in older agents and when the store is unavailable.
+    public var hostedRun: HostedRunState?
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -173,7 +177,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         resumeSettings: ResumeSettings = ResumeSettings(), workerPoolSettings: WorkerPoolSettings? = nil,
         heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
         runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
-        improvementSettings: ImprovementSettings = ImprovementSettings()
+        improvementSettings: ImprovementSettings = ImprovementSettings(), hostedRun: HostedRunState? = nil
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -201,6 +205,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.runawaySettings = runawaySettings
         self.checkouts = checkouts
         self.improvementSettings = improvementSettings
+        self.hostedRun = hostedRun
     }
 }
 

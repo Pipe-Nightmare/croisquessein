@@ -253,11 +253,13 @@ import Testing
 
 }
 
-private struct EngineBench {
+struct EngineBench {
     static let repository = "example/alpha"
-    static var queueCommand: String {
+    static var queueCommand: String { queueCommand(for: "unattended") }
+
+    static func queueCommand(for fixture: String) -> String {
         quote(Repository.fixture("bin/queue").standardizedFileURL.path) + " "
-            + quote(Repository.fixture("queues/unattended.json").standardizedFileURL.path)
+            + quote(Repository.fixture("queues/\(fixture).json").standardizedFileURL.path)
     }
     let repo: TempRepo
     let store: Store
@@ -273,8 +275,11 @@ private struct EngineBench {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
-    static func make(hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner()) async throws -> EngineBench {
-        let repo = try await TempRepo.make()
+    static func make(
+        hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner(),
+        gitRunner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil
+    ) async throws -> EngineBench {
+        let repo = try await TempRepo.make(runner: gitRunner)
         let home = repo.folder.appendingPathComponent("home")
         let bin = repo.folder.appendingPathComponent("bin")
         let folder = repo.folder.appendingPathComponent("store")
@@ -313,7 +318,8 @@ private struct EngineBench {
                 for: provider)
         }
 
-        let service = RunService(folder: folder, clock: clock, home: home, processRunner: runner, checkoutGit: repo.git)
+        let service = RunService(
+            folder: folder, clock: clock, home: home, processRunner: runner, checkoutGit: repo.git, keepAwake: keepAwake)
         let connector = InProcessServiceConnector(service: service)
         let client = ServiceClient(connector: connector)
         _ = try await client.send(.setCLISearchPath(CLISearchPath(folders: [bin.path])))

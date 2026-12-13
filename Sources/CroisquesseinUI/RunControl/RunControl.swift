@@ -24,7 +24,7 @@ public struct RunControl: View {
             .buttonStyle(RunControlButtonStyle())
             .accessibilityLabel(Text(Strings.text("runControl.bound") + ": " + Strings.bound(model.bound)))
             .popover(isPresented: $showsBound) { boundEditor }
-            .disabled(model.pending != nil || model.busy)
+            .disabled(model.pending != nil || model.active?.running == true || model.busy)
 
             if let schedule = model.pending {
                 Text(Strings.reset(schedule.reset, key: "runControl.pending", compact: true))
@@ -35,6 +35,15 @@ public struct RunControl: View {
                     .buttonStyle(RunControlButtonStyle())
                     .accessibilityLabel(Strings.text("runControl.cancel"))
                     .disabled(model.busy)
+            } else if let run = model.active, run.running {
+                Button(Strings.text(run.stopping ? "runControl.stopping" : "runControl.stop")) {
+                    Task { await model.stop() }
+                }
+                .buttonStyle(RunControlButtonStyle())
+                .disabled(run.stopping || model.busy)
+                Button(Strings.text("runControl.stopNow")) { Task { await model.stop(now: true) } }
+                    .buttonStyle(RunControlButtonStyle())
+                    .disabled(model.busy)
             } else {
                 Button {
                     showsResets.toggle()
@@ -42,7 +51,7 @@ public struct RunControl: View {
                     Label(Strings.text("runControl.schedule"), systemImage: "calendar.badge.clock")
                 }
                 .buttonStyle(RunControlButtonStyle())
-                .disabled(model.mode == .manual || !model.canStart)
+                .disabled(!model.canStartSelected)
                 .popover(isPresented: $showsResets) { resetPicker }
 
                 Button {
@@ -51,7 +60,7 @@ public struct RunControl: View {
                     Label(Strings.text("runControl.start"), systemImage: "play.fill")
                 }
                 .buttonStyle(RunControlButtonStyle(prominent: true))
-                .disabled(model.mode == .manual || !model.canStart)
+                .disabled(!model.canStartSelected)
             }
 
             if let problem = model.problem {
@@ -59,9 +68,11 @@ public struct RunControl: View {
                     .foregroundStyle(StatusRole.attention.role)
                     .lineLimit(1)
                     .help(problem)
-            } else if let event = model.lastEvent {
-                Text(Strings.event(event.kind))
+            } else if let stop = model.active?.stop {
+                Text(stop.reason)
                     .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .help(stop.reason)
             }
         }
         .controlSize(.small)
@@ -132,7 +143,7 @@ public struct RunControl: View {
     }
 
     static func capture(_ snapshot: CroisquesseinSnapshot) -> some View {
-        RunControl(model: RunControlModel(capture: snapshot.runControl ?? .init(), now: snapshot.now),
+        RunControl(model: RunControlModel(capture: snapshot.runControl ?? .init(), now: snapshot.now, run: snapshot.hostedRun),
                    ledger: snapshot.ledger)
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +155,7 @@ public struct RunControl: View {
         public static let keys = [
             "runControl.mode", "runControl.mode.manual", "runControl.mode.attended", "runControl.mode.unattended",
             "runControl.bound", "runControl.items", "runControl.until", "runControl.oneItem", "runControl.itemCount",
-            "runControl.deadline", "runControl.start", "runControl.startUnattended", "runControl.schedule",
+            "runControl.deadline", "runControl.start", "runControl.stop", "runControl.stopping", "runControl.stopNow", "runControl.startUnattended", "runControl.schedule",
             "runControl.cancel", "runControl.cancelShort", "runControl.noResets", "runControl.reset", "runControl.pending",
             "runControl.requested", "runControl.cancelled", "runControl.expired",
             "runControl.invalidBound", "runControl.resetPassed", "runControl.scheduleExists",
@@ -168,15 +179,6 @@ public struct RunControl: View {
                 ? reset.at.formatted(.dateTime.day().month(.abbreviated).hour().minute())
                 : dateLabel(reset.at)
             return String.localizedStringWithFormat(text(key), reset.provider.displayName, date)
-        }
-
-        static func event(_ event: RunControlEvent.Kind) -> String {
-            switch event {
-            case .requested, .started: text("runControl.requested")
-            case .scheduled: ""
-            case .cancelled: text("runControl.cancelled")
-            case .expired: text("runControl.expired")
-            }
         }
 
         private static func dateLabel(_ date: Date) -> String {

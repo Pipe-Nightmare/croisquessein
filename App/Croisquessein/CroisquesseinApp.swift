@@ -9,14 +9,12 @@ struct CroisquesseinApp: App {
     @State private var notifications: NotificationAppIntegration
     // Connects to the background agent (S-10), which owns the runtime store (S-08); finds the CLIs (S-09).
     @State private var menuBar: MenuBarModel
-    @State private var runControl: RunControlModel?
 
     init() {
         let notifications = NotificationAppIntegration()
         notifications.install()
         _notifications = State(initialValue: notifications)
         _menuBar = State(initialValue: notifications.makeMenuBar())
-        _runControl = State(initialValue: notifications.fixture == nil ? RunControlModel.launch() : nil)
     }
 
     var body: some Scene {
@@ -24,7 +22,7 @@ struct CroisquesseinApp: App {
             if let fixture = notifications.fixture {
                 MainWindow(snapshot: fixture, navigation: notifications.navigation)
             } else {
-                MainWindow(model: menuBar.window, runControl: runControl, navigation: notifications.navigation)
+                MainWindow(model: menuBar.window, runControl: menuBar.runControl, navigation: notifications.navigation)
             }
         }
         .onChange(of: notifications.activation) { _, _ in
@@ -45,7 +43,7 @@ struct CroisquesseinApp: App {
             MenuBarContent(
                 accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config,
                 ledger: menuBar.ledger, sessions: menuBar.sessions, now: menuBar.window.snapshot.now,
-                inbox: menuBar.window.snapshot.inbox, runControl: runControl
+                inbox: menuBar.window.snapshot.inbox, runControl: menuBar.runControl
             ) { provider, paused in
                 Task { await menuBar.setPaused(paused, for: provider) }
             }
