@@ -7,35 +7,51 @@ import Testing
     private let twoItems = RunRequest(mode: .unattended, bound: .items(2))
 
     @Test func theAgentFinishesBothItemsAfterDisconnectAndRefusesADuplicateStart() async throws {
+        let clock = ContinuousClock()
+        let entry = clock.now
+        func stamp(_ phase: String) {
+            FileHandle.standardError.write(Data("S87_PHASE \(entry.duration(to: clock.now)) \(phase)\n".utf8))
+        }
+        stamp("entered")
         let wake = WakeAssertions()
         let runner = try DisconnectFixtureRunner()
-        let bench = try await EngineBench.make(runner: runner, keepAwake: wake.acquire)
+        stamp("fixture setup began")
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
+        stamp("fixture setup finished")
         defer { runner.workers.finishAll() }
         let request = ServiceRequest.runControl(.start(twoItems), requestID: UUID())
         let started = try await bench.client.send(request)
+        stamp("start replied")
         let run = try #require(started.hostedRun?.run)
         let launches = runner.workers.launches.stream
         try #require(try await milestone(launches, "first worker launch") == "S-901")
+        stamp("first worker launched")
         #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository)?.run == run)
         #expect(wake.counts == [1, 0])
         #expect(try await bench.client.send(request).hostedRun?.run == run)
         await #expect(throws: ServiceConnectionError.refused("\(run) is already running")) {
             try await bench.client.send(.runControl(.start(twoItems), requestID: UUID()))
         }
+        stamp("duplicate refused")
         bench.connector.invalidateAll()
         await bench.client.disconnect()
         let disconnected = bench.connector.connections.allSatisfy(\.isInvalidated)
         #expect(disconnected)
+        stamp("client disconnected")
         try #require(runner.workers.children["S-901"]).finish()
         try #require(try await milestone(launches, "second worker launch after disconnect") == "S-902")
+        stamp("second worker launched")
         #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository) == nil)
         #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository)?.run == run)
         #expect(wake.counts == [1, 0])
         try #require(runner.workers.children["S-902"]).finish()
+        stamp("second worker released")
         try await milestone(wake.releases, "wake assertion release after the second worker exited")
 
+        stamp("wake released")
         let reader = ServiceClient(connector: bench.connector)
         let snapshot = try await reader.snapshot()
+        stamp("snapshot read")
         let finished = try #require(snapshot.hostedRun)
         #expect(snapshot.runControl == RunControlState(mode: .unattended, itemCount: 2))
         #expect(finished.run == run)
@@ -45,7 +61,9 @@ import Testing
         #expect(finished.stop?.taken == 2)
         #expect(!finished.running)
         #expect(wake.counts == [1, 1])
+        stamp("service teardown began")
         await bench.service.stop()
+        stamp("service teardown finished")
     }
 
     @Test func handAndAutomaticWorkSkipOneAnothersLeases() async throws {
@@ -191,19 +209,31 @@ import Testing
     }
 }
 
-/// Keep the real service, Git and adapter requests. Hold each fake CLI at the process boundary
-/// so a worker is released by identity and its progress does not depend on a shell polling a file.
+/// This service-lifecycle test uses the real dispatch, capture and outcome code. Its external
+/// commands see a clean checkout and a fixed queue. The signed agent also runs the actual tools.
 private struct DisconnectFixtureRunner: ProcessRunner {
     let workers: CollisionProcesses
+    let git = FakeProcessRunner(respond: Self.gitResponse)
+    private let commands: FakeProcessRunner
 
     init() throws {
         workers = try CollisionProcesses(items: ["S-901", "S-902"], fixtureOutcome: "built")
+        let queue = try String(contentsOf: Repository.fixture("queues/unattended.json"), encoding: .utf8)
+        let queueCommand = EngineBench.queueCommand
+        commands = FakeProcessRunner { request in
+            switch (request.executable.lastPathComponent, request.arguments) {
+            case ("sh", ["-c", queueCommand]): return .exits(0, lines: [queue])
+            case ("codex", ["--version"]): return .exits(0, lines: ["codex-cli 0.0.2-fixture"])
+            case ("claude", ["--version"]): return .exits(0, lines: ["0.0.1-fixture (Claude Code)"])
+            default: return Self.unexpected(request)
+            }
+        }
     }
 
     func start(_ request: ProcessRequest) throws -> RunningProcess {
         guard Provider.allCases.contains(where: { $0.executableName == request.executable.lastPathComponent }),
               request.arguments != ["--version"] else {
-            return try SystemProcessRunner().start(request)
+            return try commands.start(request)
         }
         guard let home = request.environment["HOME"],
               request.executable.deletingLastPathComponent().path
@@ -211,6 +241,64 @@ private struct DisconnectFixtureRunner: ProcessRunner {
             throw RunHostError("worker did not launch from the fixture bin with its isolated home")
         }
         return try workers.start(request)
+    }
+
+    private static func gitResponse(_ request: ProcessRequest) -> FakeProcessRunner.Script {
+        guard let directory = request.workingDirectory else { return unexpected(request) }
+        let arguments = request.arguments
+        switch arguments {
+        case ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]:
+            let git = directory.appendingPathComponent(".git").path
+            return .exits(0, lines: [directory.path, git, git])
+        case ["rev-parse", "--abbrev-ref", "HEAD"]:
+            switch directory.lastPathComponent {
+            case "repository-S-901": return .exits(0, lines: ["croisquessein/S-901"])
+            case "repository-S-902": return .exits(0, lines: ["croisquessein/S-902"])
+            default: return unexpected(request)
+            }
+        case ["config", "--get", "remote.origin.url"]:
+            return .exits(0, lines: ["https://example.invalid/example/alpha.git"])
+        case ["rev-parse", "HEAD"],
+             ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+             ["rev-parse", "--verify", "--quiet", "origin/master^{commit}"]:
+            return .exits(0, lines: ["fixture-head"])
+        case ["rev-parse", "--verify", "--quiet", "refs/heads/croisquessein/S-901^{commit}"],
+             ["rev-parse", "--verify", "--quiet", "refs/heads/croisquessein/S-902^{commit}"],
+             ["rev-parse", "--verify", "--quiet", "refs/croisquessein/snapshots/S-901^{commit}"],
+             ["rev-parse", "--verify", "--quiet", "refs/croisquessein/snapshots/S-902^{commit}"]:
+            return .exits(1)
+        case ["rev-parse", "fixture-head^{tree}"], ["write-tree"]:
+            return .exits(0, lines: ["fixture-tree"])
+        case ["rev-parse", "--path-format=absolute", "--git-path", "index"],
+             ["add", "README.md"], ["add", "--all"], ["read-tree", "fixture-head"],
+             ["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", "Start"],
+             ["push", "--quiet", "origin", "HEAD:master"], ["fetch", "--quiet", "origin"],
+             ["-c", "core.quotePath=false", "diff", "--stat=4096,4096", "--no-color", "fixture-head", "fixture-head"]:
+            return .exits(0)
+        default: break
+        }
+        if arguments.count == 5, arguments.starts(with: ["init", "--quiet", "--bare", "--initial-branch=master"]) {
+            return .exits(0)
+        }
+        let checkoutPath: String
+        if arguments.count == 4, arguments.starts(with: ["clone", "--quiet"]) {
+            checkoutPath = arguments[3]
+        } else if arguments.count == 7, arguments.starts(with: ["worktree", "add", "--quiet", "-b"]) {
+            checkoutPath = arguments[5]
+        } else {
+            return unexpected(request)
+        }
+        do {
+            try FileManager.default.createDirectory(atPath: checkoutPath, withIntermediateDirectories: true)
+            return .exits(0)
+        } catch {
+            return .exits(1, stderr: String(describing: error))
+        }
+    }
+
+    private static func unexpected(_ request: ProcessRequest) -> FakeProcessRunner.Script {
+        Issue.record("Unexpected fixture command: \(request.executable.lastPathComponent) \(request.arguments)")
+        return .exits(127)
     }
 }
 

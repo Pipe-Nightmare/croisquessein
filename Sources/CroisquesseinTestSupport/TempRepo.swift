@@ -23,19 +23,19 @@ public final class TempRepo: @unchecked Sendable {
         ]
     }
 
-    private init(folder: URL) {
+    private init(folder: URL, runner: any ProcessRunner) {
         self.folder = folder
         origin = folder.appendingPathComponent("origin.git", isDirectory: true)
         clone = folder.appendingPathComponent("repository", isDirectory: true)
         worktreeRoot = folder.appendingPathComponent("worktrees", isDirectory: true)
-        git = Git(environment: Self.environment(home: folder.appendingPathComponent("home", isDirectory: true)))
+        git = Git(runner: runner, environment: Self.environment(home: folder.appendingPathComponent("home", isDirectory: true)))
     }
 
     /// Makes the bare origin with one commit on `master`, and clones it.
-    public static func make() async throws -> TempRepo {
+    public static func make(runner: any ProcessRunner = SystemProcessRunner()) async throws -> TempRepo {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("croisquessein-repo-\(UUID().uuidString)", isDirectory: true)
-        let repo = TempRepo(folder: folder)
+        let repo = TempRepo(folder: folder, runner: runner)
         try FileManager.default.createDirectory(
             at: folder.appendingPathComponent("home", isDirectory: true), withIntermediateDirectories: true)
         try await repo.git.run(["init", "--quiet", "--bare", "--initial-branch=master", repo.origin.path], in: folder)

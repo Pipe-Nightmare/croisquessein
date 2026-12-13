@@ -276,9 +276,10 @@ struct EngineBench {
     }
 
     static func make(
-        hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil
+        hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner(),
+        gitRunner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil
     ) async throws -> EngineBench {
-        let repo = try await TempRepo.make()
+        let repo = try await TempRepo.make(runner: gitRunner)
         let home = repo.folder.appendingPathComponent("home")
         let bin = repo.folder.appendingPathComponent("bin")
         let folder = repo.folder.appendingPathComponent("store")
