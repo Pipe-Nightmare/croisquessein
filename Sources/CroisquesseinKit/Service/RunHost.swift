@@ -77,6 +77,7 @@ actor RunHost {
     private let clock: any CroisquesseinClock
     private let makeExecution: MakeExecution
     private let acquireAssertion: RunWakeAssertion
+    private let onRunFinished: (@Sendable (String) async -> Void)?
     private var state = HostedRunState()
     private var execution: (any HostedRunExecution)?
     private var active: Task<Void, Never>?
@@ -92,12 +93,14 @@ actor RunHost {
 
     init(
         store: Store, clock: any CroisquesseinClock, acquireAssertion: @escaping RunWakeAssertion,
+        onRunFinished: (@Sendable (String) async -> Void)? = nil,
         makeExecution: @escaping MakeExecution
     ) {
         self.store = store
         scheduler = RunScheduler(store: store, clock: clock)
         self.clock = clock
         self.acquireAssertion = acquireAssertion
+        self.onRunFinished = onRunFinished
         self.makeExecution = makeExecution
     }
 
@@ -299,6 +302,7 @@ actor RunHost {
                 switch step {
                 case .stopped(let stop):
                     state.stop = stop
+                    await onRunFinished?(run)
                     return
                 case .checkpoint(let open):
                     if state.stopping {

@@ -91,6 +91,12 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     /// Act on one inbox entry (S-88). Carries `InboxAction` directly so candidate actions need no
     /// request of their own. A reconnect with the same ID reuses its first answer.
     case inboxAction(InboxAction, entryID: String, requestID: UUID)
+    /// Settings → Notifications: quiet hours and morning summary time (S-90).
+    case setNotificationSettings(NotificationSettings)
+    /// Read pending, due and posted notifications from the agent's durable outbox (S-90).
+    case notifications
+    /// Confirm that the app's notifier posted these notification IDs (S-90, D-60).
+    case markNotificationsPosted([String])
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -169,6 +175,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var improvementSettings: ImprovementSettings
     /// Absent in older agents and when the store is unavailable.
     public var hostedRun: HostedRunState?
+    /// Settings → Notifications (S-90). Absent in older agents.
+    public var notificationSettings: NotificationSettings?
 
     public init(
         engine: EngineIdentity, heartbeats: Int, lastHeartbeat: Date, accounts: AccountsState,
@@ -183,7 +191,8 @@ public struct ServiceState: Codable, Equatable, Sendable {
         resumeSettings: ResumeSettings = ResumeSettings(), workerPoolSettings: WorkerPoolSettings? = nil,
         heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
         runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
-        improvementSettings: ImprovementSettings = ImprovementSettings(), hostedRun: HostedRunState? = nil
+        improvementSettings: ImprovementSettings = ImprovementSettings(), hostedRun: HostedRunState? = nil,
+        notificationSettings: NotificationSettings? = nil
     ) {
         self.engine = engine
         self.heartbeats = heartbeats
@@ -212,6 +221,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.checkouts = checkouts
         self.improvementSettings = improvementSettings
         self.hostedRun = hostedRun
+        self.notificationSettings = notificationSettings
     }
 }
 
@@ -224,6 +234,8 @@ public enum ServiceResponse: Codable, Equatable, Sendable {
     case work(WorkAnswer)
     /// The result of one inbox action (S-88).
     case inboxAction(InboxActionAnswer)
+    /// The agent's pending, due and posted notifications (S-90).
+    case notifications(NotificationsState)
     /// The request could not be read, e.g. from a client of another version.
     case refused(String)
 }

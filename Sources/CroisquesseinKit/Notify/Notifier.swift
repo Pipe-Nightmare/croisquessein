@@ -5,14 +5,16 @@ public enum NotificationKind: String, CaseIterable, Codable, Sendable {
 }
 
 /// The stable event identity and the existing window navigation destination.
-public struct NotificationMessage: Equatable, Sendable {
+public struct NotificationMessage: Codable, Equatable, Sendable {
     public let id: String
     public let kind: NotificationKind
     public let destination: Destination
     public let subject: String?
     public let summary: MorningSummary?
+    /// When the event happened; preserved when a notification is held or posted after relaunch (S-90).
+    public let occurredAt: Date?
 
-    public struct Destination: Equatable, Sendable {
+    public struct Destination: Codable, Equatable, Sendable {
         public let view: String
         public let item: String?
 
@@ -22,23 +24,36 @@ public struct NotificationMessage: Equatable, Sendable {
         }
     }
 
-    public static func inbox(_ entry: InboxItem) -> Self {
+    public init(
+        id: String, kind: NotificationKind, destination: Destination,
+        subject: String? = nil, summary: MorningSummary? = nil, occurredAt: Date? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.destination = destination
+        self.subject = subject
+        self.summary = summary
+        self.occurredAt = occurredAt
+    }
+
+    public static func inbox(_ entry: InboxItem, occurredAt: Date? = nil) -> Self {
         .init(id: "inbox:\(entry.id)", kind: .inbox,
-              destination: .init(view: "inbox", item: entry.id), subject: entry.subject, summary: nil)
+              destination: .init(view: "inbox", item: entry.id), subject: entry.subject, summary: nil,
+              occurredAt: occurredAt)
     }
 
-    public static func allAccountsCooling(since start: Date) -> Self {
+    public static func allAccountsCooling(since start: Date, occurredAt: Date? = nil) -> Self {
         .init(id: "all-accounts-cooling:\(start.timeIntervalSinceReferenceDate)", kind: .allAccountsCooling,
-              destination: .init(view: "accounts"), subject: nil, summary: nil)
+              destination: .init(view: "accounts"), subject: nil, summary: nil, occurredAt: occurredAt)
     }
 
-    public static func runFinished(id: String) -> Self {
+    public static func runFinished(id: String, occurredAt: Date? = nil) -> Self {
         .init(id: "run-finished:\(id)", kind: .runFinished,
-              destination: .init(view: "decisions", item: id), subject: id, summary: nil)
+              destination: .init(view: "decisions", item: id), subject: id, summary: nil, occurredAt: occurredAt)
     }
-    public static func morningSummary(_ summary: MorningSummary) -> Self {
+    public static func morningSummary(_ summary: MorningSummary, occurredAt: Date? = nil) -> Self {
         .init(id: "morning-summary:\(summary.cutoff.timeIntervalSinceReferenceDate)", kind: .morningSummary,
-              destination: .init(view: "decisions"), subject: nil, summary: summary)
+              destination: .init(view: "decisions"), subject: nil, summary: summary, occurredAt: occurredAt)
     }
 }
 

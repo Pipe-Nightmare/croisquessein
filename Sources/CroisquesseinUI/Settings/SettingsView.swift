@@ -18,7 +18,9 @@ public struct SettingsView: View {
     public var body: some View {
         Form {
             if let notifications {
-                NotificationSettingsSection(notifier: notifications.notifier)
+                NotificationSettingsSection(
+                    notifier: notifications.notifier,
+                    settings: binding(\.notificationSettings) { _ = model.setNotificationSettings($0) })
             }
             CLISettingsSection(searchPath: binding(\.cliSearchPathText) { _ = model.setCLISearchPath($0) }) // S-09
             ConfigSettingsSection(settings: binding(\.configSettings) { _ = model.setConfigSettings($0) }) // S-11

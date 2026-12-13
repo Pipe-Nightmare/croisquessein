@@ -183,3 +183,6 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 
 <a name="d-59--how-does-s-43-recognise-a-hard-ask-count-escalations-and-failed-landings-and-wait-while-rows-wait-on-a-ruling--unattended-agent-decision"></a>
 - [D-59 · How does S-43 recognise a hard ask, count escalations and failed landings, and wait while rows wait on a ruling? — UNATTENDED AGENT DECISION](docs/decisions/D-59.md)
+
+<a name="d-60--which-process-posts-macos-notifications--croisquesseinagent-or-croisquessein--unattended-agent-decision"></a>
+- [D-60 · Which process posts macOS notifications — `CroisquesseinAgent` or `Croisquessein`? — UNATTENDED AGENT DECISION](docs/decisions/D-60.md)

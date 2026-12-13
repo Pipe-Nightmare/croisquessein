@@ -1092,6 +1092,76 @@
         }
       }
     },
+    "notify.occurredAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgetreten: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Occurred at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocurrió el %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Survenu le %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "発生時刻：%@"
+          }
+        }
+      }
+    },
+    "notify.settings.appRunningNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen treffen ein, solange Croisquessein in der Menüleiste geöffnet ist. Während die App beendet ist, werden keine Mitteilungen zugestellt; versäumte Mitteilungen erscheinen beim nächsten Start."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications arrive while Croisquessein is open in the menu bar. Nothing arrives while the app is quit; any missed notifications are delivered on next launch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones llegan mientras Croisquessein está abierto en la barra de menús. No llega nada mientras la app está cerrada; las pendientes se entregan al abrirla de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les notifications arrivent tant que Croisquessein est ouvert dans la barre des menus. Rien n’arrive lorsque l’app est quittée ; les notifications en attente sont livrées au lancement suivant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知は Croisquessein がメニューバーで起動している間に届きます。アプリが終了している間は届かず、未配信の通知は次回起動時に届きます。"
+          }
+        }
+      }
+    },
     "notify.title.runFinished": {
       "extractionState": "manual",
       "localizations": {

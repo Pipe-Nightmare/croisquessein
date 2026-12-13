@@ -64,7 +64,8 @@ public actor ServiceClient {
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
         switch try await exchange(request) {
         case .state(let state): return state
-        case .snapshot, .work, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a service state")
+        case .snapshot, .work, .inboxAction, .notifications:
+            throw ServiceConnectionError.unreadableResponse("expected a service state")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
@@ -77,7 +78,8 @@ public actor ServiceClient {
     public func snapshot() async throws -> CroisquesseinSnapshot {
         switch try await exchange(.snapshot) {
         case .snapshot(let snapshot): return snapshot
-        case .state, .work, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a snapshot")
+        case .state, .work, .inboxAction, .notifications:
+            throw ServiceConnectionError.unreadableResponse("expected a snapshot")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
@@ -87,7 +89,8 @@ public actor ServiceClient {
         switch try await exchange(.work(action, requestID: requestID)) {
         case .work(let answer): return answer
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a work answer")
+        case .state, .snapshot, .inboxAction, .notifications:
+            throw ServiceConnectionError.unreadableResponse("expected a work answer")
         }
     }
 
@@ -107,7 +110,29 @@ public actor ServiceClient {
         switch try await exchange(.inboxAction(action, entryID: entryID, requestID: requestID)) {
         case .inboxAction(let answer): return answer.status
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .work: throw ServiceConnectionError.unreadableResponse("expected an inbox action answer")
+        case .state, .snapshot, .work, .notifications:
+            throw ServiceConnectionError.unreadableResponse("expected an inbox action answer")
+        }
+    }
+
+    /// Reads pending, due and posted notifications from the background agent (S-90).
+    public func notifications() async throws -> NotificationsState {
+        switch try await exchange(.notifications) {
+        case .notifications(let state): return state
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        case .state, .snapshot, .work, .inboxAction:
+            throw ServiceConnectionError.unreadableResponse("expected a notifications state")
+        }
+    }
+
+    /// Marks notifications as posted once the app's notifier has delivered them (S-90).
+    @discardableResult
+    public func markNotificationsPosted(_ ids: [String]) async throws -> NotificationsState {
+        switch try await exchange(.markNotificationsPosted(ids)) {
+        case .notifications(let state): return state
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        case .state, .snapshot, .work, .inboxAction:
+            throw ServiceConnectionError.unreadableResponse("expected a notifications state")
         }
     }
 
