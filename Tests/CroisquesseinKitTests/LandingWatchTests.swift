@@ -302,10 +302,7 @@ import Testing
         let manager = WorktreeManager(git: bench.repo.git, store: bench.store, root: bench.repo.worktreeRoot, clock: bench.clock)
         let wtRecord = try await manager.worktree(for: "S-901", in: bench.repo.clone)
         let wtURL = URL(fileURLWithPath: wtRecord.path, isDirectory: true)
-        let mergeCommit = try await bench.repo.advanceRemote("merged-run-s901.md")
-        let mergedJSON = try Self.forgeFixture("merged").replacingOccurrences(of: "__MERGE_COMMIT__", with: mergeCommit)
         try bench.repo.write(".pr-status/12/1.json", Self.openPR, in: wtURL)
-        try bench.repo.write(".pr-status/12/2.json", mergedJSON, in: wtURL)
 
         // Start an unattended run via RunHost (using Engine.makeRun with LandingWatch).
         let request = RunRequest(mode: .unattended, bound: .items(2))
@@ -321,6 +318,12 @@ import Testing
         }
         await bench.service.landingWatch()?.settled()
         #expect(runner.prStatusCalls.count == 1)
+
+        // The remote merges only after the worker has launched from its verified base.
+        let mergeCommit = try await bench.repo.advanceRemote("merged-run-s901.md")
+        let mergedJSON = try Self.forgeFixture("merged").replacingOccurrences(of: "__MERGE_COMMIT__", with: mergeCommit)
+        // pr-status repeats the current file when it found no successor at the first poll.
+        try bench.repo.write(".pr-status/12/1.json", mergedJSON, in: wtURL)
 
         // Advance the clock to the next poll: LandingWatch (sole caller) polls #12 and closes S-901.
         bench.clock.advance(by: PullRequestFollower.pollInterval)

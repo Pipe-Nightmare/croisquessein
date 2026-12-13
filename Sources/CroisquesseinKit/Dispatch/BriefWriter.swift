@@ -84,9 +84,17 @@ extension QueueItem.ItemClass {
 public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     /// The item's class has no prompt template in Settings → Prompts.
     case noTemplate(QueueItem.ItemClass)
+    case unsafePath(String)
+    case changedCheckout
+    case changedBase
+    case changedScope
 
     public var description: String {
         switch self {
+        case .unsafePath(let path): "unsafe worker path: \(path)"
+        case .changedCheckout: "the checkout or branch no longer matches the reserved item"
+        case .changedScope: "the base changed and the refreshed queue cannot confirm the same eligible scope"
+        case .changedBase: "the base changed, select the item again from the refreshed queue"
         case .noTemplate(let itemClass): "no prompt template for class \(itemClass.settingName)"
         }
     }
@@ -118,8 +126,16 @@ public struct BriefWriter: Sendable {
     /// any repair, held and improvement instructions. A class with no template is refused.
     public func brief(for item: QueueItem, traps: String, repair: RepairItem? = nil) throws(BriefRefusal) -> String {
         guard let template = settings.template(for: item.itemClass) else { throw .noTemplate(item.itemClass) }
+        return render(template, for: item, traps: traps, repair: repair, prepared: nil)
+    }
+
+    /// Use the preflighted template once. Never substitute into the checkout, traps or repair text.
+    func render(
+        _ template: String, for item: QueueItem, traps: String, repair: RepairItem?, prepared: PreparedWork?
+    ) -> String {
         var brief = Self.fill(template, with: item)
-        let parts = [traps, repair.map(Self.repairSection) ?? "", held.briefInstruction ?? "",
+        let parts = [prepared?.instructions(for: item) ?? "", traps, repair.map(Self.repairSection) ?? "",
+                     held.briefInstruction ?? "",
                      improvementNotes.briefInstruction]
         for part in parts where !part.isEmpty {
             brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part

@@ -106,8 +106,8 @@ public enum DispatchResult: Sendable {
 /// (S-40) and the account may take work (S-28), take the item's lease in Croisquessein's store,
 /// create its worktree (S-19), write its brief, launch the account's CLI there (S-16, S-17), and
 /// log the decision, in the store and the run folder, and any departure from the order in the work
-/// source. Every reason not to start is found before anything is written, so a refused dispatch
-/// changes nothing and names every reason. Dispatch without an account lets `AccountChooser` pick
+/// source. Preflight reports all known refusals. Checkout validation runs under the lease
+/// and releases that reservation if preparation fails. Dispatch without an account lets `AccountChooser` pick
 /// one (S-37); a tier changed by hand and a parked item are overrides kept in the store, and logged.
 /// Every logged decision carries the inputs it was made from (S-75), read as the decision read them.
 public struct Dispatcher: Sendable {
@@ -213,10 +213,8 @@ public struct Dispatcher: Sendable {
         let relevant = latest?.repository == nil || latest?.repository == item.repository
         if relevant, latest?.step == .followingQueue { refusals.append(.followingQueue) }
         let repair = relevant && latest?.step == .repair ? latest?.repair : nil
-        var brief: String?
-        do throws(BriefRefusal) { brief = try writer.brief(for: item, traps: traps, repair: repair) } catch {
-            refusals.append(.brief(error))
-        }
+        let template = writer.settings.template(for: item.itemClass)
+        if template == nil { refusals.append(.brief(.noTemplate(item.itemClass))) }
         let ciRefusal = overridingRemoteCI ? nil : ciHold?.refusal
         if let ciRefusal { refusals.append(ciRefusal) }
         if !refusals.isEmpty && budgetRefusal == nil && ciRefusal == nil { return .refused(refusals) }
@@ -241,7 +239,7 @@ public struct Dispatcher: Sendable {
                 reason: ([account.displayName, reason.text] + details).joined(separator: ", "), inputs: inputs))
             return .refused(refusals)
         }
-        guard let checkout, let adapter, let brief else { return .refused(refusals) }
+        guard let checkout, let adapter, let template else { return .refused(refusals) }
         let loggedReason = if let handSizing, handSizing.remainingTokens != nil || item.size != nil {
             "\(reason.text), \(handSizing.reason)"
         } else if let orderDeparture {
@@ -252,14 +250,18 @@ public struct Dispatcher: Sendable {
 
         let lease = ItemLease(
             item: item.id, repository: item.repository, account: account, run: log.run, takenAt: clock.now)
-        guard try await store.takeLease(lease) else {
+        guard let reservation = try await store.reserveLease(lease) else {
             // Another dispatch took it since the check above.
             return .refused(try await store.liveLease(item: item.id, repository: item.repository).map {
                 [.leaseHeld($0)]
             } ?? [.sweepingWorktree])
         }
         do {
-            let worktree = try await worktrees.worktree(for: item.id, in: checkout)
+            let prepared = try await PreparedWork.prepare(
+                item, in: checkout, manager: worktrees, run: runFolder, source: workSource, queue: queueRead,
+                repair: repair, failedLandingBranch: relevant && latest?.step == .failedLanding ? latest?.branch : nil)
+            let worktree = prepared.worktree
+            let brief = writer.render(template, for: item, traps: traps, repair: repair, prepared: prepared)
             let number = try await store.leaseCount(item: item.id, repository: item.repository)
             let briefFile = try runFolder.writeBrief(brief, item: item.id, number: number)
             let request = SessionRequest(
@@ -289,7 +291,8 @@ public struct Dispatcher: Sendable {
                 session: session, runawaySettings: runawaySettings, lease: lease, decision: decision,
                 departure: recordedDeparture))
         } catch {
-            _ = try? await store.releaseLease(item: item.id, repository: item.repository, at: clock.now)
+            try await store.releaseRecoveredLease(reservation, at: clock.now)
+            if let refusal = error as? BriefRefusal { return .refused([.brief(refusal)]) }
             throw error
         }
     }
@@ -412,20 +415,6 @@ public struct Dispatcher: Sendable {
     }
 }
 
-extension RunFolder {
-    /// Writes an item's `number`th brief to `<run>/<item>/brief-<number>.md` and returns the file.
-    public func writeBrief(_ brief: String, item: String, number: Int) throws -> URL {
-        guard item.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil else {
-            throw WorktreeError.badItem(item)
-        }
-        let folder = url.appendingPathComponent(item, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent("brief-\(number).md")
-        try Data(brief.utf8).write(to: file, options: .atomic)
-        return file
-    }
-}
-
 // MARK: - Leases
 
 /// The claim a dispatched item holds in Croisquessein's store while it runs (SPEC.md, Work source:
@@ -455,19 +444,23 @@ public struct ItemLease: Codable, Equatable, Sendable {
 extension Store {
     /// Takes `lease` unless its item already holds a live one in its repository. True when taken.
     public func takeLease(_ lease: ItemLease) throws -> Bool {
-        guard !worktreeSweeps.contains(lease.item) else { return false }
-        let connection = try open()
-        try connection.query(
+        try reserveLease(lease) != nil
+    }
+
+    /// Keep the inserted row identity so a failed preparation cannot release a later reservation.
+    fileprivate func reserveLease(_ lease: ItemLease) throws -> Int64? {
+        guard !worktreeSweeps.contains(lease.item) else { return nil }
+        let rows = try open().query(
             """
             INSERT OR IGNORE INTO leases (item, repository, account, run, taken_at, released_at)
-            VALUES (?, ?, ?, ?, ?, NULL)
+            VALUES (?, ?, ?, ?, ?, NULL) RETURNING id
             """,
             [
                 .text(lease.item), .text(lease.repository), .text(lease.account.rawValue), .text(lease.run),
                 .integer(Int64(lease.takenAt.timeIntervalSince1970.rounded(.down))),
             ])
-        guard case .integer(let changes) = try connection.query("SELECT changes()").first?.first else { return false }
-        return changes == 1
+        guard case .integer(let id) = rows.first?.first else { return nil }
+        return id
     }
 
     /// The item's live lease in `repository`, or nil when it holds none.
