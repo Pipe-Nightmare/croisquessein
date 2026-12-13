@@ -1,45 +1,68 @@
-import Darwin
 import Foundation
 
-/// The scenario driver joins already launched fixture processes at their FIFO barrier. A release
-/// that names two workers requires both CLI processes to be live before either can continue.
+/// Release a batch only after all its CLI processes have started. A release file stays in the
+/// scratch worktree until the fixture consumes it, even when the CLI has yet to enter its gate.
 enum FixtureWorkerGate {
+    private struct Release {
+        let session: AgentSession
+        let file: URL
+    }
+
     struct TimedOut: Error, CustomStringConvertible {
         let items: [String]
-        var description: String { "fixture workers did not reach their gate: " + items.joined(separator: ", ") }
+        var description: String { "fixture workers were not admitted: " + items.joined(separator: ", ") }
+    }
+
+    struct Unconsumed: Error, CustomStringConvertible {
+        let item: String
+        var description: String { "fixture worker exited without consuming its release: " + item }
     }
 
     static func release(_ batches: [Scenario.UnattendedStep.WorkerBatch], in run: UnattendedRun) async throws {
+        var released: [Release] = []
         for batch in batches {
-            let gates = try await ready(batch, in: run)
-            for gate in gates {
-                try gate.write(contentsOf: Data("\n".utf8))
-                try gate.close()
+            let releases = try await admitted(batch, in: run)
+            for release in releases {
+                try Data().write(to: release.file, options: .withoutOverwriting)
+            }
+            if batch.waiting != nil {
+                // The blocked worker cannot be admitted until these processes finish. Its
+                // admission deadline must not run while the blocking CLIs are still exiting.
+                try await verifyConsumption(releases)
+            } else {
+                released += releases
             }
         }
+        try await verifyConsumption(released)
     }
 
-    static func ready(_ batch: Scenario.UnattendedStep.WorkerBatch, in run: UnattendedRun) async throws -> [FileHandle] {
+    private static func admitted(
+        _ batch: Scenario.UnattendedStep.WorkerBatch, in run: UnattendedRun
+    ) async throws -> [Release] {
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(8)
-        while clock.now < deadline {
+        while clock.now < deadline, await run.stop == nil {
             let sessions = await run.activeSessions
-            let gates = batch.items.compactMap { id in openGate(sessions.first { $0.item == id }) }
-            if gates.count == batch.items.count {
-                guard let waiting = batch.waiting else { return gates }
-                if await run.workerWaitReason(item: waiting) != nil { return gates }
+            let releases = batch.items.compactMap { id -> Release? in
+                guard let session = sessions.first(where: { $0.item == id }), let worktree = session.worktree
+                else { return nil }
+                return Release(session: session, file: worktree.appendingPathComponent(".fixture-worker-release"))
+            }
+            if releases.count == batch.items.count {
+                guard let waiting = batch.waiting else { return releases }
+                if await run.workerWaitReason(item: waiting) != nil { return releases }
             }
             try await clock.sleep(for: .milliseconds(5))
         }
         throw TimedOut(items: batch.items)
     }
 
-    private static func openGate(_ session: AgentSession?) -> FileHandle? {
-        guard let path = session?.worktree?.appendingPathComponent(".fixture-worker-gate").path else { return nil }
-        var information = stat()
-        guard lstat(path, &information) == 0, (information.st_mode & S_IFMT) == S_IFIFO else { return nil }
-        let descriptor = open(path, O_WRONLY | O_NONBLOCK | O_NOFOLLOW)
-        guard descriptor >= 0 else { return nil }
-        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    private static func verifyConsumption(_ releases: [Release]) async throws {
+        for release in releases {
+            _ = await release.session.exited()
+            guard !FileManager.default.fileExists(atPath: release.file.path) else {
+                throw Unconsumed(item: release.session.item)
+            }
+        }
     }
 }

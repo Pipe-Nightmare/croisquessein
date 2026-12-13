@@ -262,6 +262,28 @@ private struct CollisionProcesses: ProcessRunner {
         #expect(stop.kind == .maintainer && stop.taken == 1)
     }
 
+    @Test(arguments: ["claude", "codex"])
+    func fakeCLIConsumesAReleaseWrittenBeforeLaunch(_ name: String) async throws {
+        let files = FileManager.default
+        let worktree = files.temporaryDirectory.appendingPathComponent("worker-release-\(UUID())")
+        try files.createDirectory(at: worktree, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: worktree) }
+        let release = worktree.appendingPathComponent(".fixture-worker-release")
+        try Data().write(to: release, options: .withoutOverwriting)
+
+        let result = try await SystemProcessRunner().run(ProcessRequest(
+            executable: Repository.fixture("bin/\(name)"),
+            environment: [
+                "PATH": "/usr/bin:/bin",
+                "CROISQUESSEIN_FIXTURE": Repository.fixture("streams/codex-worker-gate.jsonl").path,
+            ],
+            workingDirectory: worktree))
+
+        #expect(result.exit.succeeded)
+        #expect(result.lines.contains { $0.contains("Outcome: landed") })
+        #expect(!files.fileExists(atPath: release.path))
+    }
+
     @Test func bothScenarioExportsShowTheirAdmissionOrder() async throws {
         let runner = ScenarioRunner()
         for (name, overlap) in [("two-workers", true), ("collision", false)] {
@@ -271,6 +293,16 @@ private struct CollisionProcesses: ProcessRunner {
             let secondStart = try #require(ledger.firstIndex { $0.item == "S-902" && $0.step == "worker started" })
             let firstFinish = try #require(ledger.firstIndex { $0.item == "S-901" && $0.step == "closed" })
             #expect((secondStart < firstFinish) == overlap)
+            #expect(record.items.count == 2)
+            #expect(record.items.allSatisfy { $0.exits == ["completed"] })
+            if overlap {
+                #expect(ledger[secondStart].reason == "started alongside S-901")
+            } else {
+                let wait = try #require(ledger.firstIndex { $0.item == "S-902" && $0.step == "worker waiting" })
+                #expect(wait < firstFinish)
+                #expect(ledger[wait].reason.contains("S-901"))
+                #expect(ledger[wait].reason.contains("overlapping owned paths"))
+            }
             #expect(record.stop.kind == .bound && record.stop.taken == 2)
         }
     }
