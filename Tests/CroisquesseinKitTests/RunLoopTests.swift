@@ -117,19 +117,20 @@ struct RunLoopBench {
     func loop(
         _ bound: RunBound, adapters: [any AgentAdapter]? = nil, usage: [any UsageSource] = [],
         mode: RunMode = .unattended, decisionsCommand: String = "",
-        remoteCIState: (@Sendable () async -> RemoteCIState)? = nil
+        remoteCIState: (@Sendable () async -> RemoteCIState)? = nil, plan: StagePlan? = nil
     ) async throws -> UnattendedRun {
         let source = WorkSource(
             settings: WorkSourceSettings(queueCommand: "\(quoted(fixtureBin.appendingPathComponent("queue").path)) "
                 + quoted(queueFile.path), decisionsCommand: decisionsCommand),
             runner: SystemProcessRunner(), clock: clock, home: home)
         let clone = repo.clone
-        let dispatcher = Dispatcher(
+        var dispatcher = Dispatcher(
             store: store, ledger: try await Ledger(store: store, sources: usage, probes: [], clock: clock),
             workSource: source,
             worktrees: WorktreeManager(git: repo.git, store: store, root: repo.worktreeRoot, clock: clock),
             adapters: adapters ?? self.adapters(), checkout: { _ in clone }, runFolder: runFolder, clock: clock,
             remoteCIState: remoteCIState)
+        if let plan { dispatcher.stagePlan = { _ in plan } }
         let clock = clock
         return UnattendedRun(
             dispatcher: dispatcher, git: repo.git, bound: bound, home: home, sleep: { clock.advance(to: $0) }, mode: mode)
@@ -510,5 +511,81 @@ struct RunLoopBench {
         let escalated = OutcomeAction(item: "S-901", outcome: .escalated, step: .marked, reason: "", at: noon)
         #expect(!UnattendedRun.retries(closed) && UnattendedRun.retries(failedLanding))
         #expect(UnattendedRun.retries(failed) && !UnattendedRun.retries(escalated))
+    }
+}
+
+extension RunLoopTests {
+    @Test("staged-direct", arguments: [
+        StagedDirect.Variant.direct, .queue, .rejected, .failed, .pending, .dirty, .drift, .stale,
+    ])
+    func stagedDirect(_ variant: StagedDirect.Variant) async throws {
+        let bench = try await RunLoopBench.make()
+        let scenario = StagedDirect(bench: bench, variant: variant)
+        let run = try await scenario.loop()
+        if variant == .pending {
+            guard case .took = try await run.next() else { Issue.record("missing pending item"); return }
+            await run.requestStop(now: true)
+        }
+        let stop = try await run.run()
+        let item = try #require(await run.items.first)
+        #expect(stop.taken == 1)
+        #expect(await run.items.count == 1)
+        #expect(try await bench.store.leaseCount(item: item.item, repository: item.repository) == 1)
+        #expect(try await bench.store.repairItems().isEmpty)
+        let attempts = try await bench.store.attempts()
+        let starts = await scenario.fixture.starts
+        print("Stage result \(variant) \(item.step): \(item.reason)")
+        let branch = WorktreeManager.branch(for: item.item)
+        let repo = bench.repo
+        let remote = try await repo.git.run(["rev-parse", "origin/master"], in: repo.clone)
+        let commit = try await repo.git.run(["rev-parse", branch], in: repo.clone)
+        let locked = try await bench.store.lockedDefault(repository: item.repository, item: item.item)
+        switch variant {
+        case .queue:
+            #expect(attempts.map(\.identity.stage) == ["single"])
+            #expect(item.step == OutcomeAction.Step.followingQueue.rawValue)
+            #expect(item.reason == "waiting for Lockkeeper status")
+            #expect(starts.isEmpty)
+        case .pending:
+            #expect(item.pendingTicket?.id == starts.first)
+            #expect(starts.count == 1)
+            #expect(try await bench.store.gateAttempts(pendingOnly: true).map(\.ticket.id) == starts)
+            #expect(try await bench.store.liveLease(item: item.item, repository: item.repository) != nil)
+            #expect(attempts.count == 1)
+            #expect(!locked)
+        case .dirty, .drift:
+            #expect(starts.isEmpty)
+            #expect(item.step == "parked")
+            #expect(attempts.count == 1)
+        case .direct, .failed, .rejected, .stale:
+            #expect(starts.count == 1)
+            #expect(item.sessions.count == 2)
+            #expect(attempts.map(\.identity.stage) == ["implement", "finish"])
+            #expect(attempts.map(\.identity.attempt) == [1, 1])
+            #expect(attempts.map(\.identity.worker?.inputs.choice.model) == ["Atlas", "Swiftlet"])
+            #expect(attempts.last?.identity.previous == attempts.first?.identity.execution)
+            #expect(attempts.last?.identity.lifecycle == attempts.first?.identity.lifecycle)
+            #expect(item.resumes.isEmpty)
+            if variant == .direct {
+                #expect(!locked)
+                #expect(item.step == "closed")
+                #expect(remote == commit)
+                #expect(try await repo.git.run(["rev-list", "--count", "origin/master..\(branch)"], in: repo.clone) == ["0"])
+            } else {
+                #expect(locked)
+                #expect(item.step == (variant == .rejected ? "failed landing" : "parked"))
+                #expect(remote != commit)
+            }
+        }
+        if variant == .direct || variant == .queue {
+            let root = bench.runFolder.url.appendingPathComponent(item.item)
+            let briefs = try FileManager.default.contentsOfDirectory(atPath: root.path)
+                .filter { $0.hasPrefix("brief-") }.sorted().map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
+            #expect(briefs.count == (variant == .direct ? 2 : 1))
+            #expect(briefs.first?.contains("## Implement") == (variant == .direct))
+            #expect(briefs.last?.contains("## Finish only") == (variant == .direct))
+            print("staged-direct \(variant), \(item.step), gates \(starts.count), fetched \(remote), candidate \(commit)")
+            for brief in briefs { print(brief.replacingOccurrences(of: repo.folder.path, with: "<fixture>")) }
+        }
     }
 }

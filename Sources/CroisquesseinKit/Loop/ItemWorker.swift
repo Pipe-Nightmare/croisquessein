@@ -20,6 +20,7 @@ public struct WorkedItem: Equatable, Sendable {
     /// The item's own action on its outcome (S-41), or nil when none was taken: a runaway park,
     /// or the resume policy's wait or park (S-43 reads it for its stop conditions).
     public var action: OutcomeAction? = nil
+    var pendingTicket: GateTicket?
 }
 
 /// Takes a dispatched item to its end (SPEC.md, Execution and Safety → Runaway detection): each
@@ -27,7 +28,7 @@ public struct WorkedItem: Equatable, Sendable {
 /// at each interval and captured once on exit; a stop at a limit is resumed by hand-off where the
 /// resume policy says (S-22, S-50) and the resumed session is supervised too; a runaway stop is
 /// parked by the monitor and never reaches the outcomes; any other end is acted on (S-41). The lease
-/// is released on every way out, a thrown error's included.
+/// is released on every way out except when an outstanding gate still owns it.
 ///
 /// An unattended run (S-42) works each item it takes through it; S-83 works a hand-dispatched item
 /// through the same code. Hand-offs, outcomes, waits and parks are logged under the dispatcher's
@@ -89,6 +90,11 @@ public struct ItemWorker: Sendable {
             await liveSessions?.finish(id: liveID)
             throw error
         }
+        if worked.pendingTicket != nil {
+            // A live or indeterminate gate still owns this reservation.
+            await liveSessions?.finish(id: liveID)
+            return worked
+        }
         do {
             try await dispatcher.release(dispatched.item)
         } catch {
@@ -148,7 +154,50 @@ public struct ItemWorker: Sendable {
                 await onSessionCaptured?()
                 break
             }
-            if let limit = LimitError(provider: current.provider, at: clock.now, exit: record.exit, events: outcome.events) {
+            var staged: [OutcomeAction]?
+            if let delivery = capture.delivery {
+                let check = await delivery.result
+                let step: OutcomeAction.Step = switch check {
+                case .confirmed: .closed
+                case .notOnRemote: .failedLanding
+                case .couldNotCheck: .landingUnconfirmed
+                case nil: .parked
+                }
+                let action = OutcomeAction(
+                    item: item.id, outcome: step == .closed ? .landed : .failed, step: step,
+                    reason: check?.description ?? "finisher stopped before verified delivery",
+                    branch: dispatched.worktree.branch, repository: item.repository, at: clock.now)
+                staged = try await store.recordOutcomes([action])
+            } else if dispatched.plan != nil && worked.sessions.count == 1
+                        && record.exit == .completed && StagePlan.Transition(record.receipt) == .ready {
+                do {
+                    let next = try await finish(dispatched, current: current, worktree: worktree, stopControl: stopControl)
+                    switch next {
+                    case .pending(let ticket):
+                        worked.pendingTicket = ticket
+                        worked.step = "verification pending"
+                        worked.reason = "observe \(ticket.id) before any more work"
+                        worked.outcomes.append(worked.reason)
+                        try await logRun(.wait, id: item.id, repository: item.repository, row: item,
+                                         account: nil, reason: worked.reason)
+                        await onSessionCaptured?()
+                        return worked
+                    case .launched(let fresh, let operation, let ticket, let start, let limits):
+                        await onSessionCaptured?()
+                        capture.delivery = operation
+                        session = fresh
+                        settings = limits
+                        startedAt = start
+                        worked.accounts.append(current.provider)
+                        worked.outcomes.append("ready-for-verification → finish (\(ticket.id))")
+                        continue
+                    }
+                } catch {
+                    staged = try await store.recordOutcomes([OutcomeAction(
+                        item: item.id, outcome: nil, step: .parked, reason: "finish refused: \(error)",
+                        branch: dispatched.worktree.branch, repository: item.repository, at: clock.now)])
+                }
+            } else if let limit = LimitError(provider: current.provider, at: clock.now, exit: record.exit, events: outcome.events) {
                 await dispatcher.ledger.recordLimit(limit)
                 let decision = try await ResumePolicy(
                     store: store, clock: clock, settings: try await store.resumeSettings()
@@ -195,12 +244,17 @@ public struct ItemWorker: Sendable {
                 await onSessionCaptured?()
                 break
             }
-            let queueLocations = try await store.mergeQueueSettings().locations(home: home)
-            let actions = try await Outcomes(
-                store: store, git: git, clock: clock, settings: try await store.outcomeSettings(),
-                queueLocations: queueLocations
-            ).act(on: record, queue: queue, repository: item.repository)
-            worked.outcomes = actions.map(\.description)
+            let actions: [OutcomeAction]
+            if let staged {
+                actions = staged
+            } else {
+                let queueLocations = try await store.mergeQueueSettings().locations(home: home)
+                actions = try await Outcomes(
+                    store: store, git: git, clock: clock, settings: try await store.outcomeSettings(),
+                    queueLocations: queueLocations
+                ).act(on: record, queue: queue, repository: item.repository)
+            }
+            worked.outcomes += actions.map(\.description)
             // One outcome decision per step taken, the item's own first, then its dependents'.
             for action in actions {
                 let row = action.item == item.id ? item : queue.first { $0.id == action.item }.map(Tiers.judged)
@@ -223,6 +277,50 @@ public struct ItemWorker: Sendable {
             break
         }
         return worked
+    }
+
+    private enum Finish {
+        case pending(GateTicket)
+        case launched(AgentSession, StageDelivery, GateTicket, Date, RunawaySettings)
+    }
+
+    private func finish(
+        _ dispatched: Dispatched, current: any AgentAdapter, worktree: URL, stopControl: RunSessionStops?
+    ) async throws -> Finish {
+        let item = dispatched.item
+        let dispatcher = self.dispatcher
+        let state = try await git.run(["rev-parse", "HEAD", "HEAD^{tree}"], in: worktree)
+        guard state.count == 2 else { throw BriefRefusal.changedCheckout }
+        let candidate = StagePlan.Candidate(worktree: dispatched.worktree, commit: state[0], tree: state[1])
+        let authorization = try await dispatcher.authorize(
+            dispatched, adapter: current, candidate: candidate, stop: stopControl)
+        let (proof, verdict) = try await Self.verify(authorization.gate, store: store)
+        let ticket = proof.ticket
+        if verdict == .pending || verdict == .inconclusive { return .pending(ticket) }
+        guard verdict == .passed else { throw Store.GateError.unavailable }
+        @Sendable func checked() async throws -> StagePlan.Authorization {
+            let authorization = try await dispatcher.authorize(
+                dispatched, adapter: current, candidate: candidate, stop: stopControl)
+            guard authorization.gate.key == ticket.key, ticket.read() == proof.report,
+                  proof.verdict(permitsPass: true) == .passed else { throw Store.GateError.unavailable }
+            return authorization
+        }
+        let operation = StageDelivery {
+            let authorized = try await checked()
+            // Even a rejected push can have reached origin.
+            try? await authorized.push()
+            return await LandingCheck(git: git).check(worktree: worktree, commit: candidate.commit)
+        }
+        _ = try await checked()
+        let prompt = BriefWriter.finish(candidate, ticket: ticket)
+        _ = try dispatcher.runFolder.writeBrief(prompt, item: item.id, number: 2)
+        let settings = try await store.runawaySettings()
+        let startedAt = clock.now
+        let session = try await dispatcher.launchSession(
+            SessionRequest(item: item.id, prompt: prompt, worktree: worktree), with: current,
+            lease: dispatched.lease, worktree: dispatched.worktree, startedAt: startedAt,
+            row: item, fresh: true, delivery: operation).session
+        return .launched(session, operation, ticket, startedAt, settings)
     }
 
     /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.

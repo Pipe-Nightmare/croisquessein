@@ -34,7 +34,7 @@ public struct LandingCheck: Sendable {
     }
 
     /// `git fetch --quiet origin`, then `git rev-list --count <target>..HEAD`, in `worktree`.
-    public func check(worktree: URL, target: String = LandingCheck.target) async -> LandingCheckResult {
+    public func check(worktree: URL, target: String = LandingCheck.target, commit: String = "HEAD") async -> LandingCheckResult {
         do {
             try await git.run(["fetch", "--quiet", "origin"], in: worktree)
         } catch {
@@ -42,7 +42,7 @@ public struct LandingCheck: Sendable {
         }
         let count: [String]
         do {
-            count = try await git.run(["rev-list", "--count", "\(target)..HEAD"], in: worktree)
+            count = try await git.run(["rev-list", "--count", "\(target)..\(commit)"], in: worktree)
         } catch {
             return .couldNotCheck(String(describing: error))
         }

@@ -218,3 +218,17 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         #expect(try await store.previousTraps(repository: repo.clone.path) == "")
     }
 }
+
+extension BriefWriterTests {
+    @Test func finisherGetsOnlyMechanicalInstructionsAndNoClassTemplate() {
+        let tree = WorktreeRecord(item: item.id, repository: "fixture", path: "checkout", branch: "branch",
+                                  base: "origin/master", baseCommit: "base", createdAt: noon)
+        let ticket = GateTicket(id: UUID(), key: GateFixture.key, folder: Repository.fixture("runs"))
+        let text = BriefWriter.finish(.init(worktree: tree, commit: "candidate", tree: "tree-A"), ticket: ticket)
+        #expect(text.contains("candidate to origin refs/heads/master once"))
+        #expect(text.contains(ticket.id.uuidString))
+        #expect(text.contains("No edits"))
+        #expect(!text.contains("do-slice"))
+        #expect(!text.contains(item.title))
+    }
+}

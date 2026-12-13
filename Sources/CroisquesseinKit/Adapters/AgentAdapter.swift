@@ -290,10 +290,10 @@ struct WorkerLaunch: Codable, Equatable, Sendable {
     let arguments: [String]
 
     init(provider: Provider, version: String?, policy: WorkerPolicy, item: QueueItem?,
-         locked: Bool, fresh: Bool, at date: Date) {
+         locked: Bool, fresh: Bool, at date: Date, finishing: Bool = false) {
         cliVersion = version
         lockedDefault = locked
-        let fast = item?.workerTier == .fast
+        let fast = finishing || item?.workerTier == .fast
         let name = fast ? policy.fast : policy.capable
         let effort = fast ? policy.fastEffort : policy.effort
         requestedModel = name.isEmpty ? nil : name
@@ -315,7 +315,7 @@ struct WorkerLaunch: Codable, Equatable, Sendable {
         }
         let request = WorkerPolicy.Request(
             tier: fast ? .fast : .default,
-            boundedMechanical: fresh && !locked && item?.mechanicalScope == true,
+            boundedMechanical: fresh && !locked && (finishing || item?.mechanicalScope == true),
             capabilities: capabilities)
         inputs = WorkerInputs(policy: policy, request: request, at: date)
         var options: [String] = []

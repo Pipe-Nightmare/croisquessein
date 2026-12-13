@@ -103,6 +103,7 @@ public struct ExitCapture: Sendable {
     public let runFolder: RunFolder
     private let sizingItem: QueueItem?
     var runningLease: ItemLease?
+    var delivery: StageDelivery?
 
     public init(
         git: Git, store: Store, clock: any CroisquesseinClock, settings: CaptureSettings, runFolder: RunFolder,
@@ -163,7 +164,7 @@ public struct ExitCapture: Sendable {
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
         try await store.finishCapture(
             written, identity: identity, observedUsage: observedUsage, sizingItem: sizingItem,
-            leaseUpdate: runningLease.map(SessionLeaseUpdate.captured))
+            leaseUpdate: runningLease.map(SessionLeaseUpdate.captured), delivered: await delivery?.result == .confirmed)
         return written
     }
 

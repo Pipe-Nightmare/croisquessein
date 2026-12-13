@@ -18,7 +18,8 @@ extension Dispatcher {
     func launchSession(
         _ request: SessionRequest, with adapter: any AgentAdapter,
         lease: ItemLease, worktree: WorktreeRecord, startedAt: Date, row: QueueItem? = nil,
-        fresh: Bool = false, decisionInputs: DecisionInputs? = nil
+        fresh: Bool = false, decisionInputs: DecisionInputs? = nil,
+        implementing: Bool = false, delivery: StageDelivery? = nil
     ) async throws -> (session: AgentSession, request: SessionRequest) {
         var request = request
         let settings = try await store.workerSettings()
@@ -33,7 +34,8 @@ extension Dispatcher {
         if locked || settings.accounts[adapter.provider.rawValue] != nil || (repair && !settings.accounts.isEmpty) {
             let worker = WorkerLaunch(
                 provider: adapter.provider, version: adapter.cliVersion, policy: settings[adapter.provider].policy,
-                item: row, locked: locked || repair, fresh: fresh && request.handoff == nil, at: startedAt)
+                item: row, locked: locked || repair, fresh: fresh && request.handoff == nil, at: startedAt,
+                finishing: delivery != nil)
             guard worker.inputs.choice.model != nil else {
                 var inputs = decisionInputs ?? DecisionInputs(
                     mode: .automatic, item: ItemInputs(id: lease.item, tier: row.map(Tiers.tier)))
@@ -45,18 +47,27 @@ extension Dispatcher {
             }
             request.worker = worker
         }
+        if delivery != nil && request.worker?.inputs.choice.canSplit != true {
+            throw StartRefusal.worker("finish is no longer eligible")
+        }
         var running = RunningSession(
             account: adapter.provider, startedAt: startedAt, worktree: worktree.path,
             baseCommit: worktree.baseCommit, runFolder: runFolder.url.path)
         var attempt = try await store.attemptIdentity(
             repository: lease.repository, item: lease.item, run: lease.run, account: adapter.provider,
-            row: row, handoff: request.handoff != nil)
+            row: row, handoff: request.handoff != nil,
+            plannedStage: delivery != nil ? .finish : implementing ? .implement : nil)
         attempt.worker = request.worker
         running.attempt = attempt
         let leaseID = try await store.recordRunningSession(running, lease: lease)
         let session: AgentSession
         do {
-            session = try adapter.launch(request)
+            if let delivery {
+                guard let finisher = adapter as? any FinishAdapter else { throw BriefRefusal.changedScope }
+                session = try finisher.launchFinish(request, delivery: delivery)
+            } else {
+                session = try adapter.launch(request)
+            }
         } catch {
             let crash = SessionRecord(
                 item: lease.item, account: adapter.provider, startedAt: startedAt, endedAt: clock.now,
