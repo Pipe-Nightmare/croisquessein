@@ -324,3 +324,111 @@ private struct Setup {
         return files
     }
 }
+
+extension ExitCaptureTests {
+    @Test func aReopenedStoreLinksTheUnchangedOriginalToItsOwnReceipt() async throws {
+        let setup = try await Setup.make()
+        let original = try await setup.run("claude-with-receipt.jsonl")
+        await setup.store.close()
+        let reopened = try Store(folder: setup.store.fileURL.deletingLastPathComponent())
+        let receipts = try await reopened.attempts()
+        #expect(receipts.count == 1)
+        let receipt = try #require(receipts.first)
+        #expect(receipt.reportedOutcome == .landed)
+        #expect(receipt.usage == original.tokens)
+        #expect(receipt.session == original.session)
+        let file = setup.runFolder.url.appendingPathComponent(receipt.evidence)
+        #expect(try SessionRecord.decoded(Data(contentsOf: file)) == original)
+        let message = file.deletingLastPathComponent().appendingPathComponent("receipt.md")
+        #expect(try String(contentsOf: message, encoding: .utf8) == fixtureReceipt)
+        let stem = setup.runFolder.url.appendingPathComponent("attempts/\(receipt.fileStem)")
+        #expect(try Data(contentsOf: stem.appendingPathExtension("json")) == receipt.encoded())
+        let summary = try String(contentsOf: stem.appendingPathExtension("md"), encoding: .utf8)
+        #expect(summary.contains("Reported outcome: landed"))
+        #expect(!summary.contains("README.md"))
+        #expect(!summary.contains(setup.folder.path))
+        #expect(!summary.contains("fixture-session-4"))
+        await reopened.close()
+    }
+
+    @Test func migrationLeavesOldSessionsAloneAndNeverInfersTheirUsage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let now = ManualClock().now
+        let old = try Store(folder: folder, migrations: Array(Schema.migrations.prefix(26)))
+        let session = SessionRecord(
+            item: "old", account: .codex, startedAt: now, endedAt: now,
+            exit: .completed, worktree: "")
+        try await old.recordSession(session)
+        await old.close()
+        let current = try Store(folder: folder)
+        #expect(try await current.sessions() == [session])
+        #expect(try await current.attempts().isEmpty)
+        await current.close()
+    }
+}
+
+extension ExitCaptureTests {
+    @Test func failedLaunchLeavesACrashWithoutAWorkerMessageOrInventedUsage() async throws {
+        let queue = try String(contentsOf: Repository.fixture("queues/routing.json"), encoding: .utf8)
+        let reading = try WorkSourceAdapter.parse(queue).get()
+        let item = try #require(reading.items.first { $0.id == "S-15" })
+        let setup = try await Setup.make(item: item.id)
+        let adapter = ClaudeAdapter(
+            executable: setup.repo.folder.appendingPathComponent("missing-cli"), runner: SystemProcessRunner(),
+            clock: setup.clock, environment: [:], policy: .fixture(.claudeCode))
+        let ledger = try await Ledger(store: setup.store, sources: [], probes: [], clock: setup.clock)
+        let manager = WorktreeManager(
+            git: setup.repo.git, store: setup.store, root: setup.repo.worktreeRoot, clock: setup.clock)
+        let dispatcher = Dispatcher(
+            store: setup.store, ledger: ledger, worktrees: manager, adapters: [adapter], checkout: { _ in nil },
+            runFolder: setup.runFolder, clock: setup.clock)
+        let lease = ItemLease(
+            item: setup.record.item, repository: item.repository, account: .claudeCode,
+            run: setup.runFolder.url.lastPathComponent, takenAt: setup.clock.now)
+        try #require(try await setup.store.takeLease(lease))
+        let request = SessionRequest(item: lease.item, prompt: "private prompt", worktree: setup.folder)
+        await #expect(throws: (any Error).self) {
+            try await dispatcher.launchSession(
+                request, with: adapter, lease: lease, worktree: setup.record, startedAt: setup.clock.now, row: item)
+        }
+        let receipt = try #require(try await setup.store.attempts().first)
+        #expect(receipt.identity.sourceRevision == "0123456789abcdef0123456789abcdef01234567")
+        #expect(receipt.exit == "crashed")
+        #expect(receipt.usage == nil && receipt.reportedOutcome == nil)
+        #expect(receipt.missing.contains("receipt"))
+        #expect(!String(decoding: try receipt.encoded(), as: UTF8.self).contains("private prompt"))
+    }
+
+    @Test func anInterruptedFilePairResumesFromCommittedBytes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let writer = try Store(folder: folder)
+        let root = RunFolder(url: folder.appendingPathComponent("run"))
+        let files = root.url.appendingPathComponent("attempts")
+        let now = ManualClock().now
+        let session = try root.write(SessionRecord(
+            item: "test", account: .codex, startedAt: now, endedAt: now, exit: .killed, worktree: ""))
+        let identity = try await writer.attemptIdentity(repository: "fixture", item: "test", run: "run", account: .codex)
+        try Data("obstacle".utf8).write(to: files)
+        await #expect(throws: (any Error).self) {
+            try await writer.finishCapture(session, identity: identity, observedUsage: false, leaseUpdate: nil)
+        }
+        let receipt = try #require(try await writer.attempts().first)
+        await writer.close()
+        let store = try Store(folder: folder)
+        try FileManager.default.moveItem(at: files, to: folder.appendingPathComponent("preserved"))
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let json = files.appendingPathComponent(receipt.fileStem + ".json")
+        try receipt.encoded().write(to: json)
+        let summary = files.appendingPathComponent(receipt.fileStem + ".md")
+        try Data("unexpected".utf8).write(to: summary)
+        await #expect(throws: CocoaError.self) { try await store.publishAttempts() }
+        #expect(try String(contentsOf: summary, encoding: .utf8) == "unexpected")
+        try FileManager.default.moveItem(at: summary, to: folder.appendingPathComponent("preserved-summary"))
+        try await store.publishAttempts()
+        #expect(try String(contentsOf: summary, encoding: .utf8) == receipt.summary)
+        #expect(try await store.attempts() == [receipt])
+        await store.close()
+    }
+}

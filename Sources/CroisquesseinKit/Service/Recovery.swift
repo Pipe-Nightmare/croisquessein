@@ -7,6 +7,9 @@ struct RunningSession: Codable, Sendable {
     let baseCommit: String
     let runFolder: String
     var process: SessionProcessIdentity?
+    var attempt: AttemptIdentity?
+    var partial: SessionRecord?
+    var observedUsage: Bool?
 }
 
 extension Dispatcher {
@@ -14,13 +17,29 @@ extension Dispatcher {
     /// If writing the identity fails, this launch still owns the child and can stop it normally.
     func launchSession(
         _ request: SessionRequest, with adapter: any AgentAdapter,
-        lease: ItemLease, worktree: WorktreeRecord, startedAt: Date
+        lease: ItemLease, worktree: WorktreeRecord, startedAt: Date, row: QueueItem? = nil
     ) async throws -> AgentSession {
         var running = RunningSession(
             account: adapter.provider, startedAt: startedAt, worktree: worktree.path,
             baseCommit: worktree.baseCommit, runFolder: runFolder.url.path)
+        let attempt = try await store.attemptIdentity(
+            repository: lease.repository, item: lease.item, run: lease.run, account: adapter.provider,
+            row: row, handoff: request.handoff != nil)
+        running.attempt = attempt
         let leaseID = try await store.recordRunningSession(running, lease: lease)
-        let session = try adapter.launch(request)
+        let session: AgentSession
+        do {
+            session = try adapter.launch(request)
+        } catch {
+            let crash = SessionRecord(
+                item: lease.item, account: adapter.provider, startedAt: startedAt, endedAt: clock.now,
+                exit: .crashed(reason: "launch failed"), worktree: worktree.path,
+                baseCommit: worktree.baseCommit, configCommit: attempt.config)
+            try await store.finishCapture(
+                runFolder.write(crash), identity: attempt, observedUsage: false,
+                leaseUpdate: .captured(lease))
+            throw error
+        }
         do {
             if let identity = session.processIdentity {
                 running.process = identity
@@ -55,6 +74,7 @@ struct Recovery: Sendable {
     let home: URL
 
     func settle() async throws {
+        try await store.publishAttempts()
         try await store.stopInterruptedRuns(at: clock.now, reason: Self.reason)
         for lease in try await store.interruptedLeases() {
             if lease.captured {
@@ -94,7 +114,14 @@ struct Recovery: Sendable {
             let record = try await capture(
                 lease: lease, account: running?.account ?? lease.account, startedAt: running?.startedAt ?? lease.takenAt,
                 worktree: path, base: base, folder: folder)
-            try await store.recordSession(record, leaseUpdate: .recovered(lease.id, clock.now))
+            if let identity = running?.attempt {
+                try await store.finishCapture(
+                    record, identity: identity, observedUsage: running?.observedUsage == true,
+                    leaseUpdate: .recovered(lease.id, clock.now))
+            } else {
+                // Pre-migration leases never reserved an attempt.
+                try await store.recordSession(record, leaseUpdate: .recovered(lease.id, clock.now))
+            }
         }
     }
 
@@ -108,9 +135,11 @@ struct Recovery: Sendable {
     private func capture(
         lease: InterruptedLease, account: Provider, startedAt: Date, worktree: String, base: String?, folder: RunFolder
     ) async throws -> SessionRecord {
-        var record = SessionRecord(
+        var record = lease.running?.partial ?? SessionRecord(
             item: lease.item, account: account, startedAt: wholeSeconds(startedAt), endedAt: wholeSeconds(clock.now),
-            exit: .crashed(reason: Self.reason), worktree: worktree, baseCommit: base)
+            exit: .crashed(reason: Self.reason), worktree: worktree, baseCommit: base,
+            configCommit: lease.running?.attempt?.config)
+        record.exit = .crashed(reason: Self.reason)
         if !worktree.isEmpty, FileManager.default.fileExists(atPath: worktree) {
             let tree = URL(fileURLWithPath: worktree, isDirectory: true)
             let snapshotter = Snapshotter(git: git, clock: clock)

@@ -266,7 +266,7 @@ public struct Dispatcher: Sendable {
                 item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true))
             let runawaySettings = try await store.runawaySettings()
             let session = try await launchSession(
-                request, with: adapter, lease: lease, worktree: worktree, startedAt: clock.now)
+                request, with: adapter, lease: lease, worktree: worktree, startedAt: clock.now, row: item)
             let decision: Decision
             do {
                 decision = try await log.record(Decision(
