@@ -33,6 +33,34 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
+    public enum WorkerTier: String, Codable, Sendable {
+        case fast, `default`
+    }
+
+    public enum TierSource: String, Codable, Sendable {
+        case explicit, classDefault, unknown
+    }
+
+    public enum ComplexityHint: String, Codable, Sendable {
+        case low, standard
+    }
+
+    public enum RoutingWarning: String, Codable, Sendable {
+        case invalidWorkerTier, unknownTierSource, invalidComplexityHint, invalidSourceRevision
+        case conflictingHints
+    }
+
+    /// The producer's advice, independent of numeric eligibility. Never a model authorization.
+    public private(set) var workerTier: WorkerTier?
+    public private(set) var tierSource: TierSource?
+    public private(set) var complexityHint: ComplexityHint?
+    public private(set) var sourceRevision: String?
+    public private(set) var routingWarnings: [RoutingWarning] = []
+
+    public var suggestedWorkerTier: WorkerTier? {
+        routingWarnings.isEmpty ? workerTier : .default
+    }
+
     /// Optional size class declared by the work source (D-07).
     public enum Size: String, Codable, Sendable {
         case small, medium, large
@@ -95,6 +123,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id, title, repository, version, lane, tier, waitsOnItems, waitsOnDecisions, ownedPaths, landing
         case placement, brief, skill, size
+        case workerTier, tierSource, complexityHint, sourceRevision, routingWarnings
         case itemClass = "class"
     }
 
@@ -125,6 +154,34 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         } else {
             tier = .untiered
         }
+        // Keep diagnostics through replay without echoing arbitrary malformed input.
+        var warnings = (try? container.decode([RoutingWarning].self, forKey: .routingWarnings)) ?? []
+        func advice<T>(_ key: CodingKeys, _ warning: RoutingWarning, parse: (String) -> T?) -> T? {
+            guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return nil }
+            if let text = try? container.decode(String.self, forKey: key) {
+                if text == "-" { return nil }
+                if let value = parse(text) { return value }
+            }
+            if !warnings.contains(warning) { warnings.append(warning) }
+            return nil
+        }
+
+        workerTier = advice(.workerTier, .invalidWorkerTier, parse: WorkerTier.init(rawValue:))
+        tierSource = advice(.tierSource, .unknownTierSource) { text in
+            if text == "class-default" { return .classDefault }
+            return text == "unknown" ? nil : TierSource(rawValue: text)
+        }
+        if warnings.contains(.unknownTierSource) { tierSource = .unknown }
+        complexityHint = advice(.complexityHint, .invalidComplexityHint, parse: ComplexityHint.init(rawValue:))
+        sourceRevision = advice(.sourceRevision, .invalidSourceRevision) { text in
+            guard [40, 64].contains(text.utf8.count), text.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+            return text
+        }
+        if let workerTier, let complexityHint, (workerTier == .fast) != (complexityHint == .low),
+           !warnings.contains(.conflictingHints) {
+            warnings.append(.conflictingHints)
+        }
+        routingWarnings = warnings
         size = try container.decodeIfPresent(Size.self, forKey: .size)
         waitsOnItems = try container.decodeIfPresent([String].self, forKey: .waitsOnItems) ?? []
         waitsOnDecisions = try container.decodeIfPresent([String].self, forKey: .waitsOnDecisions) ?? []
@@ -148,6 +205,11 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         try container.encode(version, forKey: .version)
         try container.encode(lane, forKey: .lane)
         if case .tier(let tier) = tier { try container.encode(tier, forKey: .tier) }
+        try container.encodeIfPresent(workerTier, forKey: .workerTier)
+        try container.encodeIfPresent(tierSource, forKey: .tierSource)
+        try container.encodeIfPresent(complexityHint, forKey: .complexityHint)
+        try container.encodeIfPresent(sourceRevision, forKey: .sourceRevision)
+        if !routingWarnings.isEmpty { try container.encode(routingWarnings, forKey: .routingWarnings) }
         try container.encodeIfPresent(size, forKey: .size)
         try container.encode(waitsOnItems, forKey: .waitsOnItems)
         try container.encode(waitsOnDecisions, forKey: .waitsOnDecisions)

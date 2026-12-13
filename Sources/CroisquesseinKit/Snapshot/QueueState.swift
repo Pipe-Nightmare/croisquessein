@@ -5,6 +5,11 @@ import Foundation
 public struct QueueState: Codable, Equatable, Sendable {
     /// The last good queue, in rank order.
     public var items: [QueueItem]
+    /// Accepted rows with unsafe advice, in display order. Refusals remain separate.
+    public var routingWarnings: [QueueItem] {
+        items.filter { !$0.routingWarnings.isEmpty }
+    }
+
     /// Rows the last good read could not use, with why.
     public var refusedItems: [Refusal]
     /// The work-source envelope’s optional `maintainerRows`, separate from work it can dispatch.
