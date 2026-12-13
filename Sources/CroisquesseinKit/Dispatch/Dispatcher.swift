@@ -76,6 +76,7 @@ public struct Dispatched: Sendable {
     /// The departure from the order the work source logged (S-40), or nil when the item was the
     /// order's own next row or no work source was given.
     public let departure: OrderDeparture?
+    var plan: StagePlan? = nil
 }
 
 /// What asking to dispatch an item did.
@@ -126,6 +127,7 @@ public struct Dispatcher: Sendable {
     /// Whether an account may take an item of a tier. Every account takes every tier until S-48
     /// gives each account its allowed tiers.
     public let allowsTier: @Sendable (Provider, Int) -> Bool
+    var stagePlan: (@Sendable (QueueItem) -> StagePlan?)?
     private let remoteCIState: (@Sendable () async -> RemoteCIState)?
 
     public init(
@@ -264,7 +266,11 @@ public struct Dispatcher: Sendable {
                 item, in: checkout, manager: worktrees, run: runFolder, source: workSource, queue: queueRead,
                 repair: repair, failedLandingBranch: latest?.step == .failedLanding ? latest?.branch : nil)
             let worktree = prepared.worktree
-            let brief = writer.render(template, for: item, traps: traps, repair: repair, prepared: prepared)
+            let canPlan = prepared.owners.isEmpty && prepared.head == worktree.baseCommit
+                && worktree.base == LandingCheck.target && latest == nil
+            let plan = canPlan ? try await stages(for: item, adapter: adapter, repair: false) : nil
+            let brief = writer.render(
+                template, for: item, traps: traps, repair: repair, prepared: prepared, implementing: plan != nil)
             let number = try await store.leaseCount(item: item.id, repository: item.repository)
             let briefFile = try runFolder.writeBrief(brief, item: item.id, number: number)
             let request = SessionRequest(
@@ -273,7 +279,7 @@ public struct Dispatcher: Sendable {
             let startedAt = clock.now
             let (session, launched) = try await launchSession(
                 request, with: adapter, lease: lease, worktree: worktree, startedAt: startedAt, row: item,
-                fresh: prepared.owners.isEmpty, decisionInputs: inputs)
+                fresh: prepared.owners.isEmpty, decisionInputs: inputs, implementing: plan != nil)
             inputs.worker = launched.worker?.inputs
             let decision: Decision
             do {
@@ -298,7 +304,7 @@ public struct Dispatcher: Sendable {
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: launched,
                 session: session, runawaySettings: runawaySettings, lease: lease, decision: decision,
-                departure: recordedDeparture))
+                departure: recordedDeparture, plan: plan))
         } catch {
             try await store.releaseRecoveredLease(reservation, at: clock.now)
             if let refusal = error as? StartRefusal { return .refused([refusal]) }

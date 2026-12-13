@@ -123,6 +123,9 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     /// outcome's pattern (any case) decides. A line containing the patterns of two outcomes, a
     /// receipt with no such line, and no receipt at all are each an unknown outcome, with why.
     public func read(_ receipt: String?) -> ReceiptOutcome {
+        if StagePlan.Transition(receipt) != nil {
+            return ReceiptOutcome(outcome: nil, unknownReason: "pending verification")
+        }
         guard let receipt, !receipt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return ReceiptOutcome(outcome: nil, unknownReason: "the session left no receipt")
         }

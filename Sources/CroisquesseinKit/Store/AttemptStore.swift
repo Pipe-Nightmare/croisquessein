@@ -66,7 +66,7 @@ struct AttemptReceipt: Codable, Equatable, Sendable {
 extension Store {
     func attemptIdentity(
         repository: String?, item: String, run: String, account: Provider, row: QueueItem? = nil,
-        handoff: Bool = false
+        handoff: Bool = false, plannedStage: StagePlan.Stage? = nil
     ) throws -> AttemptIdentity {
         var prior: AttemptIdentity?
         if let repository, case .text(let text) = try open().query("""
@@ -77,7 +77,8 @@ extension Store {
         let config = try configState()
         return AttemptIdentity(
             repository: repository, item: item, lifecycle: prior?.lifecycle ?? UUID(), run: run,
-            stage: handoff ? "handoff" : "single", attempt: (prior?.attempt ?? 0) + 1,
+            stage: plannedStage?.rawValue ?? (handoff ? "handoff" : "single"),
+            attempt: (prior?.attempt ?? 0) + (plannedStage == .finish ? 0 : 1),
             execution: UUID(), previous: prior?.execution, skill: row?.skill ?? (handoff ? prior?.skill : nil),
             sourceRevision: row?.sourceRevision ?? (handoff ? prior?.sourceRevision : nil),
             config: config.tool(account)?.target?.commit ?? config.render?.commit)
@@ -155,7 +156,7 @@ extension Store {
 extension Store {
     func finishCapture(
         _ record: SessionRecord, identity: AttemptIdentity, observedUsage: Bool,
-        sizingItem: QueueItem? = nil, leaseUpdate: SessionLeaseUpdate?
+        sizingItem: QueueItem? = nil, leaseUpdate: SessionLeaseUpdate?, delivered: Bool = false
     ) throws {
         guard let folder = record.folder else { throw CocoaError(.fileNoSuchFile) }
         // The outcome handler still reports malformed settings. Capture must survive that error.
@@ -173,7 +174,8 @@ extension Store {
         if identity.config == nil { missing.append("config") }
         if record.session == nil { missing.append("session") }
         if record.receipt == nil { missing.append("receipt") }
-        if outcome == nil { missing.append("outcome") }
+        let pending = identity.stage == "implement" && record.exit == .completed && StagePlan.Transition(record.receipt) == .ready
+        if outcome == nil && !pending { missing.append("outcome") }
         if !observedUsage { missing.append("usage") }
         if let usage = record.attemptUsage {
             if !usage.observations.isEmpty && usage.observations.allSatisfy({ $0.model != nil }) {
@@ -188,7 +190,8 @@ extension Store {
             snapshot: record.snapshot, exit: record.exit.name, reportedOutcome: outcome,
             evidence: "\(record.item)/\(evidence)/\(RunFolder.sessionFile)",
             usage: observedUsage ? record.tokens : nil, usageSource: observedUsage ? "session events" : nil,
-            attemptUsage: record.attemptUsage, missing: missing, next: outcome == nil ? "inspect incomplete session" : "check reported outcome")
+            attemptUsage: record.attemptUsage, missing: missing,
+            next: pending ? "verify prepared candidate" : outcome == nil ? "inspect incomplete session" : "check reported outcome")
         if let worker = identity.worker {
             let failure: Bool = switch record.exit {
             case .failed, .crashed: true
@@ -196,6 +199,7 @@ extension Store {
             case .limitReached, .killed: false
             }
             receipt.lockedDefault = worker.lockedDefault || failure
+                || (identity.stage == "finish" && (record.exit != .completed || !delivered))
         }
         try recordSession(record, sizingItem: sizingItem, leaseUpdate: leaseUpdate, attempt: receipt)
         try publishAttempts()

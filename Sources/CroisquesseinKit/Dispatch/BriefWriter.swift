@@ -131,16 +131,36 @@ public struct BriefWriter: Sendable {
 
     /// Use the preflighted template once. Never substitute into the checkout, traps or repair text.
     func render(
-        _ template: String, for item: QueueItem, traps: String, repair: RepairItem?, prepared: PreparedWork?
+        _ template: String, for item: QueueItem, traps: String, repair: RepairItem?, prepared: PreparedWork?,
+        implementing: Bool = false
     ) -> String {
         var brief = Self.fill(template, with: item)
         let parts = [prepared?.instructions(for: item) ?? "", traps, repair.map(Self.repairSection) ?? "",
                      held.briefInstruction ?? "",
-                     improvementNotes.briefInstruction]
+                     implementing ? Self.implement : improvementNotes.briefInstruction]
         for part in parts where !part.isEmpty {
             brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part
         }
         return brief
+    }
+
+    static let implement = """
+
+        ## Implement
+        Complete scoped checks, demonstration, coverage, tracker decisions, commit and refresh the base.
+        Stop before the full gate and push. Only when all judgment is settled, return exactly
+        ready-for-verification. Otherwise report the blocker.
+        """
+
+    static func finish(_ candidate: StagePlan.Candidate, ticket: GateTicket) -> String {
+        """
+        ## Finish only
+        Checkout: \(candidate.worktree.path)
+        Branch: \(candidate.worktree.branch) at \(candidate.commit), tree \(candidate.tree)
+        Passed gate: \(ticket.id) (\(ticket.key.command))
+        Request the authorized push of \(candidate.commit) to origin refs/heads/master once.
+        No edits, conflict resolution, hook bypass, gate rerun or retry. Stop on any discrepancy.
+        """
     }
 
     private static func repairSection(_ repair: RepairItem) -> String {

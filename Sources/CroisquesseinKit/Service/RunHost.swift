@@ -341,7 +341,7 @@ extension UnattendedRun: HostedRunExecution {}
 /// its usual grace period, capture and lease release.
 actor RunSessionStops {
     private var active: [UUID: RunawaySupervision] = [:]
-    private var requested = false
+    private(set) var requested = false
 
     func begin(id: UUID, supervision: RunawaySupervision) {
         active[id] = supervision

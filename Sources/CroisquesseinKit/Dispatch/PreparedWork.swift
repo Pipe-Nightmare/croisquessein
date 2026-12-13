@@ -108,7 +108,7 @@ struct PreparedWork {
 }
 
 extension Store {
-    fileprivate func otherOwners(of item: QueueItem, queue: QueueState?) throws -> [String] {
+    func otherOwners(of item: QueueItem, queue: QueueState?) throws -> [String] {
         try open().query("""
             SELECT item FROM leases WHERE repository = ? AND item <> ? AND released_at IS NULL ORDER BY item
             """, [.text(item.repository), .text(item.id)]).compactMap { row in

@@ -47,6 +47,7 @@ public struct RunItem: Codable, Equatable, Sendable {
     public var accounts: [Provider]
     /// The brief's file, as filed in the run folder.
     public var briefFile: String
+    var pendingTicket: GateTicket? = nil
     /// Each session, as captured on exit (S-21) under runaway detection (S-82).
     public var sessions: [SessionRecord]
     /// Each hand-off the resume policy made (S-50), as its decision reads.
@@ -537,6 +538,10 @@ public actor UnattendedRun {
     private func settle(_ completion: WorkerPool.Completion) async throws -> RunStep {
         let worked = try completion.result.get()
         let taken = try await record(worked, for: completion.worker)
+        if worked.pendingTicket != nil {
+            passedOver.insert(taken.item)
+            return .took(taken)
+        }
         let hardAsk = try await store.runStopSettings().hardAsk(in: taken.sessions.last?.receipt)
         if terminal == nil, let (kind, reason) = conditions.after(item: taken.item, action: worked.action, hardAsk: hardAsk) {
             terminal = proposal(kind, reason)
@@ -709,7 +714,7 @@ public actor UnattendedRun {
         let item = dispatched.item
         let taken = RunItem(
             item: item.id, repository: item.repository, number: worker.number, accounts: worked.accounts,
-            briefFile: relative(dispatched.briefFile.path), sessions: worked.sessions, resumes: worked.resumes,
+            briefFile: relative(dispatched.briefFile.path), pendingTicket: worked.pendingTicket, sessions: worked.sessions, resumes: worked.resumes,
             outcomes: worked.outcomes, step: worked.step, reason: worked.reason, at: clock.now)
         let insertion = items.firstIndex { $0.number > taken.number } ?? items.endIndex
         items.insert(taken, at: insertion)
