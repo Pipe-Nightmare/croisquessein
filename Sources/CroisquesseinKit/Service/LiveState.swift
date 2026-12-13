@@ -22,7 +22,7 @@ public actor LiveState {
     /// The snapshot's properties filled by the live service.
     public static let filled: Set<String> = [
         "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
-        "runCheckpoint", "inbox", "runControl", "hostedRun",
+        "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
@@ -30,7 +30,6 @@ public actor LiveState {
     /// empties it.
     public static let unconnected: [String: String] = [
         "metrics": "S-91",
-        "journeys": "S-92",
         "improvements": "S-91",
     ]
 
@@ -252,17 +251,19 @@ public actor LiveState {
     public func snapshot(
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
         rules: AccountRulesState = AccountRulesState(), runCheckpoint: RunCheckpoint? = nil,
-        inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil
+        inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil,
+        landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
-        let queue = queueState
+        var queue = queueState
+        queue.landings = landings
         let ledger = await ledgerState
         let remoteCI = await remoteCIState
         let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
             sessions: sessions, decisions: decisions, rules: rules, runCheckpoint: runCheckpoint, inbox: inbox,
-            runControl: hostedRun?.control, hostedRun: hostedRun)
+            runControl: hostedRun?.control, journeys: journeys, hostedRun: hostedRun)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

@@ -36,6 +36,7 @@ actor Engine {
     private let git: Git
     private let identity: EngineIdentity
     private let live: LiveState
+    let landingWatch: LandingWatch
     private var folder: RunFolder?
     private var answers: [UUID: Task<WorkAnswer, Never>] = [:]
     private var lastRequest: Task<WorkAnswer, Never>?
@@ -59,6 +60,9 @@ actor Engine {
         self.git = git
         self.identity = identity
         self.live = live
+        self.landingWatch = LandingWatch(
+            store: store, git: git, runner: runner, clock: clock, home: home, live: live,
+            defaultRunName: "run-\(RunFolder.stamp(identity.startedAt))-\(identity.id.uuidString.lowercased())")
     }
 
     func recover() async throws {
@@ -122,6 +126,7 @@ actor Engine {
     /// Let dispatched workers finish capturing and releasing their leases before closing the store.
     func finish() async {
         stopping = true
+        await landingWatch.stop()
         sweepTask?.cancel()
         _ = await sweepTask?.value
         _ = await lastRequest?.value
@@ -138,7 +143,7 @@ actor Engine {
             source: source, ledger: ledger, adapters: Array(loaded.adapters.values), namedRun: run)
         return UnattendedRun(
             dispatcher: dispatcher, git: git, bound: request.bound, runner: runner, home: home,
-            mode: request.mode, liveSessions: live.sessions)
+            mode: request.mode, liveSessions: live.sessions, landingWatch: landingWatch)
     }
 
     func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {
@@ -254,6 +259,7 @@ actor Engine {
                 NSLog("Croisquessein could not finish item %@: %@", dispatched.item.id, String(describing: error))
             }
             await live.itemEnded()
+            await landingWatch.wake()
             return finished
         }
     }

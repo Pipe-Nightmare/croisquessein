@@ -110,8 +110,10 @@ public actor UnattendedRun {
     public private(set) var checkpoint: RunCheckpoint?
     public private(set) var digests: [Inbox.Digest] = []
     private let liveSessions: LiveSessions?
+    private let landingWatch: LandingWatch?
     private let sessionStops = RunSessionStops()
     private var stopRequested = false
+    private var landingWoke = false
     private var resetWait: Task<Void, any Error>?
     private var pool = WorkerPool()
     private var started = 0
@@ -146,10 +148,11 @@ public actor UnattendedRun {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         sleep: (@Sendable (Date) async throws -> Void)? = nil,
         watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended,
-        liveSessions: LiveSessions? = nil
+        liveSessions: LiveSessions? = nil, landingWatch: LandingWatch? = nil
     ) {
         self.watch = watch
         self.liveSessions = liveSessions
+        self.landingWatch = landingWatch
         self.dispatcher = dispatcher
         self.git = git
         self.bound = bound
@@ -227,6 +230,7 @@ public actor UnattendedRun {
             // Already launched sessions keep their own supervision and release their leases.
             // Drain them before reporting an error, so no work is left running behind the caller.
             while !pool.isEmpty { _ = try? await waitForWorker(followPullRequests: false) }
+            await landingWatch?.detach(run: run)
             throw error
         }
     }
@@ -236,6 +240,9 @@ public actor UnattendedRun {
         try Task.checkCancellation()
         if !begun {
             try await store.recordRunStart(run: run, bound: bound, at: clock.now)
+            await landingWatch?.attach(run: run, decisionLog: log) { [weak self] in
+                await self?.wakeFromLanding()
+            }
             begun = true
         }
         let source = dispatcher.workSource
@@ -417,6 +424,12 @@ public actor UnattendedRun {
         waiter?.resume()
     }
 
+    private func wakeFromLanding() {
+        landingWoke = true
+        resetWait?.cancel()
+        wakePool()
+    }
+
     private func waitForWorker(followPullRequests: Bool = true) async throws -> RunStep {
         let deadline = followPullRequests ? try await nextPullRequestPoll() : nil
         if let completion = pool.popCompletion() { return try await settle(completion) }
@@ -468,6 +481,12 @@ public actor UnattendedRun {
     }
 
     private func nextPullRequestPoll(includeRequestsNeedingAutoMerge: Bool = true) async throws -> Date? {
+        if let landingWatch {
+            guard let date = try await landingWatch.nextPullRequestPoll(
+                includeRequestsNeedingAutoMerge: includeRequestsNeedingAutoMerge) else { return nil }
+            if case .until(let deadline) = bound { return min(date, deadline) }
+            return date
+        }
         let settings = try await store.outcomeSettings()
         guard !settings.pullRequestStatusCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let follower = pullRequestFollower(settings: settings)
@@ -479,6 +498,15 @@ public actor UnattendedRun {
     }
 
     private func pollPullRequests(queue: QueueState) async throws {
+        if let landingWatch {
+            for action in await landingWatch.drainRunUpdates() {
+                try runFolder.append(RunLedgerEntry(at: action.at, item: action.item, step: action.step.rawValue, reason: action.reason))
+                if terminal == nil, let (kind, reason) = conditions.afterLanding(action) {
+                    terminal = proposal(kind, reason)
+                }
+            }
+            return
+        }
         let settings = try await store.outcomeSettings()
         let follower = pullRequestFollower(settings: settings)
         for action in try await follower.pollDue() {
@@ -509,6 +537,7 @@ public actor UnattendedRun {
         if hardAsk == nil, terminal?.kind != .hardAsk {
             try await HeldBatch(manager: dispatcher.worktrees, log: log).run(atMilestone: false)
         }
+        await landingWatch?.wake()
         return .took(taken)
     }
 
@@ -565,12 +594,14 @@ public actor UnattendedRun {
 
     private func waitForResetOrStop(until date: Date) async throws {
         guard !stopRequested else { return }
+        landingWoke = false
         let timer = Task { try await sleep(date) }
         resetWait = timer
         defer { resetWait = nil }
         do {
             try await withTaskCancellationHandler { try await timer.value } onCancel: { timer.cancel() }
-        } catch is CancellationError where stopRequested {
+        } catch is CancellationError where stopRequested || landingWoke {
+            landingWoke = false
             return
         }
     }
@@ -685,6 +716,7 @@ public actor UnattendedRun {
             inputs: DecisionInputs(
                 mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: QueueInputs(queue))))
         self.stop = stop
+        await landingWatch?.detach(run: run)
         return stop
     }
 

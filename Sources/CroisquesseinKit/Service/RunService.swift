@@ -115,6 +115,7 @@ public actor RunService {
         guard !stopping else { return }
         if storeStatus == .open { await runHost?.restore() }
         await workEngine?.sweepIfDue(at: clock.now)
+        if storeStatus == .open { await workEngine?.landingWatch.start() }
         let clock = clock
         beating = Task { [weak self] in
             while !Task.isCancelled {
@@ -245,10 +246,13 @@ public actor RunService {
                 case .setAccountRules(let rules): try await store.setAccountRules(rules)
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
                 case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
-                case .setOutcomeSettings(let settings): try await store.setOutcomeSettings(settings)
+                case .setOutcomeSettings(let settings):
+                    try await store.setOutcomeSettings(settings)
+                    await workEngine?.landingWatch.wake()
                 case .setMergeQueueSettings(let settings):
                     do {
                         try await store.setMergeQueueSettings(settings)
+                        await workEngine?.landingWatch.wake(refreshQueue: true)
                     } catch let reason as MergeQueueSettings.Refusal {
                         refusal = reason.description
                     }
@@ -357,9 +361,15 @@ public actor RunService {
         let state = await state()
         var accounts = state.accounts
         var decisions = DecisionsState()
+        var landings: [ItemLanding] = []
+        var journeys: [String: JourneyState]?
         if let store, storeStatus == .open {
             do {
                 decisions = DecisionsState(try await store.decisions())
+                let latest = try await store.latestOutcomes()
+                landings = LandingWatch.landings(from: latest)
+                journeys = LandingWatch.journeys(
+                    from: latest, mergeQueues: state.mergeQueues?.settings ?? MergeQueueSettings())
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -377,7 +387,8 @@ public actor RunService {
         }
         var snapshot = await live.snapshot(
             accounts: accounts, config: state.config, decisions: decisions, rules: rules,
-            runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun)
+            runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun,
+            landings: landings, journeys: journeys)
         if let humanAnswers, storeStatus == .open {
             snapshot.queue = await humanAnswers.applyingParks(to: snapshot.queue)
         }
@@ -397,6 +408,11 @@ public actor RunService {
     /// The live state the window's snapshots come from (S-77).
     public func liveState() -> LiveState {
         live
+    }
+
+    /// The background landing watch (S-92), or nil when the store failed to open.
+    public func landingWatch() -> LandingWatch? {
+        workEngine?.landingWatch
     }
 
     /// The service's state now.

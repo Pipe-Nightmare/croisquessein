@@ -176,7 +176,6 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(LiveState.filled.union(named).subtracting(properties) == [], "not a snapshot property")
         #expect(LiveState.unconnected == [
             "metrics": "S-91",
-            "journeys": "S-92",
             "improvements": "S-91",
         ])
     }
