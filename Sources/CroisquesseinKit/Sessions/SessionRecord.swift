@@ -37,6 +37,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var worktree: String
     /// The commit the diffstat is measured from: the worktree's base.
     public var baseCommit: String?
+    /// The commit recovery preserved before releasing an interrupted session.
+    public var snapshot: String?
     /// `git diff --stat` from the base to the worktree's content at exit, untracked files included;
     /// empty when nothing changed or the folder is not a git worktree.
     public var diffstat: String
@@ -103,7 +105,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
-        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds
+        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot
         case leaseWaitedSeconds, refusedPush
     }
 
@@ -121,6 +123,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(traps, forKey: .traps)
         try container.encode(worktree, forKey: .worktree)
         try container.encodeIfPresent(baseCommit, forKey: .baseCommit)
+        try container.encodeIfPresent(snapshot, forKey: .snapshot)
         try container.encode(diffstat, forKey: .diffstat)
         try container.encode(tail, forKey: .tail)
         try container.encodeIfPresent(lastOutput, forKey: .lastOutput)
@@ -147,6 +150,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         traps = try container.decodeIfPresent(String.self, forKey: .traps) ?? ""
         worktree = try container.decode(String.self, forKey: .worktree)
         baseCommit = try container.decodeIfPresent(String.self, forKey: .baseCommit)
+        snapshot = try container.decodeIfPresent(String.self, forKey: .snapshot)
         diffstat = try container.decodeIfPresent(String.self, forKey: .diffstat) ?? ""
         tail = try container.decodeIfPresent([String].self, forKey: .tail) ?? []
         lastOutput = try container.decodeIfPresent(CapturedOutput.self, forKey: .lastOutput)
@@ -183,6 +187,13 @@ extension Store {
     /// Stores a finished session's record, and returns its row id.
     @discardableResult
     public func recordSession(_ record: SessionRecord, sizingItem: QueueItem? = nil) throws -> Int64 {
+        try recordSession(record, sizingItem: sizingItem, leaseUpdate: nil)
+    }
+
+    @discardableResult
+    func recordSession(
+        _ record: SessionRecord, sizingItem: QueueItem? = nil, leaseUpdate: SessionLeaseUpdate?
+    ) throws -> Int64 {
         let connection = try open()
         let sizingItem = sizingItem.flatMap { $0.id == record.item ? $0 : nil }
         let notes = ImprovementNotes.parse(record.receipt, settings: try improvementSettings().receiptNotes)
@@ -214,6 +225,7 @@ extension Store {
                 "INSERT INTO improvement_notes (session_id, record) VALUES (?, ?)",
                 [.integer(id), .text(String(decoding: try JSONEncoder().encode(notes), as: UTF8.self))])
             if !notes.notes.isEmpty { try updateImprovementCandidates(at: record.endedAt) }
+            if let leaseUpdate { try applySessionLeaseUpdate(leaseUpdate) }
             try connection.execute("COMMIT")
             return id
         } catch {

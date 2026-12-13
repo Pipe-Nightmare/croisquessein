@@ -43,6 +43,7 @@ public struct AgentSession: Sendable {
     /// The CLI's process group, never Croisquessein's own.
     public let processGroup: Int32
     public let events: AsyncStream<SessionEvent>
+    private(set) var processIdentity: SessionProcessIdentity?
     /// The folder the CLI runs in, whose verification a clean stop stops (S-18). Nil when unknown.
     public let worktree: URL?
     /// The last lines the CLI printed, exactly as printed: the stream tail S-21 captures on exit.
@@ -95,6 +96,7 @@ public struct AgentSession: Sendable {
         self.init(
             item: item, processGroup: process.processGroup, events: events, worktree: worktree, transcript: transcript,
             usage: usage, signal: { process.signal($0) }, exit: { SessionExit(await process.exit()) })
+        processIdentity = process.sessionIdentity
     }
 
     /// Sends `signal` to the session's own process group, never to a process found by name, and

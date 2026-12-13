@@ -102,6 +102,7 @@ public struct ExitCapture: Sendable {
     public let settings: CaptureSettings
     public let runFolder: RunFolder
     private let sizingItem: QueueItem?
+    var runningLease: ItemLease?
 
     public init(
         git: Git, store: Store, clock: any CroisquesseinClock, settings: CaptureSettings, runFolder: RunFolder,
@@ -113,6 +114,15 @@ public struct ExitCapture: Sendable {
         self.settings = settings
         self.runFolder = runFolder
         self.sizingItem = sizingItem
+    }
+
+    func refreshProcessIdentity(_ session: AgentSession) async {
+        guard let runningLease, let current = session.processIdentity?.refreshedWhileOwned() else { return }
+        do {
+            try await store.refreshRunningExecutable(current, lease: runningLease)
+        } catch {
+            NSLog("Croisquessein could not refresh the process identity for %@: %@", session.item, String(describing: error))
+        }
     }
 
     /// Captures a session that has exited. `events` is every event it gave, ending with `.exit`;
@@ -140,7 +150,8 @@ public struct ExitCapture: Sendable {
             runaway: runaway, toolCalls: summary.toolCalls, refusedPush: refusedPush)
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
-        try await store.recordSession(written, sizingItem: sizingItem)
+        try await store.recordSession(
+            written, sizingItem: sizingItem, leaseUpdate: runningLease.map(SessionLeaseUpdate.captured))
         return written
     }
 

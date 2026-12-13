@@ -73,6 +73,20 @@ public struct RunFolder: Sendable {
                 folder = itemFolder.appendingPathComponent("\(base)-\(counter)", isDirectory: true)
             }
         }
+        return try write(record, in: folder)
+    }
+
+    func writeRecovery(_ record: SessionRecord, leaseID: Int64) throws -> SessionRecord {
+        guard record.item.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil else {
+            throw WorktreeError.badItem(record.item)
+        }
+        let folder = url.appendingPathComponent(record.item, isDirectory: true)
+            .appendingPathComponent("recovered-\(leaseID)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try write(record, in: folder)
+    }
+
+    private func write(_ record: SessionRecord, in folder: URL) throws -> SessionRecord {
         var written = record
         written.folder = folder.path
         let files: [(String, Data)] = [

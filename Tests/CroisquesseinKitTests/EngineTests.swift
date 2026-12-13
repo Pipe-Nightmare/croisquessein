@@ -277,7 +277,8 @@ struct EngineBench {
 
     static func make(
         hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner(),
-        gitRunner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil
+        gitRunner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil,
+        start: Bool = true
     ) async throws -> EngineBench {
         let repo = try await TempRepo.make(runner: gitRunner)
         let home = repo.folder.appendingPathComponent("home")
@@ -327,8 +328,10 @@ struct EngineBench {
         _ = try await client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: queueCommand)))
         _ = try await client.send(.setCheckout(repository: repository, folder: repo.clone.path))
         _ = try await client.send(.setPromptSettings(PromptSettings(templates: [.slice: "Work on {id}: {title}."])))
-        await service.start()
-        await service.liveState().settled()
+        if start {
+            await service.start()
+            await service.liveState().settled()
+        }
         return EngineBench(repo: repo, store: store, clock: clock, service: service, connector: connector, client: client)
     }
 
