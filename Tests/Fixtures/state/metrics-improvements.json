@@ -1,0 +1,310 @@
+{
+  "improvements": {
+    "checks": [
+      {
+        "acceptedAt": 817812000,
+        "after": {
+          "figures": [
+            8200
+          ],
+          "items": 11
+        },
+        "baseline": {
+          "figures": [
+            12400
+          ],
+          "items": 14
+        },
+        "canMarkLanded": false,
+        "category": "tokens",
+        "fingerprint": "tokens|slice",
+        "landedAt": 818067600,
+        "repository": "example/croisquessein",
+        "rowID": "H-41",
+        "target": "slice",
+        "verdict": "moved"
+      },
+      {
+        "acceptedAt": 817902000,
+        "after": {
+          "figures": [
+            0.2
+          ],
+          "items": 10
+        },
+        "baseline": {
+          "figures": [
+            0.2
+          ],
+          "items": 12
+        },
+        "canMarkLanded": false,
+        "category": "tooling",
+        "fingerprint": "tooling|scripts/verify-app.sh",
+        "landedAt": 818172000,
+        "repository": "example/croisquessein",
+        "rowID": "H-42",
+        "target": "scripts/verify-app.sh",
+        "verdict": "not moved"
+      },
+      {
+        "acceptedAt": 817981200,
+        "after": {
+          "figures": [
+            0.6
+          ],
+          "items": 10
+        },
+        "baseline": {
+          "figures": [
+            0.8
+          ],
+          "items": 15
+        },
+        "canMarkLanded": false,
+        "category": "brief",
+        "fingerprint": "brief|slice",
+        "landedAt": 818251200,
+        "repository": "example/croisquessein",
+        "rowID": "H-43",
+        "target": "slice",
+        "verdict": "wrong way"
+      },
+      {
+        "acceptedAt": 818607600,
+        "after": {
+          "figures": [
+            180
+          ],
+          "items": 4
+        },
+        "baseline": {
+          "figures": [
+            270
+          ],
+          "items": 12
+        },
+        "canMarkLanded": false,
+        "category": "tests-and-builds",
+        "fingerprint": "tests-and-builds|test/run.sh",
+        "landedAt": 818762400,
+        "repository": "example/croisquessein",
+        "rowID": "H-44",
+        "target": "test/run.sh",
+        "verdict": "too few items"
+      },
+      {
+        "acceptedAt": 819446400,
+        "baseline": {
+          "figures": [
+            0.3
+          ],
+          "items": 10
+        },
+        "canMarkLanded": true,
+        "category": "tooling",
+        "fingerprint": "tooling|scripts/build-lease.sh",
+        "repository": "example/tools",
+        "rowID": "H-45",
+        "target": "scripts/build-lease.sh",
+        "verdict": "waiting for the change"
+      }
+    ]
+  },
+  "metrics": {
+    "accounts": [
+      {
+        "account": "claude-code",
+        "periods": [
+          {
+            "commits": [],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 2,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 1,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 1800,
+              "escalation": {
+                "count": 0,
+                "of": 5,
+                "rate": 0,
+                "text": "0% (0 of 5)"
+              },
+              "firstAttempt": {
+                "count": 3,
+                "of": 4,
+                "rate": 0.75,
+                "text": "75% (3 of 4)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 5,
+                "rate": 0.2,
+                "text": "20% (1 of 5)"
+              },
+              "items": 5,
+              "runawayStops": 0,
+              "sessions": 6,
+              "tokens": 32800,
+              "tokensPerCompletedItem": 8200,
+              "tooFewItems": false
+            }
+          },
+          {
+            "commits": [],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 6,
+                  "tier": 1
+                },
+                {
+                  "items": 5,
+                  "tier": 2
+                },
+                {
+                  "items": 3,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 7200,
+              "escalation": {
+                "count": 1,
+                "of": 15,
+                "rate": 0.06666666666666667,
+                "text": "7% (1 of 15)"
+              },
+              "firstAttempt": {
+                "count": 12,
+                "of": 14,
+                "rate": 0.8571428571428571,
+                "text": "86% (12 of 14)"
+              },
+              "handoff": {
+                "count": 2,
+                "of": 15,
+                "rate": 0.13333333333333333,
+                "text": "13% (2 of 15)"
+              },
+              "items": 15,
+              "runawayStops": 0,
+              "sessions": 18,
+              "tokens": 137200,
+              "tokensPerCompletedItem": 9800,
+              "tooFewItems": false
+            }
+          }
+        ]
+      },
+      {
+        "account": "codex",
+        "periods": [
+          {
+            "commits": [],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 2,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 900,
+              "escalation": {
+                "count": 0,
+                "of": 3,
+                "rate": 0,
+                "text": "0% (0 of 3)"
+              },
+              "firstAttempt": {
+                "count": 2,
+                "of": 3,
+                "rate": 0.6666666666666666,
+                "text": "67% (2 of 3)"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 3,
+                "rate": 0,
+                "text": "0% (0 of 3)"
+              },
+              "items": 3,
+              "runawayStops": 0,
+              "sessions": 3,
+              "tokens": 25800,
+              "tokensPerCompletedItem": 8600,
+              "tooFewItems": false
+            }
+          },
+          {
+            "commits": [],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 4,
+                  "tier": 1
+                },
+                {
+                  "items": 3,
+                  "tier": 2
+                },
+                {
+                  "items": 1,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 3600,
+              "escalation": {
+                "count": 1,
+                "of": 9,
+                "rate": 0.1111111111111111,
+                "text": "11% (1 of 9)"
+              },
+              "firstAttempt": {
+                "count": 7,
+                "of": 8,
+                "rate": 0.875,
+                "text": "88% (7 of 8)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 9,
+                "rate": 0.1111111111111111,
+                "text": "11% (1 of 9)"
+              },
+              "items": 9,
+              "runawayStops": 0,
+              "sessions": 10,
+              "tokens": 81600,
+              "tokensPerCompletedItem": 10200,
+              "tooFewItems": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "now": "2026-12-30T23:55:00Z",
+  "version": 1
+}

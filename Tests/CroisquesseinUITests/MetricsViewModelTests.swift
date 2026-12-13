@@ -1,4 +1,4 @@
-import CroisquesseinKit
+@testable import CroisquesseinKit
 import CroisquesseinTestSupport
 import Foundation
 import SwiftUI
@@ -6,8 +6,8 @@ import Testing
 @testable import CroisquesseinUI
 
 @Suite struct MetricsViewModelTests {
-    private func snapshot() throws -> CroisquesseinSnapshot {
-        try CroisquesseinSnapshot.decode(from: Data(contentsOf: Repository.fixture("state/metrics-month.json")))
+    private func snapshot(_ name: String = "state/metrics-month.json") throws -> CroisquesseinSnapshot {
+        try CroisquesseinSnapshot.decode(from: Data(contentsOf: Repository.fixture(name)))
     }
 
     @Test func switchingPeriodsSelectsTheWholePeriodsFiguresAndCommitSplit() throws {
@@ -147,6 +147,159 @@ import Testing
                 }
             }
             #expect(matchingPixels > 500, "The chart should draw bars as well as the account dot")
+        }
+    }
+
+    @Test func eachVerdictGivesItsOwnSymbolWordAndStatusRole() {
+        let verdicts: [ImprovementEffect.Verdict] = [.moved, .notMoved, .wrongWay, .tooFewItems, .waitingForChange]
+        let styles = verdicts.map(MetricsViewModel.verdictStyle(for:))
+        #expect(Set(styles.map(\.statusRole)).count == verdicts.count)
+        #expect(Set(styles.map(\.symbol)).count == verdicts.count)
+        #expect(Set(styles.map { $0.word() }).count == verdicts.count)
+        #expect(styles.allSatisfy { !$0.word().isEmpty && !$0.symbol.isEmpty })
+        #expect(MetricsViewModel.verdictStyle(for: .moved).statusRole == .landed)
+        #expect(MetricsViewModel.verdictStyle(for: .notMoved).statusRole == .attention)
+        #expect(MetricsViewModel.verdictStyle(for: .wrongWay).statusRole == .failed)
+        #expect(MetricsViewModel.verdictStyle(for: .tooFewItems).statusRole == .running)
+        #expect(MetricsViewModel.verdictStyle(for: .waitingForChange).statusRole == .waiting)
+    }
+
+    @Test func improvementFiguresReadInTheirCategoryUnitsAndNeverShowARateWhenTooFewOrWaiting() {
+        let english = Locale(identifier: "en")
+        #expect(MetricsViewModel.formatFigures([12_400], for: .tokens, locale: english) == "12,400")
+        #expect(MetricsViewModel.formatFigures([8_200], for: .codeHealth, locale: english) == "8,200")
+        #expect(MetricsViewModel.formatFigures([0.75], for: .brief, locale: english) == "75%")
+        #expect(MetricsViewModel.formatFigures([0.857], for: .rulesAndSkills, locale: english) == "86%")
+        #expect(MetricsViewModel.formatFigures([0.2], for: .tooling, locale: english) == "20%")
+        #expect(MetricsViewModel.formatFigures([0.15, 0.1], for: .dispatch, locale: english) == "15% / 10%")
+        #expect(MetricsViewModel.formatFigures([270], for: .testsAndBuilds, locale: english) == "4 min, 30 sec")
+        #expect(MetricsViewModel.formatFigures([45], for: .testsAndBuilds, locale: english) == "45 sec")
+        #expect(MetricsViewModel.formatFigures([], for: .tokens, locale: english)
+            == MetricsStrings.string("metrics.unavailableValue"))
+
+        let now = Date(timeIntervalSince1970: 1_798_000_000)
+        let tooFew = MetricsViewModel.ImprovementRow(effect: ImprovementEffect(
+            fingerprint: "tests-and-builds|test/run.sh", rowID: "H-1", repository: "example/repo",
+            category: .testsAndBuilds, target: "test/run.sh", acceptedAt: now, landedAt: now,
+            baseline: .init(items: 12, figures: [270]), after: .init(items: 4, figures: [180]),
+            verdict: .tooFewItems, canMarkLanded: false))
+        #expect(tooFew.baselineText(locale: english) == "4 min, 30 sec")
+        #expect(tooFew.afterText(locale: english) == MetricsStrings.string("metrics.tooFew"))
+        #expect(tooFew.itemsCountedText(locale: english) == "4 items")
+
+        let waiting = MetricsViewModel.ImprovementRow(effect: ImprovementEffect(
+            fingerprint: "tooling|scripts/build-lease.sh", rowID: "H-2", repository: "example/tools",
+            category: .tooling, target: "scripts/build-lease.sh", acceptedAt: now, landedAt: nil,
+            baseline: .init(items: 2, figures: nil), after: nil,
+            verdict: .waitingForChange, canMarkLanded: true))
+        #expect(waiting.baselineText(locale: english) == MetricsStrings.string("metrics.tooFew"))
+        #expect(waiting.afterText(locale: english) == MetricsStrings.string("metrics.improvements.verdict.waitingForChange"))
+        #expect(waiting.itemsCountedText(locale: english) == nil)
+
+        let noBaseline = MetricsViewModel.ImprovementRow(effect: ImprovementEffect(
+            fingerprint: "brief|slice", rowID: "H-3", repository: nil,
+            category: .brief, target: "slice", acceptedAt: now, landedAt: now,
+            baseline: nil, after: .init(items: 10, figures: nil),
+            verdict: .notMoved, canMarkLanded: false))
+        #expect(noBaseline.baselineText(locale: english) == MetricsStrings.string("metrics.unavailableValue"))
+        #expect(noBaseline.afterText(locale: english) == MetricsStrings.string("metrics.unavailableValue"))
+    }
+
+    @Test func markLandedAppearsOnlyOnWaitingRowsThatNeedAPersonAndCallsEffectCheck() async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("s66-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let store = try Store(folder: scratch)
+        let acceptedAt = Date(timeIntervalSince1970: 1_798_000_000)
+        let clock = ManualClock(now: acceptedAt)
+        let check = EffectCheck(store: store, clock: clock)
+        let actions = MetricsEffectActions(check: check)
+
+        let tooling = try #require(ImprovementFingerprint(category: .tooling, target: "scripts/build-lease.sh", worktree: ""))
+        try await store.insertEffectFixture(
+            ImprovementCandidate(fingerprint: tooling, raisedAt: acceptedAt, sightings: []),
+            filedAs: "H-45", at: acceptedAt)
+
+        let rules = try #require(ImprovementFingerprint(category: .rulesAndSkills, target: "CLAUDE.md", worktree: ""))
+        try await store.insertEffectFixture(
+            ImprovementCandidate(fingerprint: rules, raisedAt: acceptedAt, sightings: []),
+            filedAs: "H-46", at: acceptedAt)
+
+        let initial = MetricsViewModel(metrics: MetricsState(), period: .month, improvements: try await check.state())
+        let toolingRow = try #require(initial.improvements.first { $0.fingerprint == tooling.key })
+        let rulesRow = try #require(initial.improvements.first { $0.fingerprint == rules.key })
+
+        #expect(toolingRow.canMarkLanded)
+        #expect(!rulesRow.canMarkLanded)
+        #expect(try await rulesRow.markLanded(using: actions) == false)
+
+        // Even if a fixture marks canMarkLanded on a non-waiting or rules-and-skills effect, the row guards it.
+        let movedRow = MetricsViewModel.ImprovementRow(effect: ImprovementEffect(
+            fingerprint: "tokens|slice", rowID: "H-41", repository: nil, category: .tokens, target: "slice",
+            acceptedAt: acceptedAt, landedAt: acceptedAt, baseline: .init(items: 10, figures: [100]),
+            after: .init(items: 10, figures: [70]), verdict: .moved, canMarkLanded: true))
+        #expect(!movedRow.canMarkLanded)
+        #expect(try await movedRow.markLanded(using: actions) == false)
+
+        clock.advance(by: .seconds(600))
+        #expect(try await toolingRow.markLanded(using: actions))
+
+        let updated = try await check.state()
+        let updatedTooling = try #require(updated.checks.first { $0.fingerprint == tooling.key })
+        #expect(updatedTooling.landedAt == clock.now)
+        #expect(!updatedTooling.canMarkLanded)
+        #expect(updatedTooling.verdict == .tooFewItems)
+
+        let decisions = try await store.decisions(item: "H-45")
+        #expect(decisions.contains { $0.reason == "improvement marked landed by the person at the Mac" })
+        await store.close()
+    }
+
+    @Test(arguments: [
+        ("en", "1 item", "4 items", "Moved", "Not moved", "Waiting for the change"),
+        ("es", "1 tarea", "4 tareas", "Mejoró", "Sin cambios", "Esperando el cambio"),
+        ("de", "1 Aufgabe", "4 Aufgaben", "Verbessert", "Unverändert", "Wartet auf die Änderung"),
+        ("fr", "1 tâche", "4 tâches", "Amélioré", "Inchangé", "En attente du changement"),
+        ("ja", "1 件", "4 件", "改善あり", "変化なし", "変更待ち"),
+    ])
+    func improvementStringsAndPluralsResolveInAllFiveLocales(
+        language: String, one: String, four: String, moved: String, notMoved: String, waiting: String
+    ) throws {
+        let folder = try #require(Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+        let locale = Locale(identifier: language)
+        #expect(MetricsStrings.count("metrics.improvements.items", 1, bundle: folder, locale: locale) == one)
+        #expect(MetricsStrings.count("metrics.improvements.items", 4, bundle: folder, locale: locale) == four)
+        #expect(MetricsViewModel.verdictStyle(for: .moved).word(bundle: folder) == moved)
+        #expect(MetricsViewModel.verdictStyle(for: .notMoved).word(bundle: folder) == notMoved)
+        #expect(MetricsViewModel.verdictStyle(for: .waitingForChange).word(bundle: folder) == waiting)
+        for category in ImprovementCategory.allCases {
+            let localized = MetricsStrings.category(category, bundle: folder)
+            #expect(!localized.isEmpty && localized != "metrics.improvements.category.\(category.rawValue)")
+        }
+        #expect(try missingValues(in: Repository.url("Sources/CroisquesseinUI/Resources/Metrics.xcstrings")).isEmpty)
+    }
+
+    @MainActor @Test(arguments: [CaptureAppearance.light, .dark])
+    func improvementsFixtureDrawsAllVerdictsAndStatusRoles(appearance: CaptureAppearance) throws {
+        let state = try snapshot("state/metrics-improvements.json")
+        let model = MetricsViewModel(metrics: state.metrics, period: .month, improvements: state.improvements)
+        #expect(model.improvements.map(\.verdict) == [.moved, .notMoved, .wrongWay, .tooFewItems, .waitingForChange])
+        #expect(model.improvements.filter(\.canMarkLanded).map(\.rowID) == ["H-45"])
+
+        let bitmap = try #require(Capture.render(
+            view: "metrics", snapshot: state, appearance: appearance, size: CGSize(width: 1280, height: 1000)))
+        let scheme: ColorScheme = appearance == .dark ? .dark : .light
+        for role in [StatusRole.landed, .attention, .failed, .running, .waiting].map(\.role) {
+            let hue = role.value(in: scheme)
+            var matchingPixels = 0
+            for offset in stride(from: 0, to: bitmap.pixels.count, by: 4) {
+                if bitmap.pixels[offset] == hue.red && bitmap.pixels[offset + 1] == hue.green
+                    && bitmap.pixels[offset + 2] == hue.blue && bitmap.pixels[offset + 3] == 255 {
+                    matchingPixels += 1
+                }
+            }
+            #expect(matchingPixels > 50, "Each verdict's status role \(role.name) should be drawn visibly")
         }
     }
 }
