@@ -9,6 +9,8 @@ struct RunningSession: Codable, Sendable {
     var process: SessionProcessIdentity?
     var attempt: AttemptIdentity?
     var partial: SessionRecord?
+    var implementation: QueueItem?
+    var ticket: GateTicket?
     var observedUsage: Bool?
 }
 
@@ -59,6 +61,7 @@ extension Dispatcher {
             plannedStage: delivery != nil ? .finish : implementing ? .implement : nil)
         attempt.worker = request.worker
         running.attempt = attempt
+        running.implementation = implementing ? row : nil
         let leaseID = try await store.recordRunningSession(running, lease: lease)
         let session: AgentSession
         do {
@@ -111,7 +114,9 @@ struct Recovery: Sendable {
     let support: URL
     let home: URL
 
-    func settle() async throws {
+    @discardableResult
+    func settle() async throws -> [InterruptedLease] {
+        var prepared: [InterruptedLease] = []
         for pending in try await store.gateAttempts(pendingOnly: true) {
             _ = try await store.observeGate(pending.ticket)
         }
@@ -119,6 +124,12 @@ struct Recovery: Sendable {
         try await store.stopInterruptedRuns(at: clock.now, reason: Self.reason)
         for lease in try await store.interruptedLeases() {
             if lease.captured {
+                // A prepared implementation has exited, but its reservation belongs to
+                // the outstanding gate and finish. Never turn that into a new dispatch.
+                if try await store.preparedFinish(lease) != nil {
+                    prepared.append(lease)
+                    continue
+                }
                 try await store.releaseRecoveredLease(lease.id, at: clock.now)
                 continue
             }
@@ -164,6 +175,7 @@ struct Recovery: Sendable {
                 try await store.recordSession(record, leaseUpdate: .recovered(lease.id, clock.now))
             }
         }
+        return prepared
     }
 
     private func legacyWorktree(for lease: InterruptedLease, needed: Bool) async throws -> WorktreeRecord? {

@@ -132,6 +132,7 @@ public actor RunService {
         if storeStatus == .open {
             await improvements?.refresh()
             await notificationHost?.load()
+            await workEngine?.resumePrepared()
             await runHost?.restore()
             await evaluateNotifications()
         }
@@ -174,6 +175,7 @@ public actor RunService {
         heartbeats += 1
         lastHeartbeat = date
         await live.tick()
+        await workEngine?.resumePrepared()
         await workEngine?.sweepIfDue(at: date)
         if storeStatus == .open { await evaluateNotifications() }
     }

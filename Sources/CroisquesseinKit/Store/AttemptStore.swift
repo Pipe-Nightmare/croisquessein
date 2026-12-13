@@ -35,6 +35,7 @@ struct AttemptReceipt: Codable, Equatable, Sendable {
     let missing: [String]
     let next: String
     var lockedDefault: Bool?
+    var preparedCommit: String?
 
     /// Allowlist only. Never interpolate the worker's message, identifiers, paths or error text.
     var summary: String {
@@ -64,16 +65,18 @@ struct AttemptReceipt: Codable, Equatable, Sendable {
 }
 
 extension Store {
+    func latestAttempt(repository: String, item: String) throws -> AttemptReceipt? {
+        guard case .text(let text) = try open().query("""
+            SELECT record FROM attempts WHERE repository = ? AND item = ? ORDER BY session_id DESC LIMIT 1
+            """, [.text(repository), .text(item)]).first?.first else { return nil }
+        return try AttemptReceipt.decode(text)
+    }
+
     func attemptIdentity(
         repository: String?, item: String, run: String, account: Provider, row: QueueItem? = nil,
         handoff: Bool = false, plannedStage: StagePlan.Stage? = nil
     ) throws -> AttemptIdentity {
-        var prior: AttemptIdentity?
-        if let repository, case .text(let text) = try open().query("""
-            SELECT record FROM attempts WHERE repository = ? AND item = ? ORDER BY session_id DESC LIMIT 1
-            """, [.text(repository), .text(item)]).first?.first {
-            prior = try AttemptReceipt.decode(text).identity
-        }
+        let prior = try repository.flatMap { try latestAttempt(repository: $0, item: item)?.identity }
         let config = try configState()
         return AttemptIdentity(
             repository: repository, item: item, lifecycle: prior?.lifecycle ?? UUID(), run: run,
@@ -184,6 +187,10 @@ extension Store {
             if !usage.complete { missing.append("completeUsage") }
         }
         let evidence = URL(fileURLWithPath: folder).lastPathComponent
+        let next: String
+        if pending { next = "verify prepared candidate" }
+        else if case .limitReached = record.exit { next = "continue the unfinished " + identity.stage + " work" }
+        else { next = outcome == nil ? "inspect incomplete session" : "check reported outcome" }
         var receipt = AttemptReceipt(
             identity: identity, provider: record.account, session: record.session,
             startedAt: record.startedAt, endedAt: record.endedAt, baseCommit: record.baseCommit,
@@ -191,7 +198,8 @@ extension Store {
             evidence: "\(record.item)/\(evidence)/\(RunFolder.sessionFile)",
             usage: observedUsage ? record.tokens : nil, usageSource: observedUsage ? "session events" : nil,
             attemptUsage: record.attemptUsage, missing: missing,
-            next: pending ? "verify prepared candidate" : outcome == nil ? "inspect incomplete session" : "check reported outcome")
+            next: next)
+        if pending { receipt.preparedCommit = record.checkpointHead }
         if let worker = identity.worker {
             let failure: Bool = switch record.exit {
             case .failed, .crashed: true
@@ -203,5 +211,29 @@ extension Store {
         }
         try recordSession(record, sizingItem: sizingItem, leaseUpdate: leaseUpdate, attempt: receipt)
         try publishAttempts()
+    }
+}
+
+extension Store {
+    /// A completed capture and its original reservation identify the only
+    /// execution allowed to continue. A later worker replaces the running row.
+    func preparedFinish(_ lease: InterruptedLease) throws -> AttemptReceipt? {
+        guard lease.captured, let identity = lease.running?.attempt, identity.stage == "implement",
+              let receipt = try latestAttempt(repository: lease.repository, item: lease.item),
+              receipt.identity.execution == identity.execution,
+              receipt.preparedCommit != nil else { return nil }
+        return receipt
+    }
+
+    /// Bind the original ticket before any external gate launch. A changed
+    /// configuration on restart must never allocate a replacement.
+    func bindGate(_ ticket: GateTicket, execution: UUID) throws {
+        let json = String(decoding: try JSONEncoder().encode(ticket), as: UTF8.self)
+        guard try !open().query("""
+            UPDATE running_sessions SET record = json_set(record, '$.ticket', json(?))
+            WHERE captured = 1 AND json_extract(record, '$.attempt.execution') = ?
+            AND json_extract(record, '$.ticket') IS NULL
+            AND lease_id IN (SELECT id FROM leases WHERE released_at IS NULL) RETURNING lease_id
+            """, [.text(json), .text(execution.uuidString)]).isEmpty else { throw GateError.unavailable }
     }
 }

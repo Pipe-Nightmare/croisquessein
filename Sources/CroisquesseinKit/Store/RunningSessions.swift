@@ -25,7 +25,19 @@ extension Store {
         ).first?.first else {
             throw StoreError.sqlite(code: 0, message: "no live lease for the session of \(lease.item)")
         }
-        try updateRunningSession(running, leaseID: id)
+        if let attempt = running.attempt, attempt.stage == "finish" {
+            // Claim the captured implementation atomically, before starting any process.
+            let json = String(decoding: try JSONEncoder().encode(running), as: UTF8.self)
+            guard let previous = attempt.previous, try !open().query("""
+                UPDATE running_sessions SET record = ?, captured = 0 WHERE lease_id = ? AND captured = 1
+                AND json_extract(record, '$.attempt.execution') = ?
+                AND json_extract(record, '$.attempt.stage') = 'implement' RETURNING lease_id
+                """, [.text(json), .integer(id), .text(previous.uuidString)]).isEmpty else {
+                throw GateError.unavailable
+            }
+        } else {
+            try updateRunningSession(running, leaseID: id)
+        }
         return id
     }
 

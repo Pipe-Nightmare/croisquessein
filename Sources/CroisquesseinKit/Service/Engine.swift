@@ -71,8 +71,52 @@ actor Engine {
         self.onItemClosed = onItemClosed
     }
 
+    private var prepared: [InterruptedLease] = []
+
     func recover() async throws {
-        try await Recovery(store: store, git: git, clock: clock, support: support, home: home).settle()
+        prepared = try await Recovery(store: store, git: git, clock: clock, support: support, home: home).settle()
+    }
+
+    /// Startup settles dead processes first. Only after the work source and
+    /// usage ledger are live can a prepared finish be authorized again.
+    func resumePrepared(using configured: Dispatcher? = nil) async {
+        guard !prepared.isEmpty, !stopping else { return }
+        let pending = prepared
+        prepared = []
+        for lease in pending {
+            do {
+                if let ticket = lease.running?.ticket {
+                    let proof = try await store.observeGate(ticket)
+                    switch proof.verdict(permitsPass: true) {
+                    case .inconclusive, .pending:
+                        prepared.append(lease)
+                        continue
+                    case .passed, .failed: break
+                    }
+                }
+                let dispatcher: Dispatcher
+                if let configured {
+                    dispatcher = configured
+                } else {
+                    let (source, ledger) = await live.dispatchContext
+                    guard let ledger, !stopping else { prepared.append(lease); continue }
+                    let settings = try await EngineAdapters.Settings(store: store)
+                    let loaded = await EngineAdapters.load(settings, home: home, runner: runner, clock: clock)
+                    dispatcher = try await self.dispatcher(
+                        source: source, ledger: ledger, adapters: Array(loaded.adapters.values), namedRun: lease.run)
+                }
+                let worker = ItemWorker(
+                    dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: live.sessions,
+                    onSessionCaptured: onSessionCaptured)
+                if try await worker.resumeFinish(lease) != nil {
+                    await live.itemEnded()
+                    await onItemClosed?()
+                }
+            } catch {
+                // Retain the reservation. A refusal cannot authorize a fresh implementation.
+                NSLog("Croisquessein kept the prepared finish for %@: %@", lease.item, String(describing: error))
+            }
+        }
     }
 
     /// Starts the initial sweep, then uses the service heartbeat to start later sweeps.

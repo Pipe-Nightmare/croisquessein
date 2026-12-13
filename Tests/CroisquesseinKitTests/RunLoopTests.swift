@@ -293,6 +293,17 @@ struct RunLoopBench {
         #expect(item.step == "closed")
         #expect(try await bench.store.handoffCount(item: "S-901") == 1)
         #expect(item.resumes.count == 1)
+        let handoff = try #require(try await bench.store.handoffs(item: item.item).first)
+        let delta = try String(contentsOfFile: handoff.bundleFile, encoding: .utf8)
+        let history = try await bench.store.attempts()
+        let first = try #require(history.first)
+        #expect(delta.contains("bound 1 item"))
+        #expect(delta.contains("Locked default: false"))
+        #expect(delta.contains(first.evidence))
+        #expect(delta.contains("Next: continue the unfinished single work"))
+        #expect(delta.contains(WorktreeManager.branch(for: item.item)))
+        #expect(history.last?.identity.previous == first.identity.execution)
+        #expect(item.sessions.first?.snapshot == handoff.snapshot)
         #expect(item.resumes.first?.hasPrefix("S-901: resume on codex (blocks S-902") == true)
         // The hand-off is in the decision log, to the account handed to, between dispatch and outcome.
         let decisions = try await bench.store.decisions(item: "S-901")
@@ -573,9 +584,22 @@ extension RunLoopTests {
                 #expect(try await repo.git.run(["rev-list", "--count", "origin/master..\(branch)"], in: repo.clone) == ["0"])
             } else {
                 #expect(locked)
-                #expect(item.step == (variant == .rejected ? "failed landing" : "parked"))
+                #expect(item.step == (variant == .stale ? "parked" : "failed landing"))
                 #expect(remote != commit)
             }
+        }
+        if variant == .failed {
+            let row = try #require(await run.dispatcher.workSource?.state.items.first)
+            let retry = try #require(try await run.dispatcher.dispatch(item: row).dispatched)
+            #expect(retry.request.worker?.lockedDefault == true)
+            #expect(retry.request.worker?.inputs.choice.model == "Atlas")
+            _ = try await ItemWorker(dispatcher: run.dispatcher, git: repo.git, home: bench.home)
+                .work(retry, startedAt: bench.clock.now, queue: [row])
+            let repaired = try #require(try await bench.store.attempts().last)
+            #expect(repaired.identity.previous == attempts.last?.identity.execution)
+            #expect(repaired.identity.attempt == 2)
+            #expect(repaired.identity.stage == "single")
+            #expect(await scenario.fixture.starts == starts)
         }
         if variant == .direct || variant == .queue {
             let root = bench.runFolder.url.appendingPathComponent(item.item)

@@ -126,6 +126,7 @@ public struct ItemWorker: Sendable {
             git: git, store: store, clock: clock, settings: try await store.captureSettings(),
             runFolder: dispatcher.runFolder, sizingItem: item)
         capture.runningLease = dispatched.lease
+        capture.delivery = dispatched.delivery
         var settings = dispatched.runawaySettings
         var session = dispatched.session
         var adapter = dispatcher.adapters[dispatched.account]
@@ -156,7 +157,13 @@ public struct ItemWorker: Sendable {
             }
             var staged: [OutcomeAction]?
             if let delivery = capture.delivery {
-                let check = await delivery.result
+                var check = await delivery.result
+                if check == nil, record.exit == .completed,
+                   try await store.outcomeSettings().read(record.receipt).outcome == .failed {
+                    // The finisher reported a genuine failure before delivery.
+                    // A repair is eligible only after checking the original commit.
+                    check = await LandingCheck(git: git).check(worktree: worktree, commit: delivery.commit)
+                }
                 let step: OutcomeAction.Step = switch check {
                 case .confirmed: .closed
                 case .notOnRemote: .failedLanding
@@ -171,7 +178,10 @@ public struct ItemWorker: Sendable {
             } else if dispatched.plan != nil && worked.sessions.count == 1
                         && record.exit == .completed && StagePlan.Transition(record.receipt) == .ready {
                 do {
-                    let next = try await finish(dispatched, current: current, worktree: worktree, stopControl: stopControl)
+                    guard let reservation = try await store.interruptedLeases().first(where: {
+                        $0.repository == item.repository && $0.item == item.id && $0.run == dispatched.lease.run
+                    }) else { throw BriefRefusal.changedScope }
+                    let next = try await finish(reservation, stopControl: stopControl)
                     switch next {
                     case .pending(let ticket):
                         worked.pendingTicket = ticket
@@ -182,11 +192,11 @@ public struct ItemWorker: Sendable {
                                          account: nil, reason: worked.reason)
                         await onSessionCaptured?()
                         return worked
-                    case .launched(let fresh, let operation, let ticket, let start, let limits):
+                    case .launched(let fresh, let ticket, let start):
                         await onSessionCaptured?()
-                        capture.delivery = operation
-                        session = fresh
-                        settings = limits
+                        capture.delivery = fresh.delivery
+                        session = fresh.session
+                        settings = fresh.runawaySettings
                         startedAt = start
                         worked.accounts.append(current.provider)
                         worked.outcomes.append("ready-for-verification → finish (\(ticket.id))")
@@ -210,8 +220,20 @@ public struct ItemWorker: Sendable {
                         reason: "handed off from \(current.provider.displayName): \(decision.reason)")
                     await liveSessions?.handoff(id: liveID, to: to, record: record, at: clock.now)
                     do {
+                        guard let prior = try await store.latestAttempt(repository: item.repository, item: item.id),
+                              prior.identity.run == dispatched.lease.run,
+                              record.checkpointHead != nil else { throw BriefRefusal.changedCheckout }
+                        let bound = try await store.runs().first { $0.run == prior.identity.run }?.bound.description
+                        let locked = try await store.lockedDefault(repository: item.repository, item: item.id)
+                        let delta = """
+                        Run \(prior.identity.run), bound \(bound ?? "this item only").
+                        Attempt \(prior.identity.attempt), execution \(prior.identity.execution). Locked default: \(locked).
+                        Keep \(dispatched.worktree.branch) and the original allowed paths.
+                        Evidence: \(prior.evidence). Preserve passed checks and their logs.
+                        Next: \(prior.next).
+                        """
                         let handoff = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
-                            .prepare(record, brief: dispatched.brief, to: next.provider)
+                            .prepare(record, brief: dispatched.brief, to: next.provider, delta: delta)
                         startedAt = clock.now
                         session = try await dispatcher.launchSession(
                             handoff.request, with: next, lease: dispatched.lease,
@@ -279,33 +301,80 @@ public struct ItemWorker: Sendable {
         return worked
     }
 
+    /// Use exactly the same transition after a restart as after a live capture.
+    /// No synthetic implementation session and no new queue item.
+    func resumeFinish(_ reservation: InterruptedLease) async throws -> WorkedItem? {
+        guard try await store.preparedFinish(reservation) != nil else { return nil }
+        if let ticket = reservation.running?.ticket {
+            let evidence = try await store.observeGate(ticket)
+            switch evidence.verdict(permitsPass: true) {
+            case .pending, .inconclusive: return nil
+            case .passed, .failed: break
+            }
+        }
+        switch try await finish(reservation, stopControl: nil) {
+        case .pending: return nil
+        case .launched(let fresh, _, let start):
+            return try await work(fresh, startedAt: start, queue: [fresh.item])
+        }
+    }
+
     private enum Finish {
         case pending(GateTicket)
-        case launched(AgentSession, StageDelivery, GateTicket, Date, RunawaySettings)
+        case launched(Dispatched, GateTicket, Date)
     }
 
     private func finish(
-        _ dispatched: Dispatched, current: any AgentAdapter, worktree: URL, stopControl: RunSessionStops?
+        _ reservation: InterruptedLease, stopControl: RunSessionStops?
     ) async throws -> Finish {
-        let item = dispatched.item
         let dispatcher = self.dispatcher
-        let state = try await git.run(["rev-parse", "HEAD", "HEAD^{tree}"], in: worktree)
-        guard state.count == 2 else { throw BriefRefusal.changedCheckout }
-        let candidate = StagePlan.Candidate(worktree: dispatched.worktree, commit: state[0], tree: state[1])
-        let authorization = try await dispatcher.authorize(
-            dispatched, adapter: current, candidate: candidate, stop: stopControl)
-        let (proof, verdict) = try await Self.verify(authorization.gate, store: store)
+        guard let running = reservation.running, let item = running.implementation,
+              item.repository == reservation.repository, item.id == reservation.item,
+              let prior = try await store.preparedFinish(reservation),
+              let commit = prior.preparedCommit, let snapshot = prior.snapshot,
+              let policy = prior.identity.worker?.inputs.policy,
+              let current = dispatcher.adapters[running.account],
+              let checkout = dispatcher.checkout(item.repository),
+              let record = try await store.liveWorktree(item: item.id, repository: checkout.path),
+              record.path == running.worktree, record.baseCommit == prior.baseCommit,
+              record.branch == WorktreeManager.branch(for: item.id),
+              let lease = try await store.liveLease(item: item.id, repository: item.repository),
+              lease.run == reservation.run, lease.takenAt == reservation.takenAt,
+              lease.run == dispatcher.log.run, running.runFolder == dispatcher.runFolder.url.path,
+              let decision = try await store.decisions(item: item.id).last(where: {
+                  $0.run == lease.run && $0.repository == item.repository && $0.kind == .dispatch
+              }) else { throw BriefRefusal.changedScope }
+        let worktree = URL(fileURLWithPath: record.path, isDirectory: true)
+        guard let tree = try await git.run(["rev-parse", "\(commit)^{tree}"], in: worktree).first else {
+            throw BriefRefusal.changedCheckout
+        }
+        let candidate = StagePlan.Candidate(worktree: record, commit: commit, tree: tree)
+        @Sendable func authorize() async throws -> StagePlan.Authorization {
+            try await dispatcher.authorize(item, lease: lease, policy: policy, adapter: current,
+                                           candidate: candidate, snapshot: snapshot, stop: stopControl)
+        }
+        let authorization = try await authorize()
+        let gate = authorization.gate
+        let proof: GateEvidence
+        let verdict: GateVerdict
+        if let ticket = running.ticket {
+            guard ticket.key == gate.key, ticket.folder == gate.folder else { throw Store.GateError.unavailable }
+            proof = try await store.observeGate(ticket)
+            guard proof.ticket == ticket else { throw Store.GateError.invalidRecord }
+            verdict = proof.verdict(permitsPass: gate.permitsReuse)
+        } else {
+            (proof, verdict) = try await Self.verify(gate, store: store, execution: prior.identity.execution)
+        }
         let ticket = proof.ticket
         if verdict == .pending || verdict == .inconclusive { return .pending(ticket) }
         guard verdict == .passed else { throw Store.GateError.unavailable }
         @Sendable func checked() async throws -> StagePlan.Authorization {
-            let authorization = try await dispatcher.authorize(
-                dispatched, adapter: current, candidate: candidate, stop: stopControl)
+            let authorization = try await authorize()
             guard authorization.gate.key == ticket.key, ticket.read() == proof.report,
                   proof.verdict(permitsPass: true) == .passed else { throw Store.GateError.unavailable }
             return authorization
         }
-        let operation = StageDelivery {
+        let operation = StageDelivery(commit: candidate.commit) {
             let authorized = try await checked()
             // Even a rejected push can have reached origin.
             try? await authorized.push()
@@ -313,14 +382,18 @@ public struct ItemWorker: Sendable {
         }
         _ = try await checked()
         let prompt = BriefWriter.finish(candidate, ticket: ticket)
-        _ = try dispatcher.runFolder.writeBrief(prompt, item: item.id, number: 2)
+            + "\nContinue attempt \(prior.identity.attempt) from \(prior.evidence). Snapshot \(snapshot)."
+        let file = try dispatcher.runFolder.writeBrief(prompt, item: item.id, number: 2)
         let settings = try await store.runawaySettings()
         let startedAt = clock.now
-        let session = try await dispatcher.launchSession(
+        let (session, request) = try await dispatcher.launchSession(
             SessionRequest(item: item.id, prompt: prompt, worktree: worktree), with: current,
-            lease: dispatched.lease, worktree: dispatched.worktree, startedAt: startedAt,
-            row: item, fresh: true, delivery: operation).session
-        return .launched(session, operation, ticket, startedAt, settings)
+            lease: lease, worktree: record, startedAt: startedAt, row: item, fresh: true, delivery: operation)
+        let fresh = Dispatched(
+            item: item, account: current.provider, worktree: record, brief: prompt, briefFile: file,
+            request: request, session: session, runawaySettings: settings, lease: lease,
+            decision: decision, departure: nil, delivery: operation)
+        return .launched(fresh, ticket, startedAt)
     }
 
     /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.
@@ -385,7 +458,7 @@ public struct ItemWorker: Sendable {
 extension ItemWorker {
     /// Called only for a configured direct gate. A queue or forge observation
     /// belongs to LandingWatch and supplies no launch capability here.
-    static func verify(_ gate: DirectGate, store: Store) async throws -> (GateEvidence, GateVerdict) {
+    static func verify(_ gate: DirectGate, store: Store, execution: UUID? = nil) async throws -> (GateEvidence, GateVerdict) {
         guard gate.key.configured, gate.folder.isFileURL,
               FileManager.default.isReadableFile(atPath: gate.folder.path),
               FileManager.default.isWritableFile(atPath: gate.folder.path),
@@ -394,6 +467,7 @@ extension ItemWorker {
         }
         let claim = try await store.reserveGate(GateTicket(id: UUID(), key: gate.key, folder: gate.folder))
         let ticket = claim.evidence.ticket
+        if let execution { try await store.bindGate(ticket, execution: execution) }
         if claim.owner {
             // A launch error may come after the adapter started. Leave the reservation
             // intact and consult its record, just as after an interrupted launch.

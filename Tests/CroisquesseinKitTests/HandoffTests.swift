@@ -133,11 +133,15 @@ private struct Setup {
         previous.lastOutput = CapturedOutput(command: "./test/run.sh", output: "all passed\n", isError: false)
         let bundle = try await setup.resume.prepare(previous, brief: brief, to: .codex).bundle
         #expect(bundle.lastFailingOutput == nil)
+        #expect(bundle.lastSuccessfulCommand == "./test/run.sh")
+        #expect(bundle.markdown.contains("Last successful check command"))
+        #expect(bundle.snapshot == nil)
+        #expect(bundle.continuation.contains("It left no snapshot"))
         #expect(bundle.markdown.contains("## Last failing output\n\nNone.\n"))
         #expect(bundle.markdown.contains("## Traps from the previous receipt\n\nNone.\n"))
     }
 
-    @Test func afterResumingTheWorktreesFilesEqualTheSnapshotsTreeAndTheBranchTipIsUnchanged() async throws {
+    @Test func resumeRefusesNewerEditsAndLeavesTheBranchAndIndexUnchanged() async throws {
         let setup = try await Setup.make()
         try await setup.repo.commit("PLAN.md", "Plan.\n", message: "Plan the greeting", in: setup.folder)
         try setup.write("README.md", "# Fixture\n\nHello.\n")
@@ -155,16 +159,13 @@ private struct Setup {
         try setup.write("STRAY.md", "Not in the snapshot.\n")
         try FileManager.default.removeItem(at: setup.folder.appendingPathComponent("docs/WIP.md"))
 
-        _ = try await setup.resume.prepare(previous, brief: brief, to: .codex)
-
-        let tree = try await setup.git(["ls-tree", "-r", "--name-only", snapshot]).sorted()
-        #expect(try await setup.files() == tree)
-        for file in tree {
-            let expected = try await setup.git(["show", "\(snapshot):\(file)"])
-            let actual = try String(contentsOf: setup.folder.appendingPathComponent(file), encoding: .utf8)
-            #expect(actual.split(separator: "\n", omittingEmptySubsequences: false).dropLast().map(String.init)
-                == expected, "\(file)")
+        await #expect(throws: BriefRefusal.changedCheckout) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
         }
+        #expect(try await setup.snapshot() == snapshot)
+        #expect(try await setup.files() == ["NOTES.md", "PLAN.md", "README.md", "STRAY.md"])
+        #expect(try String(contentsOf: setup.folder.appendingPathComponent("NOTES.md"), encoding: .utf8) == "Overwritten.\n")
+        #expect(try await setup.store.handoffCount(item: previous.item) == 0)
         #expect(try await setup.repo.head(of: setup.folder) == tip)
         #expect(try await setup.git(["rev-parse", "--abbrev-ref", "HEAD"]) == ["croisquessein/S-22"])
         #expect(try await setup.git(["diff", "--cached", "--name-only"]) == staged)
@@ -179,11 +180,16 @@ private struct Setup {
         #expect(try await setup.git(["ls-tree", "-r", "--name-only", snapshot]).contains("README.md") == false)
         _ = try await setup.git(["checkout", "--", "README.md"])
         try setup.write("extra/deep/scratch.txt", "Made after the snapshot.\n")
+        await #expect(throws: BriefRefusal.changedCheckout) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
+        }
+        #expect(try await setup.files().contains("extra/deep/scratch.txt"))
+        try FileManager.default.removeItem(at: setup.folder.appendingPathComponent("extra/deep/scratch.txt"))
 
         _ = try await setup.resume.prepare(previous, brief: brief, to: .codex)
 
         #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("README.md").path))
-        #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("extra").path))
+        #expect(try await setup.git(["diff", "--cached", "--name-only"]).isEmpty)
         // The branch still has the file; only the worktree lost it, as the snapshot had.
         #expect(try await setup.git(["ls-tree", "--name-only", "HEAD"]).contains("README.md"))
     }
@@ -234,21 +240,31 @@ private struct Setup {
         #expect(records.first?.bundleFile == first.bundleFile.path)
     }
 
-    @Test func anItemWithNoSnapshotResumesFromItsBranchAndTheBundleSaysSo() async throws {
+    @Test func changedBranchMissingSnapshotAndHandoffCapBlockContinuation() async throws {
         let setup = try await Setup.make()
-        try await setup.repo.commit("PLAN.md", "Plan.\n", message: "Plan the greeting", in: setup.folder)
-        try setup.write("draft.md", "Never snapshotted.\n")
-        let previous = SessionRecord(
-            item: "S-22", account: .claudeCode, startedAt: setup.clock.now, endedAt: setup.clock.now,
-            exit: .limitReached(resetsAt: nil), worktree: setup.folder.path, baseCommit: setup.record.baseCommit)
-
-        let bundle = try await setup.resume.prepare(previous, brief: brief, to: .codex).bundle
-
-        #expect(bundle.snapshot == nil)
-        #expect(bundle.continuation.contains("It left no snapshot, so the worktree is as the item's branch has it."))
-        #expect(bundle.changedFiles == ["A\tPLAN.md"])
-        #expect(try await setup.files() == ["PLAN.md", "README.md", "draft.md"])
-        #expect(try await Snapshotter(git: setup.repo.git, clock: setup.clock).latest("S-22", in: setup.folder) == nil)
+        try setup.write("draft.md", "Keep this.\n")
+        let previous = try await setup.claudeSession()
+        let snapshot = try await setup.snapshot()
+        _ = try await setup.git(["switch", "-c", "another"])
+        await #expect(throws: BriefRefusal.changedCheckout) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
+        }
+        _ = try await setup.git(["switch", setup.record.branch])
+        _ = try await setup.git(["update-ref", "-d", Snapshotter.ref(for: previous.item), snapshot])
+        await #expect(throws: BriefRefusal.changedCheckout) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
+        }
+        _ = try await setup.git(["update-ref", Snapshotter.ref(for: previous.item), snapshot, ""])
+        _ = try await setup.repo.advanceRemote()
+        await #expect(throws: BriefRefusal.changedCheckout) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
+        }
+        try await setup.store.setResumeSettings(ResumeSettings(handoffLimit: 0))
+        await #expect(throws: BriefRefusal.changedScope) {
+            try await setup.resume.prepare(previous, brief: brief, to: .codex)
+        }
+        #expect(try await setup.files() == ["README.md", "draft.md"])
+        #expect(try await setup.store.handoffCount(item: previous.item) == 0)
     }
 
     @Test func theHandOffScenarioEndsClaudeAtItsLimitAndLaunchesCodexInTheSameWorktree() async throws {
