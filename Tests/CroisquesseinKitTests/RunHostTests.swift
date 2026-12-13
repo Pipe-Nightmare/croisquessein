@@ -216,7 +216,7 @@ import Testing
 
 /// This service-lifecycle test uses the real dispatch, capture and outcome code. Its external
 /// commands see a clean checkout and a fixed queue. The signed agent also runs the actual tools.
-private struct DisconnectFixtureRunner: ProcessRunner {
+struct DisconnectFixtureRunner: ProcessRunner {
     let workers: CollisionProcesses
     let git = FakeProcessRunner(Self.gitResponse)
     private let commands: FakeProcessRunner
@@ -317,7 +317,7 @@ private struct FailedExecution: HostedRunExecution {
     var digests: [Inbox.Digest] { [] }
 }
 
-private final class WakeAssertions: @unchecked Sendable {
+final class WakeAssertions: @unchecked Sendable {
     private let lock = NSLock()
     private var acquired = 0
     private var released = 0

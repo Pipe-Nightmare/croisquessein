@@ -12,23 +12,27 @@ import Testing
 
     /// S-90 test 1: a run finishing with no window open posts one notification, and a relaunch posts no second.
     @Test func runFinishedWithNoWindowOpenPostsOnceAndRelaunchPostsNoSecond() async throws {
-        let bench = try await EngineBench.make(keepAwake: { {} })
+        let wake = WakeAssertions()
+        let runner = try DisconnectFixtureRunner()
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
+        defer { runner.workers.finishAll() }
+        var launches = runner.workers.launches.stream.makeAsyncIterator()
 
         let oneItem = RunRequest(mode: .unattended, bound: .items(1))
         let started = try await bench.client.send(.runControl(.start(oneItem), requestID: UUID()))
         let run = try #require(started.hostedRun?.run)
 
-        // Simulate window closed: disconnect the UI client while the run finishes in the agent.
+        // Hold the worker until the window disconnects. The run releases its wake assertion
+        // only after the agent has recorded the notification.
+        try #require(await launches.next() == "S-901")
         bench.connector.invalidateAll()
         await bench.client.disconnect()
-
-        // Wall-clock wait: the full suite runs in parallel, so allow up to 30 s for the run to stop.
-        for _ in 0..<1200 {
-            let current = await bench.service.state()
-            if current.hostedRun?.running == false, current.hostedRun?.stop != nil { break }
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(await bench.service.state().hostedRun?.running == false)
+        try #require(runner.workers.children["S-901"]).finish()
+        try #require(await wake.waitForRelease())
+        let finished = try #require(await bench.service.state().hostedRun)
+        #expect(!finished.running)
+        #expect(finished.stop?.kind == .bound)
+        #expect(finished.stop?.taken == 1)
 
         let notifier = FakeNotifier()
         let relay = NotificationRelay(client: bench.client, notifier: notifier, clock: bench.clock)
@@ -50,7 +54,7 @@ import Testing
         let storeFolder = bench.repo.folder.appendingPathComponent("store")
         let relaunched = RunService(
             folder: storeFolder, clock: bench.clock, home: bench.repo.folder.appendingPathComponent("home"),
-            keepAwake: { {} }, calendar: utc)
+            processRunner: runner, checkoutGit: bench.repo.git, keepAwake: { {} }, calendar: utc)
         await relaunched.start()
         let relaunchedClient = ServiceClient(connector: InProcessServiceConnector(service: relaunched))
         let relaunchedRelay = NotificationRelay(client: relaunchedClient, notifier: notifier, clock: bench.clock)

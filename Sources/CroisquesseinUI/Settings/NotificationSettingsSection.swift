@@ -62,8 +62,6 @@ struct NotificationSettingsSection: View {
                 Text(NotifyStrings.string("notify.settings.permission.\(permission.status.rawValue)"))
                     .foregroundStyle(.secondary)
             }
-            Text(NotifyStrings.string("notify.settings.appRunningNote"))
-                .foregroundStyle(.secondary)
             NotificationTiming(settings: Binding(get: { settings }, set: { value in
                 if let liveSettings {
                     liveSettings.wrappedValue = value
@@ -88,6 +86,8 @@ private struct NotificationTiming: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     var body: some View {
+        Text(NotifyStrings.string("notify.settings.appRunningNote"))
+            .foregroundStyle(.secondary)
         hour("notify.settings.morningSummaryTime", key: \.morningSummaryMinute)
         option("notify.settings.quietHours", isOn: $settings.quietHoursEnabled)
         if settings.quietHoursEnabled {
