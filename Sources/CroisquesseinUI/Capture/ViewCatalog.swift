@@ -36,6 +36,13 @@ public struct CatalogEntry: Identifiable {
 public enum ViewCatalog {
     public static var entries: [CatalogEntry] {
         [
+            CatalogEntry("remote-host") { _ in HostPanel(preview: true) },
+            CatalogEntry("remote-setup") { _ in RemoteScene(model: RemoteMode()) },
+            CatalogEntry("remote-connected") { snapshot in
+                RemoteScene(model: RemoteMode(status: .connected, host: "Studio", updated: snapshot.now ?? Date(timeIntervalSince1970: 1797177600)))
+            },
+            CatalogEntry("remote-refused") { _ in RemoteScene(model: RemoteMode(status: .refused)) },
+            CatalogEntry("remote-incompatible") { _ in RemoteScene(model: RemoteMode(status: .incompatible)) },
             CatalogEntry("pull-request-settings") { _ in PullRequestSettingsSection.capture },
             CatalogEntry("notification-settings") { _ in NotificationSettingsCapture(settings: .init()) },
             CatalogEntry("notification-quiet-hours") { _ in

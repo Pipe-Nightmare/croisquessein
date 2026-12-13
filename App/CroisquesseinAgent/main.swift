@@ -20,18 +20,23 @@ if label != ServiceIdentity.label,
 let service = RunService(folder: Store.folder(), fileEvents: FSEventsFileEvents(), home: home)
 // launchd sends SIGTERM for an intentional bootout. Let the session owners capture and
 // release their work before exiting successfully. An abrupt exit uses startup recovery.
+let remote = RemoteListener(service: service, fixture: label != ServiceIdentity.label)
 signal(SIGTERM, SIG_IGN)
 let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 termination.setEventHandler {
     termination.cancel()
     Task {
+        await remote.shutdown()
         await service.stop()
         exit(EXIT_SUCCESS)
     }
 }
 termination.resume()
-Task { await service.start() }
-let listener = ServiceXPCListener(machServiceName: label, service: service)
+Task {
+    await service.start()
+    try? await remote.start()
+}
+let listener = ServiceXPCListener(machServiceName: label, service: service, remote: remote)
 listener.resume()
 // No top-level `await` above: the main queue stays free for dispatchMain, which never returns.
 dispatchMain()

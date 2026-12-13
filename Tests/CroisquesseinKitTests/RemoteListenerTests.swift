@@ -1,0 +1,85 @@
+import CroisquesseinRemote
+import CroisquesseinTestSupport
+import Foundation
+import Testing
+@testable import CroisquesseinKit
+
+@Suite struct RemoteListenerTests {
+    @Test func refusesPublicAndUnspecifiedEndpoints() throws {
+        for ip in ["example.test", "0.0.0.0", "1.2.3.4", "172.32.0.1", "100.128.0.1"] {
+            #expect(throws: RemoteFailure.invalidAddress) { try StudioAddress(ip: ip, port: 3456).endpoint() }
+        }
+        for ip in ["10.1.0.2", "172.31.0.1", "192.168.0.1", "100.100.0.1"] {
+            _ = try StudioAddress(ip: ip, port: 3456).endpoint()
+        }
+        #expect(throws: RemoteFailure.invalidAddress) { try StudioAddress(ip: "127.0.0.1", port: 0).endpoint() }
+        #expect(throws: RemoteFailure.refused) { try Enrollment(code: "invalid") }
+    }
+
+    @Test func certificateFailureLeavesAccessDisabled() async throws {
+        let folder = try TemporaryFolder()
+        let host = RemoteListener(service: RunService(folder: folder.url), storage: MemoryStorage(),
+                                  runner: FakeProcessRunner { _ in .exits(1) })
+        await #expect(throws: RemoteFailure.storage) {
+            try await host.administer(.enable(.init(ip: "127.0.0.1", port: 7482), "Studio"))
+        }
+        #expect(try await host.administer(.status).address == nil)
+    }
+
+    @Test func onlyEnrolledClientsSeeIdentityOverTLS() async throws {
+        let folder = try TemporaryFolder()
+        let vault = MemoryStorage()
+        let service = RunService(folder: folder.url)
+        let server = RemoteListener(service: service, storage: vault)
+        let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+        let client = StudioClient()
+        let initial = try await server.administer(.status)
+        #expect(initial.address == nil)
+        await #expect(throws: RemoteFailure.unavailable) { try await server.administer(.enroll) }
+        _ = try await server.administer(.enable(address, "Fixture Studio"))
+        try await waitForHost(server)
+        let first = try await #require(server.administer(.enroll).invitation)
+        let second = try await #require(server.administer(.enroll).invitation)
+        #expect(first.secret != second.secret)
+        #expect(!String(reflecting: first).contains(first.secret.base64EncodedString()))
+        let code = try first.code()
+        let identity = try await client.connect(Enrollment(code: code))
+        #expect(identity == StudioIdentity(version: 1, name: "Fixture Studio"))
+        let raw = try await client.exchange(JSONEncoder().encode(Hello(version: 1, client: first.client,
+                                                                       secret: first.secret)), enrollment: first)
+        let fields = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        #expect(Set(fields.keys) == ["name", "version"])
+        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: 2) }
+        let changed = Enrollment(address: address, pin: Data(repeating: 1, count: 32),
+                                 client: first.client, secret: first.secret)
+        await #expect(throws: RemoteFailure.untrusted) { try await client.connect(changed) }
+        let absent = Enrollment(address: address, pin: second.pin, client: UUID(), secret: first.secret)
+        await #expect(throws: RemoteFailure.refused) { try await client.connect(absent) }
+        let wrong = Enrollment(address: address, pin: second.pin, client: second.client, secret: first.secret)
+        await #expect(throws: RemoteFailure.refused) { try await client.connect(wrong) }
+        for data in [try JSONEncoder().encode(ServiceRequest.state), try JSONEncoder().encode(StudioAdmin.enroll)] {
+            await #expect(throws: RemoteFailure.refused) { try await client.exchange(data, enrollment: first) }
+        }
+        let remaining = try await server.administer(.revoke(first.client))
+        #expect(remaining.clients == [second.client])
+        await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
+        #expect(try await client.connect(second) == identity)
+        await server.shutdown()
+        let restored = RemoteListener(service: service, storage: vault)
+        try await restored.start()
+        try await waitForHost(restored)
+        #expect(try await client.connect(second) == identity)
+        await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
+        _ = try await restored.administer(.disable)
+        await #expect(throws: RemoteFailure.unavailable) { try await client.connect(second) }
+    }
+
+    private func waitForHost(_ host: RemoteListener, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        for _ in 0..<100 {
+            if try await host.administer(.status).ready { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        Issue.record("The listener did not become ready", sourceLocation: sourceLocation)
+        throw RemoteFailure.unavailable
+    }
+}
