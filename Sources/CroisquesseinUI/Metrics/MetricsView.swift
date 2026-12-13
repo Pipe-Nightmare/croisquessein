@@ -2,14 +2,29 @@ import Charts
 import CroisquesseinKit
 import SwiftUI
 
-/// Account totals over both windows, with the selected window's details and commit split.
+private struct MetricsActionsKey: EnvironmentKey {
+    static let defaultValue: (any MetricsActions)? = nil
+}
+
+public extension EnvironmentValues {
+    /// What the Metrics view's Mark landed button calls. Nil until the window passes the
+    /// engine's actions; in captures the button is drawn as the window stands with an engine behind it.
+    var metricsActions: (any MetricsActions)? {
+        get { self[MetricsActionsKey.self] }
+        set { self[MetricsActionsKey.self] = newValue }
+    }
+}
+
+/// Account totals over both windows, with the selected window's details, commit split, and
+/// accepted improvements checked against their baselines.
 struct MetricsView: View {
     let snapshot: CroisquesseinSnapshot
     @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.metricsActions) private var actions
     @State private var period = MetricsPeriod.month
 
     var body: some View {
-        let model = MetricsViewModel(metrics: snapshot.metrics, period: period)
+        let model = MetricsViewModel(metrics: snapshot.metrics, period: period, improvements: snapshot.improvements)
         let content = VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Text(MetricsStrings.string("metrics.title"))
@@ -28,6 +43,9 @@ struct MetricsView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+            }
+            if !model.improvements.isEmpty {
+                MetricsImprovementsSection(rows: model.improvements, actions: actions)
             }
         }
         .padding(28)
@@ -93,6 +111,147 @@ struct MetricsView: View {
             }
         }
         .typeStyle(.body)
+    }
+}
+
+private struct MetricsImprovementsSection: View {
+    let rows: [MetricsViewModel.ImprovementRow]
+    let actions: (any MetricsActions)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(MetricsStrings.string("metrics.improvements.title"))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(rows) { row in
+                    MetricsImprovementRowView(row: row, actions: actions)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct MetricsImprovementRowView: View {
+    let row: MetricsViewModel.ImprovementRow
+    let actions: (any MetricsActions)?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.locale) private var locale
+    @State private var running = false
+    @State private var marked = false
+    @State private var error: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(row.verdictStyle.role)
+                .frame(width: 5)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(row.categoryName())
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text(verbatim: row.target)
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(verbatim: row.rowID)
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                    Spacer(minLength: 12)
+                    Label(row.verdictStyle.word(), systemImage: row.verdictStyle.symbol)
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(row.verdictStyle.role)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    metricCell("metrics.improvements.baseline", value: row.baselineText(locale: locale))
+                    metricCell("metrics.improvements.after", value: row.afterText(locale: locale))
+                    metricCell(
+                        "metrics.improvements.itemsCounted",
+                        value: row.itemsCountedText(locale: locale) ?? "—")
+                    Spacer(minLength: 12)
+                    if row.canMarkLanded {
+                        if marked {
+                            Label(
+                                MetricsStrings.string("metrics.improvements.markedLanded"),
+                                systemImage: StatusRole.landed.symbol)
+                                .typeStyle(.detail)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(StatusRole.landed.role)
+                        } else {
+                            Button(MetricsStrings.string("metrics.improvements.markLanded")) {
+                                markLanded()
+                            }
+                            .buttonStyle(MetricsActionButtonStyle())
+                            .disabled((actions == nil && !drawsForCapture) || running)
+                        }
+                    }
+                }
+                if let error {
+                    Label(error, systemImage: StatusRole.failed.symbol)
+                        .typeStyle(.detail)
+                        .foregroundStyle(StatusRole.failed.role)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func metricCell(_ key: String, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(MetricsStrings.string(key))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+            Text(value)
+                .typeStyle(.body)
+                .fontWeight(.medium)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func markLanded() {
+        guard let actions, !running else { return }
+        running = true
+        error = nil
+        Task {
+            defer { running = false }
+            do {
+                if try await row.markLanded(using: actions) {
+                    marked = true
+                }
+            } catch {
+                self.error = String(describing: error)
+            }
+        }
+    }
+}
+
+/// SwiftUI draws the same capsule button in the live window and headless captures.
+private struct MetricsActionButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.ground)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Palette.account5, in: Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.5)
     }
 }
 
