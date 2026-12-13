@@ -68,10 +68,10 @@ import Testing
 
     @Test func handAndAutomaticWorkSkipOneAnothersLeases() async throws {
         let wake = WakeAssertions()
-        let runner = HostedFixtureRunner()
-        var launches = runner.launches.stream.makeAsyncIterator()
-        let bench = try await EngineBench.make(hold: true, runner: runner, keepAwake: wake.acquire)
-        defer { try? bench.releaseWorker() }
+        let runner = try DisconnectFixtureRunner()
+        var launches = runner.workers.launches.stream.makeAsyncIterator()
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
+        defer { runner.workers.finishAll() }
         let repository = EngineBench.repository
         let hand = try await bench.client.work(.drop(item: "S-901", repository: repository, account: .codex))
         guard case .started = hand else { Issue.record("Hand dispatch did not start: \(hand)"); return }
@@ -83,7 +83,7 @@ import Testing
         let duplicate = try await bench.client.work(.drop(item: "S-902", repository: repository, account: .codex))
         guard case .refused(let reasons) = duplicate else { Issue.record("Hand dispatch duplicated a lease"); return }
         #expect(reasons.contains { $0.contains("its lease is held") })
-        try bench.releaseWorker()
+        runner.workers.finishAll()
         try #require(await wake.waitForRelease())
         #expect(try await bench.store.runItems(run: run).map(\.item) == ["S-902"])
         #expect(try await bench.store.leaseCount(item: "S-901", repository: repository) == 1)
