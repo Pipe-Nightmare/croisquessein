@@ -34,6 +34,8 @@ extension Scenario {
         public struct PullRequestFixture: Codable, Equatable, Sendable {
             public var states: [String]
             public var squash: Bool?
+            public var advanceAfterUpdate: Bool?
+            public var refuseUpdate: Bool?
         }
 
         public struct StatusFolder: Codable, Equatable, Sendable {
@@ -50,6 +52,8 @@ extension Scenario {
         public var settings: OutcomeSettings?
         /// A fixture script, relative to the scenario file. It never reads live forge state.
         public var pullRequestCommand: String?
+        /// A fixture branch update script, relative to the scenario file.
+        public var pullRequestUpdateCommand: String?
 
         public init(
             receipts: [Receipt], queue: String? = nil, statusFolders: [String: StatusFolder]? = nil,
@@ -79,6 +83,7 @@ extension ScenarioExport {
         public var pullRequestNumber: Int?
         public var pullRequestStatus: PullRequestStatus?
         public var runnerWaitSeconds: TimeInterval?
+        public var pullRequestUpdateCalls: [Int]?
     }
 }
 
@@ -101,13 +106,23 @@ enum OutcomeScenario {
             store: store, git: repository.git, clock: clock, settings: settings,
             queueLocations: locations)
         var records: [ScenarioExport.OutcomeStepRecord] = []
-        func add(_ actions: [OutcomeAction], receipt: String?) {
+        func add(_ actions: [OutcomeAction], receipt: String?) throws {
             for action in actions {
+                var calls: [Int]?
+                if step.pullRequestUpdateCommand != nil, let follow = action.pullRequest {
+                    let file = URL(fileURLWithPath: follow.worktree)
+                        .appendingPathComponent(".pr-status/\(follow.number)/update-calls")
+                    if FileManager.default.fileExists(atPath: file.path) {
+                        calls = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").compactMap { Int($0) }
+                    } else {
+                        calls = []
+                    }
+                }
                 records.append(.init(
                     item: action.item, receipt: action.item == actions.first?.item ? receipt : nil,
                     outcome: action.outcomeName, next: action.step.rawValue, reason: action.reason, journey: action.journey,
                     pullRequestNumber: action.pullRequest?.number, pullRequestStatus: action.pullRequest?.status,
-                    runnerWaitSeconds: action.runnerWaitSeconds))
+                    runnerWaitSeconds: action.runnerWaitSeconds, pullRequestUpdateCalls: calls))
             }
         }
         for worker in step.receipts {
@@ -142,21 +157,32 @@ enum OutcomeScenario {
                 item: worker.item, account: .claudeCode, startedAt: clock.now, endedAt: clock.now, exit: .completed,
                 receipt: receipt, worktree: worktree.path,
                 baseCommit: record.baseCommit)
-            add(try await outcomes.act(on: session, queue: queue, repository: worker.repository),
+            try add(try await outcomes.act(on: session, queue: queue, repository: worker.repository),
                 receipt: file.lastPathComponent)
         }
         for action in try await outcomes.followQueue() {
-            add([action], receipt: nil)
+            try add([action], receipt: nil)
         }
         if let command = step.pullRequestCommand {
-            let path = folder.appendingPathComponent(command).standardizedFileURL.path
-            let commandLine = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
             let adapter = PullRequestCommandAdapter(
-                commandLine: commandLine, runner: SystemProcessRunner(), clock: clock, home: repository.clone)
-            let follower = PullRequestFollower(store: store, git: repository.git, clock: clock, adapter: adapter)
-            for action in try await follower.pollDue() { add([action], receipt: nil) }
+                commandLine: quotedFixture(command, in: folder), runner: SystemProcessRunner(), clock: clock,
+                home: repository.clone)
+            let updater = step.pullRequestUpdateCommand.map {
+                BranchUpdateCommandAdapter(
+                    commandLine: quotedFixture($0, in: folder), runner: SystemProcessRunner(), clock: clock,
+                    home: repository.clone)
+            }
+            let follower = PullRequestFollower(
+                store: store, git: repository.git, clock: clock, adapter: adapter, updater: updater,
+                updateLimit: settings.pullRequestUpdateLimit)
+            for action in try await follower.pollDue() { try add([action], receipt: nil) }
         }
         return (records, try await store.repairItems())
+    }
+
+    private static func quotedFixture(_ name: String, in folder: URL) -> String {
+        let path = folder.appendingPathComponent(name).standardizedFileURL.path
+        return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     private static func stage(
@@ -174,6 +200,12 @@ enum OutcomeScenario {
         }
         let responses = worktree.appendingPathComponent(".pr-status/\(number)", isDirectory: true)
         try FileManager.default.createDirectory(at: responses, withIntermediateDirectories: true)
+        if fixture.advanceAfterUpdate == true {
+            try Data("2\n".utf8).write(to: responses.appendingPathComponent("next-after-update"))
+        }
+        if fixture.refuseUpdate == true {
+            try Data("#refuse\n".utf8).write(to: responses.appendingPathComponent("update"))
+        }
         for (index, name) in fixture.states.enumerated() {
             let source = folder.appendingPathComponent(name)
             let json = try String(contentsOf: source, encoding: .utf8)

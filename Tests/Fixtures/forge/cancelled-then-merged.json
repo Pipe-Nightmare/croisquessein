@@ -1,0 +1,1 @@
+{"state":"open","autoMerge":true,"mergeState":"clean","checks":[{"name":"test","state":"cancelled","queuedAt":"2026-12-12T10:02:00Z"},{"name":"test","state":"passed","queuedAt":"2026-12-12T10:00:00Z"},{"name":"lint","state":"passed","queuedAt":"2026-12-12T10:03:00Z"}]}

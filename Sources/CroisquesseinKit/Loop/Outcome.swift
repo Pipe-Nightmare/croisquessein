@@ -31,6 +31,10 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
     public var pullRequest: String
     /// The read-only command prefix; the follower appends the pull request number.
     public var pullRequestStatusCommand: String
+    /// Optional forge command prefix. An empty command leaves the follower read-only.
+    public var pullRequestUpdateCommand: String
+    public static let defaultPullRequestUpdateLimit = 2
+    public var pullRequestUpdateLimit: Int
     /// S-73's held outcome.
     public var held: String
     public var built: String
@@ -46,6 +50,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         queued: String = OutcomeSettings.defaultPatterns(.queued),
         pullRequest: String = OutcomeSettings.defaultPatterns(.pullRequest),
         pullRequestStatusCommand: String = "",
+        pullRequestUpdateCommand: String = "",
+        pullRequestUpdateLimit: Int = OutcomeSettings.defaultPullRequestUpdateLimit,
         held: String = OutcomeSettings.defaultPatterns(.held),
         built: String = OutcomeSettings.defaultPatterns(.built),
         blocked: String = OutcomeSettings.defaultPatterns(.blocked),
@@ -58,6 +64,8 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         self.queued = queued
         self.pullRequest = pullRequest
         self.pullRequestStatusCommand = pullRequestStatusCommand
+        self.pullRequestUpdateCommand = pullRequestUpdateCommand
+        self.pullRequestUpdateLimit = max(0, pullRequestUpdateLimit)
         self.held = held
         self.built = built
         self.blocked = blocked
@@ -69,7 +77,7 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case landed, queued, held, built, blocked, deferred, escalated, failed, mergeQueueCommand
-        case pullRequest, pullRequestStatusCommand
+        case pullRequest, pullRequestStatusCommand, pullRequestUpdateCommand, pullRequestUpdateLimit
     }
 
     /// Settings stored before a field existed read it as its default.
@@ -82,6 +90,9 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         queued = try patterns(.queued, .queued)
         pullRequest = try patterns(.pullRequest, .pullRequest)
         pullRequestStatusCommand = try container.decodeIfPresent(String.self, forKey: .pullRequestStatusCommand) ?? ""
+        pullRequestUpdateCommand = try container.decodeIfPresent(String.self, forKey: .pullRequestUpdateCommand) ?? ""
+        pullRequestUpdateLimit = max(0, try container.decodeIfPresent(
+            Int.self, forKey: .pullRequestUpdateLimit) ?? Self.defaultPullRequestUpdateLimit)
         held = try patterns(.held, .held)
         built = try patterns(.built, .built)
         blocked = try patterns(.blocked, .blocked)
@@ -608,7 +619,19 @@ extension Store {
                 // A second follow pass may have finished while this one checked a worktree.
                 if let expected = previous.first(where: { $0.item == action.item }),
                    try latestOutcome(item: action.item) != expected { continue }
-                storedActions.append(try insertOutcome(action))
+                var next = action
+                if previous.isEmpty, let follow = action.pullRequest,
+                   let latest = try latestOutcome(item: action.item), let tracked = latest.pullRequest,
+                   follow.number == tracked.number, follow.worktree == tracked.worktree,
+                   action.repository == latest.repository {
+                    // A replay of the same receipt must not reset an active poll or its update budget.
+                    if latest.step == .awaitingMerge {
+                        storedActions.append(latest)
+                        continue
+                    }
+                    next.pullRequest?.updateAttempts = tracked.updateAttempts
+                }
+                storedActions.append(try insertOutcome(next))
             }
             try connection.execute("COMMIT")
             return storedActions

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Record each call in this fixture checkout, with no remote or GitHub access.
+set -eu
+case "${1:-}" in ''|*[!0-9]*) exit 64 ;; esac
+directory=".pr-status/$1"
+test -d "$directory"
+printf '%s\n' "$1" >> "$directory/update-calls"
+if [ -f "$directory/update" ] && grep -qx '#refuse' "$directory/update"; then
+    printf '%s\n' 'Conflict: the forge could not rebase this branch' >&2
+    exit 1
+fi
+if [ -f "$directory/next-after-update" ]; then
+    cat "$directory/next-after-update" > "$directory/next"
+    rm "$directory/next-after-update"
+fi

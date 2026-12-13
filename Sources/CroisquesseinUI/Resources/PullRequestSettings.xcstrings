@@ -140,6 +140,111 @@
           }
         }
       }
+    },
+    "pullRequestSettings.updateCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update command"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisierungsbefehl"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comando de actualización"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commande de mise à jour"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新コマンド"
+          }
+        }
+      }
+    },
+    "pullRequestSettings.updateLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum updates per pull request"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximale Aktualisierungen pro Pull Request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máximo de actualizaciones por solicitud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre maximal de mises à jour par demande"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プルリクエストごとの最大更新回数"
+          }
+        }
+      }
+    },
+    "pullRequestSettings.updateHelp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set an update command to handle cancelled checks and branches that need to catch up. A refusal or reaching the limit creates a repair item. Leave the command blank for status checks only."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Aktualisierungsbefehl übernimmt abgebrochene Prüfungen und Branches, die aktualisiert werden müssen. Bei einer Ablehnung oder beim Erreichen des Limits entsteht eine Reparaturaufgabe. Ohne Befehl wird nur der Status geprüft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura un comando de actualización para gestionar las comprobaciones canceladas y las ramas que deban ponerse al día. Si se rechaza la actualización o se alcanza el límite, se crea una tarea de reparación. Deja el comando vacío para consultar solo el estado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Définissez une commande de mise à jour pour traiter les vérifications annulées et les branches à actualiser. Un refus ou l’atteinte de la limite crée une tâche de réparation. Laissez la commande vide pour vérifier uniquement l’état."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新コマンドを設定すると、取り消されたチェックや更新が必要なブランチに対応します。更新が拒否された場合や上限に達した場合は修復タスクが作成されます。空欄にすると状態のみを確認します。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

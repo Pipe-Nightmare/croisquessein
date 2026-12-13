@@ -8,6 +8,10 @@ public struct PullRequestFollow: Codable, Equatable, Sendable {
     public var status: PullRequestStatus?
     /// Keep the request for human attention through temporary command failures.
     public var needsAutoMerge: Bool
+    // Optional so pending requests saved before branch updates can still be followed.
+    var updateAttempts: Int?
+
+    public var updatesAttempted: Int { updateAttempts ?? 0 }
 
     public init(number: Int, worktree: String, nextPollAt: Date) {
         self.number = number
@@ -25,7 +29,7 @@ public struct PullRequestFollow: Codable, Equatable, Sendable {
     }
 }
 
-/// Checks the forge and then the remote, without running a worker session or changing the forge.
+/// Follows the forge and confirms landings on the remote, without running a worker session.
 public struct PullRequestFollower: Sendable {
     public static let pollInterval: Duration = .seconds(180)
 
@@ -33,12 +37,22 @@ public struct PullRequestFollower: Sendable {
     let git: Git
     let clock: any CroisquesseinClock
     let adapter: any PullRequestAdapter
+    private let updater: (any BranchUpdater)?
+    private let updateLimit: Int
+    private let decisionLog: DecisionLog?
 
-    public init(store: Store, git: Git, clock: any CroisquesseinClock, adapter: any PullRequestAdapter) {
+    public init(
+        store: Store, git: Git, clock: any CroisquesseinClock, adapter: any PullRequestAdapter,
+        updater: (any BranchUpdater)? = nil, updateLimit: Int = OutcomeSettings.defaultPullRequestUpdateLimit,
+        decisionLog: DecisionLog? = nil
+    ) {
         self.store = store
         self.git = git
         self.clock = clock
         self.adapter = adapter
+        self.updater = updater
+        self.updateLimit = max(0, updateLimit)
+        self.decisionLog = decisionLog
     }
 
     /// The next due check on the injected clock, if there is a pull request to follow.
@@ -60,12 +74,12 @@ public struct PullRequestFollower: Sendable {
         for action in due {
             try Task.checkCancellation()
             guard let follow = action.pullRequest else { continue }
-            updates.append(try await poll(action, follow: follow))
+            updates += try await poll(action, follow: follow)
         }
-        return try await store.recordOutcomes(updates, replacing: due)
+        return updates
     }
 
-    private func poll(_ previous: OutcomeAction, follow initial: PullRequestFollow) async throws -> OutcomeAction {
+    private func poll(_ previous: OutcomeAction, follow initial: PullRequestFollow) async throws -> [OutcomeAction] {
         var follow = initial
         var action = previous
         let label = "pull request #\(follow.number)"
@@ -98,17 +112,17 @@ public struct PullRequestFollower: Sendable {
                 action.step = .failedLanding
                 action.reason = "\(label) closed without merging"
             case .open:
-                let failed = status.checks.filter { $0.state == .failed }
+                let checks = Self.latestChecks(status.checks)
+                let failed = checks.filter { $0.state == .failed }
                 if let first = failed.first {
                     let names = failed.map(\.name)
-                    let count = try await store.repairItems(item: previous.item).count + 1
-                    let repair = RepairItem(
-                        id: "repair-\(previous.item)-\(count)", item: previous.item, branch: previous.branch ?? "",
-                        blocker: names.joined(separator: ", "), log: first.logURL ?? "", failingTests: names, createdAt: clock.now)
-                    action.step = .repair
-                    action.repair = repair
-                    action.reason = "\(label) check failed (\(repair.blocker)); repair item \(repair.id)"
-                    follow.needsAutoMerge = false
+                    let blocker = names.joined(separator: ", ")
+                    action = try await repair(
+                        action, follow: follow, blocker: blocker, log: first.logURL ?? "", failingTests: names,
+                        reason: "\(label) check failed (\(blocker))")
+                    return try await store.recordOutcomes([action], replacing: [previous])
+                } else if let updater, let stall = Self.stall(status, checks: checks) {
+                    return try await refresh(previous, follow: follow, stall: stall, with: updater, in: worktree)
                 } else {
                     action.reason = status.autoMerge
                         ? "\(label) open (\(status.mergeState.rawValue)); auto-merge set"
@@ -116,6 +130,86 @@ public struct PullRequestFollower: Sendable {
                 }
             }
         }
+        return try await store.recordOutcomes([rescheduled(action, follow: follow)], replacing: [previous])
+    }
+
+    private static func latestChecks(_ checks: [PullRequestStatus.Check]) -> [PullRequestStatus.Check] {
+        var latest: [String: Int] = [:]
+        for (index, check) in checks.enumerated() {
+            if let old = latest[check.name],
+               (checks[old].queuedAt ?? .distantPast) > (check.queuedAt ?? .distantPast) {
+                continue
+            }
+            latest[check.name] = index
+        }
+        return latest.values.sorted().map { checks[$0] }
+    }
+
+    private static func stall(_ status: PullRequestStatus, checks: [PullRequestStatus.Check]) -> String? {
+        if checks.contains(where: { $0.state == .cancelled }) { return "check cancelled" }
+        if status.mergeState == .behind { return "branch behind" }
+        return nil
+    }
+
+    private func refresh(
+        _ previous: OutcomeAction, follow initial: PullRequestFollow, stall: String,
+        with updater: any BranchUpdater, in worktree: URL
+    ) async throws -> [OutcomeAction] {
+        let label = "pull request #\(initial.number)"
+        let reason = "\(label) \(stall)"
+        guard initial.updatesAttempted < updateLimit else {
+            let blocker = "update limit (\(updateLimit)) reached: \(stall)"
+            let action = try await repair(previous, follow: initial, blocker: blocker, reason: "\(reason); \(blocker)")
+            return try await store.recordOutcomes([action], replacing: [previous])
+        }
+
+        try Task.checkCancellation()
+        var follow = initial
+        follow.updateAttempts = initial.updatesAttempted + 1
+        var action = previous
+        let attempt = "update \(follow.updatesAttempted) of \(updateLimit)"
+        action.reason = "\(reason); \(attempt) reserved"
+        // Claim this attempt before calling the forge. A concurrent poll of the same row
+        // cannot claim it, and a restart keeps the attempt if the command's result is unknown.
+        guard let reserved = try await store.recordOutcomes(
+            [rescheduled(action, follow: follow)], replacing: [previous]).first else { return [] }
+        if let decisionLog {
+            try await decisionLog.record(Decision(
+                at: reserved.at, run: decisionLog.run, item: previous.item, repository: previous.repository ?? "",
+                kind: .outcome, account: nil, reason: "\(reason); requesting \(attempt) through the forge"))
+        }
+        switch await updater.update(number: follow.number, worktree: worktree) {
+        case .success:
+            action.reason = "\(reason); forge accepted \(attempt)"
+            action = rescheduled(action, follow: follow)
+        case .failure(let problem):
+            let failure = CommandFailure(at: clock.now, problem: problem).description
+            action = try await repair(
+                action, follow: follow, blocker: failure, reason: "\(reason); forge refused \(attempt): \(failure)")
+        }
+        return try await store.recordOutcomes([action], replacing: [reserved])
+    }
+
+    private func repair(
+        _ previous: OutcomeAction, follow initial: PullRequestFollow, blocker: String, log: String = "",
+        failingTests: [String]? = nil, reason: String
+    ) async throws -> OutcomeAction {
+        let count = try await store.repairItems(item: previous.item).count + 1
+        let repair = RepairItem(
+            id: "repair-\(previous.item)-\(count)", item: previous.item, branch: previous.branch ?? "",
+            blocker: blocker, log: log, failingTests: failingTests, createdAt: clock.now)
+        var action = previous
+        action.step = .repair
+        action.repair = repair
+        action.reason = "\(reason); repair item \(repair.id)"
+        var follow = initial
+        follow.needsAutoMerge = false
+        return rescheduled(action, follow: follow)
+    }
+
+    private func rescheduled(_ previous: OutcomeAction, follow initial: PullRequestFollow) -> OutcomeAction {
+        var action = previous
+        var follow = initial
         action.at = clock.now
         follow.nextPollAt = action.at.addingTimeInterval(Self.pollInterval.timeInterval)
         action.pullRequest = follow
