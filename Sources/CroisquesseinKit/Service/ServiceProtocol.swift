@@ -85,6 +85,12 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case stopSession(item: String, provider: Provider, requestID: UUID)
     /// Start, schedule or stop work owned by the background agent.
     case runControl(HostedRunAction, requestID: UUID)
+    /// Answer the current attended run's open gate or digest (S-88). Names the run and checkpoint
+    /// number so a stale answer is refused rather than applied to a later gate.
+    case answerCheckpoint(run: String, number: Int, answer: RunCheckpoint.Answer, requestID: UUID)
+    /// Act on one inbox entry (S-88). Carries `InboxAction` directly so candidate actions need no
+    /// request of their own. A reconnect with the same ID reuses its first answer.
+    case inboxAction(InboxAction, entryID: String, requestID: UUID)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -216,6 +222,8 @@ public enum ServiceResponse: Codable, Equatable, Sendable {
     /// What the window shows, the answer to `.snapshot` (S-77).
     case snapshot(CroisquesseinSnapshot)
     case work(WorkAnswer)
+    /// The result of one inbox action (S-88).
+    case inboxAction(InboxActionAnswer)
     /// The request could not be read, e.g. from a client of another version.
     case refused(String)
 }

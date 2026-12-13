@@ -15,6 +15,7 @@ public final class MainWindowModel {
     /// Why the last request failed, or nil once the service answers.
     public private(set) var unavailable: String?
     private(set) var sessionActionFailure: String?
+    private(set) var checkpointActionFailure: String?
     private var hasSnapshot = false
 
     @ObservationIgnored private let client: ServiceClient
@@ -61,6 +62,19 @@ public final class MainWindowModel {
         return ServiceSessionActions(client: client) { [weak self] failure in
             await self?.completedSessionAction(failure: failure)
         }
+    }
+
+    var inboxActions: ServiceInboxActions? {
+        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        return ServiceInboxActions(client: client) { [weak self] in await self?.reload() }
+    }
+
+    func answerCheckpoint(_ answer: RunCheckpoint.Answer) async {
+        guard let actions = inboxActions,
+              let run = snapshot.hostedRun?.run,
+              let checkpoint = snapshot.runCheckpoint else { return }
+        checkpointActionFailure = await actions.answerCheckpoint(
+            run: run, number: checkpoint.number, answer: answer)
     }
 
     private func completedSessionAction(failure: String?) async {
@@ -142,6 +156,33 @@ public struct MainWindow: View {
         .environment(\.dispatchActions, model?.workActions)
         .environment(\.boardActions, model?.workActions)
         .environment(\.sessionActions, model?.sessionActions)
+        .environment(\.inboxActionHandler, model?.inboxActions?.handler)
+        .sheet(item: presentedCheckpoint) { presented in
+            switch presented.checkpoint.content {
+            case .gate(let gate):
+                GateSheet(gate: gate) { answer in
+                    Task { await model?.answerCheckpoint(answer) }
+                }
+                .interactiveDismissDisabled()
+            case .digest(let digest):
+                DigestSheet(digest: digest) { answer in
+                    Task { await model?.answerCheckpoint(answer) }
+                }
+                .interactiveDismissDisabled()
+            }
+        }
+    }
+
+    private var presentedCheckpoint: Binding<PresentedCheckpoint?> {
+        Binding(
+            get: {
+                guard model != nil,
+                      let run = snapshot.hostedRun?.run,
+                      let checkpoint = snapshot.runCheckpoint else { return nil }
+                return PresentedCheckpoint(run: run, checkpoint: checkpoint)
+            },
+            set: { _ in }
+        )
     }
 
     private var sidebarSelection: Binding<String?> {
@@ -216,6 +257,13 @@ private struct SidebarRow: View {
             Label(title(), systemImage: symbol)
         }
     }
+}
+
+private struct PresentedCheckpoint: Identifiable {
+    let run: String
+    let checkpoint: RunCheckpoint
+
+    var id: String { "\(run)-\(checkpoint.number)" }
 }
 
 private struct Detail: View {

@@ -23,7 +23,7 @@ import Testing
 
         model.itemCount = 3
         model.mode = .attended
-        #expect(!model.canStartSelected)
+        #expect(model.canStartSelected)
 
         let deadline = clock.now.addingTimeInterval(60)
         model.deadline = deadline

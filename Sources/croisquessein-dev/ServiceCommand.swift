@@ -81,6 +81,9 @@ enum ServiceCommand {
                 answer = try encoder.encode(try await client.snapshot())
             case .work(let action, let requestID):
                 answer = try encoder.encode(try await client.work(action, requestID: requestID))
+            case .inboxAction(let action, let entryID, let requestID):
+                let status = try await client.inboxAction(action, entryID: entryID, requestID: requestID)
+                answer = try encoder.encode(InboxActionAnswer(status: status))
             default:
                 answer = try encoder.encode(try await client.send(decoded))
             }

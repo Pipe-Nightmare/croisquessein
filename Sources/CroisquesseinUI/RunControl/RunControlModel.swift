@@ -56,7 +56,7 @@ public final class RunControlModel {
         ready && !busy && active?.running != true && pending == nil && bound.reached(taken: 0, at: clock.now) == nil
     }
 
-    var canStartSelected: Bool { canStart && mode == .unattended }
+    var canStartSelected: Bool { canStart && mode != .manual }
 
     public var problem: String? { requestProblem ?? active?.problem }
 
@@ -85,7 +85,8 @@ public final class RunControlModel {
 
     public func startSelected() async {
         guard canStartSelected else { return }
-        await startUnattended()
+        let runMode: RunMode = mode == .attended ? .attended : .unattended
+        await send(.start(RunRequest(mode: runMode, bound: bound)))
     }
 
     public func startUnattended() async {
@@ -96,7 +97,8 @@ public final class RunControlModel {
 
     public func schedule(at reset: RunReset) async {
         guard canStartSelected else { return }
-        await send(.schedule(RunRequest(mode: .unattended, bound: bound), at: reset))
+        let runMode: RunMode = mode == .attended ? .attended : .unattended
+        await send(.schedule(RunRequest(mode: runMode, bound: bound), at: reset))
     }
 
     public func cancel() async {

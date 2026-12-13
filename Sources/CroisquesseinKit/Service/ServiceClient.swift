@@ -64,7 +64,7 @@ public actor ServiceClient {
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
         switch try await exchange(request) {
         case .state(let state): return state
-        case .snapshot, .work: throw ServiceConnectionError.unreadableResponse("expected a service state")
+        case .snapshot, .work, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a service state")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
@@ -77,7 +77,7 @@ public actor ServiceClient {
     public func snapshot() async throws -> CroisquesseinSnapshot {
         switch try await exchange(.snapshot) {
         case .snapshot(let snapshot): return snapshot
-        case .state, .work: throw ServiceConnectionError.unreadableResponse("expected a snapshot")
+        case .state, .work, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a snapshot")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
     }
@@ -87,7 +87,27 @@ public actor ServiceClient {
         switch try await exchange(.work(action, requestID: requestID)) {
         case .work(let answer): return answer
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot: throw ServiceConnectionError.unreadableResponse("expected a work answer")
+        case .state, .snapshot, .inboxAction: throw ServiceConnectionError.unreadableResponse("expected a work answer")
+        }
+    }
+
+    /// Answers an attended run's open gate or digest (S-88).
+    @discardableResult
+    public func answerCheckpoint(
+        run: String, number: Int, answer: RunCheckpoint.Answer, requestID: UUID = UUID()
+    ) async throws -> ServiceState {
+        try await send(.answerCheckpoint(run: run, number: number, answer: answer, requestID: requestID))
+    }
+
+    /// Sends one inbox action (S-88). The ID is made once per user gesture and survives reconnect.
+    @discardableResult
+    public func inboxAction(
+        _ action: InboxAction, entryID: String, requestID: UUID = UUID()
+    ) async throws -> InboxActionStatus? {
+        switch try await exchange(.inboxAction(action, entryID: entryID, requestID: requestID)) {
+        case .inboxAction(let answer): return answer.status
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        case .state, .snapshot, .work: throw ServiceConnectionError.unreadableResponse("expected an inbox action answer")
         }
     }
 
