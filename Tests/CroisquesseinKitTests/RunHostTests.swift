@@ -94,10 +94,10 @@ import Testing
     @Test(arguments: [false, true])
     func eitherStopDrainsTheLeaseAndAdmitsNoOtherWork(now: Bool) async throws {
         let wake = WakeAssertions()
-        let runner = HostedFixtureRunner()
-        var launches = runner.launches.stream.makeAsyncIterator()
-        let bench = try await EngineBench.make(hold: true, runner: runner, keepAwake: wake.acquire)
-        defer { try? bench.releaseWorker() }
+        let runner = try DisconnectFixtureRunner()
+        var launches = runner.workers.launches.stream.makeAsyncIterator()
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
+        defer { runner.workers.finishAll() }
         try await bench.client.send(.setStopSettings(StopSettings(gracePeriod: 0)))
         let run = try #require(try await bench.client.send(.runControl(.start(twoItems), requestID: UUID())).hostedRun?.run)
         try #require(await launches.next() != nil)
@@ -108,7 +108,7 @@ import Testing
             #expect(try await bench.client.state().hostedRun?.stopping == true)
             #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository) != nil)
             #expect(wake.counts == [1, 0])
-            try bench.releaseWorker()
+            runner.workers.finishAll()
         }
         try #require(await wake.waitForRelease())
         let stopped = try #require(try await bench.client.state().hostedRun)
@@ -123,7 +123,8 @@ import Testing
 
     @Test func boundaryStopInterruptsARecheckWithoutMovingTheClock() async throws {
         let wake = WakeAssertions()
-        let bench = try await EngineBench.make(keepAwake: wake.acquire)
+        let runner = try DisconnectFixtureRunner(queueFixture: "stop-ruling")
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
         let settings = WorkSourceSettings(queueCommand: EngineBench.queueCommand(for: "stop-ruling"))
         try await bench.client.send(.setWorkSourceSettings(settings))
         let run = try #require(try await bench.client.send(.runControl(.start(twoItems), requestID: UUID())).hostedRun?.run)
@@ -141,7 +142,9 @@ import Testing
 
     @Test func aResetSurvivesTheAgentsRelaunchAndStartsWithNoClient() async throws {
         let wake = WakeAssertions()
-        let bench = try await EngineBench.make(keepAwake: wake.acquire)
+        let runner = try DisconnectFixtureRunner()
+        runner.workers.finishAll()
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
         let reset = RunReset(provider: .codex, at: bench.clock.now.addingTimeInterval(60))
         let schedule = try await bench.client.send(.runControl(.schedule(twoItems, at: reset), requestID: UUID()))
         #expect(schedule.hostedRun?.pending?.reset == reset)
@@ -151,7 +154,8 @@ import Testing
 
         let restarted = RunService(
             folder: bench.repo.folder.appendingPathComponent("store"), clock: bench.clock,
-            home: bench.repo.folder.appendingPathComponent("home"), checkoutGit: bench.repo.git, keepAwake: wake.acquire)
+            home: bench.repo.folder.appendingPathComponent("home"), processRunner: runner,
+            checkoutGit: bench.repo.git, keepAwake: wake.acquire)
         await restarted.start()
         #expect(await restarted.state().hostedRun?.pending == schedule.hostedRun?.pending)
         bench.clock.advance(to: reset.at)
@@ -167,7 +171,8 @@ import Testing
 
     @Test func anExecutionErrorReleasesTheAssertionAndClearsTheActiveRun() async throws {
         let wake = WakeAssertions()
-        let bench = try await EngineBench.make(keepAwake: wake.acquire)
+        let runner = try DisconnectFixtureRunner()
+        let bench = try await EngineBench.make(runner: runner, gitRunner: runner.git, keepAwake: wake.acquire)
         let host = RunHost(store: bench.store, clock: bench.clock, acquireAssertion: wake.acquire) { _, _ in
             FailedExecution()
         }
@@ -216,13 +221,16 @@ private struct DisconnectFixtureRunner: ProcessRunner {
     let git = FakeProcessRunner(Self.gitResponse)
     private let commands: FakeProcessRunner
 
-    init() throws {
+    init(queueFixture: String = "unattended") throws {
         workers = try CollisionProcesses(items: ["S-901", "S-902"], fixtureOutcome: "built")
-        let queue = try String(contentsOf: Repository.fixture("queues/unattended.json"), encoding: .utf8)
-        let queueCommand = EngineBench.queueCommand
+        let defaultQueue = try String(contentsOf: Repository.fixture("queues/unattended.json"), encoding: .utf8)
+        let defaultCommand = EngineBench.queueCommand
+        let customQueue = try String(contentsOf: Repository.fixture("queues/\(queueFixture).json"), encoding: .utf8)
+        let customCommand = EngineBench.queueCommand(for: queueFixture)
         commands = FakeProcessRunner { request in
             switch (request.executable.lastPathComponent, request.arguments) {
-            case ("sh", ["-c", queueCommand]): return .exits(0, lines: [queue])
+            case ("sh", ["-c", customCommand]): return .exits(0, lines: [customQueue])
+            case ("sh", ["-c", defaultCommand]): return .exits(0, lines: [defaultQueue])
             case ("codex", ["--version"]): return .exits(0, lines: ["codex-cli 0.0.2-fixture"])
             case ("claude", ["--version"]): return .exits(0, lines: ["0.0.1-fixture (Claude Code)"])
             default: return Self.unexpected(request)
@@ -299,21 +307,6 @@ private struct DisconnectFixtureRunner: ProcessRunner {
     private static func unexpected(_ request: ProcessRequest) -> FakeProcessRunner.Script {
         Issue.record("Unexpected fixture command: \(request.executable.lastPathComponent) \(request.arguments)")
         return .exits(127)
-    }
-}
-
-/// The wrappers hold their processes until the fixture releases them. The runner reports the
-/// launch directly so a slow parallel build cannot consume a polling deadline before a lease exists.
-private struct HostedFixtureRunner: ProcessRunner {
-    let launches = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingOldest(3))
-
-    func start(_ request: ProcessRequest) throws -> RunningProcess {
-        let process = try SystemProcessRunner().start(request)
-        if Provider.allCases.contains(where: { $0.executableName == request.executable.lastPathComponent }),
-           request.arguments != ["--version"] {
-            launches.continuation.yield(())
-        }
-        return process
     }
 }
 
