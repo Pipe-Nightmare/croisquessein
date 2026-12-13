@@ -22,14 +22,14 @@ public actor LiveState {
     /// The snapshot's properties filled by the live service.
     public static let filled: Set<String> = [
         "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
-        "runControl", "hostedRun",
+        "runCheckpoint", "inbox", "runControl", "hostedRun",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "runCheckpoint": "S-88", "inbox": "S-88", "metrics": "S-91",
+        "metrics": "S-91",
         "journeys": "S-92",
         "improvements": "S-91",
     ]
@@ -251,7 +251,8 @@ public actor LiveState {
     /// command, or on a usage source.
     public func snapshot(
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
-        rules: AccountRulesState = AccountRulesState(), hostedRun: HostedRunState? = nil
+        rules: AccountRulesState = AccountRulesState(), runCheckpoint: RunCheckpoint? = nil,
+        inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
         let queue = queueState
@@ -260,7 +261,7 @@ public actor LiveState {
         let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
-            sessions: sessions, decisions: decisions, rules: rules,
+            sessions: sessions, decisions: decisions, rules: rules, runCheckpoint: runCheckpoint, inbox: inbox,
             runControl: hostedRun?.control, hostedRun: hostedRun)
     }
 

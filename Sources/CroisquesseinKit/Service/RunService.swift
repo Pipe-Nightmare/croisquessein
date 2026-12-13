@@ -27,6 +27,7 @@ public actor RunService {
     private let checkouts: CheckoutValidator
     private let workEngine: Engine?
     private let runHost: RunHost?
+    private let humanAnswers: HumanAnswers?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
@@ -61,16 +62,19 @@ public actor RunService {
             runHost = RunHost(store: opened, clock: clock, acquireAssertion: keepAwake ?? SystemRunWakeAssertion.acquire) {
                 try await work.makeRun(named: $0, request: $1)
             }
+            humanAnswers = HumanAnswers(store: opened, git: git, runner: processRunner, clock: clock, home: home)
             storeStatus = .open
         } catch let StoreError.newerDatabase(found, supported) {
             store = nil
             workEngine = nil
             runHost = nil
+            humanAnswers = nil
             storeStatus = .newerDatabase(found: found, supported: supported)
         } catch {
             store = nil
             workEngine = nil
             runHost = nil
+            humanAnswers = nil
             storeStatus = .failed(String(describing: error))
         }
     }
@@ -149,7 +153,7 @@ public actor RunService {
         // The listener may receive work before the initial startup task reaches this actor.
         // Both dispatch paths must cross the same startup boundary as a restored schedule.
         switch request {
-        case .work, .runControl:
+        case .work, .runControl, .answerCheckpoint, .inboxAction:
             await start()
         default:
             await starting?.value
@@ -175,6 +179,27 @@ public actor RunService {
             if let reason = await runHost.perform(action, requestID: requestID) { return .refused(reason) }
             return .state(await state())
         }
+        if case .answerCheckpoint(let run, let number, let answer, let requestID) = request {
+            guard let runHost, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            if let reason = await runHost.answerCheckpoint(
+                run: run, number: number, answer: answer, requestID: requestID
+            ) {
+                return .refused(reason)
+            }
+            return .state(await state())
+        }
+        if case .inboxAction(let action, let entryID, let requestID) = request {
+            guard let humanAnswers, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            let queue = await live.queueState
+            switch await humanAnswers.perform(action, entryID: entryID, queue: queue, requestID: requestID) {
+            case .ok(let answer): return .inboxAction(answer)
+            case .refused(let reason): return .refused(reason)
+            }
+        }
         if case .stopSession(let item, let provider, let requestID) = request {
             guard let workEngine, storeStatus == .open else {
                 return .refused("the background service's store is unavailable")
@@ -188,7 +213,7 @@ public actor RunService {
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot, .work, .stopSession, .runControl: break
+                case .state, .snapshot, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
@@ -341,8 +366,21 @@ public actor RunService {
             }
         }
         let rules = AccountRulesState(usage: state.accountRules, limits: state.runawaySettings.accounts)
+        let checkpoint = storeStatus == .open ? await runHost?.openCheckpoint() : nil
+        let digests = storeStatus == .open ? (await runHost?.unattendedDigests() ?? []) : []
+        let currentQueue = await live.queueState
+        let inbox: InboxState
+        if let humanAnswers, storeStatus == .open {
+            inbox = await humanAnswers.inboxState(queue: currentQueue, digests: digests)
+        } else {
+            inbox = InboxState()
+        }
         var snapshot = await live.snapshot(
-            accounts: accounts, config: state.config, decisions: decisions, rules: rules, hostedRun: state.hostedRun)
+            accounts: accounts, config: state.config, decisions: decisions, rules: rules,
+            runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun)
+        if let humanAnswers, storeStatus == .open {
+            snapshot.queue = await humanAnswers.applyingParks(to: snapshot.queue)
+        }
         if let workEngine, storeStatus == .open, let ledger = await live.dispatchContext.1 {
             snapshot.ledger.bestAccount = await workEngine.bestAccount(in: snapshot.queue, using: ledger)
         }

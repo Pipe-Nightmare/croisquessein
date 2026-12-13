@@ -37,8 +37,10 @@ public struct HostedRunState: Codable, Equatable, Sendable {
 }
 
 protocol HostedRunExecution: Sendable {
-    func run() async throws -> RunStop
+    func next() async throws -> RunStep
+    @discardableResult func answer(_ answer: RunCheckpoint.Answer, at number: Int) async -> Bool
     func requestStop(now: Bool) async
+    var digests: [Inbox.Digest] { get async }
 }
 
 /// The release closure belongs to a single run, so all exits balance the assertion.
@@ -83,6 +85,10 @@ actor RunHost {
     private var closing = false
     private var lastMutation: Task<String?, Never>?
     private var answers: [UUID: Task<String?, Never>] = [:]
+    private var checkpoint: RunCheckpoint?
+    private var checkpointWaiter: CheckedContinuation<RunCheckpoint.Answer?, Never>?
+    private var checkpointAnswers: [UUID: Task<String?, Never>] = [:]
+    private var digests: [Inbox.Digest] = []
 
     init(
         store: Store, clock: any CroisquesseinClock, acquireAssertion: @escaping RunWakeAssertion,
@@ -112,6 +118,26 @@ actor RunHost {
             observed.items = items.map { .init(item: $0.item, accounts: $0.accounts, step: $0.step, reason: $0.reason) }
         }
         return observed
+    }
+
+    func openCheckpoint() -> RunCheckpoint? {
+        checkpoint
+    }
+
+    func unattendedDigests() async -> [Inbox.Digest] {
+        if state.request?.mode == .unattended, let execution {
+            return await execution.digests
+        }
+        return digests
+    }
+
+    func answerCheckpoint(
+        run: String, number: Int, answer: RunCheckpoint.Answer, requestID: UUID
+    ) async -> String? {
+        if let previous = checkpointAnswers[requestID] { return await previous.value }
+        let task = serialize { await $0.applyCheckpointAnswer(run: run, number: number, answer: answer) }
+        checkpointAnswers[requestID] = task
+        return await task.value
     }
 
     func perform(_ action: HostedRunAction, requestID: UUID) async -> String? {
@@ -183,7 +209,22 @@ actor RunHost {
     private func checkAvailable(for request: RunRequest) throws {
         if state.running, let run = state.run { throw RunHostError("\(run) is already running") }
         if state.pending != nil { throw RunHostError("a reset schedule is already pending") }
-        if request.mode != .unattended { throw RunHostError("the background service currently starts unattended runs") }
+    }
+
+    private func applyCheckpointAnswer(run: String, number: Int, answer: RunCheckpoint.Answer) async -> String? {
+        guard !closing else { return "the background service is stopping" }
+        guard state.running, state.run == run else { return "\(run) is no longer running" }
+        guard let open = checkpoint, open.number == number else {
+            return "checkpoint #\(number) for \(run) is already settled"
+        }
+        guard open.answers.contains(answer) else {
+            return "\(answer.rawValue) is not a valid answer for checkpoint #\(number)"
+        }
+        checkpoint = nil
+        let waiter = checkpointWaiter
+        checkpointWaiter = nil
+        waiter?.resume(returning: answer)
+        return nil
     }
 
     private func arm(_ pending: ScheduledRun) {
@@ -215,6 +256,8 @@ actor RunHost {
     private func launch(_ request: RunRequest) {
         let run = "run-\(RunFolder.stamp(clock.now))-\(UUID().uuidString.lowercased())"
         state = HostedRunState(run: run, request: request, running: true)
+        checkpoint = nil
+        digests = []
         immediateStop = false
         active = Task { await execute(run, request: request) }
     }
@@ -223,12 +266,22 @@ actor RunHost {
         state.stopping = true
         immediateStop = immediateStop || now
         await execution?.requestStop(now: immediateStop)
+        if let waiter = checkpointWaiter {
+            checkpoint = nil
+            checkpointWaiter = nil
+            waiter.resume(returning: nil)
+        }
     }
 
     private func execute(_ run: String, request: RunRequest) async {
         defer {
             execution = nil
             active = nil
+            checkpoint = nil
+            if let waiter = checkpointWaiter {
+                checkpointWaiter = nil
+                waiter.resume(returning: nil)
+            }
             state.running = false
             state.stopping = false
         }
@@ -238,7 +291,32 @@ actor RunHost {
             if state.stopping { await next.requestStop(now: immediateStop) }
             let release = try acquireAssertion()
             defer { release() }
-            state.stop = try await next.run()
+            while true {
+                let step = try await next.next()
+                if request.mode == .unattended {
+                    digests = await next.digests
+                }
+                switch step {
+                case .stopped(let stop):
+                    state.stop = stop
+                    return
+                case .checkpoint(let open):
+                    if state.stopping {
+                        _ = await next.answer(.stop, at: open.number)
+                        continue
+                    }
+                    checkpoint = open
+                    let answer = await withCheckedContinuation {
+                        (continuation: CheckedContinuation<RunCheckpoint.Answer?, Never>) in
+                        checkpointWaiter = continuation
+                    }
+                    checkpointWaiter = nil
+                    checkpoint = nil
+                    _ = await next.answer(answer ?? .stop, at: open.number)
+                case .took, .passed, .waited, .rechecked:
+                    continue
+                }
+            }
         } catch {
             report(error.localizedDescription)
         }

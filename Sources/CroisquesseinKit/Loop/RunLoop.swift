@@ -108,6 +108,7 @@ public actor UnattendedRun {
     public private(set) var items: [RunItem] = []
     public private(set) var stop: RunStop?
     public private(set) var checkpoint: RunCheckpoint?
+    public private(set) var digests: [Inbox.Digest] = []
     private let liveSessions: LiveSessions?
     private let sessionStops = RunSessionStops()
     private var stopRequested = false
@@ -609,6 +610,8 @@ public actor UnattendedRun {
             imminentStop: imminentStop, decisions: queue.decisions,
             awaitingAcceptance: try await awaitingAcceptance(in: queue), improvementCandidates: candidates)
         try runFolder.append(digest: digest)
+        digests.append(Inbox.Digest(
+            run: run, number: digests.count + 1, at: clock.now, digest: digest, item: items.last?.item))
         if imminentStop == nil {
             improvementLookbackStart = digest.previousBoundaryCount
         }

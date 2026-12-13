@@ -311,8 +311,10 @@ private struct DisconnectFixtureRunner: ProcessRunner {
 }
 
 private struct FailedExecution: HostedRunExecution {
-    func run() async throws -> RunStop { throw RunHostError("fixture run failed") }
+    func next() async throws -> RunStep { throw RunHostError("fixture run failed") }
+    @discardableResult func answer(_ answer: RunCheckpoint.Answer, at number: Int) async -> Bool { false }
     func requestStop(now: Bool) async {}
+    var digests: [Inbox.Digest] { [] }
 }
 
 private final class WakeAssertions: @unchecked Sendable {
