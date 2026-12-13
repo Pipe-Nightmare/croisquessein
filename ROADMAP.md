@@ -45,16 +45,6 @@ the views that use them.
 | Replay | F-23; Every decision records its inputs, and a past run replays against changed settings, listing each decision that would differ. | F-23: 1/2 slices; open: S-76; acceptance: not-required |
 | Merge queue landings | F-24; A queued item followed through its repository's Lockkeeper status file (`queue-observation-v2.json`) and nothing else ([D-55](DECISIONS.md)): its journey to master (queued, which batch, gating with the stage, landed, or rejected with the failing tests and log) on its card, a rejection sent back to a worker with its branch, failing tests and log, and the merge queue command of [D-43](DECISIONS.md) removed. A repository not on Lockkeeper is confirmed by the remote check alone. No runner panel: that is Signalbox Control's. | F-24: 0/5 slices; open: S-92, S-94, S-95, S-96, S-97; acceptance: not-required |
 
-## v1.1.0 — More providers
-
-Phase 5. Work from these accounts stops at `built` ([D-03](DECISIONS.md)).
-
-| Feature | Notes | Progress |
-| --- | --- | --- |
-| Antigravity | F-16; Adapter and render target, with quota per model group. | F-16: not sliced; acceptance: not-required. |
-| Kiro | F-17; Adapter and render target, with monthly credits and copied steering. | F-17: not sliced; acceptance: not-required. |
-| Cursor | F-18; Adapter and render target, with estimated usage and a strict child-process limit. | F-18: not sliced; acceptance: not-required. |
-
 ## v1.2.0 — Native remote control
 
 Open Croisquessein from a MacBook or iPad while one Mac Studio keeps the queue, agents
@@ -83,6 +73,18 @@ connection, visible state and controls.
 | Model and effort policy | F-33; Apply configurable models, effort, expiring allowances and capability fallback. Keep repairs on default through completion. | F-33: 0/2 slices; open: S-108, S-111; acceptance: not-required |
 | Automatic attempt receipts | F-34; Capture incomplete and completed sessions automatically. Separate parent usage from worker totals and preserve observed identity. | F-34: 0/2 slices; open: S-109, S-110; acceptance: not-required |
 | Checkpoint continuation and failed approaches | F-35; Resume the unfinished stage with the same evidence and stop identical failed approaches. | F-35: 0/2 slices; open: S-115, S-116; acceptance: not-required |
+
+## Unversioned backlog
+
+Antigravity, Kiro and Cursor have no scheduled release or construction slices.
+The [provider notes](SPEC.md#provider-backlog) describe the intended integrations.
+Work from these accounts stops at `built` ([D-03](DECISIONS.md)).
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| Antigravity | F-16; Adapter and render target, with quota per model group. | F-16: not sliced; acceptance: not-required. |
+| Kiro | F-17; Adapter and render target, with monthly credits and copied steering. | F-17: not sliced; acceptance: not-required. |
+| Cursor | F-18; Adapter and render target, with estimated usage and a strict child-process limit. | F-18: not sliced; acceptance: not-required. |
 
 ## Deliberately not doing
 

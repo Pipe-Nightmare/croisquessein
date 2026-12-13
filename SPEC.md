@@ -31,8 +31,9 @@ at that skill's bar.
 ## Scope and principles
 
 Version 1 covers two accounts, Claude Code and Codex, driven only through their official
-CLIs. They are the two clients whose hooks can enforce a project's safety rules. Antigravity,
-Kiro and Cursor follow in version 1.1 ([D-02](DECISIONS.md)).
+CLIs. They are the two clients whose hooks can enforce a project's safety rules
+([D-02](docs/decisions/D-02.md)). The [unversioned backlog](ROADMAP.md#unversioned-backlog)
+supersedes the release timing in that decision for Antigravity, Kiro and Cursor.
 
 **In scope:** rendering a shared config to each CLI with canary verification; a usage ledger,
 session rules and reset-aware scheduling; a board with manual and unattended dispatch of one
@@ -85,7 +86,10 @@ version before relying on it.
 | Claude Code | `claude -p --output-format stream-json` | Statusline JSON `rate_limits` (five-hour, seven-day) |
 | Codex | `codex exec --json` | `payload.rate_limits` samples in `~/.codex/sessions/**/*.jsonl` |
 
-### Version 1.1
+### Provider backlog
+
+These integrations are unscheduled. The goal for each is a tier-1 item built on that
+account, then checked and landed through a Claude Code or Codex worker ([D-03](DECISIONS.md)).
 
 | Account | Headless entry point | Usage source |
 | --- | --- | --- |
@@ -141,9 +145,9 @@ the tool follows links and copied only where it does not.
 | --- | --- | --- | --- |
 | Claude Code | `~/.claude/CLAUDE.md` read in place; canary in a generated file it imports (`~/.claude/croisquessein-canary.md`, [D-14](DECISIONS.md)) | read in place | Reads `AGENTS.md` only when a folder has no `CLAUDE.md` |
 | Codex | `~/.codex/AGENTS.md`, generated | `~/.agents/skills/<name>`, linked ([D-13](DECISIONS.md)) | Still reads the deprecated `~/.codex/skills/` |
-| Antigravity (1.1) | `~/.gemini/config/AGENTS.md`, generated | `~/.gemini/config/skills/<name>`, linked | 24,000-byte cap per rule file; `GEMINI.md` overrides `AGENTS.md`, so write only one |
-| Kiro (1.1) | `~/.kiro/steering/AGENTS.md`, generated | copied | Linked steering files are reported not to load |
-| Cursor (1.1) | to confirm from the Cursor CLI docs | to confirm | Project rules: `AGENTS.md`, `.cursor/rules/` |
+| Antigravity (backlog) | `~/.gemini/config/AGENTS.md`, generated | `~/.gemini/config/skills/<name>`, linked | 24,000-byte cap per rule file; `GEMINI.md` overrides `AGENTS.md`, so write only one |
+| Kiro (backlog) | `~/.kiro/steering/AGENTS.md`, generated | copied | Linked steering files are reported not to load |
+| Cursor (backlog) | to confirm from the Cursor CLI docs | to confirm | Project rules: `AGENTS.md`, `.cursor/rules/` |
 
 Project rules committed in each repository are not rendered.
 
@@ -170,8 +174,9 @@ The ledger records each account's usage windows from the best data available and
 user's rules on top of the provider's limits. The out-of-quota error is the one signal every
 CLI shares, so it always overrides an estimate.
 
-**Windows tracked:** five-hour and weekly for Claude Code and Codex (Antigravity per model
-group in 1.1); monthly credits for Kiro and Cursor (1.1).
+**Windows tracked:** five-hour and weekly for Claude Code and Codex. The provider backlog
+calls for separate five-hour and weekly windows for each Antigravity model group and
+monthly credits for Kiro and Cursor.
 
 **Sources, in order of trust:** *inferred* (a limit error was seen; the window is full until
 the stated or estimated reset), *reported* (the CLI gave a percentage and reset time),
@@ -709,13 +714,11 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
    conditions, merge queue and pull request landings, held results, remote CI, replay, tiers, sizing, escalation, resume policy, reset-aware scheduling, inbox,
    notifications, morning summary, metrics, continuous improvement. Exit: an overnight run on one repository across both
    accounts finishes with every decision logged, every landing confirmed, nothing lost.
-5. **More providers (1.1)** — Antigravity, Kiro and Cursor adapters and render targets, their work
-   stopping at `built`. Exit: a tier-1 item built on each, then checked and landed through a Claude
-   or Codex worker.
-6. **Native remote control (1.2)** — open the Studio's queue, live sessions and recent
-   outcomes in the native Mac and iPad apps; control account pause and clean stop there.
-   Exit: both clients read one Studio run, recover after losing the link, and send a
-   scoped control the Studio applies while its local app is closed.
+
+**Phase 6 — Native remote control (1.2)** — open the Studio's queue, live sessions and recent
+outcomes in the native Mac and iPad apps; control account pause and clean stop there.
+Exit: both clients read one Studio run, recover after losing the link, and send a
+scoped control the Studio applies while its local app is closed.
 
 ## Open questions
 
@@ -724,7 +727,7 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
 - Phase 1: replace the reference setup's link script outright, or run beside it first?
 - Defaults for session length, reserve, snapshot interval, canary interval and runaway
   thresholds, to be tuned after phase 3.
-- Version 1.1: Antigravity's headless mode and output; skill support per tool; where the Cursor
+- Provider backlog: Antigravity's headless mode and output; skill support per tool; where the Cursor
   CLI reads global rules.
 
 ## Sources
