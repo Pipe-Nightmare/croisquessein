@@ -182,6 +182,11 @@ import Testing
         try await bench.seedPullRequest(item: "S-901", number: 12, worktree: prWT.record)
         try await bench.seedQueued(item: "S-902", worktree: mqWT.record)
 
+        for item in ["S-901", "S-902"] {
+            try await bench.store.recordSession(SessionRecord(
+                item: item, account: .codex, startedAt: bench.clock.now - 60, endedAt: bench.clock.now,
+                exit: .completed, worktree: "", tokens: TokenCounts(input: 500)))
+        }
         await bench.service.start()
         await bench.service.landingWatch()?.settled()
 
@@ -219,6 +224,7 @@ import Testing
         let finalSnapshot = try await bench.client.snapshot()
         #expect(finalSnapshot.queue.landing("S-901") == ItemLanding(item: "S-901", state: .confirmed))
         #expect(finalSnapshot.queue.landing("S-902") == ItemLanding(item: "S-902", state: .confirmed))
+        #expect(finalSnapshot.metrics.account(.codex)?.period(days: 7)?.figures.completedItems == 2)
 
         await bench.service.stop()
         await bench.store.close()

@@ -69,6 +69,11 @@ public final class MainWindowModel {
         return ServiceInboxActions(client: client) { [weak self] in await self?.reload() }
     }
 
+    var metricsActions: ServiceMetricsActions? {
+        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        return ServiceMetricsActions(client: client) { [weak self] in await self?.reload() }
+    }
+
     func answerCheckpoint(_ answer: RunCheckpoint.Answer) async {
         guard let actions = inboxActions,
               let run = snapshot.hostedRun?.run,
@@ -157,6 +162,7 @@ public struct MainWindow: View {
         .environment(\.boardActions, model?.workActions)
         .environment(\.sessionActions, model?.sessionActions)
         .environment(\.inboxActionHandler, model?.inboxActions?.handler)
+        .environment(\.metricsActions, model?.metricsActions)
         .sheet(item: presentedCheckpoint) { presented in
             switch presented.checkpoint.content {
             case .gate(let gate):

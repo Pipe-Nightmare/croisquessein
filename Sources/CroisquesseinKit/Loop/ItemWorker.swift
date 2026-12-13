@@ -40,6 +40,7 @@ public struct ItemWorker: Sendable {
     private let interval: Duration
     private let liveSessions: LiveSessions?
     private let watch: (@Sendable (RunawaySupervision) async -> Void)?
+    private let onSessionCaptured: (@Sendable () async -> Void)?
 
     /// `runner` and `home` run the lease status command (S-23) during supervision.
     /// `interval` is how often the monitor checks. `watch`, when given, is handed each supervision as
@@ -51,7 +52,8 @@ public struct ItemWorker: Sendable {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         interval: Duration = RunawayMonitor.checkInterval,
         liveSessions: LiveSessions? = nil,
-        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil
+        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil,
+        onSessionCaptured: (@Sendable () async -> Void)? = nil
     ) {
         self.dispatcher = dispatcher
         self.git = git
@@ -60,6 +62,7 @@ public struct ItemWorker: Sendable {
         self.interval = interval
         self.liveSessions = liveSessions
         self.watch = watch
+        self.onSessionCaptured = onSessionCaptured
     }
 
     private var store: Store { dispatcher.store }
@@ -142,6 +145,7 @@ public struct ItemWorker: Sendable {
                 try await logRun(
                     .park, id: item.id, repository: item.repository, row: item, account: nil,
                     reason: "stopped by the \(stop.rule) rule on \(current.provider.displayName): \(stop.detail)")
+                await onSessionCaptured?()
                 break
             }
             if let limit = LimitError(provider: current.provider, at: clock.now, exit: record.exit, events: outcome.events) {
@@ -177,6 +181,7 @@ public struct ItemWorker: Sendable {
                     }
                     adapter = next
                     worked.accounts.append(to)
+                    await onSessionCaptured?()
                     continue
                 }
                 if decision.kind == .park { await liveSessions?.park(id: liveID, record: record) }
@@ -187,6 +192,7 @@ public struct ItemWorker: Sendable {
                 try await logRun(
                     decision.kind == .park ? .park : .wait, id: item.id, repository: item.repository, row: item,
                     account: nil, reason: String(decision.description.dropFirst("\(item.id): ".count)))
+                await onSessionCaptured?()
                 break
             }
             let queueLocations = try await store.mergeQueueSettings().locations(home: home)
@@ -213,6 +219,7 @@ public struct ItemWorker: Sendable {
             worked.action = actions.first
             worked.step = actions.first?.step.rawValue ?? ""
             worked.reason = actions.first?.reason ?? ""
+            await onSessionCaptured?()
             break
         }
         return worked

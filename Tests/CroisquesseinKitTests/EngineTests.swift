@@ -89,6 +89,7 @@ import Testing
         let sessions = try await bench.store.sessions(item: "S-902")
         let session = try #require(sessions.first)
         #expect(sessions.count == 1)
+        #expect(try await bench.store.friction().contains { $0.item == "S-902" })
         #expect(session.session == "0199a213-81c0-7800-8aa1-fixture00001")
         #expect(session.exit == .completed)
         #expect(session.receipt?.contains("Outcome: built") == true)

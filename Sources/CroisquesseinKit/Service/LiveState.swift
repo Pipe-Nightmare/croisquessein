@@ -22,16 +22,12 @@ public actor LiveState {
     /// The snapshot's properties filled by the live service.
     public static let filled: Set<String> = [
         "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
-        "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys",
+        "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys", "metrics", "improvements",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
-    /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
-    /// empties it.
-    public static let unconnected: [String: String] = [
-        "metrics": "S-91",
-        "improvements": "S-91",
-    ]
+    /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed.
+    public static let unconnected: [String: String] = [:]
 
     nonisolated let sessions: LiveSessions
     private let runner: any ProcessRunner
@@ -250,7 +246,8 @@ public actor LiveState {
     /// command, or on a usage source.
     public func snapshot(
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
-        rules: AccountRulesState = AccountRulesState(), runCheckpoint: RunCheckpoint? = nil,
+        rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
+        improvements: ImprovementState? = nil, runCheckpoint: RunCheckpoint? = nil,
         inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil,
         landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil
     ) async -> CroisquesseinSnapshot {
@@ -262,8 +259,8 @@ public actor LiveState {
         let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
-            sessions: sessions, decisions: decisions, rules: rules, runCheckpoint: runCheckpoint, inbox: inbox,
-            runControl: hostedRun?.control, journeys: journeys, hostedRun: hostedRun)
+            sessions: sessions, decisions: decisions, rules: rules, metrics: metrics, runCheckpoint: runCheckpoint,
+            inbox: inbox, runControl: hostedRun?.control, journeys: journeys, improvements: improvements, hostedRun: hostedRun)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on
