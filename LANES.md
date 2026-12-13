@@ -1,12 +1,9 @@
 # Croisquessein — Construction lanes
 
-[Lane records](docs/lanes/) define ownership alongside the shared rules below. Readiness lists here record the state at the layout change. For current work, read the live slice and issue records.
-
-The ninety-seven v1.0.0 slices in [SLICES.md](SLICES.md), S-01 to S-97, and the open issues in [ISSUES.md](ISSUES.md),
-arranged into fourteen lanes. Every one of the twenty-one v1.0.0 features has its complete slice set in
-[ROADMAP-LINKS.md](ROADMAP-LINKS.md); features close as soon as their slices land ([D-34](DECISIONS.md)). Lanes assign ownership; they add
-no scope and never let an item skip its `Depends on`. The eight v1.2.0 slices are assigned below
-under [Native remote control](#native-remote-control).
+**Start with two independent changes.** [B-06 — clear stale waits on landed cards](docs/issues/B-06.md)
+belongs to INTERFACE. [S-98 — connect the Mac to the Studio](docs/slices/v1.2.0/S-98.md)
+belongs to REMOTE-HOST. The Board fix can run beside the connection work. Hand off the
+Board before the Mac client changes it. If either item has landed, follow its route below.
 
 ## Concurrency
 
@@ -14,125 +11,143 @@ under [Native remote control](#native-remote-control).
 lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
-side_by_side: all          # any set of lanes may run at once
+side_by_side: all          # disjoint changes may run together
 hub_contact: allowed       # overlapping additions have one landing owner at a time
-within_lane_order: P1 and P2 issues by ID, then critical-path overrides below (LOOP takes S-48 right after S-42, then S-82; DISPATCH takes S-80 as soon as it is ready), then the lowest-numbered slice whose dependencies have landed, then P3 issues by ID
-never_together: two items that drive the real pointer or a real CLI (none in v1.0.0)
+within_lane_order: eligible P1 then P2 issues by ID, then eligible slices of the selected version by ID, then P3 issues by ID
+never_together: two items driving the real pointer or a real CLI, or two owners changing the same behaviour
 ```
 
-Any two lanes may run side by side because their pending items meet only in [hub files](#hub-files) or in the
-[cross-lane files](#cross-lane-files) below, where the later slice depends on the earlier one and so can never be in
-flight beside it. A lane with nothing eligible waits; it never borrows an item from another lane without that lane's
-owner agreeing in the item's issue. A lane is split only where the briefs' **Owns** stay disjoint in that way and the
-dependency graph lets the parts run at once.
-
-## Ready now
-
-A slice is ready when everything in its `Depends on` has landed. An open issue is ready unless its row says otherwise.
-This section, the notes under it and the lane rows below record what has landed. A slice or issue pull request leaves
-them alone, since every one would edit the same lines; a separate docs pull request brings them up to date after
-landings. Readiness always comes from SLICES.md and ISSUES.md, so a stale line here never holds anything back.
-
-| Item | Lane | State | Needs |
-|---|---|---|---|
-| S-77 — The window shows the agent's live queue | FOUNDATION | ready; first on [the way to a usable app](#the-way-to-a-usable-app) | Swift concurrency; XPC; a little SwiftUI |
-| S-82 — The run loop watches every session it starts | LOOP | ready; after S-48, before S-43 | Swift; careful state handling; testing with a manual clock |
-| S-57 — Account rules are set from the card | ACCOUNTS | ready | SwiftUI; each slice ends in its capture pairs |
-| S-75 — Every decision records the inputs it was made from | DISPATCH | ready | Swift; careful state handling |
-| S-48 — Tiers decide eligibility and failures escalate | LOOP | ready | Swift; careful state handling; testing with a manual clock |
-| S-43 — An unattended run stops for the right reason | LOOP | ready | Swift; careful state handling; testing with a manual clock |
-| S-44 — The up-front gate and milestone digests | LOOP | ready | Swift; careful state handling; testing with a manual clock |
-| S-46 — Two workers side by side only when they cannot collide | LOOP | ready | Swift; careful state handling; testing with a manual clock |
-| B-02 — An unattended run's outcomes, hand-offs and stops are not in the decision log | LOOP | waits on S-75 | Swift; careful state handling |
-| S-73 — A result that only records tracker state is held | IMPROVE | ready | Swift; careful state handling |
-
-**Next to open.** S-27 landed on 2026-12-10, opening S-28 (LEDGER) and S-33 (ACCOUNTS); S-29 also waits on S-21. S-28
-landed on 2026-12-10, opening S-30 (LEDGER); S-57 also waits on S-24 and S-33. S-30 landed on 2026-12-10; it opens
-nothing yet, since S-37 also waits on S-34, S-39 on S-33 and S-50 on S-22. S-33 landed on 2026-12-11, opening S-34
-(DISPATCH), S-39 (INTERFACE) and S-71 (ACCOUNTS); S-38 also waits on S-22 and S-35, and S-57 on S-24. S-14 and
-S-20 landed on 2026-12-10, opening S-15 (INTERFACE) and S-21 (AGENTS). S-15 landed on 2026-12-11; it opens nothing
-yet, since S-56 also waits on S-55. S-18 landed on 2026-12-10; it opens nothing alone: S-22 and S-23 also wait on
-S-21, and S-35 on S-34. S-25 landed on 2026-12-10 and opens nothing. S-69 landed on 2026-12-10; S-70 also waits on
-S-37 and S-67. S-06 landed on 2026-12-10; S-58 (DESIGN) waits on S-47. S-21 landed on 2026-12-11, opening S-22
-(AGENTS), S-23 (SAFETY), S-29 (LEDGER) and S-41 (LOOP); S-61 also waits on S-34 and S-60. S-71 landed on
-2026-12-11 and opens nothing. S-22 landed on 2026-12-11, opening S-50 (LOOP); S-38 also waits on S-35, and S-42
-on S-37 and S-41. S-29 landed on 2026-12-11; it opens nothing yet, since S-49 also waits on S-48 and S-54 on
-S-53. S-39 landed on 2026-12-11; it opens nothing yet, since S-45 also waits on S-44. S-34 landed on 2026-12-11,
-opening S-35 and S-36 (INTERFACE) and S-37 (DISPATCH); S-61 also waits on S-60, and S-73 on S-41.
-S-41 landed on 2026-12-11, opening S-47 (INTERFACE) and S-73 (IMPROVE); S-42 still waits on S-37, and S-51 on
-S-23, S-44 and S-50. S-37 landed on 2026-12-11, opening S-42 (LOOP) and S-75 (DISPATCH); S-48 also waits on S-42,
-and S-70 on S-67. S-50 landed on 2026-12-11; it opens nothing yet, since S-51 also waits on S-23 and S-44.
-S-35 landed on 2026-12-11, opening S-38 (ACCOUNTS).
-S-23 landed on 2026-12-11, opening S-24 (SAFETY); S-51 also waits on S-44, S-55 on S-48, and S-60 on S-48 and
-S-55.
-S-42 landed on 2026-12-11, opening S-43, S-44, S-46 and S-48 (LOOP); S-76 also waits on S-48 and S-75, and B-02
-on S-75.
-S-36 landed on 2026-12-11; it opens nothing yet, since S-53 also waits on S-51.
-S-47 landed on 2026-12-11, opening S-58 (DESIGN).
-S-38 landed on 2026-12-11 and opens nothing.
-S-24 landed on 2026-12-11, opening S-57 (ACCOUNTS).
-S-58 landed on 2026-12-11 and opens nothing.
-S-77 to S-93 were added on 2026-12-11. S-77 and S-82 are ready at once; S-77 opens S-78 and S-79 (FOUNDATION), S-80
-(DISPATCH) and S-81 (SAFETY), and S-83 (FOUNDATION) waits on all five and S-82.
-S-94 to S-97 were added on 2026-12-11 for Greg's merge-queue ruling ([D-55](DECISIONS.md)). None is ready: S-94 (LOOP)
-waits on lockkeeper S-12, whose fixtures it copies, and opens S-95 and S-97 (LOOP; [D-56](DECISIONS.md) ruled
-A) and S-96 (INTERFACE); S-92 now also waits on S-94. The queue tool reads `lockkeeper S-12` as this
-repository's landed S-12, so it will list S-94 as ready before it is: check Lockkeeper's SLICES.md first.
-
-### The way to a usable app
-
-The built app cannot start an item until S-83 lands. Its shortest path, taken ahead of other work in each lane:
-
-1. S-77 (FOUNDATION), and beside it S-82 (LOOP, as soon as S-48 is out of `RunLoop.swift`).
-2. S-78 then S-79 (FOUNDATION); beside them S-80 (DISPATCH) and S-81 (SAFETY).
-3. S-83 (FOUNDATION): an item dropped or dispatched in the running app starts a real session.
-4. S-84 (FOUNDATION): that session shows in the window and can be stopped. Then S-85 and S-86 (AGENTS).
-
-Unattended runs in the agent follow at S-87, once LOOP's S-43 and S-44 and INTERFACE's S-45 have landed.
-
-**Rulings.** None owed: [D-56](DECISIONS.md) and [D-57](DECISIONS.md) were ruled A on 2026-12-11.
+1. Read [slice records](SLICES.md) for lane, dependencies and landing, and
+   [issue records](ISSUES.md) for lane, priority and waits. Skip struck rows.
+   Check the selected version and all prerequisites against current master.
+   The first open cut is [native remote control](#native-remote-control).
+   [Worker tiers](#worker-tiers-and-two-stage-dispatch) come next when selected.
+   A free lane never advances the milestone. Providers in the
+   [unversioned backlog](ROADMAP.md#unversioned-backlog) have no turn here.
+2. Before each claim, check open issues, pull requests, branches and worktrees.
+   Compare **Owns**, tests, fixtures, resources and any file moves against live changes,
+   including work in another version. One branch per item and one worker per lane.
+   Confirm the claim as in [Contributing](CONTRIBUTING.md). Leave occupied items
+   with their owner. Agree any transfer in the item's issue.
+3. Run disjoint changes together. Arrows below mean the earlier change lands first.
+   Take a shared file only after its previous owner lands and you refresh. The only
+   exception is a small [hub addition](#hub-files). A newly discovered overlap
+   waits for that file, while independent lanes continue.
 
 ## Assignment
 
-| Lane | Pending | Landed | Responsibility | Skills a contributor needs |
-|---|---|---|---|---|
-| [FOUNDATION](docs/lanes/FOUNDATION.md) | — | — | — | — |
-| [DESIGN](docs/lanes/DESIGN.md) | — | — | — | — |
-| [INTERFACE](docs/lanes/INTERFACE.md) | — | — | — | — |
-| [ACCOUNTS](docs/lanes/ACCOUNTS.md) | — | — | — | — |
-| [CONFIG](docs/lanes/CONFIG.md) | — | — | — | — |
-| [AGENTS](docs/lanes/AGENTS.md) | — | — | — | — |
-| [SAFETY](docs/lanes/SAFETY.md) | — | — | — | — |
-| [LEDGER](docs/lanes/LEDGER.md) | — | — | — | — |
-| [DISPATCH](docs/lanes/DISPATCH.md) | — | — | — | — |
-| [LOOP](docs/lanes/LOOP.md) | — | — | — | — |
-| [REPORTING](docs/lanes/REPORTING.md) | — | — | — | — |
-| [METRICS](docs/lanes/METRICS.md) | — | — | — | — |
-| [IMPROVE](docs/lanes/IMPROVE.md) | — | — | — | — |
-| [FORGE](docs/lanes/FORGE.md) | — | — | — | — |
+The routes link to the [lane records](docs/lanes/) for responsibilities. Their
+Pending and Landed columns are historical snapshots. Item records alone determine
+what remains. Keep completed assignments in place.
 
-Landed slices keep the lane their row recorded. Each item is built in its own branch.
+[DESIGN](docs/lanes/DESIGN.md) welcomes contributors without Swift experience.
+Designers can also pair with Swift contributors in INTERFACE or ACCOUNTS on
+palette roles and light and dark captures.
 
 ### Issues
 
-An issue takes the lane that holds the paths it fixes, under [Exclusive paths](#exclusive-paths), and its evidence
-cell in ISSUES.md starts `Lane <NAME>.`
+Start each issue's evidence with `Lane <NAME>.` using the [path owner](#exclusive-paths).
+Close it in its own record. [B-04](docs/issues/B-04.md) and [B-05](docs/issues/B-05.md)
+are closed LOOP fixture fixes.
 
-| Issue | Lane | Paths it fixes |
+For **B-06**, INTERFACE takes `BoardViewModel.swift`, `ItemCard.swift` and
+`BoardViewModelTests.swift` as needed. Check confirmed and unconfirmed waits in both
+appearances. Keep queue eligibility unchanged ([D-17](docs/decisions/D-17.md)).
+Give the fix first use of shared Board files before S-99, the S-100 portable move
+and S-101 outcomes. Carry its tests through the move. If a client already holds
+the files, let that owner finish first and apply the fix at the current paths.
+This handoff also covers S-112, S-117 and S-119 if working across cuts.
+
+## Native remote control
+
+[v1.2.0 records](docs/slices/v1.2.0/) · [Connection and actions](SPEC.md#native-remote-control)
+
+| Handoff | Owner | Work |
 |---|---|---|
-| B-02 | LOOP | `Sources/CroisquesseinKit/Loop/RunLoop.swift`; `Dispatch/DecisionLog.swift` (DISPATCH's, taken once S-75 has landed) |
+| S-98 | [REMOTE-HOST](docs/lanes/REMOTE-HOST.md) | Connect and authenticate. Settle the protocol, entry points and package layout. |
+| S-98 → S-99 | [REMOTE-MAC](docs/lanes/REMOTE-MAC.md) | Show the queue in the Mac window. Take the Board after the [issue handoff](#issues). |
+| S-99 → S-100 | [REMOTE-IPAD](docs/lanes/REMOTE-IPAD.md) | Move shared Board presentation and resources once. Own the package, project, iPad scheme and simulator check. |
+| S-100 → S-101 | [REMOTE-BOARD](docs/lanes/REMOTE-BOARD.md) | Add recent outcomes to the Board projection, presentation and their suites. |
+| S-100 → S-102 | [REMOTE-SESSIONS](docs/lanes/REMOTE-SESSIONS.md) | Share the Sessions projection, rows and tests. Keep Finder actions on Mac. |
+| S-100 → S-103 | [REMOTE-ACCOUNTS](docs/lanes/REMOTE-ACCOUNTS.md) | Share the Accounts projection, cards and tests. |
+| S-103 → S-104 | REMOTE-HOST | Take Accounts wiring and tests for pause and resume. Establish action receipts. |
+| S-101 + S-102 + S-104 → S-105 | REMOTE-HOST | Take Sessions wiring and tests for clean stop. Extend the action suite and run the walkthrough. |
 
-### For design contributors
+**Parallel work.** S-101, S-102 and S-103 have separate wire types, host projections,
+views, resources and tests. S-104 can start as soon as Accounts lands while Board or
+Sessions finishes. REMOTE-HOST owns common protocol behaviour. REMOTE-MAC and
+REMOTE-IPAD own their respective shells. Only registrations in those files can overlap.
 
-The DESIGN lane is open to people who do not write Swift. S-06 was Markdown and HTML with a designed banner image.
-S-58 ran the capture command once the board's landing existed and swapped the README's picture. INTERFACE and ACCOUNTS
-slices also welcome designers who pair with a Swift contributor: the captures, the palette roles and the capture pairs
-are the heart of each one.
+- **Device evidence.** CI runs without personal credentials or a live private route.
+  Use a dedicated fixture store and client identities for the remote walkthrough.
+  Use the normal device lease for the physical iPad and keep one owner for the test
+  Studio agent. Record MacBook and iPad observations separately from simulator and
+  CI results. The Studio's local app window can stay closed.
+
+## Worker tiers and two-stage dispatch
+
+Use the existing lanes for [v1.3.0](SLICES.md#v130--worker-tiers-and-two-stage-dispatch).
+The item records own dependencies. This is the ownership and handoff plan.
+
+| Lane | Order within this work | Responsibility |
+| --- | --- | --- |
+| [DISPATCH](docs/lanes/DISPATCH.md) | S-106 → S-107 → S-111 | Queue contract, preparation and actual launch guard |
+| [AGENTS](docs/lanes/AGENTS.md) | S-109 → S-110 → S-117 | Session receipts, usage parsing and read-only scout |
+| [ACCOUNTS](docs/lanes/ACCOUNTS.md) | S-108 | Policy preview, capabilities and replay |
+| [LOOP](docs/lanes/LOOP.md) | S-113 → S-114 → S-115 → S-116 | Gate evidence, planned stages and continuation |
+| [INTERFACE](docs/lanes/INTERFACE.md) | S-112 → S-118 → S-119 | Shared badges, local actions and journey |
+| [METRICS](docs/lanes/METRICS.md) | S-120 → S-121 → S-122 | Item cohorts, costs and live comparisons |
+| [FOUNDATION](docs/lanes/FOUNDATION.md) | S-123 | Service integration proof |
+
+1. Start **S-106 and S-109** together when this cut is selected. S-106 fixes the queue
+   field names for S-107 and S-108, which can proceed separately. S-109 fixes receipt
+   identity for S-110. If S-110 reaches `docs/ADAPTERS.md` first, keep the usage
+   examples separate from S-106's Work source changes and coordinate integration.
+2. **S-111** takes Dispatcher from S-107, policy from S-108 and adapters, recovery
+   and the attempt store after S-110. Pass ItemWorker and recovery to S-113.
+3. Run **S-113 → S-114 → S-115 → S-116** beside **S-112 → S-117**.
+   S-112 also needs S-101 and S-105. Follow the moved Board and Sessions files
+   and suites. S-117 takes ItemCard and the Board tests only after S-112 lands.
+   It owns Dispatcher and the inspector while S-114 takes BriefWriter and ItemWorker.
+4. **S-118** takes Dispatcher and local Board actions after S-117 and S-114.
+   **S-119** needs S-118 and S-115 for the journey and takes the Board and Sessions
+   tests back. Keep worker overrides local even in shared views.
+5. **S-120 → S-121** can run beside remaining view work after S-116 and the earlier
+   live metrics work. **S-122** takes LiveState after S-119 and S-121.
+   **S-123** follows S-122 and S-93. Use a separate service label, scratch store
+   and fake repository per demonstration.
+
+## Hub files
+
+FOUNDATION coordinates shared infrastructure. Keep behaviour with the named path
+owner. A hub addition registers one view, command, setting, service request, snapshot
+property, migration, scenario or adapter section. Agree larger changes with the owner
+and serialize them. This applies equally to the remote protocol and navigation.
+
+- Two slices in flight may both add to one hub file. **Whichever is ready lands first**, whatever its ID. One
+  integration owner at a time coordinates overlapping additions from the refresh against current `master`
+  through required checks and merge. The next owner refreshes from the landed `master`, keeps both additions,
+  and runs the required checks before merging. Disjoint implementation and checks continue in parallel, and
+  changes confirmed free of conflicts can land independently.
+- **Migrations are numbered when the slice lands, not when it starts.** A slice names its migration `M00x…` while in
+  flight and takes the next free number in `Schema.swift` as it rebases onto the current `master`, so two slices never
+  both claim the same version.
 
 ## Exclusive paths
 
-All paths are proposed until the slice that creates them lands. A slice's **Owns** in SLICES.md is the authority for
-what it touches; this table says which lane holds each area between slices.
+The v1.0.0 table below gives standing ownership between items. Unlisted paths,
+including planning documents, default to FOUNDATION. Each brief's **Owns** gives
+its temporary exceptions. Name borrowed files in the pull request and return them
+at landing. The remote and worker routes above apply to moved files and tests too.
+
+### The way to a usable app
+
+All 97 [v1.0.0 slices](docs/slices/v1.0.0/) landed. S-77 through S-82 connected
+the prerequisites for S-83 to launch work. S-84 exposed running sessions and
+S-93 proved the service end to end. Keep the original assignments for reference.
+
+<details>
+<summary>Standing path owners and v1.0.0 integration history</summary>
 
 | Owner | Paths |
 |---|---|
@@ -140,25 +155,20 @@ what it touches; this table says which lane holds each area between slices.
 | DESIGN | `docs/brand/**`; `docs/images/**`; `README.md`; `test/check_brand.py`; `App/Croisquessein/Assets.xcassets/**` |
 | INTERFACE | `Sources/CroisquesseinUI/Capture/**`, `Design/**`, `MainWindow.swift`, `Navigation.swift`, `Config/**`, `Board/**` (except DISPATCH's `BoardDragDrop.swift` and `BoardActions.swift`), `Sessions/**`, `DecisionLog/**`, `RunControl/**`, `Inbox/**`, `Metrics/**`; their `Resources/<Area>.xcstrings`; `Sources/croisquessein-dev/CaptureCommand.swift`; `Sources/CroisquesseinKit/Snapshot/CroisquesseinSnapshot.swift`, `SessionsState.swift`, `InboxState.swift`, `JourneyState.swift`; `Sources/CroisquesseinKit/Inbox/**` (except REPORTING's `InboxActions.swift`); `Sources/CroisquesseinKit/Loop/RunScheduler.swift`; `Tests/Fixtures/state/**` and `Tests/CroisquesseinUITests/**` (except ACCOUNTS' files); `docs/DESIGN.md` |
 | ACCOUNTS | `Sources/CroisquesseinUI/Accounts/**` (except DISPATCH's `AccountDropTarget.swift`), `Resources/Accounts.xcstrings`; `Tests/Fixtures/state/accounts-*.json`, `handoff-*.json`; `Tests/CroisquesseinUITests/AccountsViewModelTests.swift`, `AccountActionsTests.swift`, `HandoffTravelTests.swift`; `Sources/CroisquesseinUI/Service/ServiceAccountActions.swift` |
-| CONFIG | `Sources/CroisquesseinKit/Config/**`, `Snapshot/ConfigState.swift`; `Sources/croisquessein-dev/RenderCommand.swift`; `Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift`; `Tests/Fixtures/source*/**` |
+| [CONFIG](docs/lanes/CONFIG.md) | `Sources/CroisquesseinKit/Config/**`, `Snapshot/ConfigState.swift`; `Sources/croisquessein-dev/RenderCommand.swift`; `Sources/CroisquesseinTestSupport/FakeFileEvents.swift`, `TempRepo.swift`; `Sources/CroisquesseinUI/Settings/ConfigSettingsSection.swift`; `Tests/Fixtures/source*/**` |
 | AGENTS | `Sources/CroisquesseinKit/Adapters/**` (except FOUNDATION's `CLILocator.swift`, LEDGER's usage sources, REPORTING's `DecisionToolAdapter.swift` and SAFETY's adapters), `Sessions/**`, `Scenario/**`, `Git/**`, `Worktrees/**`, `Handoff/**` (except LOOP's `ResumePolicy.swift`), `Runs/**`; `Sources/croisquessein-dev/RunCommand.swift`; `Sources/CroisquesseinUI/Settings/WorktreeSettingsSection.swift`, `RunSettingsSection.swift`; `Tests/Fixtures/streams/**`, `scenarios/**`; `Sources/CroisquesseinKit/Service/Recovery.swift` |
-| SAFETY | `Sources/CroisquesseinKit/Safety/**`, `Adapters/CleanStop.swift`, `VerificationAdapter.swift`, `EnvironmentPolicy.swift`, `LeaseStatusAdapter.swift`, `Process/ProcessTree.swift`; `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and S-18's verification-stop section; `Tests/Fixtures/leases/**`, `bin/verify-stop`, `bin/lease-status`; `Sources/CroisquesseinUI/Settings/RunawaySettingsSection.swift`, `Resources/RunawaySettings.xcstrings` |
-| LEDGER | `Sources/CroisquesseinKit/Ledger/**`, `Snapshot/LedgerState.swift`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`; `Tests/Fixtures/usage/**` |
+| [SAFETY](docs/lanes/SAFETY.md) | `Sources/CroisquesseinKit/Safety/**`, `Adapters/CleanStop.swift`, `VerificationAdapter.swift`, `EnvironmentPolicy.swift`, `LeaseStatusAdapter.swift`, `Process/ProcessTree.swift`; `Sources/CroisquesseinUI/Settings/EnvironmentSettingsSection.swift` and S-18's verification-stop section; `Tests/Fixtures/leases/**`, `bin/verify-stop`, `bin/lease-status`; `Sources/CroisquesseinUI/Settings/RunawaySettingsSection.swift`, `Resources/RunawaySettings.xcstrings` |
+| [LEDGER](docs/lanes/LEDGER.md) | `Sources/CroisquesseinKit/Ledger/**`, `Snapshot/LedgerState.swift`, `Adapters/ClaudeUsageSource.swift`, `CodexUsageSource.swift`; `Sources/CroisquesseinUI/Settings/AccountRulesSettingsSection.swift`; `Tests/Fixtures/usage/**` |
 | DISPATCH | `Sources/CroisquesseinKit/Dispatch/**` (except FORGE's `RemoteCIHold.swift`), `WorkSource/**`, `Snapshot/QueueState.swift`; `Sources/CroisquesseinUI/Board/BoardDragDrop.swift`, `Board/BoardActions.swift`, `Accounts/AccountDropTarget.swift`; `Sources/CroisquesseinUI/Settings/AccountOrderSection.swift`, `WorkSourceSettingsSection.swift`, `PromptSettingsSection.swift`; `Sources/croisquessein-dev/ReplayCommand.swift`; `Tests/Fixtures/queues/**`, `replay/**`, `bin/queue`, `bin/decisions`; `Sources/CroisquesseinUI/Settings/CheckoutSettingsSection.swift`, `Resources/CheckoutSettings.xcstrings` |
 | LOOP | `Sources/CroisquesseinKit/Loop/**` (except IMPROVE's `HeldResults.swift` and `HeldBatch.swift`, and INTERFACE's `RunScheduler.swift`), `Handoff/ResumePolicy.swift`; `Sources/CroisquesseinUI/Gate/**`, `Resources/Gate.xcstrings`; `Tests/Fixtures/receipts/**`; `Tests/Fixtures/lockkeeper/**` |
-| REPORTING | `Sources/CroisquesseinKit/Notify/**`, `Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `Sources/CroisquesseinUI/Notify/**`, `Resources/Notify.xcstrings`, `Settings/DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/bin/decision-resolve`; `Sources/CroisquesseinKit/Service/NotificationHost.swift` |
+| [REPORTING](docs/lanes/REPORTING.md) | `Sources/CroisquesseinKit/Notify/**`, `Inbox/InboxActions.swift`, `Adapters/DecisionToolAdapter.swift`; `Sources/CroisquesseinUI/Notify/**`, `Resources/Notify.xcstrings`, `Settings/DecisionToolSettingsSection.swift`, `NotificationSettingsSection.swift`; `Sources/CroisquesseinTestSupport/FakeNotifier.swift`; `Tests/Fixtures/bin/decision-resolve`; `Sources/CroisquesseinKit/Service/NotificationHost.swift` |
 | METRICS | `Sources/CroisquesseinKit/Metrics/**`, `Snapshot/MetricsState.swift`; `Tests/Fixtures/metrics/**`; `Sources/CroisquesseinKit/Service/ImprovementHost.swift`; `Sources/CroisquesseinUI/Service/ServiceMetricsActions.swift` |
-| IMPROVE | `Sources/CroisquesseinKit/Improve/**`, `Snapshot/ImprovementState.swift`, `Forge/PullRequestAdapter.swift`, `Forge/PullRequestFollower.swift`, `Loop/HeldResults.swift`, `Loop/HeldBatch.swift`; `Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift`, `PullRequestSettingsSection.swift`, `HeldSettingsSection.swift`, `Resources/ImprovementSettings.xcstrings`, `PullRequestSettings.xcstrings`, `HeldSettings.xcstrings`; `Tests/Fixtures/improve/**`, `forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`, `bin/file-improvement`, `bin/pr-status` |
-| FORGE | `Sources/CroisquesseinKit/Forge/**` (except IMPROVE's two pull request files), `Snapshot/RemoteCIState.swift`, `Dispatch/RemoteCIHold.swift`; `Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`; `Tests/Fixtures/forge/**` (except IMPROVE's four), `bin/pr-update`, `bin/ci-queue`; `Sources/CroisquesseinKit/Service/LandingWatch.swift` |
-
-Any path not listed defaults to FOUNDATION, including planning documents. A slice that must change a file another lane
-holds (its **Owns** says so) takes it only when no slice of the holding lane that touches the same file is in flight,
-and says so in its pull request.
+| [IMPROVE](docs/lanes/IMPROVE.md) | `Sources/CroisquesseinKit/Improve/**`, `Snapshot/ImprovementState.swift`, `Forge/PullRequestAdapter.swift`, `Forge/PullRequestFollower.swift`, `Loop/HeldResults.swift`, `Loop/HeldBatch.swift`; `Sources/CroisquesseinUI/Settings/ImprovementSettingsSection.swift`, `PullRequestSettingsSection.swift`, `HeldSettingsSection.swift`, `Resources/ImprovementSettings.xcstrings`, `PullRequestSettings.xcstrings`, `HeldSettings.xcstrings`; `Tests/Fixtures/improve/**`, `forge/merged.json`, `closed.json`, `check-failed.json`, `no-auto-merge.json`, `bin/file-improvement`, `bin/pr-status` |
+| [FORGE](docs/lanes/FORGE.md) | `Sources/CroisquesseinKit/Forge/**` (except IMPROVE's two pull request files), `Snapshot/RemoteCIState.swift`, `Dispatch/RemoteCIHold.swift`; `Sources/CroisquesseinUI/Settings/RemoteCISettingsSection.swift`, `Resources/RemoteCISettings.xcstrings`; `Tests/Fixtures/forge/**` (except IMPROVE's four), `bin/pr-update`, `bin/ci-queue`; `Sources/CroisquesseinKit/Service/LandingWatch.swift` |
 
 ### Cross-lane files
 
-Pending slices in different lanes touch these files, and in every case the later slice depends, directly or through
-other slices, on each earlier one, so the two are never in flight together. Take them in the order shown.
+These are completed transfers. Use the routes above for subsequent work.
 
 | File | In order |
 |---|---|
@@ -180,23 +190,12 @@ other slices, on each earlier one, so the two are never in flight together. Take
 | `RunControl/RunControlModel.swift`, `RunControlTests.swift` | S-45 (INTERFACE), then S-87 (FOUNDATION) |
 | `Sources/CroisquesseinUI/Service/ServiceInboxActions.swift` | S-88 (FOUNDATION), then S-91 (METRICS) |
 
-## Hub files
+### Original hub registrations
 
-These take small additions from many slices: a line registering a view, a migration, a settings section, a snapshot
-property, a subcommand or an adapter's section. Rules:
+These examples cover v1.0.0 only. S-98 and S-100 extend the package and project
+as described in the remote route.
 
-- An addition is the smallest change that registers the new thing; anything larger is a change to the hub's owner's
-  code and needs that lane's agreement.
-- Two slices in flight may both add to one hub file. **Whichever is ready lands first**, whatever its ID. One
-  integration owner at a time coordinates overlapping additions from the refresh against current `master`
-  through required checks and merge. The next owner refreshes from the landed `master`, keeps both additions,
-  and runs the required checks before merging. Disjoint implementation and checks continue in parallel, and
-  changes confirmed free of conflicts can land independently.
-- **Migrations are numbered when the slice lands, not when it starts.** A slice names its migration `M00x…` while in
-  flight and takes the next free number in `Schema.swift` as it rebases onto the current `master`, so two slices never
-  both claim the same version.
-
-| Hub file | Created by | Then added to by, in this order |
+| Hub file | Created by | Original contributors |
 |---|---|---|
 | `test/run.sh` | S-01 (the build) | S-02 (brand check), S-07 (bundle check after the build) |
 | `test/check_brand.py` | S-02 | S-06, S-07, S-58 |
@@ -221,95 +220,4 @@ property, a subcommand or an adapter's section. Rules:
 Files shared inside one lane (for example `RunLoop.swift` across S-42, S-43, S-44, S-46, S-48 and S-50 in LOOP, or
 `AccountsView.swift` across S-33, S-38 and S-71 in ACCOUNTS) are serial by the lane's one-runner rule.
 
-## Side by side
-
-The expected shape of the rest of the build if each item takes one session, not a promise. Lanes in one step run
-side by side; each lane takes its items in its own order as their dependencies land.
-
-1. S-06 (DESIGN), S-14 then H-01 (CONFIG), S-18 then S-25 (SAFETY), S-27 (LEDGER).
-2. S-15 (INTERFACE), S-21 (AGENTS), S-28 (LEDGER), S-33 (ACCOUNTS).
-3. S-22 (AGENTS), S-23 then S-24 (SAFETY), S-29 then S-30 (LEDGER), S-34 (DISPATCH), S-41 (LOOP), S-71 (ACCOUNTS).
-4. S-35 then S-36 (INTERFACE), S-37 (DISPATCH), S-38 (ACCOUNTS), S-50 (LOOP), S-73 (IMPROVE).
-5. S-39 (INTERFACE), S-42 (LOOP), S-57 (ACCOUNTS), S-75 (DISPATCH).
-6. LOOP takes S-48 right after S-42 (unblocking METRICS and IMPROVE), then S-43, S-44 and S-46 in turn; beside it
-   METRICS takes S-55, INTERFACE takes S-47 then S-45, DESIGN takes S-58, and IMPROVE takes S-74.
-7. S-49 then S-76 (DISPATCH), S-51 (INTERFACE), then S-52 to S-54 in turn (REPORTING) and S-67 (IMPROVE).
-8. S-68 then S-70 (FORGE); S-56 (INTERFACE) once S-55 lands.
-9. Connecting the app runs beside steps 5 to 8, in the order [above](#the-way-to-a-usable-app): S-77 to S-84, then S-85
-   and S-86 (AGENTS), S-87 and S-88 (FOUNDATION), S-89 (ACCOUNTS), S-90 (REPORTING) and S-92 (FORGE).
-10. IMPROVE takes S-60 to S-65 and S-72 in ID order as each lands; S-66 closes INTERFACE once S-56 and S-65 land;
-    then S-91 (METRICS), and S-93 (FOUNDATION) closes the version.
-11. Once lockkeeper S-12 lands, LOOP takes S-94, then S-95 ([D-56](DECISIONS.md) ruled A) and S-97; INTERFACE
-    takes S-96 beside them; S-92 (FORGE) follows S-94.
-
-Never run two items that drive the real pointer or a real CLI at once; no v1.0.0 slice needs to, because every
-test and capture is headless and fixture-driven.
-
-## Native remote control
-
-Native remote control (v1.2.0) follows v1.0.0. The providers in the
-[unversioned backlog](ROADMAP.md#unversioned-backlog) do not block it.
-[SLICES.md](SLICES.md) lists each row's dependencies. S-98 is the first
-buildable row because S-59 has landed.
-
-| Lane | Pending | Responsibility | Skills a contributor needs |
-|---|---|---|---|
-| [REMOTE-HOST](docs/lanes/REMOTE-HOST.md) | — | — | — |
-| [REMOTE-MAC](docs/lanes/REMOTE-MAC.md) | — | — | — |
-| [REMOTE-IPAD](docs/lanes/REMOTE-IPAD.md) | — | — | — |
-| [REMOTE-BOARD](docs/lanes/REMOTE-BOARD.md) | — | — | — |
-| [REMOTE-SESSIONS](docs/lanes/REMOTE-SESSIONS.md) | — | — | — |
-| [REMOTE-ACCOUNTS](docs/lanes/REMOTE-ACCOUNTS.md) | — | — | — |
-
-S-98 opens S-99, which opens S-100. After S-100, S-101, S-102 and S-103 can run
-side by side as their live-state dependencies land. S-104 follows S-103. S-105
-follows S-101, S-102 and S-104 so the final device walkthrough covers one coherent app pair.
-
-- **Host, app entry and view boundary.** S-98 adds to the agent and Mac app entry points
-  after S-59 and uses the existing run service. S-99 takes the Board and main-window
-  path after S-77. S-100 takes `Package.swift`, the app project, Board sharing and
-  the build script after S-99. These are the v1.2.0 exceptions to the v1.0.0 app
-  project hub row and to its package layout.
-- **Parallel view files.** S-101, S-102 and S-103 own separate wire types, host
-  projections, views, resources and suites. Their small registrations in the shared
-  remote protocol, Mac sidebar and iPad navigation are hub additions. If a change
-  needs common behavior beyond registration, coordinate with the hub owner before
-  starting it. S-101 waits for S-96 before touching the shared Board outcome path.
-- **Actions.** S-104 continues S-103's Accounts files and starts the host action
-  receipt boundary. S-105 continues S-102's Sessions files and extends that same
-  boundary serially after S-104. Additions to the local service/engine use the
-  existing hub rules. Before starting a row out of milestone order, compare its
-  **Owns** with any in-flight earlier row.
-- **Device evidence.** CI runs without personal credentials or a live private route.
-  Use a dedicated fixture store and client identities for the remote walkthrough.
-  Use the normal device lease for the physical iPad and keep one owner for the test
-  Studio agent. Record MacBook and iPad observations separately from simulator and
-  CI results. The Studio's local app window can stay closed.
-
-## Worker tiers and two-stage dispatch
-
-Use the existing lanes for [v1.3.0](SLICES.md#v130--worker-tiers-and-two-stage-dispatch).
-The item records own dependencies. This is the ownership and handoff plan.
-
-| Lane | Order within this work | Responsibility |
-| --- | --- | --- |
-| [DISPATCH](docs/lanes/DISPATCH.md) | S-106 → S-107 → S-111 | Queue contract, preparation and actual launch guard |
-| [AGENTS](docs/lanes/AGENTS.md) | S-109 → S-110 → S-117 | Session receipts, usage parsing and optional quoted lookup |
-| [ACCOUNTS](docs/lanes/ACCOUNTS.md) | S-108 | Policy preview, capabilities and replay |
-| [LOOP](docs/lanes/LOOP.md) | S-113 → S-114 → S-115 → S-116 | Gate evidence, planned stages and continuation |
-| [INTERFACE](docs/lanes/INTERFACE.md) | S-112 → S-118 → S-119 | Shared badges, local actions and journey |
-| [METRICS](docs/lanes/METRICS.md) | S-120 → S-121 → S-122 | Item cohorts, costs and live comparisons |
-| [FOUNDATION](docs/lanes/FOUNDATION.md) | S-123 | Service integration proof |
-
-- Start S-106 alongside S-109 once the milestone is eligible. After S-106, S-107
-  and S-108 can proceed separately while AGENTS takes S-110. Freeze queue field names
-  at S-106 and receipt identity at S-109. S-111 joins these paths.
-- After S-111 the LOOP chain can run beside S-112 and S-117. INTERFACE waits for
-  the earlier remote view owners. S-117 owns the inspector and Dispatcher, while
-  S-114 takes BriefWriter and ItemWorker. S-118 joins both. S-119 takes the journey
-  only after S-115. METRICS can start S-120 alongside remaining view work after
-  S-116 and the earlier live metrics work. S-122 owns LiveState after S-119.
-- S-123 follows the full chain and S-93. Reserve one isolated service label, scratch
-  store and fake repository per demonstration. Use existing hub rules for service
-  registrations, migrations, scenario fixtures and adapter documentation. Allocate
-  migration numbers at integration. Recheck active claims before each start.
+</details>
