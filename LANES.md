@@ -286,3 +286,31 @@ follows S-101, S-102 and S-104 so the final device walkthrough covers one cohere
   Use the normal device lease for the physical iPad and keep one owner for the test
   Studio agent. Record MacBook and iPad observations separately from simulator and
   CI results. The Studio's local app window can stay closed.
+
+## Worker tiers and two-stage dispatch
+
+Use the existing lanes for [v1.3.0](SLICES.md#v130--worker-tiers-and-two-stage-dispatch).
+The item records own dependencies. This is the ownership and handoff plan.
+
+| Lane | Order within this work | Responsibility |
+| --- | --- | --- |
+| [DISPATCH](docs/lanes/DISPATCH.md) | S-106 → S-107 → S-111 | Queue contract, preparation and actual launch guard |
+| [AGENTS](docs/lanes/AGENTS.md) | S-109 → S-110 → S-117 | Session receipts, usage parsing and optional quoted lookup |
+| [ACCOUNTS](docs/lanes/ACCOUNTS.md) | S-108 | Policy preview, capabilities and replay |
+| [LOOP](docs/lanes/LOOP.md) | S-113 → S-114 → S-115 → S-116 | Gate evidence, planned stages and continuation |
+| [INTERFACE](docs/lanes/INTERFACE.md) | S-112 → S-118 → S-119 | Shared badges, local actions and journey |
+| [METRICS](docs/lanes/METRICS.md) | S-120 → S-121 → S-122 | Item cohorts, costs and live comparisons |
+| [FOUNDATION](docs/lanes/FOUNDATION.md) | S-123 | Service integration proof |
+
+- Start S-106 alongside S-109 once the milestone is eligible. After S-106, S-107
+  and S-108 can proceed separately while AGENTS takes S-110. Freeze queue field names
+  at S-106 and receipt identity at S-109. S-111 joins these paths.
+- After S-111 the LOOP chain can run beside S-112 and S-117. INTERFACE waits for
+  the earlier remote view owners. S-117 owns the inspector and Dispatcher, while
+  S-114 takes BriefWriter and ItemWorker. S-118 joins both. S-119 takes the journey
+  only after S-115. METRICS can start S-120 alongside remaining view work after
+  S-116 and the earlier live metrics work. S-122 owns LiveState after S-119.
+- S-123 follows the full chain and S-93. Reserve one isolated service label, scratch
+  store and fake repository per demonstration. Use existing hub rules for service
+  registrations, migrations, scenario fixtures and adapter documentation. Allocate
+  migration numbers at integration. Recheck active claims before each start.
