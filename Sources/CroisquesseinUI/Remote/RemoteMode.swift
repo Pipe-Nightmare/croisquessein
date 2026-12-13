@@ -13,6 +13,7 @@ public enum MacMode {
 }
 
 enum RemoteText: String, CaseIterable {
+    case fresh, stale, empty, sourceFailed, sourceStale, changeHost
     case title, host, name, address, port, enable, disable, enroll, revoke, code, copy, copied, close
     case remoteNext, localNext, remote, local, connect, update, status, idle, connecting, connected
     case refused, incompatible, unavailable, untrusted, storage, invalidAddress, enabled, disabled, pending, reload
@@ -28,11 +29,19 @@ final class RemoteMode {
     private(set) var status: RemoteText
     private(set) var host: String?
     private(set) var updated: Date?
+    private let clock: any CroisquesseinClock
+    private let reader: any StudioBoardReading
+    private var enrollment: Enrollment?
+    private(set) var board: RemoteBoardState?
+    var pollID: UUID? { enrollment?.client }
     private var generation = 0
 
     init(storage: any CredentialStorage = KeychainStorage(account: "mac"),
          client: any StudioConnecting = StudioClient(), status: RemoteText = .idle,
-         host: String? = nil, updated: Date? = nil) {
+         host: String? = nil, updated: Date? = nil,
+         reader: any StudioBoardReading = StudioClient(), clock: any CroisquesseinClock = SystemClock()) {
+        self.reader = reader
+        self.clock = clock
         self.storage = storage
         self.client = client
         self.status = status
@@ -40,12 +49,49 @@ final class RemoteMode {
         self.updated = updated
     }
 
-    func connect(code: String) async {
+    func disconnect() {
         generation += 1
-        let request = generation
-        status = .connecting
+        enrollment = nil
+        board = nil
         host = nil
         updated = nil
+        status = .idle
+    }
+
+    func watch(onRead: () -> Void = {}) async {
+        while !Task.isCancelled, enrollment != nil {
+            await refresh()
+            onRead()
+            do { try await clock.sleep(for: MainWindowModel.interval) } catch { return }
+        }
+    }
+
+    func refresh() async {
+        guard let enrollment else { return }
+        generation += 1
+        let request = generation
+        do {
+            let value = try await reader.board(enrollment)
+            guard generation == request, !Task.isCancelled else { return }
+            board = value
+            host = value.host.name
+            updated = clock.now
+            status = .connected
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            if error as? RemoteFailure == .unavailable {
+                status = board == nil ? .unavailable : .stale
+            } else {
+                disconnect()
+                failed(error)
+            }
+        }
+    }
+
+    func connect(code: String) async {
+        disconnect()
+        let request = generation
+        status = .connecting
         do {
             let enrollment: Enrollment
             if code.isEmpty {
@@ -58,18 +104,23 @@ final class RemoteMode {
             guard generation == request else { return }
             if !code.isEmpty { try storage.write(JSONEncoder().encode(enrollment)) }
             host = identity.name
-            updated = Date()
+            self.enrollment = enrollment
+            updated = clock.now
             status = .connected
         } catch {
             guard generation == request else { return }
-            switch error as? RemoteFailure {
-            case .refused: status = .refused
-            case .incompatible: status = .incompatible
-            case .untrusted: status = .untrusted
-            case .storage: status = .storage
-            case .invalidAddress: status = .invalidAddress
-            default: status = .unavailable
-            }
+            failed(error)
+        }
+    }
+
+    private func failed(_ error: Error) {
+        switch error as? RemoteFailure {
+        case .refused: status = .refused
+        case .incompatible: status = .incompatible
+        case .untrusted: status = .untrusted
+        case .storage: status = .storage
+        case .invalidAddress: status = .invalidAddress
+        default: status = .unavailable
         }
     }
 }

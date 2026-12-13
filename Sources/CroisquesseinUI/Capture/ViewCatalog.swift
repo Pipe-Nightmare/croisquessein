@@ -36,6 +36,8 @@ public struct CatalogEntry: Identifiable {
 public enum ViewCatalog {
     public static var entries: [CatalogEntry] {
         [
+            CatalogEntry("remote-board") { RemoteBoardPanel.capture($0, stale: false) },
+            CatalogEntry("remote-board-stale") { RemoteBoardPanel.capture($0, stale: true) },
             CatalogEntry("remote-host") { _ in HostPanel(preview: true) },
             CatalogEntry("remote-setup") { _ in RemoteScene(model: RemoteMode()) },
             CatalogEntry("remote-connected") { snapshot in

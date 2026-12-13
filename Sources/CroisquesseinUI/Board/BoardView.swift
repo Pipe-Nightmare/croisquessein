@@ -1,5 +1,6 @@
 import CroisquesseinKit
 import SwiftUI
+import CroisquesseinRemote
 
 /// The board: the queue as columns by class and lane, each card coloured by tier with its status,
 /// and the hovered item's dependency lines. Built from the snapshot's queue and its item journeys.
@@ -7,18 +8,31 @@ import SwiftUI
 /// A capture has no pointer, so `capture --focus <item>` stands in for the hovered item. In the
 /// window the columns scroll; in a capture they are plain stacks, which `ImageRenderer` draws.
 public struct BoardView: View {
-    public let snapshot: CroisquesseinSnapshot
+    let allowsMutations: Bool
+    private let queue: QueueState
+    private let now: Date?
+    private let journeys: [String: JourneyState]?
     @State private var hovered: String?
     @Environment(\.focusedItem) private var captureFocus
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     public init(snapshot: CroisquesseinSnapshot) {
-        self.snapshot = snapshot
+        allowsMutations = true
+        queue = snapshot.queue
+        now = snapshot.now
+        journeys = snapshot.journeys
+    }
+
+    init(remote: RemoteBoardState) {
+        allowsMutations = false
+        queue = remote.displayQueue
+        now = remote.now
+        journeys = remote.displayJourneys
     }
 
     public var body: some View {
         let model = BoardViewModel(
-            queue: snapshot.queue, now: snapshot.now, focus: hovered ?? captureFocus, journeys: snapshot.journeys)
+            queue: queue, now: now, focus: hovered ?? captureFocus, journeys: journeys)
         VStack(alignment: .leading, spacing: BoardLayout.sectionGap) {
             BoardHeader(model: model)
             if let stale = model.staleMark {
@@ -27,10 +41,10 @@ public struct BoardView: View {
             if let empty = model.emptyState {
                 BoardEmpty(state: empty)
             } else if drawsForCapture {
-                BoardColumns(model: model, hovered: $hovered)
+                BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered)
             } else {
                 ScrollView([.horizontal, .vertical]) {
-                    BoardColumns(model: model, hovered: $hovered)
+                    BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered)
                         .padding(.leading, DependencyRoute.sameColumnBow)
                 }
             }
@@ -109,6 +123,7 @@ private struct StaleBanner: View {
 /// landing curve at the environment's `motionPhase` (S-47).
 private struct BoardColumns: View {
     let model: BoardViewModel
+    let allowsMutations: Bool
     @Binding var hovered: String?
     @Environment(\.motionPhase) private var phase
 
@@ -153,10 +168,15 @@ private struct BoardColumns: View {
     }
 
     private func card(_ card: BoardCard) -> some View {
-        ItemCard(card: card, emphasis: model.emphasis(of: card.id))
+        let content = ItemCard(card: card, emphasis: model.emphasis(of: card.id))
+        return Group {
+            if allowsMutations {
+                content.draggableItem(card.id).boardActions(card.id)
+            } else {
+                content
+            }
+        }
             .offset(x: offset(card.id))
-            .draggableItem(card.id) // S-34
-            .boardActions(card.id) // S-37
             .anchorPreference(key: CardBoundsKey.self, value: .bounds) { [card.id: $0] }
             .onHover { inside in
                 if inside {
