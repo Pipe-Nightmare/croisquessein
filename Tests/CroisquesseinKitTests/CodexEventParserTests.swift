@@ -145,3 +145,45 @@ private let adapter = CodexAdapter(
         #expect(adapter.classifyExit(fromCodex, stopRequested: false) == .completed)
     }
 }
+
+extension CodexEventParserTests {
+    @Test func finalCumulativeTurnSeparatesSubsetsAndFlagsResets() {
+        var parser = CodexEventParser(now: { noon })
+        _ = parser.parse(#"{"type":"thread.started","thread_id":"t","model":"m"}"#)
+        let first = #"{"type":"turn.completed","usage":{"input_tokens":9,"cached_input_tokens":1,"output_tokens":4}}"#
+        _ = parser.parse(first)
+        _ = parser.parse(#"{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":5,"output_tokens":7,"reasoning_output_tokens":3}}"#)
+        guard case .usage(let usage) = parser.finish().first else { Issue.record("missing observation"); return }
+        #expect(usage.observations.first?.model == "m")
+        #expect(usage.observations.first?.counts == UsageCounts(input: 5, output: 7, cacheRead: 5, reasoning: 3))
+        #expect(!usage.uncertain)
+        #expect(parser.tokensSoFar.total == 17)
+        _ = parser.parse(first)
+        guard case .usage(let reset) = parser.finish().first else { Issue.record("missing reset"); return }
+        #expect(reset.uncertain)
+        #expect(parser.tokensSoFar.total == 13)
+    }
+
+    @Test func noModelAndMalformedSamplesKeepTheLastValidObservationIncomplete() throws {
+        var parser = CodexEventParser(now: { noon })
+        for line in try lines("codex-complete") { _ = parser.parse(line) }
+        _ = parser.parse(#"{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":3}}"#)
+        _ = parser.parse(#"{"type":"turn.completed","usage":{"output_tokens":true}}"#)
+        guard case .usage(let usage) = parser.finish().first else { Issue.record("missing observation"); return }
+        #expect(usage.observations.first?.model == nil)
+        #expect(!usage.complete && usage.uncertain)
+        #expect(usage.tokens?.total == 1523)
+        #expect(usage.calls == nil)
+    }
+
+    @Test func missingCacheSplitAndChangingModelDoNotInventAttribution() {
+        var parser = CodexEventParser(now: { noon })
+        _ = parser.parse(#"{"type":"turn.completed","model":"a","usage":{"input_tokens":5}}"#)
+        _ = parser.parse(#"{"type":"turn.completed","model":"b","usage":{"input_tokens":6}}"#)
+        guard case .usage(let usage) = parser.finish().first else { Issue.record("missing observation"); return }
+        #expect(usage.uncertain)
+        #expect(usage.observations.first?.model == nil)
+        #expect(usage.observations.first?.counts == UsageCounts(inclusiveInput: 6))
+        #expect(usage.tokens?.total == 6)
+    }
+}

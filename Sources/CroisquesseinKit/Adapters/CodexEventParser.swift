@@ -31,7 +31,11 @@ public struct CodexEventParser: StreamParser {
     /// The time zone a stated reset such as "try again at 3:45 PM" is read in.
     public let timeZone: TimeZone
     private let now: @Sendable () -> Date
-    private var lastTokens: TokenCounts?
+    private var lastSample: UsageCounts?
+    private var lastInput: Int?
+    private var uncertain = false
+    private var model: String?
+    private var mixed = false
     private var startedCalls: Set<String> = []
     private var lastMessage: String?
     /// Limit texts already reported: `error` and `turn.failed` repeat one message.
@@ -55,7 +59,8 @@ public struct CodexEventParser: StreamParser {
         switch type {
         case "thread.started":
             guard let thread = object["thread_id"] as? String else { return [.raw(line)] }
-            events = [.started(session: thread, model: nil)]
+            model = AttemptUsage.model(object["model"])
+            events = [.started(session: thread, model: model)]
         case "turn.started":
             return []
         case "item.started":
@@ -63,7 +68,7 @@ public struct CodexEventParser: StreamParser {
         case "item.completed":
             events = completed(object["item"] as? [String: Any] ?? [:])
         case "turn.completed":
-            if let usage = object["usage"] as? [String: Any] { lastTokens = Self.tokens(usage) }
+            observe(object)
             events = [.result(isError: false, text: lastMessage)]
         case "turn.failed":
             let message = (object["error"] as? [String: Any])?["message"] as? String
@@ -78,11 +83,36 @@ public struct CodexEventParser: StreamParser {
 
     /// The session's token totals, from the last `turn.completed`.
     public mutating func finish() -> [SessionEvent] {
-        lastTokens.map { [.tokens($0)] } ?? []
+        guard lastSample != nil || uncertain else { return [] }
+        let rows = lastSample.map { [AttemptUsage.Observation(model: mixed ? nil : model, counts: $0)] }
+        return AttemptUsage(source: .codexThread, observations: rows ?? [], calls: nil,
+                            uncertain: uncertain || mixed).events
     }
-    /// The thread's running totals from the last `turn.completed` so far; Codex reports none
-    /// between turns (S-23).
-    public var tokensSoFar: TokenCounts { lastTokens ?? .zero }
+
+    public var tokensSoFar: TokenCounts { lastSample?.tokens ?? .zero }
+
+    /// Compare the inclusive input counter. Its uncached part can legitimately fall.
+    private mutating func observe(_ object: [String: Any]) {
+        guard let raw = object["usage"] as? [String: Any],
+              let sample = UsageCounts.read(raw, source: .codexThread) else {
+            uncertain = true
+            return
+        }
+        let observed = AttemptUsage.model(object["model"] ?? raw["model"]) ?? model
+        if let previous = lastSample {
+            if observed != model { mixed = true }
+            let counters = zip(previous.components.dropFirst(), sample.components.dropFirst())
+            if counters.contains(where: { old, new in
+                guard let old, let new else { return false }
+                return new < old
+            }) { uncertain = true }
+        }
+        model = observed
+        let input = raw["input_tokens"] as? Int
+        if let lastInput, let input, input < lastInput { uncertain = true }
+        lastInput = input
+        lastSample = sample
+    }
 
     // MARK: - Items
 
@@ -172,18 +202,5 @@ public struct CodexEventParser: StreamParser {
         }
         let wanted = DateComponents(hour: hour, minute: minute, second: 0)
         return calendar.nextDate(after: now, matching: wanted, matchingPolicy: .nextTime)
-    }
-
-    // MARK: - Values
-
-    /// Codex's `input_tokens` include the cached ones, so input here is the uncached part, as
-    /// Codex's own `non_cached_input()` counts it. Reasoning tokens are part of `output_tokens`.
-    private static func tokens(_ usage: [String: Any]) -> TokenCounts {
-        let input = usage["input_tokens"] as? Int ?? 0
-        let cached = usage["cached_input_tokens"] as? Int ?? 0
-        return TokenCounts(
-            input: max(0, input - cached), output: usage["output_tokens"] as? Int ?? 0,
-            cacheWrite: usage["cache_write_input_tokens"] as? Int ?? 0, cacheRead: cached
-        )
     }
 }

@@ -30,8 +30,13 @@ public struct ClaudeStreamParser: StreamParser {
     /// The time zone a stated reset such as "resets 3:45pm" is read in.
     public let timeZone: TimeZone
     private let now: @Sendable () -> Date
-    private var messageUsage: [String: TokenCounts] = [:]
-    private var resultTokens: TokenCounts?
+    private var messageUsage: [String: AttemptUsage.Observation] = [:]
+    private var messages: Set<String> = []
+    private var anonymous: [AttemptUsage.Observation] = []
+    private var unidentified = false
+    private var invalid = false
+    private var resultUsage: [AttemptUsage.Observation]?
+    private var source: AttemptUsage.Source = .claudeMessages
     /// Limit texts already reported. A result repeats its turn's last message, so the same
     /// notice is reported once.
     private var noticeTexts: Set<String> = []
@@ -66,13 +71,22 @@ public struct ClaudeStreamParser: StreamParser {
     /// The events due once the output has ended: the session's token totals, from the last
     /// result when there was one, otherwise summed over every assistant message seen.
     public mutating func finish() -> [SessionEvent] {
-        if let resultTokens { return [.tokens(resultTokens)] }
-        guard !messageUsage.isEmpty else { return [] }
-        return [.tokens(messageUsage.values.reduce(.zero, +))]
+        guard !messages.isEmpty || unidentified || resultUsage != nil || invalid else { return [] }
+        return usage.events
     }
-    /// The tokens so far, summed as `finish()` sums them: the last result's, or every assistant
-    /// message's so far (S-23).
-    public var tokensSoFar: TokenCounts { resultTokens ?? messageUsage.values.reduce(.zero, +) }
+
+    private var usage: AttemptUsage {
+        let rows = resultUsage ?? (messageUsage.sorted { $0.key < $1.key }.map(\.value) + anonymous)
+        let calls = unidentified || messages.isEmpty ? nil : messages.count
+        return AttemptUsage(
+            source: source, observations: rows, calls: calls,
+            uncertain: invalid || unidentified || (resultUsage == nil && messageUsage.count != messages.count))
+    }
+
+    public var tokensSoFar: TokenCounts {
+        if resultUsage != nil { return usage.tokens ?? .zero }
+        return AttemptUsage.sum(Array(messageUsage.values) + anonymous) ?? .zero
+    }
 
     // MARK: - Line types
 
@@ -106,9 +120,21 @@ public struct ClaudeStreamParser: StreamParser {
         if !limited, let error = object["error"] as? String, patterns.errorCodes.contains(error) {
             events.append(.limit(LimitNotice(text: error)))
         }
+        guard let id = message["id"] as? String, !id.trimmingCharacters(in: .whitespaces).isEmpty else {
+            unidentified = true
+            if let raw = message["usage"] as? [String: Any],
+               let counts = UsageCounts.read(raw, source: .claudeMessages) {
+                anonymous.append(.init(model: AttemptUsage.model(message["model"]), counts: counts))
+            }
+            return events
+        }
+        messages.insert(id)
         if let usage = message["usage"] as? [String: Any] {
-            let id = message["id"] as? String ?? "message \(messageUsage.count + 1)"
-            messageUsage[id] = Self.apiUsage(usage)
+            if var counts = UsageCounts.read(usage, source: .claudeMessages) {
+                counts.calls = 1
+                let model = AttemptUsage.model(message["model"]) ?? messageUsage[id]?.model
+                messageUsage[id] = .init(model: model, counts: counts)
+            } else { invalid = true }
         }
         return events
     }
@@ -138,9 +164,20 @@ public struct ClaudeStreamParser: StreamParser {
             events.append(.limit(notice))
         }
         if let models = object["modelUsage"] as? [String: [String: Any]], !models.isEmpty {
-            resultTokens = models.values.map(Self.modelUsage).reduce(.zero, +)
+            source = .claudeModels
+            var rows: [AttemptUsage.Observation] = []
+            for (name, raw) in models.sorted(by: { $0.key < $1.key }) {
+                guard var counts = UsageCounts.read(raw, source: source) else { invalid = true; continue }
+                let calls = messageUsage.values.filter { $0.model == name }.count
+                counts.calls = calls == 0 ? nil : calls
+                rows.append(.init(model: AttemptUsage.model(name), counts: counts))
+            }
+            resultUsage = rows
         } else if let usage = object["usage"] as? [String: Any] {
-            resultTokens = Self.apiUsage(usage)
+            if let counts = UsageCounts.read(usage, source: .claudeResult) {
+                source = .claudeResult
+                resultUsage = [.init(model: AttemptUsage.model(object["model"]), counts: counts)]
+            } else { invalid = true }
         }
         return events
     }
@@ -190,23 +227,5 @@ public struct ClaudeStreamParser: StreamParser {
             wanted.weekday = (days.firstIndex(of: day.lowercased()) ?? 0) + 1
         }
         return calendar.nextDate(after: now, matching: wanted, matchingPolicy: .nextTime)
-    }
-
-    // MARK: - Values
-
-    private static func apiUsage(_ usage: [String: Any]) -> TokenCounts {
-        TokenCounts(
-            input: usage["input_tokens"] as? Int ?? 0, output: usage["output_tokens"] as? Int ?? 0,
-            cacheWrite: usage["cache_creation_input_tokens"] as? Int ?? 0,
-            cacheRead: usage["cache_read_input_tokens"] as? Int ?? 0
-        )
-    }
-
-    private static func modelUsage(_ usage: [String: Any]) -> TokenCounts {
-        TokenCounts(
-            input: usage["inputTokens"] as? Int ?? 0, output: usage["outputTokens"] as? Int ?? 0,
-            cacheWrite: usage["cacheCreationInputTokens"] as? Int ?? 0,
-            cacheRead: usage["cacheReadInputTokens"] as? Int ?? 0
-        )
     }
 }

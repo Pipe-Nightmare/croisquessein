@@ -89,6 +89,7 @@ public enum SessionEvent: Equatable, Sendable {
     /// The session's token totals, summed over every model it used. Once per session, before
     /// `exit`.
     case tokens(TokenCounts)
+    case usage(AttemptUsage)
     /// A line the parser did not understand, exactly as the CLI printed it.
     case raw(String)
     /// The process ended. Always the last event.
@@ -112,11 +113,11 @@ extension SessionEvent: Codable {
     /// Each event encodes as one object whose `kind` names the case, so an export reads as a list
     /// of `{"kind": "message", "text": …}` objects.
     private enum CodingKeys: String, CodingKey {
-        case kind, session, model, text, id, name, arguments, isError, output, resetsAt, tokens, line, exit
+        case kind, session, model, text, id, name, arguments, isError, output, resetsAt, tokens, usage, line, exit
     }
 
     private enum Kind: String, Codable {
-        case started, message, toolCall = "tool call", toolResult = "tool result", limit, result, tokens, raw, exit
+        case started, message, toolCall = "tool call", toolResult = "tool result", limit, result, tokens, usage, raw, exit
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -147,6 +148,9 @@ extension SessionEvent: Codable {
             try container.encode(Kind.result, forKey: .kind)
             try container.encode(isError, forKey: .isError)
             try container.encodeIfPresent(text, forKey: .text)
+        case .usage(let usage):
+            try container.encode(Kind.usage, forKey: .kind)
+            try container.encode(usage, forKey: .usage)
         case .tokens(let counts):
             try container.encode(Kind.tokens, forKey: .kind)
             try container.encode(counts, forKey: .tokens)
@@ -186,6 +190,8 @@ extension SessionEvent: Codable {
             self = .result(
                 isError: try container.decode(Bool.self, forKey: .isError),
                 text: try container.decodeIfPresent(String.self, forKey: .text))
+        case .usage:
+            self = .usage(try container.decode(AttemptUsage.self, forKey: .usage))
         case .tokens:
             self = .tokens(try container.decode(TokenCounts.self, forKey: .tokens))
         case .raw:

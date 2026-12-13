@@ -50,6 +50,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var refusedPush: RefusedPush?
     /// Every token the session reported, summed by kind.
     public var tokens: TokenCounts
+    var attemptUsage: AttemptUsage?
     /// The config source commit the account's rules were last rendered from (S-14), or nil
     /// before the first render.
     public var configCommit: SourceCommit?
@@ -105,7 +106,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
-        case diffstat, tail, lastOutput, tokens, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot
+        case diffstat, tail, lastOutput, tokens, attemptUsage, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot
         case leaseWaitedSeconds, refusedPush
     }
 
@@ -128,6 +129,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(tail, forKey: .tail)
         try container.encodeIfPresent(lastOutput, forKey: .lastOutput)
         try container.encodeIfPresent(refusedPush, forKey: .refusedPush)
+        try container.encodeIfPresent(attemptUsage, forKey: .attemptUsage)
         try container.encode(tokens, forKey: .tokens)
         try container.encodeIfPresent(configCommit, forKey: .configCommit)
         try container.encodeIfPresent(folder, forKey: .folder)
@@ -155,6 +157,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         tail = try container.decodeIfPresent([String].self, forKey: .tail) ?? []
         lastOutput = try container.decodeIfPresent(CapturedOutput.self, forKey: .lastOutput)
         refusedPush = try container.decodeIfPresent(RefusedPush.self, forKey: .refusedPush)
+        attemptUsage = try container.decodeIfPresent(AttemptUsage.self, forKey: .attemptUsage)
         tokens = try container.decodeIfPresent(TokenCounts.self, forKey: .tokens) ?? .zero
         configCommit = try container.decodeIfPresent(SourceCommit.self, forKey: .configCommit)
         folder = try container.decodeIfPresent(String.self, forKey: .folder)

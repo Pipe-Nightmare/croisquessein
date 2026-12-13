@@ -138,3 +138,32 @@ private let adapter = ClaudeAdapter(
         #expect(try JSONDecoder().decode(ExitClass.self, from: encoder.encode(exit)) == exit)
     }
 }
+
+extension ClaudeStreamParserTests {
+    @Test func modelAggregatesReplaceRepeatedBlocksAndKeepOneObservedCall() throws {
+        var parser = ClaudeStreamParser(now: { noon })
+        let line = #"{"type":"assistant","message":{"id":"m","model":"big","usage":{"input_tokens":4,"output_tokens":3}}}"#
+        _ = parser.parse(line)
+        _ = parser.parse(line)
+        #expect(parser.tokensSoFar.total == 7)
+        _ = parser.parse(#"{"type":"result","modelUsage":{"big":{"inputTokens":4,"outputTokens":3},"small":{"inputTokens":1,"outputTokens":2}}}"#)
+        guard case .usage(let usage) = parser.finish().first else { Issue.record("missing observations"); return }
+        #expect(usage.source == .claudeModels)
+        #expect(usage.calls == 1)
+        #expect(usage.observations.map(\.model) == ["big", "small"])
+        #expect(usage.observations.map(\.counts.calls) == [1, nil])
+        #expect(parser.tokensSoFar.total == 10)
+        #expect(!usage.complete)
+    }
+
+    @Test func unidentifiedMessagesNeverFabricateCallsOrOverrideAReportedTotal() {
+        var parser = ClaudeStreamParser(now: { noon })
+        _ = parser.parse(#"{"type":"assistant","message":{"usage":{"input_tokens":3}}}"#)
+        _ = parser.parse(#"{"type":"result","usage":{"input_tokens":3,"output_tokens":2}}"#)
+        guard case .usage(let usage) = parser.finish().first else { Issue.record("missing observation"); return }
+        #expect(usage.calls == nil)
+        #expect(usage.source == .claudeResult)
+        #expect(usage.uncertain)
+        #expect(usage.tokens?.total == 5)
+    }
+}
