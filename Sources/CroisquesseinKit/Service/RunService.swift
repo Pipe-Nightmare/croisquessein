@@ -464,6 +464,11 @@ public actor RunService {
         return settings.folder(for: repository, home: home)
     }
 
+    /// Observe completion in process without keeping a client connected.
+    func waitForRun() async {
+        await runHost?.waitForRun()
+    }
+
     /// The live state the window's snapshots come from (S-77).
     public func liveState() -> LiveState {
         live

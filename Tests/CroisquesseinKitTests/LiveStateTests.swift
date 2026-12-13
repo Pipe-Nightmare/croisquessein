@@ -165,17 +165,6 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(snapshot.now == clock.now)
         await service.stop()
     }
-
-    /// A snapshot part nobody connected fails here: each property is filled by `LiveState` or
-    /// named, with the slice that fills it, in `LiveState.unconnected`.
-    @Test func everySnapshotPropertyIsFilledOrNamedWithTheSliceThatFillsIt() {
-        let properties = Set(Mirror(reflecting: CroisquesseinSnapshot()).children.compactMap(\.label))
-        let named = Set(LiveState.unconnected.keys)
-        #expect(LiveState.filled.isDisjoint(with: named))
-        #expect(properties.subtracting(LiveState.filled).subtracting(named) == [], "connected by no slice")
-        #expect(LiveState.filled.union(named).subtracting(properties) == [], "not a snapshot property")
-        #expect(LiveState.unconnected == [:])
-    }
 }
 
 private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }

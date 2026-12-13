@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""The work source drops resolved dependencies as the bare remote advances."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fixture:
+    queue = json.load(fixture)
+origin = Path(sys.argv[2])
+subjects = subprocess.check_output(
+    ["/usr/bin/git", "-C", origin, "log", "--format=%s", "master"], text=True
+).splitlines()
+for item in queue["items"]:
+    item["waitsOnItems"] = [
+        dependency for dependency in item.get("waitsOnItems", [])
+        if f"Complete croisquessein/{dependency}" not in subjects
+    ]
+print(json.dumps(queue))

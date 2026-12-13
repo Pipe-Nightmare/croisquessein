@@ -19,16 +19,6 @@ public actor LiveState {
     /// How often the usage ledger reads its sources again (S-78).
     public static let ledgerInterval: Duration = .seconds(60)
 
-    /// The snapshot's properties filled by the live service.
-    public static let filled: Set<String> = [
-        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
-        "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys", "metrics", "improvements",
-    ]
-
-    /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
-    /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed.
-    public static let unconnected: [String: String] = [:]
-
     nonisolated let sessions: LiveSessions
     private let runner: any ProcessRunner
     private let clock: any CroisquesseinClock

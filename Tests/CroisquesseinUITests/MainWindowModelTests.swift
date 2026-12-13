@@ -33,6 +33,13 @@ private struct UnreachableConnector: ServiceConnector {
         #expect(model.snapshot.queue.items.map(\.id) == ["S-7"])
         #expect(model.unavailable == nil)
 
+        // Every environment action supplied by MainWindow has a live service behind it.
+        #expect(model.accountActions != nil)
+        #expect(model.configActions != nil)
+        #expect(model.sessionActions != nil)
+        #expect(model.inboxActions?.handler != nil)
+        #expect(model.metricsActions != nil)
+        // Board and dispatch share the same service adapter.
         let actions = try #require(model.workActions)
         let item = try #require(model.snapshot.queue.items.first)
         let drop = await actions.drop(item, on: .codex)
