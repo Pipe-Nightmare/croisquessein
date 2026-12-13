@@ -70,6 +70,8 @@ public struct MetricsRecords: Equatable, Sendable {
 
     var launches: [StageOutcomes.Launch] = []
     var stageActions: [OutcomeAction] = []
+    var parents: [String: ParentUsage] = [:]
+    var dispositions: [Decision] = []
     public var sessions: [Session]
     /// Each item's `closed` outcome step.
     public var closes: [Event]
@@ -132,6 +134,8 @@ public struct Metrics: Sendable {
             AccountMetrics(account: account, periods: Self.periods.map { period(account, days: $0) })
         }, itemPeriods: stages.items.isEmpty ? [] : Self.periods.map {
             stages.period(days: $0, now: now, minimum: minimumItems)
+        }, workerCosts: stages.items.isEmpty ? [] : Self.periods.map {
+            WorkerCosts(days: $0, now: now, stages: stages, records: records)
         })
     }
 

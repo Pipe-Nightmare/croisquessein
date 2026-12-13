@@ -63,11 +63,26 @@ extension Store {
         records.launches = try attempts().map {
             .init(identity: $0.identity, start: $0.startedAt, end: $0.endedAt, outcome: $0.reportedOutcome,
                   exit: $0.exit, prepared: $0.preparedCommit != nil,
-                  observedModel: $0.attemptUsage?.observations.compactMap(\.model).first)
+                  observedModel: $0.attemptUsage?.observations.compactMap(\.model).first,
+                  usage: $0.attemptUsage, tokens: $0.usage)
         }
         for lease in try interruptedLeases() where !lease.captured {
             if let running = lease.running, let identity = running.attempt {
                 records.launches.append(.init(identity: identity, start: running.startedAt))
+            }
+        }
+        // The usage command stores one validated observation alongside the run.
+        // Read it once regardless of how many sessions share that folder.
+        let runs = Set(records.launches.map { $0.identity.run })
+        let folders = Set(stored.compactMap { session in
+            session.folder.map { URL(fileURLWithPath: $0).deletingLastPathComponent().deletingLastPathComponent() }
+        })
+        for folder in folders where runs.contains(folder.lastPathComponent) {
+            let file = folder.appendingPathComponent("parent-usage.json")
+            if FileManager.default.fileExists(atPath: file.path) {
+                let parent = try ParentUsage.read(file, run: folder.lastPathComponent)
+                if let previous = records.parents[parent.run], parent != previous { throw CocoaError(.coderReadCorrupt) }
+                records.parents[parent.run] = parent
             }
         }
         records.sessions = stored.map { session in
@@ -89,7 +104,9 @@ extension Store {
             for handoff in try handoffs(item: item) {
                 records.handoffs.append(.init(item: item, at: handoff.createdAt, account: handoff.from))
             }
-            for decision in try decisions(item: item) where decision.kind == .dispatch {
+            let history = try decisions(item: item)
+            records.dispositions += history.filter { ($0.run == "inbox" && $0.kind == .park) || $0.kind == .unpark }
+            for decision in history where decision.kind == .dispatch {
                 records.dispatches.append(.init(item: item, at: decision.at, tier: decision.inputs?.item.tier))
             }
         }

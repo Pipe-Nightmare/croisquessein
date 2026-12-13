@@ -1,0 +1,28 @@
+{
+  "notes": ["A landed with scout 3, implementation 12, failed finish 6, repair 9 and explicitly attributed parent 2 = 32 tokens. The other run retains 5 tokens for A and B together.", "Importing the first parent twice is intentional. The synthetic promotion halves units before Dec 27. No external quotes or billing."],
+  "now": "2026-12-31T00:00:00Z",
+  "sessions": [
+    {"item": "A", "account": "codex", "run": "first", "stage": "scout", "execution": "00000000-0000-0000-0000-000000000001", "skill": "do-slice", "commit": "before", "start": "2026-12-20T00:00:00Z", "end": "2026-12-20T01:00:00Z", "exit": "completed", "input": 2, "output": 1,
+      "policy": {"revision": 1, "capable": "large", "fast": "small", "effort": "high", "fastEffort": "low", "excluded": [], "allowance": {"model": "large", "start": "2026-12-01T00:00:00Z", "end": "2026-12-27T00:00:00Z", "factor": 2}},
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "large", "counts": {"input": 2, "output": 1, "cacheRead": 0, "cacheWrite": 0}}]}},
+    {"item": "A", "account": "codex", "run": "first", "stage": "implement", "execution": "00000000-0000-0000-0000-000000000002", "skill": "do-slice", "commit": "before", "start": "2026-12-21T00:00:00Z", "end": "2026-12-21T01:00:00Z", "exit": "completed", "input": 10, "output": 2,
+      "policy": {"revision": 1, "capable": "large", "fast": "small", "effort": "high", "fastEffort": "low", "excluded": [], "allowance": {"model": "large", "start": "2026-12-01T00:00:00Z", "end": "2026-12-27T00:00:00Z", "factor": 2}}, "outcome": "ready",
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "large", "counts": {"input": 10, "output": 2, "cacheRead": 0, "cacheWrite": 0}}]}},
+    {"item": "A", "account": "codex", "run": "first", "stage": "finish", "execution": "00000000-0000-0000-0000-000000000003", "skill": "do-slice", "commit": "before", "start": "2026-12-25T00:00:00Z", "end": "2026-12-25T01:00:00Z", "exit": "failed", "input": 5, "output": 1,
+      "policy": {"revision": 1, "capable": "large", "fast": "small", "effort": "high", "fastEffort": "low", "excluded": [], "allowance": {"model": "small", "start": "2026-12-01T00:00:00Z", "end": "2026-12-27T00:00:00Z", "factor": 2}}, "outcome": "failed",
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "small", "counts": {"input": 5, "output": 1, "cacheRead": 0, "cacheWrite": 0}}]}},
+    {"item": "A", "account": "codex", "run": "shared", "stage": "repair", "execution": "00000000-0000-0000-0000-000000000004", "skill": "do-slice", "commit": "after", "start": "2026-12-27T00:00:00Z", "end": "2026-12-27T01:00:00Z", "exit": "completed", "input": 7, "output": 2,
+      "policy": {"revision": 1, "capable": "large", "fast": "small", "effort": "high", "fastEffort": "low", "excluded": [], "allowance": {"model": "large", "start": "2026-12-01T00:00:00Z", "end": "2026-12-27T00:00:00Z", "factor": 2}}, "outcome": "closed",
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "large", "counts": {"input": 7, "output": 2, "cacheRead": 0, "cacheWrite": 0}}]}},
+    {"item": "B", "account": "codex", "run": "shared", "stage": "single", "execution": "00000000-0000-0000-0000-000000000005", "skill": "do-slice", "commit": "after", "start": "2026-12-28T00:00:00Z", "end": "2026-12-28T01:00:00Z", "exit": "completed", "input": 1, "output": 1, "outcome": "ready",
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "unpriced", "counts": {"input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0}}]}},
+    {"item": "C", "account": "codex", "run": "third", "stage": "single", "execution": "00000000-0000-0000-0000-000000000006", "skill": "do-slice", "commit": "after", "start": "2026-12-29T00:00:00Z", "end": "2026-12-29T01:00:00Z", "exit": "failed", "input": 0, "output": 0, "outcome": "failed", "absent": true},
+    {"item": "D", "account": "codex", "run": "third", "stage": "single", "execution": "00000000-0000-0000-0000-000000000007", "skill": "do-slice", "commit": "after", "start": "2026-12-30T00:00:00Z", "end": "2026-12-30T01:00:00Z", "exit": "completed", "input": 3, "output": 2, "outcome": "abandoned",
+      "usage": {"source": "codexThread", "uncertain": false, "observations": [{"model": "large", "counts": {"input": 3, "output": 2, "cacheRead": 0, "cacheWrite": 0}}]}}
+  ],
+  "parents": [
+    {"run": "first", "coverage": "exclusive", "model": "outer", "execution": "00000000-0000-0000-0000-000000000002", "counts": {"input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0}},
+    {"run": "first", "coverage": "exclusive", "model": "outer", "execution": "00000000-0000-0000-0000-000000000002", "counts": {"input": 1, "output": 1, "cacheRead": 0, "cacheWrite": 0}},
+    {"run": "shared", "coverage": "exclusive", "model": "outer", "counts": {"input": 3, "output": 2, "cacheRead": 0, "cacheWrite": 0}}
+  ]
+}

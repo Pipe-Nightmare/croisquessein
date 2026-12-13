@@ -17,6 +17,8 @@ struct StageOutcomes {
         var exit: String?
         var prepared = false
         var observedModel: String?
+        var usage: AttemptUsage?
+        var tokens: TokenCounts?
 
         var key: Key {
             Key(repository: identity.repository, item: identity.item, lifecycle: identity.lifecycle)

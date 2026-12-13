@@ -11,9 +11,11 @@ public struct MetricsState: Codable, Equatable, Sendable {
     public var accounts: [AccountMetrics]
     /// Separately counted lifecycles. No stage data in older snapshots.
     public var itemPeriods: [ItemPeriod]
+    public var workerCosts: [WorkerCosts]
 
     public init(minimumItems: Int = MetricsQuery.minimumCount, accounts: [AccountMetrics] = [],
-                itemPeriods: [ItemPeriod] = []) {
+                itemPeriods: [ItemPeriod] = [], workerCosts: [WorkerCosts] = []) {
+        self.workerCosts = workerCosts
         self.minimumItems = minimumItems
         self.accounts = accounts
         self.itemPeriods = itemPeriods
@@ -25,13 +27,14 @@ public struct MetricsState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case minimumItems, accounts, itemPeriods
+        case minimumItems, accounts, itemPeriods, workerCosts
     }
 
     /// Every field is optional, so a state file without figures still decodes.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         minimumItems = try container.decodeIfPresent(Int.self, forKey: .minimumItems) ?? MetricsQuery.minimumCount
+        workerCosts = try container.decodeIfPresent([WorkerCosts].self, forKey: .workerCosts) ?? []
         itemPeriods = try container.decodeIfPresent([ItemPeriod].self, forKey: .itemPeriods) ?? []
         accounts = try container.decodeIfPresent([AccountMetrics].self, forKey: .accounts) ?? []
     }

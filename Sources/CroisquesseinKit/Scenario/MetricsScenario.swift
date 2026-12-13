@@ -36,6 +36,11 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
         public var stage: String?
         public var row: QueueItem?
         public var run: String?
+        var execution: UUID?
+        var usage: AttemptUsage?
+        var policy: WorkerPolicy?
+        var skill: String?
+        var absent: Bool?
     }
 
     public struct Handoff: Codable, Equatable, Sendable {
@@ -65,6 +70,7 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
     public var handoffs: [Handoff]?
     public var failures: [Failure]?
     public var cooldowns: [Cooldown]?
+    var parents: [ParentUsage]?
 
     /// The repository every record is in.
     public static let repository = "example/metrics"
@@ -108,6 +114,7 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
                 policy.capable = "large"
                 policy.fast = "small"
                 policy.allowance = .init(model: "small", start: session.start, end: session.end, factor: 2)
+                if let override = session.policy { policy = override }
                 let worker = WorkerLaunch(
                     provider: session.account, version: "0.173.0", policy: policy, item: session.row,
                     locked: prior?.lockedDefault == true, fresh: true, at: session.start, finishing: stage == "finish")
@@ -115,17 +122,21 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
                     repository: repository, item: session.item, lifecycle: prior?.identity.lifecycle ?? UUID(),
                     run: session.run ?? "run-month", stage: stage,
                     attempt: (prior?.identity.attempt ?? 0) + (stage == "finish" ? 0 : 1),
-                    execution: UUID(), previous: prior?.identity.execution, skill: session.row?.skill,
+                    execution: session.execution ?? UUID(), previous: prior?.identity.execution, skill: session.skill ?? session.row?.skill,
                     sourceRevision: nil, config: record.configCommit, worker: worker)
                 record.folder = store.fileURL.deletingLastPathComponent()
-                    .appendingPathComponent("month/item/\(identity.execution)").path
+                    .appendingPathComponent(identity.run).appendingPathComponent("item/\(identity.execution)").path
+                guard identity.run.range(of: #"^[a-zA-Z0-9][a-zA-Z0-9._-]*\z"#, options: .regularExpression) != nil
+                else { throw CocoaError(.fileWriteInvalidFileName) }
+                record.attemptUsage = session.usage
+                if let tokens = session.usage?.tokens { record.tokens = tokens }
                 if session.outcome == "ready" {
                     record.receipt = StagePlan.Transition.ready.rawValue
                     record.checkpointHead = "prepared"
                 } else if let outcome = session.outcome {
                     record.receipt = "Outcome: " + (outcome == "closed" ? "landed" : outcome)
                 }
-                try await store.finishCapture(record, identity: identity, observedUsage: true, leaseUpdate: nil,
+                try await store.finishCapture(record, identity: identity, observedUsage: session.absent != true, leaseUpdate: nil,
                                               delivered: session.outcome == "closed")
             } else {
                 try await store.recordSession(record)
@@ -135,12 +146,25 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
                 try await store.recordOutcomes([OutcomeAction(
                     item: session.item, outcome: .landed, step: .closed, reason: "confirmed on the remote",
                     repository: repository, at: session.end)])
+            case "abandoned":
+                try await store.recordDecision(Decision(
+                    at: session.end, run: "inbox", item: session.item, repository: repository, kind: .park,
+                    account: nil, reason: "dropped"))
             case "failed":
                 try await store.recordOutcomes([OutcomeAction(
                     item: session.item, outcome: .failed, step: .marked, reason: "the tests still fail",
                     repository: repository, at: session.end)])
             default: break
             }
+        }
+        for parent in parents ?? [] {
+            guard sessions.contains(where: { $0.stage != nil && $0.run == parent.run }) else {
+                throw CocoaError(.coderReadCorrupt)
+            }
+            let folder = store.fileURL.deletingLastPathComponent().appendingPathComponent(parent.run)
+            let file = folder.appendingPathComponent("fixture-\(UUID()).json")
+            try JSONEncoder().encode(parent).write(to: file, options: .withoutOverwriting)
+            _ = try RunUsage(folder: folder, importing: file)
         }
         for handoff in handoffs ?? [] {
             try await store.recordMonthHandoff(handoff)
