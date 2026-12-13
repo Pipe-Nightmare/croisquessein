@@ -25,6 +25,11 @@ public final class ManualClock: CroisquesseinClock, @unchecked Sendable {
     /// How many tasks are asleep on this clock.
     public var sleeperCount: Int { lock.withLock { sleepers.count } }
 
+    /// Whether a task has registered this deadline, independent of sleepers at other times.
+    public func isSleeping(until deadline: Date) -> Bool {
+        lock.withLock { sleepers.contains { $0.deadline == deadline } }
+    }
+
     public func sleep(until deadline: Date) async throws {
         let id = UUID()
         try await withTaskCancellationHandler {

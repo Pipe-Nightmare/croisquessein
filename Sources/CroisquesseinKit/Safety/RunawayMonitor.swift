@@ -529,6 +529,11 @@ extension Store {
         return try JSONDecoder().decode(RunawaySettings.self, from: Data(text.utf8))
     }
 
+    /// Update the shared supervision rules while retaining the account cards' limits.
+    func updateRunawayRules(_ settings: RunawaySettings) throws {
+        try setRunawaySettings(runawaySettings().takingRules(of: settings))
+    }
+
     public func setRunawaySettings(_ settings: RunawaySettings) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

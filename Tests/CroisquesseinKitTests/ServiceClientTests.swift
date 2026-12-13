@@ -32,6 +32,9 @@ import Testing
         .setImprovementSettings(ImprovementSettings(flagFactor: 3)),
         .setRunawaySettings(RunawaySettings(
             noProgressMinutes: 20, repeatLimit: 4, leaseStatusCommand: "lease-status {worktree}", burnMultiple: 2.5)),
+        .setAccountRule(.claudeCode, rule: AccountRule(reservePercent: 77), limits: nil),
+        .setAccountRule(.codex, rule: AccountRule(reservePercent: 71), limits: SessionLimits(maxMinutes: 12)),
+        .runCanary(.codex),
         .snapshot,
         .setCheckout(repository: "example/alpha", folder: ""), // S-80: an empty folder removes the row
     ]
@@ -95,6 +98,11 @@ import Testing
             #expect(answer == (await service.state()), "\(request)")
             switch request {
             case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession: break
+            case .runCanary(let provider):
+                #expect(answer.config.tool(provider) == nil)
+            case .setAccountRule(let provider, let rule, let limits):
+                #expect(answer.accountRules[provider] == rule)
+                #expect(answer.runawaySettings.limits(for: provider) == (limits ?? SessionLimits()))
             case .setPaused(let provider, let paused):
                 #expect(answer.accounts.accounts.first { $0.provider == provider }?.paused == paused)
             case .setCLISearchPath(let path): #expect(answer.cliSearchPath == path)

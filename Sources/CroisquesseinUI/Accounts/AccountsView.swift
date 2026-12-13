@@ -15,9 +15,11 @@ public struct AccountsView: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var editing: RulesSheetTarget?
 
-    public init(snapshot: CroisquesseinSnapshot, sessions: [AccountSession] = []) {
+    public init(snapshot: CroisquesseinSnapshot, sessions: [AccountSession]? = nil) {
         self.snapshot = snapshot
-        self.sessions = sessions
+        self.sessions = sessions ?? snapshot.sessions.running.map {
+            AccountSession(provider: $0.provider, isRunning: true)
+        }
     }
 
     public var body: some View {

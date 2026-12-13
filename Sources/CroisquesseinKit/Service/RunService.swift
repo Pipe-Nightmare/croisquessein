@@ -19,7 +19,7 @@ public actor RunService {
     private let fileEvents: (any FileEvents)?
     private let home: URL
     private let processRunner: any ProcessRunner
-    private var canaryRun: Task<Void, any Error>?
+    private var canaryRuns: [Provider: Task<CanaryCheck, any Error>] = [:]
     private var pipeline: ConfigPipeline?
     private let live: LiveState
     private let checkouts: CheckoutValidator
@@ -131,6 +131,12 @@ public actor RunService {
                 switch request {
                 case .state, .snapshot, .work, .stopSession: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
+                case .setAccountRule(let provider, let rule, let limits):
+                    let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
+                    if let limits { AccountLog.log(AccountLog.rules(provider, from: before, to: (rule, limits))) }
+                case .runCanary(let provider):
+                    let result = try await runCanary(provider, store: store)
+                    AccountLog.log(AccountLog.canary(provider, result))
                 case .setCLISearchPath(let path): try await store.setCLISearchPath(path)
                 case .setConfigSettings(let settings):
                     try await store.setConfigSettings(settings)
@@ -161,7 +167,7 @@ public actor RunService {
                 case .setWorkerPoolSettings(let settings): try await store.setWorkerPoolSettings(settings)
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
                 case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
-                    try await store.setRunawaySettings(try await store.runawaySettings().takingRules(of: settings))
+                    try await store.updateRunawayRules(settings)
                 case .setCheckout(let repository, let folder): // S-80
                     let settings = try await store.checkoutSettings()
                     if folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -224,33 +230,35 @@ public actor RunService {
         }
     }
 
-    /// Share an in-flight pass between a window request, its reconnect, and a settled edit.
-    /// A new pass reads the current settings; the previous adapters live until it finishes.
     private func runCanaries(store: Store, dueOnly: Bool) async throws {
-        if let canaryRun { return try await canaryRun.value }
-        let task = Task { try await self.performCanaries(store: store, dueOnly: dueOnly) }
-        canaryRun = task
-        defer { canaryRun = nil }
-        try await task.value
+        for provider in Provider.allCases {
+            if dueOnly, try await !store.canaryRecord(provider).due { continue }
+            _ = try await runCanary(provider, store: store)
+        }
     }
 
-    private func performCanaries(store: Store, dueOnly: Bool) async throws {
-        var candidates: [Provider] = []
-        for provider in Provider.allCases {
-            let record = try await store.canaryRecord(provider)
-            guard record.expected != nil, record.target?.written != false, !dueOnly || record.due else { continue }
-            if let last = record.last, clock.now < last.ranAt.addingTimeInterval(Canary.interval) { continue }
-            candidates.append(provider)
-        }
-        guard !candidates.isEmpty else { return }
+    /// A card and Config can ask for the same account at once. Share that account's check
+    /// before reading settings or locating its CLI, and keep other accounts independent.
+    private func runCanary(_ provider: Provider, store: Store) async throws -> CanaryCheck {
+        if let running = canaryRuns[provider] { return try await running.value }
+        let task = Task { try await self.performCanary(provider, store: store) }
+        canaryRuns[provider] = task
+        defer { canaryRuns[provider] = nil }
+        return try await task.value
+    }
 
+    private func performCanary(_ provider: Provider, store: Store) async throws -> CanaryCheck {
+        let record = try await store.canaryRecord(provider)
+        guard record.expected != nil, record.target?.written != false else { return .notRendered }
+        if let last = record.last, clock.now < last.ranAt.addingTimeInterval(Canary.interval) {
+            return .reused(last)
+        }
         let settings = try await EngineAdapters.Settings(store: store)
-        let resolved = await EngineAdapters.load(settings, home: home, runner: processRunner, clock: clock)
+        let resolved = await EngineAdapters.load(
+            settings, home: home, runner: processRunner, clock: clock, providers: [provider])
         let checker = CanaryChecker(
             store: store, clock: clock, adapters: Array(resolved.adapters.values), unavailable: resolved.unavailable)
-        for provider in candidates {
-            _ = try await checker.check(provider)
-        }
+        return try await checker.check(provider)
     }
 
     /// The window's state now (S-77): accounts, canaries and the decision log from the store, the
@@ -267,7 +275,8 @@ public actor RunService {
                 accounts = AccountsState(store: storeStatus)
             }
         }
-        var snapshot = await live.snapshot(accounts: accounts, config: state.config, decisions: decisions)
+        let rules = AccountRulesState(usage: state.accountRules, limits: state.runawaySettings.accounts)
+        var snapshot = await live.snapshot(accounts: accounts, config: state.config, decisions: decisions, rules: rules)
         if let workEngine, storeStatus == .open, let ledger = await live.dispatchContext.1 {
             snapshot.ledger.bestAccount = await workEngine.bestAccount(in: snapshot.queue, using: ledger)
         }

@@ -19,16 +19,16 @@ public actor LiveState {
     /// How often the usage ledger reads its sources again (S-78).
     public static let ledgerInterval: Duration = .seconds(60)
 
-    /// The snapshot's properties `snapshot(accounts:config:decisions:)` fills.
+    /// The snapshot's properties `snapshot(accounts:config:decisions:rules:)` fills.
     public static let filled: Set<String> = [
-        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions",
+        "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions", "rules",
     ]
 
     /// The snapshot's properties nothing fills yet, each with the slice that will. A property in
     /// neither list fails `LiveStateTests`, so a part nobody connected cannot go unnoticed. S-93
     /// empties it.
     public static let unconnected: [String: String] = [
-        "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "rules": "S-89", "metrics": "S-91",
+        "runControl": "S-87", "runCheckpoint": "S-88", "inbox": "S-88", "metrics": "S-91",
         "journeys": "S-92",
         "improvements": "S-91",
     ]
@@ -246,7 +246,8 @@ public actor LiveState {
     /// remote CI queue's last answers (S-78), and the clock's now. It never waits on a queue or CI
     /// command, or on a usage source.
     public func snapshot(
-        accounts: AccountsState, config: ConfigState, decisions: DecisionsState
+        accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
+        rules: AccountRulesState = AccountRulesState()
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
         let queue = queueState
@@ -255,7 +256,7 @@ public actor LiveState {
         let sessions = await sessions.state
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
-            sessions: sessions, decisions: decisions)
+            sessions: sessions, decisions: decisions, rules: rules)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

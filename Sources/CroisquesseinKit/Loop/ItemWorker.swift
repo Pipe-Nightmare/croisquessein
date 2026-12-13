@@ -97,16 +97,16 @@ public struct ItemWorker: Sendable {
         let capture = ExitCapture(
             git: git, store: store, clock: clock, settings: try await store.captureSettings(),
             runFolder: dispatcher.runFolder, sizingItem: item)
-        let settings = try await store.runawaySettings()
-        let monitor = RunawayMonitor(
-            capture: capture, settings: settings,
-            lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), interval: interval)
+        var settings = dispatched.runawaySettings
         var session = dispatched.session
         var adapter = dispatcher.adapters[dispatched.account]
         var startedAt = dispatchedAt
         var worked = WorkedItem(
             accounts: [dispatched.account], sessions: [], resumes: [], outcomes: [], step: "", reason: "")
         while let current = adapter {
+            let monitor = RunawayMonitor(
+                capture: capture, settings: settings,
+                lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), interval: interval)
             let outcome = try await supervise(
                 session, adapter: current, monitor: monitor, worktree: worktree,
                 baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID)
@@ -131,6 +131,7 @@ public struct ItemWorker: Sendable {
                 ).decide(record, queue: queue, accounts: await resumeAccounts())
                 if decision.kind == .resume, let to = decision.account, let next = dispatcher.adapters[to] {
                     worked.resumes.append(decision.description)
+                    settings = try await store.runawaySettings()
                     try await logRun(
                         .resume, id: item.id, repository: item.repository, row: item, account: to,
                         reason: "handed off from \(current.provider.displayName): \(decision.reason)")
