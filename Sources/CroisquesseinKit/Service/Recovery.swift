@@ -17,14 +17,41 @@ extension Dispatcher {
     /// If writing the identity fails, this launch still owns the child and can stop it normally.
     func launchSession(
         _ request: SessionRequest, with adapter: any AgentAdapter,
-        lease: ItemLease, worktree: WorktreeRecord, startedAt: Date, row: QueueItem? = nil
-    ) async throws -> AgentSession {
+        lease: ItemLease, worktree: WorktreeRecord, startedAt: Date, row: QueueItem? = nil,
+        fresh: Bool = false, decisionInputs: DecisionInputs? = nil
+    ) async throws -> (session: AgentSession, request: SessionRequest) {
+        var request = request
+        let settings = try await store.workerSettings()
+        let locked = try await store.lockedDefault(repository: lease.repository, item: lease.item)
+        let history = try await store.outcomes(item: lease.item)
+        let repair = history.contains {
+            ($0.repository == lease.repository || $0.repository == nil)
+                && ($0.step == .repair || $0.step == .failedLanding)
+        }
+        // Legacy accounts without routing settings keep the CLI's own default.
+        // Never let removing settings or switching providers bypass a failed attempt.
+        if locked || settings.accounts[adapter.provider.rawValue] != nil || (repair && !settings.accounts.isEmpty) {
+            let worker = WorkerLaunch(
+                provider: adapter.provider, version: adapter.cliVersion, policy: settings[adapter.provider].policy,
+                item: row, locked: locked || repair, fresh: fresh && request.handoff == nil, at: startedAt)
+            guard worker.inputs.choice.model != nil else {
+                var inputs = decisionInputs ?? DecisionInputs(
+                    mode: .automatic, item: ItemInputs(id: lease.item, tier: row.map(Tiers.tier)))
+                inputs.worker = worker.inputs
+                try await log.record(Decision(
+                    at: startedAt, run: lease.run, item: lease.item, repository: lease.repository, kind: .wait,
+                    account: nil, reason: worker.reason, inputs: inputs))
+                throw StartRefusal.worker(worker.reason)
+            }
+            request.worker = worker
+        }
         var running = RunningSession(
             account: adapter.provider, startedAt: startedAt, worktree: worktree.path,
             baseCommit: worktree.baseCommit, runFolder: runFolder.url.path)
-        let attempt = try await store.attemptIdentity(
+        var attempt = try await store.attemptIdentity(
             repository: lease.repository, item: lease.item, run: lease.run, account: adapter.provider,
             row: row, handoff: request.handoff != nil)
+        attempt.worker = request.worker
         running.attempt = attempt
         let leaseID = try await store.recordRunningSession(running, lease: lease)
         let session: AgentSession
@@ -45,7 +72,7 @@ extension Dispatcher {
                 running.process = identity
                 try await store.updateRunningSession(running, leaseID: leaseID)
             }
-            return session
+            return (session, request)
         } catch {
             await adapter.stop(session)
             throw error

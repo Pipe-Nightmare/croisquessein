@@ -35,6 +35,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case noAdapter(Provider)
     /// The item was parked by hand (S-37); it is not dispatched until it is unparked.
     case parked
+    case worker(String)
     /// The repository's runner is saturated. Only a confirmed manual drop can start anyway.
     case remoteCISaturated(reason: String, recheckAt: Date)
 
@@ -50,6 +51,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .brief(let refusal): refusal.description
         case .noCheckout(let repository): "no checkout of \(repository) is known"
         case .noAdapter(let provider): "no \(provider.displayName) CLI is set up"
+        case .worker(let reason): reason
         case .parked: "parked by hand"
         case .remoteCISaturated(let reason, _): reason
         }
@@ -209,10 +211,11 @@ public struct Dispatcher: Sendable {
             improvementNotes: try await store.improvementSettings().receiptNotes)
         var traps = ""
         if let checkout { traps = try await store.previousTraps(repository: checkout.path) }
-        let latest = try await store.latestOutcome(item: item.id)
-        let relevant = latest?.repository == nil || latest?.repository == item.repository
-        if relevant, latest?.step == .followingQueue { refusals.append(.followingQueue) }
-        let repair = relevant && latest?.step == .repair ? latest?.repair : nil
+        let latest = try await store.outcomes(item: item.id).last {
+            $0.repository == nil || $0.repository == item.repository
+        }
+        if latest?.step == .followingQueue { refusals.append(.followingQueue) }
+        let repair = latest?.step == .repair ? latest?.repair : nil
         let template = writer.settings.template(for: item.itemClass)
         if template == nil { refusals.append(.brief(.noTemplate(item.itemClass))) }
         let ciRefusal = overridingRemoteCI ? nil : ciHold?.refusal
@@ -228,7 +231,7 @@ public struct Dispatcher: Sendable {
                     sizing: provider == account ? handSizing : nil))
             }
         }
-        let inputs = DecisionInputs(
+        var inputs = DecisionInputs(
             mode: chosen == nil ? .byHand : .automatic, item: ItemInputs(item, override: override),
             queue: queueRead.map(QueueInputs.init), departure: departure, accounts: candidates.map(AccountInputs.init),
             settings: await settingsRead(order: chosen?.order))
@@ -259,7 +262,7 @@ public struct Dispatcher: Sendable {
         do {
             let prepared = try await PreparedWork.prepare(
                 item, in: checkout, manager: worktrees, run: runFolder, source: workSource, queue: queueRead,
-                repair: repair, failedLandingBranch: relevant && latest?.step == .failedLanding ? latest?.branch : nil)
+                repair: repair, failedLandingBranch: latest?.step == .failedLanding ? latest?.branch : nil)
             let worktree = prepared.worktree
             let brief = writer.render(template, for: item, traps: traps, repair: repair, prepared: prepared)
             let number = try await store.leaseCount(item: item.id, repository: item.repository)
@@ -267,13 +270,19 @@ public struct Dispatcher: Sendable {
             let request = SessionRequest(
                 item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true))
             let runawaySettings = try await store.runawaySettings()
-            let session = try await launchSession(
-                request, with: adapter, lease: lease, worktree: worktree, startedAt: clock.now, row: item)
+            let startedAt = clock.now
+            let (session, launched) = try await launchSession(
+                request, with: adapter, lease: lease, worktree: worktree, startedAt: startedAt, row: item,
+                fresh: prepared.owners.isEmpty, decisionInputs: inputs)
+            inputs.worker = launched.worker?.inputs
             let decision: Decision
             do {
+                // Replay allowances at selection time. Legacy dispatches still
+                // record when launch returned, including time in the adapter.
+                let decisionTime = inputs.worker == nil ? clock.now : startedAt
                 decision = try await log.record(Decision(
-                    at: clock.now, run: log.run, item: item.id, repository: item.repository, account: account,
-                    reason: [loggedReason, ciHold?.dispatchReason(overriding: overridingRemoteCI)]
+                    at: decisionTime, run: log.run, item: item.id, repository: item.repository, account: account,
+                    reason: [loggedReason, launched.worker?.reason, ciHold?.dispatchReason(overriding: overridingRemoteCI)]
                         .compactMap { $0 }.joined(separator: ", "), inputs: inputs))
             } catch {
                 await adapter.stop(session)
@@ -287,11 +296,12 @@ public struct Dispatcher: Sendable {
                 recordedDeparture = try? await workSource?.dispatch(item.id, reason: reason.text)
             }
             return .started(Dispatched(
-                item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,
+                item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: launched,
                 session: session, runawaySettings: runawaySettings, lease: lease, decision: decision,
                 departure: recordedDeparture))
         } catch {
             try await store.releaseRecoveredLease(reservation, at: clock.now)
+            if let refusal = error as? StartRefusal { return .refused([refusal]) }
             if let refusal = error as? BriefRefusal { return .refused([.brief(refusal)]) }
             throw error
         }

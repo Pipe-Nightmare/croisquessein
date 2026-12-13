@@ -35,6 +35,7 @@ public struct CodexAdapter: AgentAdapter {
 
     /// The `codex` executable, as `CLILocator` found it.
     public let executable: URL
+    public let cliVersion: String?
     public let runner: any ProcessRunner
     public let clock: any CroisquesseinClock
     /// The child's whole environment. It needs a `PATH` and a `HOME` (where Codex keeps its login
@@ -58,9 +59,10 @@ public struct CodexAdapter: AgentAdapter {
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
         environment: [String: String], timeZone: TimeZone = .current, usage: CodexUsageSource? = nil,
         grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil,
-        policy: EnvironmentPolicy = EnvironmentPolicy(provider: .codex)
+        cliVersion: String? = nil, policy: EnvironmentPolicy = EnvironmentPolicy(provider: .codex)
     ) {
         self.executable = executable
+        self.cliVersion = cliVersion
         self.runner = runner
         self.clock = clock
         self.environment = environment
@@ -78,7 +80,8 @@ public struct CodexAdapter: AgentAdapter {
     /// `--add-dir <path>`, and a hand-off bundle's folder the same way, then the prompt with the
     /// bundle named at its end (S-22).
     public func arguments(for request: SessionRequest) -> [String] {
-        ["exec", "--json"] + policy.directoryArguments() + request.handoffDirectoryArguments + [request.fullPrompt]
+        ["exec", "--json"] + policy.directoryArguments() + request.handoffDirectoryArguments + (request.worker?.arguments ?? [])
+            + [request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {

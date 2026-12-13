@@ -232,6 +232,7 @@ struct TimedAdapter: AgentAdapter {
     let seconds: TimeInterval
 
     var provider: Provider { base.provider }
+    var cliVersion: String? { provider == .codex ? "0.173.0" : "2.1.334" }
     var limitPatterns: LimitPatterns { base.limitPatterns }
     func arguments(for request: SessionRequest) -> [String] { base.arguments(for: request) }
     func launch(_ request: SessionRequest) throws -> AgentSession {

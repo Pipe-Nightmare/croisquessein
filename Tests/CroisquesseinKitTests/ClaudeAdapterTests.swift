@@ -10,6 +10,26 @@ private let fixtureBin = Repository.fixture("bin").standardizedFileURL
 private final class BundleMarker {}
 
 @Suite struct ClaudeAdapterTests {
+    @Test func modelAndEffortAreDistinctArgumentsAndUnsupportedEffortFallsBack() throws {
+        let adapter = ClaudeAdapter(
+            executable: fixtureBin.appendingPathComponent("claude"), runner: FakeProcessRunner { _ in .exits(0) },
+            clock: ManualClock(), environment: [:], cliVersion: "2.1.334")
+        var request = SessionRequest(item: "S-111", prompt: "Work", worktree: worktree)
+        var policy = WorkerPolicy()
+        policy.capable = "Atlas"
+        func selection(_ effort: String) -> WorkerLaunch {
+            policy.effort = effort
+            return WorkerLaunch(provider: adapter.provider, version: adapter.cliVersion, policy: policy,
+                                item: nil, locked: false, fresh: true, at: adapter.clock.now)
+        }
+        request.worker = selection("high")
+        #expect(adapter.arguments(for: request) ==
+            ["--model", "Atlas", "--effort", "high", "-p", "--output-format", "stream-json", "--verbose", "Work"])
+        let fallback = selection("bad")
+        #expect(fallback.inputs.choice.effortFallback)
+        #expect(fallback.arguments == ["--model", "Atlas"])
+    }
+
     let worktree = URL(fileURLWithPath: "/tmp/croisquessein-worktree-S-16", isDirectory: true)
 
     @Test func theLaunchUsesPrintModeAndStreamJSONInTheWorktree() async throws {

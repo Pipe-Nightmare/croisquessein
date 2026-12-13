@@ -10,6 +10,11 @@
       "version": "v1.0.0",
       "lane": "LOOP",
       "tier": 1,
+      "size": "small",
+      "ownedPaths": ["README.md"],
+      "workerTier": "fast",
+      "tierSource": "explicit",
+      "complexityHint": "low",
       "landing": "origin/master",
       "brief": "SLICES.md#s-921",
       "skill": "do-slice"

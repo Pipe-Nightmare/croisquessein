@@ -98,6 +98,20 @@ private struct Bench {
 }
 
 @Suite struct DispatcherTests {
+    @Test func unverifiedCLIRefusesConfiguredModelEvenWithPreviewEstimates() async throws {
+        let bench = try await Bench.make()
+        var settings = WorkerSettings()
+        settings[.codex].policy.capable = "Atlas"
+        settings[.codex].preview["Atlas"] = .init(efforts: ["high"], units: 1)
+        try await bench.store.setWorkerSettings(settings)
+        let item = slice()
+        let result = try await bench.dispatcher().dispatch(item: item, account: .codex, reason: .byHand)
+        #expect(result.refusals.first?.description.contains("refused (unavailable)") == true)
+        #expect(try await bench.store.decisions().last?.inputs?.worker?.choice.reason == .unavailable)
+        #expect(try await bench.store.liveLease(item: item.id, repository: item.repository) == nil)
+        #expect(try await bench.store.attempts().isEmpty)
+    }
+
     @Test func missingTemplateTakesNoLeaseOrCheckout() async throws {
         let bench = try await Bench.make(prompts: PromptSettings())
         let result = try await bench.dispatcher().dispatch(item: slice(), account: .codex, reason: .byHand)

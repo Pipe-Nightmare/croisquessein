@@ -7,6 +7,26 @@ import Testing
 private let fixtureBin = Repository.fixture("bin").standardizedFileURL
 
 @Suite struct CodexAdapterTests {
+    @Test func modelAndEffortAreDistinctArgumentsAndUnsupportedEffortFallsBack() throws {
+        let adapter = CodexAdapter(
+            executable: fixtureBin.appendingPathComponent("codex"), runner: FakeProcessRunner { _ in .exits(0) },
+            clock: ManualClock(), environment: [:], cliVersion: "0.173.0")
+        var request = SessionRequest(item: "S-111", prompt: "Work", worktree: worktree)
+        var policy = WorkerPolicy()
+        policy.capable = "Atlas"
+        func selection(_ effort: String) -> WorkerLaunch {
+            policy.effort = effort
+            return WorkerLaunch(provider: adapter.provider, version: adapter.cliVersion, policy: policy,
+                                item: nil, locked: false, fresh: true, at: adapter.clock.now)
+        }
+        request.worker = selection("high")
+        #expect(adapter.arguments(for: request) ==
+            ["exec", "--json", "--model", "Atlas", "-c", "model_reasoning_effort=\"high\"", "Work"])
+        let fallback = selection("bad")
+        #expect(fallback.inputs.choice.effortFallback)
+        #expect(fallback.arguments == ["--model", "Atlas"])
+    }
+
     let worktree = URL(fileURLWithPath: "/tmp/croisquessein-worktree-S-17", isDirectory: true)
 
     @Test func theLaunchUsesExecAndJSONInTheWorktree() async throws {

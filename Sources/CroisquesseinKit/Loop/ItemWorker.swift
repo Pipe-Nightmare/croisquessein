@@ -166,7 +166,7 @@ public struct ItemWorker: Sendable {
                         startedAt = clock.now
                         session = try await dispatcher.launchSession(
                             handoff.request, with: next, lease: dispatched.lease,
-                            worktree: dispatched.worktree, startedAt: startedAt)
+                            worktree: dispatched.worktree, startedAt: startedAt, row: item).session
                     } catch {
                         if let liveSessions {
                             let reason = String(describing: error)
@@ -209,7 +209,7 @@ public struct ItemWorker: Sendable {
                     reason: "\(action.outcomeName) → \(action.step.rawValue) (\(action.reason))")
             }
             // A failure counts at the item's tier; the second there moves it up, or parks it at tier 3.
-            if let first = actions.first, first.outcome == .failed,
+            if dispatched.decision.inputs?.mode == .automatic, let first = actions.first, first.outcome == .failed,
                let escalation = try await Tiers.recordFailure(
                 item, reason: first.reason, store: store, log: log, at: clock.now) {
                 switch escalation {
