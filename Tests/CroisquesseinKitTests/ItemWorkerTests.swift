@@ -320,5 +320,9 @@ private let codexRepeating: [String] = [#"{"type":"thread.started","thread_id":"
         }
         #expect(try await bench.store.liveLease(item: "S-901", repository: "example/alpha") == nil)
         #expect(try await bench.store.sessions(item: "S-901").count == 1)
+        let attempt = try #require(try await bench.store.attempts().first)
+        #expect(attempt.reportedOutcome == nil)
+        #expect(attempt.missing.contains("outcome"))
+        #expect(try await bench.store.sessions(item: "S-901").first?.receipt?.contains("Outcome: landed") == true)
     }
 }

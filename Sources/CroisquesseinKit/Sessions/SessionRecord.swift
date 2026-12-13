@@ -192,7 +192,8 @@ extension Store {
 
     @discardableResult
     func recordSession(
-        _ record: SessionRecord, sizingItem: QueueItem? = nil, leaseUpdate: SessionLeaseUpdate?
+        _ record: SessionRecord, sizingItem: QueueItem? = nil, leaseUpdate: SessionLeaseUpdate?,
+        attempt: AttemptReceipt? = nil
     ) throws -> Int64 {
         let connection = try open()
         let sizingItem = sizingItem.flatMap { $0.id == record.item ? $0 : nil }
@@ -225,6 +226,10 @@ extension Store {
                 "INSERT INTO improvement_notes (session_id, record) VALUES (?, ?)",
                 [.integer(id), .text(String(decoding: try JSONEncoder().encode(notes), as: UTF8.self))])
             if !notes.notes.isEmpty { try updateImprovementCandidates(at: record.endedAt) }
+            if let attempt, let folder = record.folder {
+                let run = URL(fileURLWithPath: folder).deletingLastPathComponent().deletingLastPathComponent()
+                try insertAttempt(attempt, sessionID: id, directory: run.appendingPathComponent("attempts"))
+            }
             if let leaseUpdate { try applySessionLeaseUpdate(leaseUpdate) }
             try connection.execute("COMMIT")
             return id

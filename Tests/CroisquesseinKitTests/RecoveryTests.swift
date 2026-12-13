@@ -214,6 +214,10 @@ import Testing
 
         let record = try #require(try await bench.store.sessions(item: item).first)
         #expect(record.exit == .killed)
+        let attempts = try await bench.store.attempts()
+        let reserved = try #require(running.attempt)
+        #expect(attempts.map(\.identity) == [reserved])
+        #expect(attempts.first?.exit == "killed")
         #expect(try await bench.store.interruptedLeases().isEmpty)
     }
 
@@ -250,5 +254,83 @@ import Testing
     private func recovery(_ bench: EngineBench) -> Recovery {
         Recovery(store: bench.store, git: bench.repo.git, clock: bench.clock,
                  support: bench.runs.deletingLastPathComponent(), home: bench.repo.folder)
+    }
+}
+
+extension RecoveryTests {
+    @Test func aPreSpawnCrashAndAnInterruptedCaptureSurviveReopeningAndReplay() async throws {
+        let bench = try await EngineBench.make(start: false)
+        let item = "S-900"
+        let run = "same-run"
+        let root = bench.runs.appendingPathComponent(run)
+        let original = "Outcome: landed\nprivate fixture text"
+        for repository in ["alpha", "beta"] {
+            let lease = ItemLease(item: item, repository: repository, account: .codex, run: run, takenAt: bench.clock.now)
+            try #require(try await bench.store.takeLease(lease))
+            let identity = try await bench.store.attemptIdentity(
+                repository: repository, item: item, run: run, account: .codex)
+            let running = RunningSession(
+                account: .codex, startedAt: bench.clock.now, worktree: "", baseCommit: "base", runFolder: root.path,
+                attempt: identity)
+            _ = try await bench.store.recordRunningSession(running, lease: lease)
+            if repository == "beta" {
+                let partial = SessionRecord(
+                    item: item, account: .codex, session: "worker", startedAt: bench.clock.now,
+                    endedAt: bench.clock.now, exit: .completed, receipt: original,
+                    worktree: "", tail: ["partial"], tokens: TokenCounts(input: 42))
+                #expect(try await bench.store.checkpoint(partial, lease: lease, observedUsage: true) == identity)
+            }
+        }
+        await bench.store.close()
+        let store = try Store(folder: bench.store.fileURL.deletingLastPathComponent())
+        let recovery = Recovery(store: store, git: bench.repo.git, clock: bench.clock,
+                                support: bench.runs.deletingLastPathComponent(), home: bench.repo.folder)
+        try await recovery.settle()
+        let receipts = try await store.attempts()
+        try #require(receipts.count == 2)
+        let first = receipts[0], second = receipts[1]
+        #expect(first.identity.lifecycle != second.identity.lifecycle)
+        #expect(first.identity.previous == nil && second.identity.previous == nil)
+        #expect(first.missing.contains("receipt") && first.missing.contains("usage"))
+        #expect(first.usage == nil)
+        #expect(second.usage?.input == 42)
+        #expect(second.exit == "crashed" && second.reportedOutcome == nil)
+        #expect(!second.summary.contains("private"))
+        let sessions = try await store.sessions()
+        #expect(sessions.map(\.receipt) == [nil, original])
+        #expect(sessions.last?.tail == ["partial"])
+        let path = root.appendingPathComponent(second.evidence).deletingLastPathComponent()
+        #expect(try String(contentsOf: path.appendingPathComponent("receipt.md"), encoding: .utf8) == original)
+        let next = try await store.attemptIdentity(
+            repository: "beta", item: item, run: "other", account: .claudeCode, handoff: true)
+        #expect(next.previous == second.identity.execution)
+        #expect(next.lifecycle == second.identity.lifecycle && next.attempt == 2)
+        #expect(next.stage == "handoff")
+        let files = root.appendingPathComponent("attempts")
+        let names = try FileManager.default.contentsOfDirectory(atPath: files.path).sorted()
+        #expect(names.count == 4)
+        try await recovery.settle()
+        #expect(try await store.attempts() == receipts)
+        #expect(try await store.sessions() == sessions)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: files.path).sorted() == names)
+        await store.close()
+        await bench.service.stop()
+    }
+
+    @Test func unattendedDispatchReservesOneAttemptForOneWorker() async throws {
+        let bench = try await EngineBench.make()
+        let request = RunRequest(mode: .unattended, bound: .items(1))
+        let reply = try await bench.client.send(.runControl(.start(request), requestID: UUID()))
+        let run = try #require(reply.hostedRun?.run)
+        await bench.service.waitForRun()
+        let attempts = try await bench.store.attempts()
+        #expect(attempts.count == 1)
+        let receipt = try #require(attempts.first)
+        #expect(receipt.identity.run == run)
+        #expect(receipt.identity.repository == EngineBench.repository)
+        #expect(receipt.identity.skill == "do-slice")
+        #expect(receipt.identity.item == "S-901")
+        #expect(receipt.reportedOutcome == .built)
+        await bench.service.stop()
     }
 }
