@@ -295,6 +295,26 @@ public struct ItemWorker: Sendable {
             worked.action = actions.first
             worked.step = actions.first?.step.rawValue ?? ""
             worked.reason = actions.first?.reason ?? ""
+            // Keep the actual outcome for stop conditions and tier accounting.
+            // Hold the lease until the safety park is visible to the next dispatch.
+            if actions.first?.outcome == .failed, actions.first?.step == .marked,
+               try await store.parkedItems(item: item.id).isEmpty {
+                let history = try await FailedApproach.history(for: item, store: store, git: git, worktree: worktree)
+                if history.count == 2, history[0].repeats(history[1]) {
+                    let detail = "\(history[0].check.prefix(240)) failed twice on tree \(history[0].tree). "
+                        + "\(history[0].diagnostic.prefix(400))\nLogs: \(history[1].log) and \(history[0].log)"
+                    let park = ParkedItem(
+                        item: item.id, reason: FailedApproach.reason, detail: detail, account: record.account,
+                        snapshot: record.snapshot, folder: record.folder, parkedAt: clock.now)
+                    try await store.park(park)
+                    worked.parked = park
+                    worked.step = "park"
+                    worked.reason = "\(park.reason): \(detail)"
+                    worked.outcomes.append("\(item.id): \(worked.reason)")
+                    try await logRun(.park, id: item.id, repository: item.repository, row: item,
+                                     account: nil, reason: worked.reason)
+                }
+            }
             await onSessionCaptured?()
             break
         }

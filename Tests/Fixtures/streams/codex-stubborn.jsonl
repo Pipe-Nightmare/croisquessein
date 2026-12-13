@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"fixture-stubborn"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"check","type":"command_execution","command":"./test/run.sh --filter Greeting","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"check","type":"command_execution","command":"./test/run.sh --filter Greeting","aggregated_output":"Building\nGreeting: error: missing name\n","exit_code":1,"status":"failed"}}
+{"type":"item.completed","item":{"id":"result","type":"agent_message","text":"Approach: change greeting\nOutcome: failed: missing name"}}
+{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":8}}
