@@ -25,14 +25,17 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     '#stderr '*) printf '%s\n' "${line#'#stderr '}" >&2 ;;
     '#ignore-sigint') trap '' INT ;;
     '#worker-gate')
-      gate="$PWD/.fixture-worker-gate"
-      /usr/bin/mkfifo "$gate" || exit 74
-      trap '/bin/rm -f "$gate"' EXIT
-      # Opening read/write lets read's timeout cover the case where the test never releases us.
-      exec 3<> "$gate"
-      IFS= read -r -t 15 -u 3 _ || exit 75
-      exec 3>&-
-      /bin/rm -f "$gate"
+      release="$PWD/.fixture-worker-release"
+      deadline=$((SECONDS + 15))
+      # Keep an early release until this process reaches the gate.
+      until [[ -f "$release" ]]; do
+        if ((SECONDS >= deadline)); then
+          printf '%s (fixture): timed out waiting for worker release\n' "$name" >&2
+          exit 75
+        fi
+        /bin/sleep 0.05
+      done
+      /bin/rm "$release" || exit 74
       ;;
     '#hang') exec /bin/sleep 86400 ;;
     '#spawn '*)
