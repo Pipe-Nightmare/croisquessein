@@ -147,6 +147,7 @@ public struct ExitCapture: Sendable {
             lastOutput: summary.lastOutput, tokens: summary.tokens,
             configCommit: config.tool(account)?.target?.commit ?? config.render?.commit, lease: lease,
             runaway: runaway, toolCalls: summary.toolCalls, refusedPush: refusedPush)
+        for case .usage(let usage) in events { record.attemptUsage = usage }
         let observedUsage = events.contains { if case .tokens = $0 { true } else { false } }
         let identity: AttemptIdentity
         if let runningLease {

@@ -1,0 +1,5 @@
+{
+  "run": "run-20261210T120000Z",
+  "coverage": "includingChildren",
+  "counts": { "input": 400, "output": 230, "cacheWrite": 800, "cacheRead": 1640, "reasoning": 40, "calls": 6 }
+}

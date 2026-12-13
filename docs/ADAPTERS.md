@@ -186,7 +186,7 @@ It implements `AgentAdapter` (`Adapters/AgentAdapter.swift`), the protocol every
 | **Command** | `<claude> [--add-dir <path>]… -p --output-format stream-json --verbose <prompt>`, `<claude>` as `CLILocator` found it. Claude Code's docs pair `stream-json` with `--verbose` in print mode. Each path the [environment policy](#environment) lists comes first, since `--add-dir` takes every value up to the next option. A hand-off bundle is named at the end of the prompt, and its folder opened with one more `--add-dir` ([Hand-off](#hand-off)) |
 | **Working directory** | The item's worktree |
 | **Environment** | Only the names the [environment policy](#environment) allows from what the caller passes, nothing else of the app's own. The adapter never reads, copies or stores a provider token |
-| **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result` (id, error, the `tool_result` content's text), `limit` (text, reset), `result`, then `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
+| **Output** | Events in order: `started` (session id, model), `message`, `tool call` (id, name, arguments as compact JSON), `tool result` (id, error, the `tool_result` content's text), `limit` (text, reset), `result`, then [`usage`](#attempt-usage) and `tokens` (summed over every model in the last result's `modelUsage`, or over each assistant message when there is no result) and `exit` (status or signal, standard error) |
 
 - **No line is dropped.** A line that is not JSON, a type the parser does not know (`tool_progress`, `system/api_retry`
   and so on) or a line cut short when the process died is kept as a `raw` event, in order.
@@ -251,6 +251,48 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-limit.
 
 print `Codex S-910: completed` and `Codex S-911: limit reached`. The streams are `codex-complete`, `codex-limit`
 and `codex-crash` in `Tests/Fixtures/streams/`.
+
+## Attempt usage
+
+The final `usage` event accompanies the existing `tokens` total. Count one representation.
+Each attempt receipt keeps the observations in `attemptUsage`. The account quota probes are independent.
+
+- Claude counts distinct assistant message IDs as observed calls. The last usage for each ID
+  wins. Final `modelUsage` replaces the message counts, including any additional models.
+  A result with only `usage` gives a separate fallback total. Missing IDs leave calls unknown.
+- Codex keeps the last cumulative sample. A falling counter marks it uncertain. A missing or
+  changing model leaves the sample unattributed. Without a cache split,
+  input stays under `inclusiveInput`. Neither turn count nor tool calls imply API calls.
+- `input` excludes `cacheRead` and `cacheWrite`. `reasoning` is already in `output`.
+  Omitted counts are unknown. A complete child has all four token components, observed model
+  names and no uncertainty. Calls and reasoning may still be absent.
+
+Use the developer tool with a run folder containing published attempt receipts. To reproduce
+the mixed example, run the two scenarios in a fresh directory with the same export parent.
+
+```sh
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/claude-attempt-usage.json --export example/claude.json
+swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/codex-attempt-usage.json --export example/codex.json
+swift run croisquessein-dev usage example/runs/run-20261210T120000Z
+swift run croisquessein-dev usage example/runs/run-20261210T120000Z --parent Tests/Fixtures/usage/parent-including.json
+```
+
+Only the usage command emits the narrow report. It reads the run’s attempt receipts and
+optional local parent file, never private transcripts. Child rows are keyed by execution.
+The parent file names the same run as the folder and receipts, a coverage mode, nonnegative
+integer counts and optionally a model. For example, a parent reporting its own usage alone
+could supply the following record.
+
+```json
+{"run":"run-20261210T120000Z","coverage":"exclusive","counts":{"input":20,"output":4}}
+```
+
+One validated observation persists in `parent-usage.json`. An identical import changes nothing.
+Conflicting records, malformed counts and other runs fail without rewriting a session.
+Keep `reportedParent` for comparison. Add only `unallocated` once per run. For `exclusive` this is
+the parent alone. For `includingChildren` it is the remainder after subtracting each child once.
+The example leaves 20 input and 4 output tokens, with no cache remainder. Missing or inconsistent
+components stay unknown. The report contains no messages, command arguments or environment values.
 
 ## Canaries
 

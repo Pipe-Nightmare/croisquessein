@@ -30,6 +30,7 @@ struct AttemptReceipt: Codable, Equatable, Sendable {
     let evidence: String
     let usage: TokenCounts?
     let usageSource: String?
+    var attemptUsage: AttemptUsage?
     let missing: [String]
     let next: String
 
@@ -157,6 +158,12 @@ extension Store {
         if record.receipt == nil { missing.append("receipt") }
         if outcome == nil { missing.append("outcome") }
         if !observedUsage { missing.append("usage") }
+        if let usage = record.attemptUsage {
+            if !usage.observations.isEmpty && usage.observations.allSatisfy({ $0.model != nil }) {
+                missing.removeAll { $0 == "observedModel" }
+            }
+            if !usage.complete { missing.append("completeUsage") }
+        }
         let evidence = URL(fileURLWithPath: folder).lastPathComponent
         let receipt = AttemptReceipt(
             identity: identity, provider: record.account, session: record.session,
@@ -164,7 +171,7 @@ extension Store {
             snapshot: record.snapshot, exit: record.exit.name, reportedOutcome: outcome,
             evidence: "\(record.item)/\(evidence)/\(RunFolder.sessionFile)",
             usage: observedUsage ? record.tokens : nil, usageSource: observedUsage ? "session events" : nil,
-            missing: missing, next: outcome == nil ? "inspect incomplete session" : "check reported outcome")
+            attemptUsage: record.attemptUsage, missing: missing, next: outcome == nil ? "inspect incomplete session" : "check reported outcome")
         try recordSession(record, sizingItem: sizingItem, leaseUpdate: leaseUpdate, attempt: receipt)
         try publishAttempts()
     }

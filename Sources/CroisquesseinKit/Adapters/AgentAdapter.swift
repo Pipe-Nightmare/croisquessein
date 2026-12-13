@@ -265,7 +265,7 @@ public enum SessionClassifier {
     private static func endsMidLine(_ events: [SessionEvent]) -> Bool {
         for event in events.reversed() {
             switch event {
-            case .exit, .tokens: continue
+            case .exit, .tokens, .usage: continue
             case .raw(let line): return line.hasPrefix("{")
             default: return false
             }
