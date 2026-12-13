@@ -246,6 +246,18 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         #expect(!String(decoding: empty, as: UTF8.self).contains("journeys"))
     }
 
+    @Test func onlyConfirmedLandingsClearTheCardsOwnWaits() throws {
+        let queue = QueueState(items: [
+            item("A"), item("B", items: ["A"], decisions: ["D-1"]), item("C", items: ["B"]),
+        ], landings: [ItemLanding(item: "C", state: .reported)])
+        let model = BoardViewModel(queue: queue, focus: "B", journeys: [
+            "B": .followed(journey: QueueJourney(state: .landed)),
+        ])
+        #expect(try #require(model.card("B")).waitsOn.isEmpty)
+        #expect(model.card("C")?.waitsOn == ["B"])
+        #expect(model.lines == [DependencyLine(from: "B", to: "C")])
+    }
+
     // MARK: Focus and lines
 
     @Test func theFocusedItemsLinesConnectExactlyItsDependenciesAndDependents() throws {
@@ -500,6 +512,20 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
             let color = status.role.value(in: scheme)
             #expect(count(color, in: withJourneys) > count(color, in: withoutJourneys))
         }
+    }
+
+    @Test(arguments: [CaptureAppearance.light, .dark])
+    func aWaitLabelDisappearsOnlyOnConfirmation(appearance: CaptureAppearance) throws {
+        func render(_ row: QueueItem, _ landing: ItemLanding) throws -> CaptureBitmap {
+            let state = CroisquesseinSnapshot(queue: QueueState(items: [row], landings: [landing]))
+            return try #require(Capture.render(view: "board", snapshot: state, appearance: appearance))
+        }
+        let stale = item("B", items: ["A"], decisions: ["D-1"])
+        let clean = item("B")
+        let confirmed = ItemLanding(item: "B", state: .confirmed)
+        let reported = ItemLanding(item: "B", state: .reported)
+        #expect(try render(stale, confirmed) == render(clean, confirmed))
+        #expect(try render(stale, reported) != render(clean, reported))
     }
 
     @Test func theSameFocusedStateCapturedTwiceIsPixelIdentical() throws {

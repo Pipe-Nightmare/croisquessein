@@ -100,7 +100,7 @@ public struct BoardCard: Identifiable, Equatable, Sendable {
     public let tier: QueueItem.Tier
     public let status: BoardStatus
     let journey: BoardJourney?
-    /// The items, then the decisions, it waits on, as the queue gives them.
+    /// Open items, then decisions, from the last queue read. Empty once this card has landed.
     public let waitsOn: [String]
     public let placement: QueueItem.Placement?
 
@@ -254,10 +254,11 @@ public struct BoardViewModel: Equatable, Sendable {
         let cards = queue.items.map { item in
             let landing = queue.landing(item.id)
             let journey = landing?.isConfirmed == true ? nil : journeys?[item.id].map { BoardJourney($0, now: now) }
+            let status = journey?.status ?? Self.status(of: item, progress: progress[item.id], landing: landing)
+            let waits = status == .landed ? [] : item.waitsOnItems + item.waitsOnDecisions
             return BoardCard(
                 id: item.id, title: item.title, itemClass: item.itemClass, lane: item.lane, tier: item.tier,
-                status: journey?.status ?? Self.status(of: item, progress: progress[item.id], landing: landing),
-                journey: journey, waitsOn: item.waitsOnItems + item.waitsOnDecisions, placement: item.placement)
+                status: status, journey: journey, waitsOn: waits, placement: item.placement)
         }
         var places: [String: (column: String, index: Int)] = [:]
         var counts: [String: Int] = [:]
