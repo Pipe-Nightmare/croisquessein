@@ -115,16 +115,16 @@ public final class ServiceXPCListener: NSObject, NSXPCListenerDelegate, @uncheck
     private let listener: NSXPCListener
     private let exported: ExportedService
 
-    public init(listener: NSXPCListener, service: RunService) {
+    public init(listener: NSXPCListener, service: RunService, remote: RemoteListener? = nil) {
         self.listener = listener
-        exported = ExportedService(service: service)
+        exported = ExportedService(service: service, remote: remote)
         super.init()
         listener.delegate = self
     }
 
     /// Listens on the Mach service launchd holds for the agent's label.
-    public convenience init(machServiceName: String, service: RunService) {
-        self.init(listener: NSXPCListener(machServiceName: machServiceName), service: service)
+    public convenience init(machServiceName: String, service: RunService, remote: RemoteListener? = nil) {
+        self.init(listener: NSXPCListener(machServiceName: machServiceName), service: service, remote: remote)
     }
 
     /// Listens on an anonymous endpoint, reachable only from this process.
@@ -159,12 +159,22 @@ public final class ServiceXPCListener: NSObject, NSXPCListenerDelegate, @uncheck
 private final class ExportedService: NSObject, ServiceXPCProtocol, @unchecked Sendable {
     let service: RunService
 
-    init(service: RunService) {
+    let remote: RemoteListener?
+
+    init(service: RunService, remote: RemoteListener?) {
+        self.remote = remote
         self.service = service
     }
 
     func handle(_ request: Data, reply: @escaping @Sendable (Data) -> Void) {
         let service = service
-        Task { reply(await service.handle(wire: request)) }
+        if let remote, let admin = try? JSONDecoder().decode(StudioAdmin.self, from: request) {
+            Task {
+                let result = try? await remote.administer(admin)
+                reply((try? JSONEncoder().encode(result)) ?? Data())
+            }
+        } else {
+            Task { reply(await service.handle(wire: request)) }
+        }
     }
 }

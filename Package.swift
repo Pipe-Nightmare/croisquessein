@@ -15,11 +15,12 @@ let package = Package(
     ],
     targets: [
         // The engine. Never imports SwiftUI.
-        .target(name: "CroisquesseinKit"),
+        .target(name: "CroisquesseinRemote"),
+        .target(name: "CroisquesseinKit", dependencies: ["CroisquesseinRemote"]),
         // The views, and their string tables in Resources/<Area>.xcstrings.
         .target(
             name: "CroisquesseinUI",
-            dependencies: ["CroisquesseinKit"],
+            dependencies: ["CroisquesseinKit", "CroisquesseinRemote"],
             resources: [.process("Resources")]
         ),
         // Test doubles and fixture helpers. Not a product: tests only.
@@ -27,11 +28,11 @@ let package = Package(
         .executableTarget(name: "croisquessein-dev", dependencies: ["CroisquesseinKit", "CroisquesseinUI"]),
         .testTarget(
             name: "CroisquesseinKitTests",
-            dependencies: ["CroisquesseinKit", "CroisquesseinTestSupport", "croisquessein-dev"]
+            dependencies: ["CroisquesseinKit", "CroisquesseinRemote", "CroisquesseinTestSupport", "croisquessein-dev"]
         ),
         .testTarget(
             name: "CroisquesseinUITests",
-            dependencies: ["CroisquesseinUI", "CroisquesseinKit", "CroisquesseinTestSupport"]
+            dependencies: ["CroisquesseinUI", "CroisquesseinRemote", "CroisquesseinKit", "CroisquesseinTestSupport"]
         ),
     ],
     swiftLanguageModes: [.v6]
