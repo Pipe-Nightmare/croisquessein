@@ -146,6 +146,13 @@ public actor RunService {
         }
     }
 
+    /// Internal dispatch only. Clients cannot submit commands or manufacture gate evidence.
+    func verify(_ gate: DirectGate) async throws -> (GateEvidence, GateVerdict) {
+        await start()
+        guard let store, storeStatus == .open, !stopping else { throw Store.GateError.unavailable }
+        return try await ItemWorker.verify(gate, store: store)
+    }
+
     /// Stops the heartbeat and closes the store.
     public func stop() async {
         guard !stopping else { return }

@@ -101,6 +101,9 @@ struct Recovery: Sendable {
     let home: URL
 
     func settle() async throws {
+        for pending in try await store.gateAttempts(pendingOnly: true) {
+            _ = try await store.observeGate(pending.ticket)
+        }
         try await store.publishAttempts()
         try await store.stopInterruptedRuns(at: clock.now, reason: Self.reason)
         for lease in try await store.interruptedLeases() {

@@ -1531,3 +1531,27 @@ dispatch and the stored results of all four fixture receipts.
 ```sh
 swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/improvement-notes.json --export <folder>/out.json
 ```
+
+## Direct verification evidence
+
+Only a configured direct gate receives a launch callback. It must use the repository's
+ordinary leased command. Before calling it, the service commits a unique SQLite row for
+the repository, candidate tree, command, plan, destination, toolchain, configuration
+revision, required stages and required suites. Use stable names and ordering and include
+all relevant settings in the revision. A different key never consumes another key's
+result. Keep the evidence directory private, readable and writable.
+
+The adapter receives the key and a new UUID. In the configured directory it appends
+output to `<UUID>.log` and atomically publishes `<UUID>.json` using the Swift
+`GateReport` encoding. Echo the exact `ticket` UUID and `key`. Set `state` to
+`running`, then, after closing the log, publish `finished` or `timedOut` with the
+observed integer `exit`, `stages` mapping stage names to success booleans, `tests`
+mapping suites to executed counts, and optional `firstDiagnostic`. Omit unknown
+exit and diagnostic values. Never infer an exit from the observation process.
+
+Restart and repeated requests consult the original address. Missing, mismatched or
+unreadable status before completion leaves the reservation in place. The first
+terminal record is immutable. Reuse requires current repository permission, the
+same nonempty log (SHA-256), a successful exit, all required stages passing and
+positive counts for all required suites. Timeouts and missing proof cannot pass.
+Lockkeeper observations go only to LandingWatch and never grant a direct launch.

@@ -168,6 +168,25 @@ import Testing
         }
     }
 
+    @Test func aQueueObservationNeverStartsADirectGate() async throws {
+        let bench = try await WatchBench.make(start: false)
+        let mq = try await bench.makeWorktree(item: "S-902", commitFile: "mq.txt")
+        try bench.writeLockkeeper(scenario: "gating", branch: mq.record.branch)
+        try await bench.seedQueued(item: "S-902", worktree: mq.record)
+        await bench.service.start()
+        await bench.service.landingWatch()?.settled()
+        let snapshot = try await bench.client.snapshot()
+        guard case .followed(let journey, _, _) = snapshot.journeys?["S-902"] else {
+            await bench.service.stop()
+            Issue.record("Missing queue journey")
+            return
+        }
+        #expect(journey.state == .gating)
+        // Every direct invocation must first create a persistent reservation.
+        #expect(try await bench.store.gateAttempts().isEmpty)
+        await bench.service.stop()
+    }
+
     // MARK: - 1. No run: PR merges and queue entry lands, both closed and worktrees swept
 
     @Test func noRunClosesMergedPullRequestAndLandedQueueEntryAndSweepsWorktrees() async throws {

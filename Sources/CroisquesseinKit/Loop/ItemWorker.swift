@@ -283,3 +283,26 @@ public struct ItemWorker: Sendable {
             inputs: DecisionInputs(mode: .automatic, item: judged)))
     }
 }
+
+extension ItemWorker {
+    /// Called only for a configured direct gate. A queue or forge observation
+    /// belongs to LandingWatch and supplies no launch capability here.
+    static func verify(_ gate: DirectGate, store: Store) async throws -> (GateEvidence, GateVerdict) {
+        guard gate.key.configured, gate.folder.isFileURL,
+              FileManager.default.isReadableFile(atPath: gate.folder.path),
+              FileManager.default.isWritableFile(atPath: gate.folder.path),
+              (try? gate.folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+            throw Store.GateError.unavailable
+        }
+        let claim = try await store.reserveGate(GateTicket(id: UUID(), key: gate.key, folder: gate.folder))
+        let ticket = claim.evidence.ticket
+        if claim.owner {
+            // A launch error may come after the adapter started. Leave the reservation
+            // intact and consult its record, just as after an interrupted launch.
+            do { try await gate.launch(ticket) }
+            catch { return (claim.evidence, .inconclusive) }
+        }
+        let evidence = try await store.observeGate(ticket)
+        return (evidence, evidence.verdict(permitsPass: claim.owner || gate.permitsReuse))
+    }
+}
