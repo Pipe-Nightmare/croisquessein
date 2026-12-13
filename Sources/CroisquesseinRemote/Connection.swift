@@ -6,10 +6,10 @@ import Security
 /// One length-prefixed request and reply per TLS connection. Limit allocation
 /// before decoding. Neither endpoint accepts an unbounded stream or a second frame.
 package enum Frame {
-    package static func read(_ connection: NWConnection) async throws -> Data {
+    package static func read(_ connection: NWConnection, limit: Int = 4096) async throws -> Data {
         let header = try await receive(4, on: connection)
         let size = header.reduce(0) { ($0 << 8) | Int($1) }
-        guard (1...4096).contains(size) else { throw RemoteFailure.refused }
+        guard (1...limit).contains(size) else { throw RemoteFailure.refused }
         return try await receive(size, on: connection)
     }
 
@@ -43,7 +43,10 @@ package enum Frame {
 }
 
 package struct Hello: Codable, Sendable {
-    package init(version: Int, client: UUID, secret: Data) {
+    package enum View: String, Codable, Sendable { case board }
+    package let view: View?
+    package init(version: Int, client: UUID, secret: Data, view: View? = nil) {
+        self.view = view
         self.version = version
         self.client = client
         self.secret = secret
@@ -82,7 +85,7 @@ public struct StudioClient: StudioConnecting {
         return identity
     }
 
-    package func exchange(_ data: Data, enrollment: Enrollment) async throws -> Data {
+    package func exchange(_ data: Data, enrollment: Enrollment, limit: Int = 4096) async throws -> Data {
         let tls = NWProtocolTLS.Options()
         let check = CertificateCheck(pin: enrollment.pin)
         sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, complete in
@@ -93,7 +96,7 @@ public struct StudioClient: StudioConnecting {
         defer { connection.cancel() }
         do {
             try await Frame.send(data, on: connection)
-            return try await Frame.read(connection)
+            return try await Frame.read(connection, limit: limit)
         } catch {
             if check.rejected { throw RemoteFailure.untrusted }
             throw error

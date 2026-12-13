@@ -18,6 +18,7 @@ private struct ModeChoice: View {
 public struct RemoteScene: View {
     @State private var model: RemoteMode
     @State private var code = ""
+    @Environment(\.scenePhase) private var phase
     private let preview: Bool
     public init() {
         preview = false
@@ -30,6 +31,46 @@ public struct RemoteScene: View {
     }
 
     public var body: some View {
+        Group {
+            if let board = model.board, let updated = model.updated {
+                RemoteBoardPanel(board: board, updated: updated, stale: model.status == .stale) {
+                    model.disconnect()
+                }
+            } else {
+                setup
+            }
+        }
+        .task {
+            guard !preview else { return }
+            #if DEBUG
+            // An isolated walkthrough supplies a single enrollment through a pipe.
+            if ServiceIdentity.label() != ServiceIdentity.label,
+               UserDefaults.standard.bool(forKey: "CroisquesseinRemoteFixture") {
+                model = RemoteMode(storage: MemoryStorage())
+                let input = await Task.detached { readLine() }.value
+                await model.connect(code: input ?? "")
+                let summary = "Fixture connection " + model.status.rawValue + " " + (model.host ?? "—") + "\n"
+                FileHandle.standardOutput.write(Data(summary.utf8))
+                await model.watch {
+                    let receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)\n"
+                    FileHandle.standardOutput.write(Data(receipt.utf8))
+                }
+                return
+            }
+            #endif
+            await model.connect(code: "")
+        }
+        .task(id: phase == .active ? model.pollID : nil) {
+            guard !preview, phase == .active, model.pollID != nil else { return }
+            #if DEBUG
+            if ServiceIdentity.label() != ServiceIdentity.label,
+               UserDefaults.standard.bool(forKey: "CroisquesseinRemoteFixture") { return }
+            #endif
+            await model.watch()
+        }
+    }
+
+    private var setup: some View {
         VStack(spacing: 24) {
             Label(RemoteText.remote.text(), systemImage: "network")
                 .font(.headline).foregroundStyle(Palette.textSecondary)
@@ -67,22 +108,6 @@ public struct RemoteScene: View {
         }
         .padding(30).frame(minWidth: 520, maxWidth: .infinity, minHeight: 530, maxHeight: .infinity)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
-        .task {
-            guard !preview else { return }
-            #if DEBUG
-            // An isolated walkthrough supplies a single enrollment through a pipe.
-            if ServiceIdentity.label() != ServiceIdentity.label,
-               UserDefaults.standard.bool(forKey: "CroisquesseinRemoteFixture") {
-                model = RemoteMode(storage: MemoryStorage())
-                let input = await Task.detached { readLine() }.value
-                await model.connect(code: input ?? "")
-                let summary = "Fixture connection " + model.status.rawValue + " " + (model.host ?? "—") + "\n"
-                FileHandle.standardOutput.write(Data(summary.utf8))
-                return
-            }
-            #endif
-            await model.connect(code: "")
-        }
     }
 
     private var symbol: String {
@@ -220,5 +245,49 @@ private struct ConnectionButton: ButtonStyle {
             .background(Palette.raised, in: Capsule())
             .overlay(Capsule().stroke(Palette.tier2))
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+    }
+}
+
+struct RemoteBoardPanel: View {
+    let board: RemoteBoardState
+    let updated: Date
+    let stale: Bool
+    let changeHost: () -> Void
+
+    static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool) -> Self {
+        let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+        return Self(board: RemoteBoardState(snapshot: snapshot, host: host),
+                    updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: stale, changeHost: {})
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold())
+                Label((stale ? RemoteText.stale : .fresh).text(),
+                      systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+                    .font(.headline)
+                    .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+                Spacer()
+                Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+                    .monospacedDigit().foregroundStyle(Palette.textSecondary)
+                Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
+            }
+            .padding(20).background(Palette.surface)
+            if board.failedAt != nil, let readAt = board.readAt {
+                Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline).padding(.top, 16)
+            }
+            if board.rows.isEmpty, board.failedAt != nil || board.readAt != nil {
+                Label((board.readAt == nil ? RemoteText.sourceFailed : .empty).text(),
+                      systemImage: "rectangle.split.3x1")
+                    .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                BoardView(remote: board)
+            }
+        }
+        .frame(minWidth: 860, minHeight: 520)
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 }

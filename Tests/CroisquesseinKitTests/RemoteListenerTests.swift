@@ -29,7 +29,16 @@ import Testing
     @Test func onlyEnrolledClientsSeeIdentityOverTLS() async throws {
         let folder = try TemporaryFolder()
         let vault = MemoryStorage()
-        let service = RunService(folder: folder.url)
+        let home = try TemporaryFolder()
+        // A single label crosses the 4 KiB handshake limit.
+        let title = String(repeating: "x", count: 4096)
+        let fixture = """
+            {"format":1,"items":[{"id":"S-1","title":"\(title)","class":2,"repository":"example/alpha",
+            "version":"v1","lane":"UI","landing":"origin/master","skill":"do-slice"}]}
+            """
+        let runner = FakeProcessRunner { _ in .exits(0, lines: [fixture]) }
+        let service = RunService(folder: folder.url, clock: ManualClock(), home: home.url, processRunner: runner)
+        await service.start()
         let server = RemoteListener(service: service, storage: vault)
         let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
         let client = StudioClient()
@@ -60,7 +69,18 @@ import Testing
         for data in [try JSONEncoder().encode(ServiceRequest.state), try JSONEncoder().encode(StudioAdmin.enroll)] {
             await #expect(throws: RemoteFailure.refused) { try await client.exchange(data, enrollment: first) }
         }
+        // Reuse the enrolled TLS endpoint and the same revocation for the Board.
+        let board = try await client.board(first)
+        #expect(board.host == identity)
+        #expect(board.rows.isEmpty)
+        let local = ServiceClient(connector: InProcessServiceConnector(service: service))
+        try await local.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: "fixture")))
+        await service.liveState().settled()
+        let refreshed = try await client.board(first)
+        #expect(refreshed.rows.map(\.id) == ["S-1"])
+        #expect(refreshed.rows.first?.title == title)
         let remaining = try await server.administer(.revoke(first.client))
+        await #expect(throws: RemoteFailure.refused) { try await client.board(first) }
         #expect(remaining.clients == [second.client])
         await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
         #expect(try await client.connect(second) == identity)
@@ -72,6 +92,7 @@ import Testing
         await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
         _ = try await restored.administer(.disable)
         await #expect(throws: RemoteFailure.unavailable) { try await client.connect(second) }
+        await service.stop()
     }
 
     private func waitForHost(_ host: RemoteListener, sourceLocation: SourceLocation = #_sourceLocation) async throws {

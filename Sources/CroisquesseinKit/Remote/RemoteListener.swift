@@ -155,10 +155,16 @@ public actor RemoteListener {
                                 completion: .idempotent)
                 return
             }
-            // This first exchange exposes no RunService data. Future projections
-            // must use this same service, never open a second store.
             let identity = StudioIdentity(version: StudioClient.version, name: config.name)
-            try await Frame.send(JSONEncoder().encode(identity), on: connection)
+            if hello.version == StudioClient.version, hello.view == .board {
+                let board = RemoteBoardState(snapshot: await service.snapshot(), host: identity)
+                // A revocation or listener replacement can race the service read.
+                guard listener === server, configuration?.clients[hello.client] == config.clients[hello.client]
+                else { return }
+                try await Frame.send(JSONEncoder().encode(board), on: connection)
+            } else {
+                try await Frame.send(JSONEncoder().encode(identity), on: connection)
+            }
         } catch {
             // No request, credential or transport error belongs in diagnostics.
         }
