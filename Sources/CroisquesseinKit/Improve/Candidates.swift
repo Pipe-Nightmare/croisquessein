@@ -175,24 +175,32 @@ extension Store {
             FROM sessions AS s
             LEFT JOIN improvement_notes AS n ON n.session_id = s.id
             LEFT JOIN friction AS f ON f.session_id = s.id
-            WHERE s.ended_at <= ? AND (json_array_length(n.record, '$.notes') > 0 OR f.record IS NOT NULL)
+            WHERE s.ended_at <= ? AND (
+                CASE WHEN json_valid(n.record) THEN json_array_length(n.record, '$.notes') > 0
+                     ELSE n.record IS NOT NULL END OR f.record IS NOT NULL)
             ORDER BY s.started_at, s.id
             """, [.integer(Int64(now.timeIntervalSince1970.rounded(.down)))])
         guard !rows.isEmpty else { return [] }
         let checkoutsByWorktree = Dictionary(
             try worktrees().map { ($0.path, $0.repository) }, uniquingKeysWith: { first, _ in first })
         let decoder = JSONDecoder()
-        return try rows.compactMap { row in
+        return rows.compactMap { row in
             guard case .integer(let id) = row[0], case .text(let item) = row[1],
                   case .integer(let endedAt) = row[2], case .text(let worktree) = row[3] else { return nil }
             let checkout = checkoutsByWorktree[worktree]
             let repository: String? = if case .text(let name) = row[4] { name } else { checkout }
-            let notes: ImprovementNotes? = if case .text(let text) = row[5] {
-                try decoder.decode(ImprovementNotes.self, from: Data(text.utf8))
-            } else { nil }
-            let friction: SessionFriction? = if case .text(let text) = row[6] {
-                try SessionFriction.decoded(text)
-            } else { nil }
+            // Old evidence is optional. A bad row must not roll back a new session or
+            // discard the other source of evidence for the same item.
+            var notes: ImprovementNotes?
+            var friction: SessionFriction?
+            if case .text(let text) = row[5] {
+                do { notes = try decoder.decode(ImprovementNotes.self, from: Data(text.utf8)) }
+                catch { NSLog("Croisquessein: unreadable notes for session %lld: %@", id, String(describing: error)) }
+            }
+            if case .text(let text) = row[6] {
+                do { friction = try SessionFriction.decoded(text) }
+                catch { NSLog("Croisquessein: unreadable flags for session %lld: %@", id, String(describing: error)) }
+            }
             return CandidateEvidence(
                 session: id, item: .init(id: item, repository: repository), worktree: worktree, checkout: checkout,
                 endedAt: Date(timeIntervalSince1970: TimeInterval(endedAt)), notes: notes, friction: friction)

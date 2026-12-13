@@ -25,6 +25,7 @@ public actor LandingWatch {
     private let clock: any CroisquesseinClock
     private let home: URL
     private let live: LiveState
+    private let onItemClosed: (@Sendable () async -> Void)?
     private let defaultRunName: String
 
     private var started = false
@@ -39,7 +40,7 @@ public actor LandingWatch {
 
     init(
         store: Store, git: Git, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        home: URL, live: LiveState, defaultRunName: String
+        home: URL, live: LiveState, onItemClosed: (@Sendable () async -> Void)? = nil, defaultRunName: String
     ) {
         self.store = store
         self.git = git
@@ -47,6 +48,7 @@ public actor LandingWatch {
         self.clock = clock
         self.home = home
         self.live = live
+        self.onItemClosed = onItemClosed
         self.defaultRunName = defaultRunName
     }
 
@@ -308,6 +310,7 @@ public actor LandingWatch {
             }
         }
         if !closedItems.isEmpty {
+            await onItemClosed?()
             await sweepClosedWorktrees(for: closedItems)
         }
         if terminalChanged {

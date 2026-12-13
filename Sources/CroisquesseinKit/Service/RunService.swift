@@ -28,6 +28,7 @@ public actor RunService {
     private let workEngine: Engine?
     private let runHost: RunHost?
     private let humanAnswers: HumanAnswers?
+    private let improvements: ImprovementHost?
     private let notificationHost: NotificationHost?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
@@ -57,9 +58,13 @@ public actor RunService {
         do {
             let opened = try Store(folder: folder)
             store = opened
+            let improvements = ImprovementHost(store: opened, clock: clock)
+            self.improvements = improvements
             let work = Engine(
                 store: opened, support: folder, home: home, runner: processRunner, clock: clock,
-                git: git, identity: identity, live: live)
+                git: git, identity: identity, live: live,
+                onSessionCaptured: { await improvements.sessionCaptured() },
+                onItemClosed: { await improvements.itemClosed() })
             workEngine = work
             let notifications = NotificationHost(store: opened, clock: clock, calendar: calendar)
             notificationHost = notifications
@@ -76,6 +81,7 @@ public actor RunService {
             workEngine = nil
             runHost = nil
             humanAnswers = nil
+            improvements = nil
             notificationHost = nil
             storeStatus = .newerDatabase(found: found, supported: supported)
         } catch {
@@ -83,6 +89,7 @@ public actor RunService {
             workEngine = nil
             runHost = nil
             humanAnswers = nil
+            improvements = nil
             notificationHost = nil
             storeStatus = .failed(String(describing: error))
         }
@@ -123,6 +130,7 @@ public actor RunService {
         await live.start()
         guard !stopping else { return }
         if storeStatus == .open {
+            await improvements?.refresh()
             await notificationHost?.load()
             await runHost?.restore()
             await evaluateNotifications()
@@ -168,7 +176,7 @@ public actor RunService {
         // The listener may receive work before the initial startup task reaches this actor.
         // Both dispatch paths must cross the same startup boundary as a restored schedule.
         switch request {
-        case .work, .runControl, .answerCheckpoint, .inboxAction:
+        case .work, .runControl, .answerCheckpoint, .inboxAction, .markImprovementLanded:
             await start()
         default:
             await starting?.value
@@ -211,7 +219,18 @@ public actor RunService {
             }
             let queue = await live.queueState
             switch await humanAnswers.perform(action, entryID: entryID, queue: queue, requestID: requestID) {
-            case .ok(let answer): return .inboxAction(answer)
+            case .ok(let answer):
+                if case .acceptCandidate = action { await improvements?.refresh() }
+                return .inboxAction(answer)
+            case .refused(let reason): return .refused(reason)
+            }
+        }
+        if case .markImprovementLanded(let fingerprint, let requestID) = request {
+            guard let improvements, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            switch await improvements.markLanded(fingerprint: fingerprint, requestID: requestID) {
+            case .ok(let marked): return .markImprovementLanded(marked)
             case .refused(let reason): return .refused(reason)
             }
         }
@@ -242,7 +261,7 @@ public actor RunService {
             do {
                 switch request {
                 case .state, .snapshot, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction,
-                     .notifications, .markNotificationsPosted: break
+                     .markImprovementLanded, .notifications, .markNotificationsPosted: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
@@ -257,6 +276,7 @@ public actor RunService {
                 case .renderConfig:
                     await pipeline?.render()
                     refusal = await pipeline?.lastError
+                    if refusal == nil { await improvements?.refresh() }
                 case .runCanaries: try await runCanaries(store: store, dueOnly: false)
                 case .setWorkSourceSettings(let settings):
                     try await store.setWorkSourceSettings(settings)
@@ -300,7 +320,9 @@ public actor RunService {
                         case .failure(let reason): refusal = reason.description
                         }
                     }
-                case .setImprovementSettings(let settings): try await store.setImprovementSettings(settings)
+                case .setImprovementSettings(let settings):
+                    try await store.setImprovementSettings(settings)
+                    await improvements?.refresh()
                 case .setNotificationSettings(let settings):
                     if let notificationHost {
                         try await notificationHost.updateSettings(settings)
@@ -356,6 +378,7 @@ public actor RunService {
         } catch {
             storeStatus = .failed(String(describing: error))
         }
+        if storeStatus == .open { await improvements?.refresh() }
     }
 
     private func runCanaries(store: Store, dueOnly: Bool) async throws {
@@ -419,8 +442,10 @@ public actor RunService {
         } else {
             inbox = InboxState()
         }
+        let cached = storeStatus == .open ? await improvements?.cachedState() : nil
         var snapshot = await live.snapshot(
             accounts: accounts, config: state.config, decisions: decisions, rules: rules,
+            metrics: cached?.metrics ?? MetricsState(), improvements: cached?.improvements,
             runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun,
             landings: landings, journeys: journeys)
         if let humanAnswers, storeStatus == .open {
@@ -447,6 +472,11 @@ public actor RunService {
     /// The background landing watch (S-92), or nil when the store failed to open.
     public func landingWatch() -> LandingWatch? {
         workEngine?.landingWatch
+    }
+
+    /// The live metrics and improvements host (S-91).
+    func improvementHost() -> ImprovementHost? {
+        improvements
     }
 
     /// The service's state now.

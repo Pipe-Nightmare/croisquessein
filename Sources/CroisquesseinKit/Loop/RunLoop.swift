@@ -111,6 +111,8 @@ public actor UnattendedRun {
     public private(set) var digests: [Inbox.Digest] = []
     private let liveSessions: LiveSessions?
     private let landingWatch: LandingWatch?
+    private let onItemClosed: (@Sendable () async -> Void)?
+    private let onSessionCaptured: (@Sendable () async -> Void)?
     private let sessionStops = RunSessionStops()
     private var stopRequested = false
     private var landingWoke = false
@@ -148,11 +150,15 @@ public actor UnattendedRun {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         sleep: (@Sendable (Date) async throws -> Void)? = nil,
         watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended,
-        liveSessions: LiveSessions? = nil, landingWatch: LandingWatch? = nil
+        liveSessions: LiveSessions? = nil, landingWatch: LandingWatch? = nil,
+        onSessionCaptured: (@Sendable () async -> Void)? = nil,
+        onItemClosed: (@Sendable () async -> Void)? = nil
     ) {
         self.watch = watch
         self.liveSessions = liveSessions
         self.landingWatch = landingWatch
+        self.onSessionCaptured = onSessionCaptured
+        self.onItemClosed = onItemClosed
         self.dispatcher = dispatcher
         self.git = git
         self.bound = bound
@@ -395,7 +401,8 @@ public actor UnattendedRun {
         let active = WorkerPool.Active(dispatch: dispatched, number: started)
         pool.start(active)
         let worker = ItemWorker(
-            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: liveSessions, watch: watch)
+            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: liveSessions, watch: watch,
+            onSessionCaptured: onSessionCaptured)
         Task {
             let result: Result<WorkedItem, any Error>
             do {
@@ -537,6 +544,7 @@ public actor UnattendedRun {
         if hardAsk == nil, terminal?.kind != .hardAsk {
             try await HeldBatch(manager: dispatcher.worktrees, log: log).run(atMilestone: false)
         }
+        await onItemClosed?()
         await landingWatch?.wake()
         return .took(taken)
     }
@@ -635,7 +643,15 @@ public actor UnattendedRun {
         if imminentStop?.kind != .hardAsk {
             try await HeldBatch(manager: dispatcher.worktrees, log: log).run(atMilestone: true)
         }
-        let candidates = try await store.refreshImprovementCandidates(at: clock.now).map(\.summary)
+        // A boundary can also confirm held results or remove a filed row from the queue.
+        await onItemClosed?()
+        let candidates: [ImprovementCandidate.Summary]
+        do {
+            candidates = try await store.refreshImprovementCandidates(at: clock.now).map(\.summary)
+        } catch {
+            NSLog("Croisquessein could not refresh improvement candidates: %@", String(describing: error))
+            candidates = []
+        }
         let digest = MilestoneDigest(
             taken: items.count, sinceGate: sinceGate, intervalReached: intervalReached, emptiedVersion: version,
             imminentStop: imminentStop, decisions: queue.decisions,

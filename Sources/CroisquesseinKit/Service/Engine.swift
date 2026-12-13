@@ -37,6 +37,8 @@ actor Engine {
     private let identity: EngineIdentity
     private let live: LiveState
     let landingWatch: LandingWatch
+    private let onSessionCaptured: (@Sendable () async -> Void)?
+    private let onItemClosed: (@Sendable () async -> Void)?
     private var folder: RunFolder?
     private var answers: [UUID: Task<WorkAnswer, Never>] = [:]
     private var lastRequest: Task<WorkAnswer, Never>?
@@ -50,7 +52,9 @@ actor Engine {
 
     init(
         store: Store, support: URL, home: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
-        git: Git, identity: EngineIdentity, live: LiveState
+        git: Git, identity: EngineIdentity, live: LiveState,
+        onSessionCaptured: (@Sendable () async -> Void)? = nil,
+        onItemClosed: (@Sendable () async -> Void)? = nil
     ) {
         self.store = store
         self.support = support
@@ -61,8 +65,10 @@ actor Engine {
         self.identity = identity
         self.live = live
         self.landingWatch = LandingWatch(
-            store: store, git: git, runner: runner, clock: clock, home: home, live: live,
+            store: store, git: git, runner: runner, clock: clock, home: home, live: live, onItemClosed: onItemClosed,
             defaultRunName: "run-\(RunFolder.stamp(identity.startedAt))-\(identity.id.uuidString.lowercased())")
+        self.onSessionCaptured = onSessionCaptured
+        self.onItemClosed = onItemClosed
     }
 
     func recover() async throws {
@@ -143,7 +149,8 @@ actor Engine {
             source: source, ledger: ledger, adapters: Array(loaded.adapters.values), namedRun: run)
         return UnattendedRun(
             dispatcher: dispatcher, git: git, bound: request.bound, runner: runner, home: home,
-            mode: request.mode, liveSessions: live.sessions, landingWatch: landingWatch)
+            mode: request.mode, liveSessions: live.sessions, landingWatch: landingWatch,
+            onSessionCaptured: onSessionCaptured, onItemClosed: onItemClosed)
     }
 
     func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {
@@ -243,7 +250,8 @@ actor Engine {
 
     private func supervise(_ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]) {
         let worker = ItemWorker(
-            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: live.sessions)
+            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: live.sessions,
+            onSessionCaptured: onSessionCaptured)
         let startedAt = clock.now
         working[requestID] = Task {
             defer { working[requestID] = nil }
@@ -260,6 +268,7 @@ actor Engine {
             }
             await live.itemEnded()
             await landingWatch.wake()
+            await onItemClosed?()
             return finished
         }
     }

@@ -62,6 +62,7 @@ import Testing
         .work(.drop(item: "S-10", repository: "example/alpha", account: .codex), requestID: UUID()),
         .work(.setTier(item: "S-10", tier: 3), requestID: UUID()),
         .work(.setParked(item: "S-10", parked: true), requestID: UUID()),
+        .markImprovementLanded(fingerprint: "tooling|test/run.sh", requestID: UUID()),
     ]
 
     @Test(arguments: requests + workRequests)
@@ -83,6 +84,7 @@ import Testing
             .work(.started(decision)), .work(.changed(decision)),
             .work(.waiting(decision, wait: "held: no known reset")),
             .work(.refused(["paused"])), .work(.failed("disk full")),
+            .markImprovementLanded(true),
             .notifications(NotificationsState(
                 settings: NotificationSettings(quietHoursEnabled: true),
                 pending: [.runFinished(id: "run-1", occurredAt: newer.lastHeartbeat)],
@@ -134,8 +136,8 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction,
-                 .notifications, .markNotificationsPosted: break
+            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl, .answerCheckpoint,
+                 .inboxAction, .markImprovementLanded, .notifications, .markNotificationsPosted: break
             case .runCanary(let provider):
                 #expect(answer.config.tool(provider) == nil)
             case .setAccountRule(let provider, let rule, let limits):

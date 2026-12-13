@@ -91,6 +91,8 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     /// Act on one inbox entry (S-88). Carries `InboxAction` directly so candidate actions need no
     /// request of their own. A reconnect with the same ID reuses its first answer.
     case inboxAction(InboxAction, entryID: String, requestID: UUID)
+    /// Mark an accepted improvement as landed by hand (S-91). A reconnect reuses the first answer.
+    case markImprovementLanded(fingerprint: String, requestID: UUID)
     /// Settings → Notifications: quiet hours and morning summary time (S-90).
     case setNotificationSettings(NotificationSettings)
     /// Read pending, due and posted notifications from the agent's durable outbox (S-90).
@@ -234,6 +236,8 @@ public enum ServiceResponse: Codable, Equatable, Sendable {
     case work(WorkAnswer)
     /// The result of one inbox action (S-88).
     case inboxAction(InboxActionAnswer)
+    /// Whether an accepted improvement was marked landed (S-91).
+    case markImprovementLanded(Bool)
     /// The agent's pending, due and posted notifications (S-90).
     case notifications(NotificationsState)
     /// The request could not be read, e.g. from a client of another version.

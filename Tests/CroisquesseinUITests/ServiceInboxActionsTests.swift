@@ -100,6 +100,108 @@ import Testing
         await service.stop()
     }
 
+    @Test func candidateAcceptDropAndMetricsMarkLandedFlowThroughMainWindowModel() async throws {
+        let folder = scratchFolder()
+        let home = scratchFolder()
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: home)
+        }
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let captureFile = folder.appendingPathComponent("filed.json")
+        let fixtureBin = Repository.fixture("bin/file-improvement").path
+        let filingCommand = "'\(fixtureBin)' '\(captureFile.path)'"
+
+        let seedStore = try Store(folder: folder)
+        try await seedStore.setImprovementSettings(ImprovementSettings(noteSightings: 1, filingCommand: filingCommand))
+        let acceptReceipt = """
+            ## Improvements
+            - Category: tooling
+            Observation: build repeats work
+            Evidence: 45s run
+            Proposal: cache build outputs
+            Target: test/run.sh
+            """
+        let dropReceipt = """
+            ## Improvements
+            - Category: brief
+            Observation: unclear note
+            Evidence: 2 retries
+            Proposal: clarify prompt
+            Target: docs/BRIEF.md
+            """
+        try await seedStore.recordSession(SessionRecord(
+            item: "S-301", account: .codex, startedAt: clock.now - 240, endedAt: clock.now - 180,
+            exit: .completed, receipt: acceptReceipt, worktree: "", tokens: TokenCounts(input: 1_000)))
+        try await seedStore.recordSession(SessionRecord(
+            item: "S-302", account: .codex, startedAt: clock.now - 120, endedAt: clock.now - 60,
+            exit: .completed, receipt: dropReceipt, worktree: "", tokens: TokenCounts(input: 1_000)))
+        try await seedStore.refreshImprovementCandidates(at: clock.now)
+        await seedStore.close()
+
+        let service = RunService(folder: folder, clock: clock, home: home)
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        await service.start()
+
+        let window = MainWindowModel(client: client, clock: clock)
+        #expect(window.metricsActions == nil)
+        await window.reload()
+        let inboxActions = try #require(window.inboxActions)
+        let metricsActions = try #require(window.metricsActions)
+
+        let acceptEntry = try #require(window.snapshot.inbox.entries.first { $0.subject == "test/run.sh" })
+        let dropEntry = try #require(window.snapshot.inbox.entries.first { $0.subject == "docs/brief.md" })
+
+        // Accept files through the fixture command and surfaces the new check in Metrics.
+        let acceptStatus = try await inboxActions.handler(.acceptCandidate, acceptEntry.id)
+        #expect(acceptStatus == nil)
+        #expect(!window.snapshot.inbox.entries.contains { $0.id == acceptEntry.id })
+        let filed = try #require(window.snapshot.improvements?.checks.first { $0.rowID == "B-901" })
+        #expect(filed.verdict == .waitingForChange)
+        #expect(filed.canMarkLanded == true)
+
+        // Drop removes the second candidate from the inbox.
+        let dropStatus = try await inboxActions.handler(.dropCandidate("already covered"), dropEntry.id)
+        #expect(dropStatus == nil)
+        #expect(!window.snapshot.inbox.entries.contains { $0.id == dropEntry.id })
+
+        // Mark landed moves the accepted tooling improvement to waiting for its items (.tooFewItems).
+        let marked = try await metricsActions.markLanded(filed.fingerprint)
+        #expect(marked == true)
+        let updated = try #require(window.snapshot.improvements?.checks.first { $0.fingerprint == filed.fingerprint })
+        #expect(updated.verdict == .tooFewItems)
+        #expect(updated.canMarkLanded == false)
+
+        await service.stop()
+    }
+
+    @Test func metricsFailuresRefreshTheWindowAndExposeTheReason() async throws {
+        struct FailingConnector: ServiceConnector {
+            let failure: ServiceConnectionError
+            func connect() async throws -> any ServiceConnection { throw failure }
+        }
+        let refreshes = RefreshCounter()
+        for failure in [ServiceConnectionError.refused("store unavailable"), .interrupted] {
+            let client = ServiceClient(connector: FailingConnector(failure: failure))
+            let actions = ServiceMetricsActions(client: client) { await refreshes.record() }
+            do {
+                try await actions.markLanded("tooling|test")
+                Issue.record("Expected a failed mark")
+            } catch let refusal as ServiceMetricsActions.Refusal {
+                #expect(failure == .refused(refusal.description))
+            } catch {
+                #expect(error as? ServiceConnectionError == .interrupted)
+                #expect(failure == .interrupted)
+            }
+        }
+        #expect(await refreshes.count == 2)
+    }
+
+    private actor RefreshCounter {
+        var count = 0
+        func record() { count += 1 }
+    }
+
     private func scratchFolder() -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-actions-\(UUID())", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
