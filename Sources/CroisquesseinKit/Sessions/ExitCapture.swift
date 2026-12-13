@@ -159,7 +159,8 @@ public struct ExitCapture: Sendable {
                 repository: sizingItem?.repository, item: item, run: runFolder.url.lastPathComponent,
                 account: account, row: sizingItem)
         }
-        record.diffstat = await diffstat(item: item, worktree: worktree, base: baseCommit)
+        (record.diffstat, record.snapshot, record.checkpointHead) = await checkpoint(
+            item: item, worktree: worktree, base: baseCommit, prepared: identity.stage == "implement")
         // Read back as written, so the returned, stored and filed records are the same value.
         let written = try SessionRecord.decoded(try runFolder.write(record).encoded())
         try await store.finishCapture(
@@ -267,19 +268,27 @@ public struct ExitCapture: Sendable {
     /// `git diff --stat` from `base` (the worktree's `HEAD` when nil) to the worktree's content
     /// now. The worktree is snapshotted first, so the content is the snapshot ref's tree, or its
     /// `HEAD` when nothing differs from it. Empty when the folder is not a git worktree.
-    private func diffstat(item: String, worktree: URL, base: String?) async -> String {
+    private func checkpoint(
+        item: String, worktree: URL, base: String?, prepared: Bool
+    ) async -> (String, String?, String?) {
         let snapshotter = Snapshotter(git: git, clock: clock)
         do {
             _ = try await snapshotter.snapshot(item, worktree: worktree, reason: .exit)
             let head = try await git.commit("HEAD", in: worktree)
-            guard let tip = try await snapshotter.latest(item, in: worktree) ?? head, let from = base ?? head
-            else { return "" }
+            var snapshot = try await snapshotter.latest(item, in: worktree)
+            // A clean implementation may have committed everything before the first snapshot.
+            if prepared, snapshot == nil, let head {
+                try await git.run(["update-ref", Snapshotter.ref(for: item), head, ""], in: worktree)
+                snapshot = head
+            }
+            guard let tip = snapshot ?? head, let from = base ?? head else { return ("", nil, nil) }
             // Keep full paths for code-health effect checks. Git's default stat width elides long paths.
-            return try await git.run(
+            let stat = try await git.run(
                 ["-c", "core.quotePath=false", "diff", "--stat=4096,4096", "--no-color", from, tip],
                 in: worktree).joined(separator: "\n")
+            return (stat, snapshot, head)
         } catch {
-            return ""
+            return ("", nil, nil)
         }
     }
 }

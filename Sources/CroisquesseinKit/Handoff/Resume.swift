@@ -1,11 +1,6 @@
 import Foundation
 
-/// Moves a stopped item to another account in the same worktree (SPEC.md, Execution → Hand-off
-/// bundle). First the item's snapshot is checked out: the snapshot's files go into the worktree,
-/// and files it does not have are removed, while the branch, its index and the agent's commits
-/// stay as they are. Then the bundle is built from the previous session's record (S-21), written to
-/// the run folder, counted, and handed to the next adapter's `launch`. When and on which account an
-/// item resumes is S-50's.
+/// Continue in the original checkout only while its identity and contents are accounted for.
 public struct Resume: Sendable {
     public let git: Git
     public let store: Store
@@ -32,24 +27,45 @@ public struct Resume: Sendable {
     /// the run folder and records the hand-off, raising the item's count by one. An item with no
     /// snapshot keeps its worktree as its branch has it, and the bundle says so.
     public func prepare(_ previous: SessionRecord, brief: String, to account: Provider) async throws -> Prepared {
+        try await prepare(previous, brief: brief, to: account, delta: nil)
+    }
+
+    func prepare(_ previous: SessionRecord, brief: String, to account: Provider, delta: String?) async throws -> Prepared {
+        let number = try await store.handoffCount(item: previous.item) + 1
+        guard number <= (try await store.resumeSettings().handoffs) else { throw BriefRefusal.changedScope }
         let worktree = URL(fileURLWithPath: previous.worktree, isDirectory: true)
         let snapshot = try await Snapshotter(git: git, clock: clock).latest(previous.item, in: worktree)
-        if let snapshot { try await restore(snapshot, in: worktree) }
-        let head = try await git.commit("HEAD", in: worktree)
-        var diffstat = ""
-        var changed: [String] = []
-        if let tip = snapshot ?? head, let base = previous.baseCommit ?? head {
-            diffstat = try await git.run(["diff", "--stat", "--no-color", base, tip], in: worktree)
-                .joined(separator: "\n")
-            changed = try await git.run(["diff", "--name-status", "--no-color", base, tip], in: worktree)
-                .filter { !$0.isEmpty }
+        guard let live = try await store.worktrees().first(where: {
+            $0.item == previous.item && $0.path == previous.worktree && $0.removedAt == nil
+        }), live.baseCommit == previous.baseCommit, snapshot == previous.snapshot else {
+            throw BriefRefusal.changedCheckout
         }
-        let number = try await store.handoffCount(item: previous.item) + 1
-        let bundle = HandoffBundle(
+        let checkout = URL(fileURLWithPath: live.repository)
+        if live.base == LandingCheck.target { try await git.run(["fetch", "--quiet", "origin"], in: checkout) }
+        let common = try await git.run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: checkout)
+        let state = try await git.run(
+            ["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir", "HEAD",
+             live.base, "--abbrev-ref", "HEAD"], in: worktree)
+        guard state.count == 5, common == [state[1]],
+              URL(fileURLWithPath: state[0]).resolvingSymlinksInPath().path == worktree.resolvingSymlinksInPath().path,
+              state[2] == (previous.checkpointHead ?? live.baseCommit), state[3] == live.baseCommit,
+              state[4] == live.branch else { throw BriefRefusal.changedCheckout }
+        let head = state[2]
+        try await restore(snapshot ?? head, head: head, in: worktree)
+        let tip = snapshot ?? head, base = live.baseCommit
+        let diffstat = try await git.run(["diff", "--stat", "--no-color", base, tip], in: worktree)
+            .joined(separator: "\n")
+        let changed = try await git.run(["diff", "--name-status", "--no-color", base, tip], in: worktree)
+            .filter { !$0.isEmpty }
+        var bundle = HandoffBundle(
             item: previous.item, number: number, from: previous.account, to: account, exit: previous.exit, brief: brief,
             snapshot: snapshot, diffstat: diffstat, changedFiles: changed, tail: previous.tail,
             lastFailingOutput: previous.lastOutput?.isError == true ? previous.lastOutput : nil, traps: previous.traps,
             createdAt: clock.now)
+        bundle.delta = delta
+        if let output = previous.lastOutput, !output.isError {
+            bundle.lastSuccessfulCommand = output.command
+        }
         let file = try runFolder.write(bundle)
         try await store.recordHandoff(bundle, bundleFile: file)
         return Prepared(
@@ -65,12 +81,10 @@ public struct Resume: Sendable {
         return (prepared, try adapter.launch(prepared.request))
     }
 
-    /// Makes the worktree's files those of `snapshot`. Its tree is read into a temporary index and
-    /// checked out from there, so `HEAD`, the branch and the real index are never written; then every
-    /// file git does not ignore that the snapshot lacks is removed, with any folder left empty.
-    func restore(_ snapshot: String, in worktree: URL) async throws {
-        let present = try await paths(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: worktree)
-        let wanted = Set(try await paths(["ls-tree", "-r", "-z", "--name-only", snapshot], in: worktree))
+    /// Usually the snapshot is already present. Only a clean checkout may be
+    /// repopulated. Git's two-tree merge protects untracked files, including
+    /// ignored ones, and leaves the worker's real index alone.
+    private func restore(_ snapshot: String, head: String, in worktree: URL) async throws {
         let index = FileManager.default.temporaryDirectory
             .appendingPathComponent("croisquessein-restore-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: index) }
@@ -78,27 +92,16 @@ public struct Resume: Sendable {
             executable: git.executable, runner: git.runner,
             environment: git.environment.merging(["GIT_INDEX_FILE": index.path]) { $1 })
         try await staging.run(["read-tree", snapshot], in: worktree)
-        try await staging.run(["checkout-index", "--all", "--force"], in: worktree)
-        let root = worktree.standardizedFileURL
-        let manager = FileManager.default
-        for path in Set(present).subtracting(wanted).sorted() {
-            var file = root.appendingPathComponent(path).standardizedFileURL
-            guard file.path.hasPrefix(root.path + "/"), manager.fileExists(atPath: file.path) else { continue }
-            try manager.removeItem(at: file)
-            // Remove each folder the removal left empty, up to the worktree's root.
-            file = file.deletingLastPathComponent()
-            while file.path.hasPrefix(root.path + "/"),
-                  (try? manager.contentsOfDirectory(atPath: file.path))?.isEmpty == true {
-                try manager.removeItem(at: file)
-                file = file.deletingLastPathComponent()
-            }
+        let status = ["status", "--porcelain", "--untracked-files=all"]
+        // Compare the files against the snapshot, ignoring its difference from HEAD.
+        if try await staging.run(["diff", "--name-only"], in: worktree).isEmpty,
+           try await staging.run(["ls-files", "--others", "--exclude-standard"], in: worktree).isEmpty { return }
+        guard snapshot != head, try await git.run(status, in: worktree).isEmpty else {
+            throw BriefRefusal.changedCheckout
         }
-    }
-
-    /// The NUL-separated paths a `-z` git command prints.
-    private func paths(_ arguments: [String], in folder: URL) async throws -> [String] {
-        try await git.run(arguments, in: folder).joined(separator: "\n")
-            .split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
+        try await staging.run(["read-tree", head], in: worktree)
+        try await staging.run(["update-index", "--refresh"], in: worktree)
+        try await staging.run(["read-tree", "-m", "-u", head, snapshot], in: worktree)
     }
 }
 

@@ -30,6 +30,10 @@ public struct HandoffBundle: Codable, Equatable, Sendable {
     /// The previous receipt's traps section, verbatim; empty when it had none.
     public var traps: String
     public var createdAt: Date
+    /// Service-generated remaining action and links to the immutable evidence.
+    public var delta: String?
+    /// Observed tool success alone cannot authorize delivery.
+    public var lastSuccessfulCommand: String?
 
     public init(
         item: String, number: Int, from: Provider, to: Provider, exit: ExitClass, brief: String, snapshot: String?,
@@ -74,6 +78,10 @@ public struct HandoffBundle: Codable, Equatable, Sendable {
     /// The bundle as the next CLI reads it: Markdown, every section present, "None" where empty.
     public var markdown: String {
         var text = "# Hand-off \(number) for \(item)\n\n## Continuation\n\n\(continuation)\n\n## Brief\n\n\(brief)\n"
+        if let delta { text += "\n## Remaining work\n\n" + delta + "\n" }
+        if let command = lastSuccessfulCommand {
+            text += "\nLast successful check command (see session evidence):\n" + Self.block(command)
+        }
         text += "\n## Changes so far\n\n" + Self.block(diffstat)
         text += "\n" + (changedFiles.isEmpty ? "No files changed.\n" : Self.block(changedFiles.joined(separator: "\n")))
         text += "\n## Last failing output\n\n"

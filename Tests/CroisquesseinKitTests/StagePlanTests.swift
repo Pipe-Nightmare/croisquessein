@@ -82,6 +82,7 @@ struct StagedDirect: FinishAdapter {
     func launch(_ request: SessionRequest) throws -> AgentSession {
         session(request) {
             if variant == .queue { return "Outcome: queued" }
+            if request.worker?.lockedDefault == true { return "Outcome: blocked" }
             let head = try await bench.repo.commit("Code.swift", "// candidate\n", message: "Work", in: request.worktree)
             try Data(head.utf8).write(to: proof)
             if variant == .dirty { try bench.repo.write("unexpected", "dirty", in: request.worktree) }

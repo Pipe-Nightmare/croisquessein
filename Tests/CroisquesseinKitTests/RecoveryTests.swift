@@ -5,6 +5,76 @@ import Testing
 @testable import CroisquesseinKit
 
 @Suite struct RecoveryTests {
+    @Test("staged-direct restart")
+    func restartedServiceFinishesTheOriginalCandidateExactlyOnce() async throws {
+        let bench = try await RunLoopBench.make()
+        let fixture = StagedDirect(bench: bench, variant: .pending)
+        let run = try await fixture.loop()
+        guard case .took = try await run.next() else { Issue.record("missing pending stage"); return }
+        await run.requestStop(now: true)
+        _ = try await run.run()
+        let item = try #require(await run.items.first)
+        let ticket = try #require(item.pendingTicket)
+        let prior = try #require(try await bench.store.attempts().first)
+        let ref = Snapshotter.ref(for: item.item)
+        let snapshot = try #require(try await bench.repo.git.commit(ref, in: bench.repo.clone))
+        #expect(prior.snapshot == snapshot)
+        let folder = bench.store.fileURL.deletingLastPathComponent()
+        await bench.store.close()
+
+        let store = try Store(folder: folder)
+        let reopened = RunLoopBench(repo: bench.repo, clock: bench.clock, store: store,
+                                    runFolder: bench.runFolder, queueFile: bench.queueFile)
+        let row = try #require(await run.dispatcher.workSource?.state.items.first)
+        let original = await run.dispatcher
+        let plan = try #require(original.stagePlan?(row))
+        let dispatcher = try await reopened.loop(.items(1), adapters: [fixture], plan: plan).dispatcher
+        func restart() async throws {
+            let runner = SystemProcessRunner()
+            let engine = Engine(store: store, support: folder, home: bench.home, runner: runner, clock: bench.clock,
+                                git: bench.repo.git, identity: EngineIdentity(processID: 0, startedAt: bench.clock.now),
+                                live: LiveState(runner: runner, clock: bench.clock, home: bench.home))
+            try await engine.recover()
+            await engine.resumePrepared(using: dispatcher)
+            await engine.finish()
+        }
+        try await restart()
+        #expect(try await store.interruptedLeases().first?.running?.ticket == ticket)
+        #expect(try await store.attempts() == [prior])
+        try FileManager.default.removeItem(at: ticket.status)
+        try await restart()
+        #expect(try await store.attempts() == [prior])
+        #expect(try await store.interruptedLeases().first?.running?.ticket == ticket)
+        try fixture.fixture.publish(ticket)
+        let worktree = URL(fileURLWithPath: try #require(item.sessions.first?.worktree))
+        try bench.repo.write("other.txt", "Keep me", in: worktree)
+        try await restart()
+        let extra = worktree.appendingPathComponent("other.txt")
+        #expect(try String(contentsOf: extra, encoding: .utf8) == "Keep me")
+        #expect(try await store.attempts() == [prior])
+        try FileManager.default.removeItem(at: extra)
+        try await restart()
+        try await restart()
+        let history = try await store.attempts()
+        #expect(history.map(\.identity.stage) == ["implement", "finish"])
+        #expect(history.map(\.identity.attempt) == [1, 1])
+        #expect(history.last?.identity.previous == prior.identity.execution)
+        #expect(try await store.interruptedLeases().isEmpty)
+        #expect(try await store.leaseCount(item: item.item, repository: item.repository) == 1)
+        #expect(try await store.runItems(run: prior.identity.run).count == 1)
+        #expect(try await store.latestOutcome(item: item.item)?.step == .closed)
+        #expect(try await store.gateAttempts().map(\.ticket) == [ticket])
+        #expect(await fixture.fixture.starts == [ticket.id])
+        #expect(try await bench.repo.git.commit(ref, in: bench.repo.clone) == snapshot)
+        let commit = try #require(prior.preparedCommit)
+        #expect(try await bench.repo.git.run(["rev-list", "--count", "origin/master..\(commit)"], in: bench.repo.clone) == ["0"])
+        let next = bench.runFolder.url.appendingPathComponent("\(item.item)/brief-2.md")
+        let brief = try String(contentsOf: next, encoding: .utf8)
+        #expect(brief.contains(snapshot) && brief.contains(ticket.id.uuidString) && brief.contains(prior.evidence))
+        print("Restarted \(ref) \(snapshot), stages \(history.map(\.identity.stage)), gate \(ticket.id), launches \(await fixture.fixture.starts.count)\n\(brief)")
+        await store.close()
+    }
+
     @Test func serviceRestartObservesTheOriginalTicketThroughCompletion() async throws {
         let folder = try TemporaryFolder()
         let home = try TemporaryFolder()

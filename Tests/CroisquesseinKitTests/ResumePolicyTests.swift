@@ -53,11 +53,12 @@ private struct Setup {
     }
 
     /// Records `count` hand-offs of the item, alternating accounts, as S-22's `Resume` does.
-    func handOff(_ count: Int) async throws {
+    func handOff(_ count: Int, snapshot: String? = nil) async throws {
         let resume = Resume(git: repo.git, store: store, clock: clock, runFolder: runFolder)
         for number in 0..<count {
-            _ = try await resume.prepare(stopped(on: number.isMultiple(of: 2) ? .claudeCode : .codex), brief: "Do it.",
-                                         to: number.isMultiple(of: 2) ? .codex : .claudeCode)
+            var previous = stopped(on: number.isMultiple(of: 2) ? .claudeCode : .codex)
+            previous.snapshot = snapshot
+            _ = try await resume.prepare(previous, brief: "Do it.", to: number.isMultiple(of: 2) ? .codex : .claudeCode)
         }
     }
 }
@@ -186,7 +187,7 @@ private struct Setup {
         try setup.repo.write("NOTES.md", "Planned.\n", in: setup.folder)
         _ = try await Snapshotter(git: setup.repo.git, clock: setup.clock).snapshot("S-50", worktree: setup.folder, reason: .exit)
         let snapshot = try #require(try await Snapshotter(git: setup.repo.git, clock: setup.clock).latest("S-50", in: setup.folder))
-        try await setup.handOff(3)
+        try await setup.handOff(3, snapshot: snapshot)
         let decision = try await setup.policy().decide(setup.stopped(), queue: [], accounts: [eligible(.codex)])
         #expect(decision.kind == .park)
         #expect(FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("NOTES.md").path))

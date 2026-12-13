@@ -51,11 +51,13 @@ protocol FinishAdapter: AgentAdapter {
 /// At most one attempt, even if an adapter asks twice. Check the remote even
 /// when the transport reports rejection, since the push may have reached it.
 actor StageDelivery {
+    nonisolated let commit: String
     private let operation: @Sendable () async throws -> LandingCheckResult
     private(set) var result: LandingCheckResult?
     private var started = false
 
-    init(_ operation: @escaping @Sendable () async throws -> LandingCheckResult) {
+    init(commit: String = "HEAD", _ operation: @escaping @Sendable () async throws -> LandingCheckResult) {
+        self.commit = commit
         self.operation = operation
     }
 
@@ -84,26 +86,26 @@ extension Dispatcher {
     /// Re-read authorization at each boundary. In particular an old pass or
     /// worker receipt cannot substitute for a current, clean checkout.
     func authorize(
-        _ dispatch: Dispatched, adapter: any AgentAdapter, candidate: StagePlan.Candidate,
+        _ item: QueueItem, lease: ItemLease, policy: WorkerPolicy, adapter: any AgentAdapter,
+        candidate: StagePlan.Candidate, snapshot: String,
         stop: RunSessionStops?
     ) async throws -> StagePlan.Authorization {
-        let item = dispatch.item
-        let folder = dispatch.request.worktree
+        let folder = URL(fileURLWithPath: candidate.worktree.path, isDirectory: true)
         let git = worktrees.git
         let base = candidate.worktree.baseCommit
         let queue = await workSource?.refresh()
         let usage = await ledger.state.account(adapter.provider) ?? AccountUsage(provider: adapter.provider)
-        guard dispatch.plan != nil, try await store.assessSize(of: item, usage: usage, at: clock.now).fits,
+        guard try await store.assessSize(of: item, usage: usage, at: clock.now).fits,
               let current = queue?.items.first(where: { $0.id == item.id && $0.repository == item.repository }),
               queue?.queueRead.failure == nil, queue?.order?.eligible.contains(item.id) == true,
               Tiers.judged(current) == item,
               let checkout = checkout(item.repository), checkout.path == candidate.worktree.repository,
               let live = try await store.liveWorktree(item: item.id, repository: checkout.path),
               live.path == candidate.worktree.path, live.branch == candidate.worktree.branch, live.baseCommit == base,
-              try await store.liveLease(item: item.id, repository: item.repository)?.run == dispatch.lease.run,
+              try await store.liveLease(item: item.id, repository: item.repository) == lease,
               try await !store.itemOverride(item: item.id, repository: item.repository).parked,
               try await store.otherOwners(of: item, queue: queue).isEmpty,
-              try await store.workerSettings()[adapter.provider].policy == dispatch.request.worker?.inputs.policy,
+              try await store.workerSettings()[adapter.provider].policy == policy,
               allowsTier(adapter.provider, AccountChooser.tier(item.tier)),
               await ledger.accountEligibility(for: adapter.provider).refusals.isEmpty,
               let plan = try await stages(for: item, adapter: adapter, repair: false),
@@ -120,6 +122,8 @@ extension Dispatcher {
               URL(fileURLWithPath: state[0]).resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path,
               common == [state[1]], state[2] == candidate.commit, state[3] == candidate.tree,
               state[4] == base, state[5] == candidate.worktree.branch,
+              try await git.run(["rev-parse", Snapshotter.ref(for: item.id),
+                                 "\(snapshot)^{tree}"], in: folder) == [snapshot, candidate.tree],
               try await git.run(["status", "--porcelain", "--untracked-files=all"], in: folder).isEmpty,
               try await git.run(["merge-base", base, candidate.commit], in: folder) == [base] else {
             throw BriefRefusal.changedCheckout

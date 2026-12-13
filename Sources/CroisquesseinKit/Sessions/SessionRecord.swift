@@ -39,6 +39,8 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     public var baseCommit: String?
     /// The commit recovery preserved before releasing an interrupted session.
     public var snapshot: String?
+    /// The checkout identity at exit, independent of the hidden snapshot's parent.
+    public var checkpointHead: String?
     /// `git diff --stat` from the base to the worktree's content at exit, untracked files included;
     /// empty when nothing changed or the folder is not a git worktree.
     public var diffstat: String
@@ -106,7 +108,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
-        case diffstat, tail, lastOutput, tokens, attemptUsage, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot
+        case diffstat, tail, lastOutput, tokens, attemptUsage, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot, checkpointHead
         case leaseWaitedSeconds, refusedPush
     }
 
@@ -125,6 +127,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encode(worktree, forKey: .worktree)
         try container.encodeIfPresent(baseCommit, forKey: .baseCommit)
         try container.encodeIfPresent(snapshot, forKey: .snapshot)
+        try container.encodeIfPresent(checkpointHead, forKey: .checkpointHead)
         try container.encode(diffstat, forKey: .diffstat)
         try container.encode(tail, forKey: .tail)
         try container.encodeIfPresent(lastOutput, forKey: .lastOutput)
@@ -153,6 +156,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         worktree = try container.decode(String.self, forKey: .worktree)
         baseCommit = try container.decodeIfPresent(String.self, forKey: .baseCommit)
         snapshot = try container.decodeIfPresent(String.self, forKey: .snapshot)
+        checkpointHead = try container.decodeIfPresent(String.self, forKey: .checkpointHead)
         diffstat = try container.decodeIfPresent(String.self, forKey: .diffstat) ?? ""
         tail = try container.decodeIfPresent([String].self, forKey: .tail) ?? []
         lastOutput = try container.decodeIfPresent(CapturedOutput.self, forKey: .lastOutput)

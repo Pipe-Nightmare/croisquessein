@@ -77,6 +77,7 @@ public struct Dispatched: Sendable {
     /// order's own next row or no work source was given.
     public let departure: OrderDeparture?
     var plan: StagePlan? = nil
+    var delivery: StageDelivery? = nil
 }
 
 /// What asking to dispatch an item did.
