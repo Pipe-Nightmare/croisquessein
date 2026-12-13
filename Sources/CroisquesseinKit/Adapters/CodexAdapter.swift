@@ -82,9 +82,11 @@ public struct CodexAdapter: AgentAdapter {
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {
-        let process = try runner.start(ProcessRequest(
+        var command = ProcessRequest(
             executable: executable, arguments: arguments(for: request),
-            environment: policy.environment(from: environment), workingDirectory: request.worktree))
+            environment: policy.environment(from: environment), workingDirectory: request.worktree)
+        command.tracksSessionIdentity = true
+        let process = try runner.start(command)
         let clock = self.clock
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)

@@ -12,6 +12,7 @@ public struct ProcessRequest: Equatable, Sendable {
     /// The child's working folder, or nil for Croisquessein's own.
     public var workingDirectory: URL?
     public var standardInput: Data?
+    var tracksSessionIdentity = false
 
     public init(
         executable: URL, arguments: [String] = [], environment: [String: String] = [:],
@@ -53,6 +54,7 @@ public struct RunningProcess: Sendable {
     public let processGroup: Int32
     /// Standard output, one line at a time without its newline. Ends when the child closes it.
     public let lines: AsyncStream<String>
+    private(set) var sessionIdentity: SessionProcessIdentity?
     private let waitForExit: @Sendable () async -> ProcessExit
     private let sendSignal: @Sendable (Int32) -> Void
 
@@ -65,6 +67,12 @@ public struct RunningProcess: Sendable {
         self.lines = lines
         self.waitForExit = exit
         self.sendSignal = signal
+    }
+
+    fileprivate func recording(_ identity: SessionProcessIdentity?) -> Self {
+        var process = self
+        process.sessionIdentity = identity
+        return process
     }
 
     /// Waits until the child has ended and both its output streams are closed.
@@ -189,6 +197,9 @@ public struct SystemProcessRunner: ProcessRunner {
         }
 
         let child = pid
+        // Read before starting the waiter so even a very short-lived child cannot be reaped
+        // and have its pid reused before we take its identity.
+        let identity = request.tracksSessionIdentity ? SessionProcessIdentity.read(group: child) : nil
         let state = ChildState(pid: child)
         let (lines, continuation) = AsyncStream.makeStream(of: String.self)
         let stderr = OutputBuffer()
@@ -215,7 +226,7 @@ public struct SystemProcessRunner: ProcessRunner {
         return RunningProcess(
             processID: child, processGroup: child, lines: lines,
             exit: { await state.exit.value() },
-            signal: { state.signal($0) })
+            signal: { state.signal($0) }).recording(identity)
     }
 
     private static func pipe(_ path: String) throws -> [Int32] {

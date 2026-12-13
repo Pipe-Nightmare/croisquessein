@@ -19,6 +19,8 @@ public struct RunStop: Codable, Equatable, Sendable {
         case hardAsk = "hard ask"
         /// The maintainer stopped at a checkpoint.
         case maintainer
+        /// A new agent found this run without a recorded stop.
+        case agentRestarted = "agent restarted"
     }
 
     public var kind: Kind

@@ -113,9 +113,10 @@ public struct ItemWorker: Sendable {
     ) async throws -> WorkedItem {
         let item = dispatched.item
         let worktree = URL(fileURLWithPath: dispatched.worktree.path, isDirectory: true)
-        let capture = ExitCapture(
+        var capture = ExitCapture(
             git: git, store: store, clock: clock, settings: try await store.captureSettings(),
             runFolder: dispatcher.runFolder, sizingItem: item)
+        capture.runningLease = dispatched.lease
         var settings = dispatched.runawaySettings
         var session = dispatched.session
         var adapter = dispatcher.adapters[dispatched.account]
@@ -156,8 +157,12 @@ public struct ItemWorker: Sendable {
                         reason: "handed off from \(current.provider.displayName): \(decision.reason)")
                     await liveSessions?.handoff(id: liveID, to: to, record: record, at: clock.now)
                     do {
-                        session = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
-                            .resume(record, brief: dispatched.brief, on: next).session
+                        let handoff = try await Resume(git: git, store: store, clock: clock, runFolder: dispatcher.runFolder)
+                            .prepare(record, brief: dispatched.brief, to: next.provider)
+                        startedAt = clock.now
+                        session = try await dispatcher.launchSession(
+                            handoff.request, with: next, lease: dispatched.lease,
+                            worktree: dispatched.worktree, startedAt: startedAt)
                     } catch {
                         if let liveSessions {
                             let reason = String(describing: error)
@@ -171,7 +176,6 @@ public struct ItemWorker: Sendable {
                         throw error
                     }
                     adapter = next
-                    startedAt = clock.now
                     worked.accounts.append(to)
                     continue
                 }

@@ -291,6 +291,7 @@ public final class RunawaySupervision: Sendable {
             }
             let clock = monitor.capture.clock
             let item = session.item
+            await monitor.capture.refreshProcessIdentity(session)
             let start = clock.now
             let limits = monitor.settings.limits(for: adapter.provider)
             let history = (try? await monitor.capture.store.sessions(of: adapter.provider, endedAfter: .distantPast)) ?? []
@@ -327,6 +328,7 @@ public final class RunawaySupervision: Sendable {
             }
             var events: [SessionEvent] = []
             for await event in session.events {
+                if events.isEmpty { await monitor.capture.refreshProcessIdentity(session) }
                 events.append(event)
                 if let fired = watch.observe(event, at: clock.now), watch.requestStop(fired) {
                     continuation.yield(.fired(fired))

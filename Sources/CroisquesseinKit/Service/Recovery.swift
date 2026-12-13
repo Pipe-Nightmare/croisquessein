@@ -1,0 +1,137 @@
+import Foundation
+
+struct RunningSession: Codable, Sendable {
+    let account: Provider
+    let startedAt: Date
+    let worktree: String
+    let baseCommit: String
+    let runFolder: String
+    var process: SessionProcessIdentity?
+}
+
+extension Dispatcher {
+    /// Save the capture location before starting, and the process identity as soon as it starts.
+    /// If writing the identity fails, this launch still owns the child and can stop it normally.
+    func launchSession(
+        _ request: SessionRequest, with adapter: any AgentAdapter,
+        lease: ItemLease, worktree: WorktreeRecord, startedAt: Date
+    ) async throws -> AgentSession {
+        var running = RunningSession(
+            account: adapter.provider, startedAt: startedAt, worktree: worktree.path,
+            baseCommit: worktree.baseCommit, runFolder: runFolder.url.path)
+        let leaseID = try await store.recordRunningSession(running, lease: lease)
+        let session = try adapter.launch(request)
+        do {
+            if let identity = session.processIdentity {
+                running.process = identity
+                try await store.updateRunningSession(running, leaseID: leaseID)
+            }
+            return session
+        } catch {
+            await adapter.stop(session)
+            throw error
+        }
+    }
+}
+
+/// Settles the previous agent's work before the new agent admits or restores dispatch.
+struct Recovery: Sendable {
+    static let reason = "agent restarted"
+
+    private enum RecoveryError: Error, CustomStringConvertible {
+        case groupDidNotExit(Int32)
+
+        var description: String {
+            switch self {
+            case .groupDidNotExit(let group): "process group \(group) did not settle after the recovery signal"
+            }
+        }
+    }
+
+    let store: Store
+    let git: Git
+    let clock: any CroisquesseinClock
+    let support: URL
+    let home: URL
+
+    func settle() async throws {
+        try await store.stopInterruptedRuns(at: clock.now, reason: Self.reason)
+        for lease in try await store.interruptedLeases() {
+            if lease.captured {
+                try await store.releaseRecoveredLease(lease.id, at: clock.now)
+                continue
+            }
+            let running = lease.running
+            if let identity = running?.process {
+                if try identity.stopIfMatching() {
+                    // SIGKILL has been placed on the whole group. Wait until its leader has
+                    // exited before reading what the group left on disk.
+                    for _ in 0..<100 {
+                        guard SessionProcessIdentity.read(group: identity.group) == identity else { break }
+                        try await Task.sleep(for: .milliseconds(10))
+                    }
+                    guard SessionProcessIdentity.read(group: identity.group) != identity else {
+                        throw RecoveryError.groupDidNotExit(identity.group)
+                    }
+                } else {
+                    NSLog("Croisquessein recovery left unmatched process group %d alone for %@ in %@",
+                          identity.group, lease.item, lease.repository)
+                }
+            } else {
+                NSLog("Croisquessein recovery had no process identity for %@ in %@", lease.item, lease.repository)
+            }
+
+            let legacy = try await legacyWorktree(for: lease, needed: running == nil)
+            let path = running?.worktree ?? legacy?.path ?? ""
+            let base = running?.baseCommit ?? legacy?.baseCommit
+            let folder: RunFolder
+            if let running {
+                folder = RunFolder(url: URL(fileURLWithPath: running.runFolder, isDirectory: true))
+            } else {
+                let root = try await store.captureSettings().runsRoot(support: support, home: home)
+                folder = RunFolder(url: root.appendingPathComponent(lease.run, isDirectory: true))
+            }
+            let record = try await capture(
+                lease: lease, account: running?.account ?? lease.account, startedAt: running?.startedAt ?? lease.takenAt,
+                worktree: path, base: base, folder: folder)
+            try await store.recordSession(record, leaseUpdate: .recovered(lease.id, clock.now))
+        }
+    }
+
+    private func legacyWorktree(for lease: InterruptedLease, needed: Bool) async throws -> WorktreeRecord? {
+        guard needed else { return nil }
+        let checkouts = try await store.checkoutSettings()
+        let repository = checkouts.folder(for: lease.repository, home: home)?.path ?? lease.repository
+        return try await store.liveWorktree(item: lease.item, repository: repository)
+    }
+
+    private func capture(
+        lease: InterruptedLease, account: Provider, startedAt: Date, worktree: String, base: String?, folder: RunFolder
+    ) async throws -> SessionRecord {
+        var record = SessionRecord(
+            item: lease.item, account: account, startedAt: wholeSeconds(startedAt), endedAt: wholeSeconds(clock.now),
+            exit: .crashed(reason: Self.reason), worktree: worktree, baseCommit: base)
+        if !worktree.isEmpty, FileManager.default.fileExists(atPath: worktree) {
+            let tree = URL(fileURLWithPath: worktree, isDirectory: true)
+            let snapshotter = Snapshotter(git: git, clock: clock)
+            _ = try await snapshotter.snapshot(lease.item, worktree: tree, reason: .exit)
+            let head = try await git.commit("HEAD", in: tree)
+            if let tip = try await snapshotter.latest(lease.item, in: tree) ?? head {
+                record.snapshot = tip
+                record.diffstat = try await git.run(
+                    ["-c", "core.quotePath=false", "diff", "--stat=4096,4096", "--no-color", base ?? head ?? tip, tip],
+                    in: tree).joined(separator: "\n")
+            }
+        } else if !worktree.isEmpty {
+            NSLog("Croisquessein recovery could not find the recorded worktree at %@", worktree)
+        }
+        // The same lease always uses the same receipt folder, even if the agent exits before
+        // committing the session record and its release to SQLite together.
+        return try folder.writeRecovery(record, leaseID: lease.id)
+    }
+
+    /// Match the ISO 8601 timestamps in the receipt so the encoded duration also round-trips.
+    private func wholeSeconds(_ time: Date) -> Date {
+        Date(timeIntervalSince1970: time.timeIntervalSince1970.rounded(.down))
+    }
+}

@@ -5,6 +5,7 @@
 // (`-CroisquesseinStoreFolder` moves it) and answers the app on the Mach service named by its
 // label (`-CroisquesseinServiceLabel` changes it). Everything else lives in CroisquesseinKit.
 import CroisquesseinKit
+import Darwin
 import Foundation
 
 let label = ServiceIdentity.label()
@@ -17,6 +18,18 @@ if label != ServiceIdentity.label,
     home = FileManager.default.homeDirectoryForCurrentUser
 }
 let service = RunService(folder: Store.folder(), fileEvents: FSEventsFileEvents(), home: home)
+// launchd sends SIGTERM for an intentional bootout. Let the session owners capture and
+// release their work before exiting successfully. An abrupt exit uses startup recovery.
+signal(SIGTERM, SIG_IGN)
+let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+termination.setEventHandler {
+    termination.cancel()
+    Task {
+        await service.stop()
+        exit(EXIT_SUCCESS)
+    }
+}
+termination.resume()
 Task { await service.start() }
 let listener = ServiceXPCListener(machServiceName: label, service: service)
 listener.resume()

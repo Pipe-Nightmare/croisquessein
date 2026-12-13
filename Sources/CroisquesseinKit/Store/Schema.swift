@@ -30,6 +30,7 @@ public enum Schema {
         M023FiledImprovements.migration, // S-63
         M024ImprovementChecks.migration, // S-65
         M025RunnerWait.migration, // S-70
+        M026RunningSessions.migration, // S-86
     ]
 
     /// The version a fully migrated file is at.

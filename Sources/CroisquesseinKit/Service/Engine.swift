@@ -42,6 +42,7 @@ actor Engine {
     private var working: [UUID: Task<Bool, Never>] = [:]
     private var stopAnswers: [UUID: Task<String?, Never>] = [:]
     private var stopping = false
+    private let sessionStops = RunSessionStops()
     private var sweepTask: Task<Void, Never>?
     private var nextSweep: Date?
     static let sweepInterval: Duration = .seconds(86_400)
@@ -58,6 +59,10 @@ actor Engine {
         self.git = git
         self.identity = identity
         self.live = live
+    }
+
+    func recover() async throws {
+        try await Recovery(store: store, git: git, clock: clock, support: support, home: home).settle()
     }
 
     /// Starts the initial sweep, then uses the service heartbeat to start later sweeps.
@@ -120,6 +125,7 @@ actor Engine {
         sweepTask?.cancel()
         _ = await sweepTask?.value
         _ = await lastRequest?.value
+        await sessionStops.stop()
         for task in working.values { _ = await task.value }
     }
 
@@ -238,7 +244,8 @@ actor Engine {
             defer { working[requestID] = nil }
             let finished: Bool
             do {
-                _ = try await worker.work(dispatched, startedAt: startedAt, queue: queue, liveID: requestID)
+                _ = try await worker.work(
+                    dispatched, startedAt: startedAt, queue: queue, liveID: requestID, stopControl: sessionStops)
                 finished = true
             } catch {
                 // An error before capture began can leave the CLI running. Use its normal clean stop.
