@@ -9,10 +9,14 @@ public struct MetricsState: Codable, Equatable, Sendable {
     public var minimumItems: Int
     /// One entry per account, in `Provider.allCases` order. Empty: no figures worked out yet.
     public var accounts: [AccountMetrics]
+    /// Separately counted lifecycles. No stage data in older snapshots.
+    public var itemPeriods: [ItemPeriod]
 
-    public init(minimumItems: Int = MetricsQuery.minimumCount, accounts: [AccountMetrics] = []) {
+    public init(minimumItems: Int = MetricsQuery.minimumCount, accounts: [AccountMetrics] = [],
+                itemPeriods: [ItemPeriod] = []) {
         self.minimumItems = minimumItems
         self.accounts = accounts
+        self.itemPeriods = itemPeriods
     }
 
     /// `provider`'s figures, or nil when none were worked out.
@@ -21,13 +25,14 @@ public struct MetricsState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case minimumItems, accounts
+        case minimumItems, accounts, itemPeriods
     }
 
     /// Every field is optional, so a state file without figures still decodes.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         minimumItems = try container.decodeIfPresent(Int.self, forKey: .minimumItems) ?? MetricsQuery.minimumCount
+        itemPeriods = try container.decodeIfPresent([ItemPeriod].self, forKey: .itemPeriods) ?? []
         accounts = try container.decodeIfPresent([AccountMetrics].self, forKey: .accounts) ?? []
     }
 }
@@ -199,4 +204,14 @@ public struct MetricsRatio: Codable, Equatable, Sendable, CustomStringConvertibl
     public static let tooFew = "too few items"
 
     public var description: String { text }
+}
+
+/// Rates follow the item's first substantive launch. Deliveries follow closure.
+public struct ItemPeriod: Codable, Equatable, Sendable {
+    public let days: Int
+    public let firstPass, repair, cheapEscalation, firstFinish: MetricsRatio
+    /// Launch counts follow execution time. Selection is separate from observation.
+    public let fastLaunch: MetricsRatio
+    public let fallbacks, unconfirmed: Int
+    public let pending, failed, unknown, delivered: Int
 }

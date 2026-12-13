@@ -244,3 +244,39 @@ private func session(
         #expect(decoded.metrics == state)
     }
 }
+
+extension MetricsTests {
+    @Test func aReservedLiveAttemptCountsBeforeSessionCapture() async throws {
+        let month = try await Month.make()
+        let lease = ItemLease(item: "live", repository: "repo", account: .codex, run: "run", takenAt: now)
+        try #require(try await month.store.takeLease(lease))
+        let identity = try await month.store.attemptIdentity(
+            repository: "repo", item: "live", run: "run", account: .codex)
+        let running = RunningSession(account: .codex, startedAt: now, worktree: "", baseCommit: "",
+                                     runFolder: "", attempt: identity)
+        _ = try await month.store.recordRunningSession(running, lease: lease)
+        let state = try await month.state()
+        let period = try #require(state.itemPeriods.first)
+        #expect(period.firstPass.of == 1 && period.pending == 1 && period.unconfirmed == 1)
+    }
+
+    @Test func stagedMonthExportsItemCohortsSeparatelyFromHistoricSessions() async throws {
+        let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/metrics-stages.json"))
+        let state = try #require(export.metrics?.first?.metrics)
+        #expect(state.itemPeriods.map(\.days) == [7, 30])
+        for period in state.itemPeriods {
+            #expect(period.firstPass == MetricsRatio(count: 1, of: 3, tooFewItems: false))
+            #expect(period.repair == period.firstPass)
+            #expect(period.pending == 1 && period.unknown == 0 && period.delivered == 2)
+            #expect(period.firstFinish == MetricsRatio(count: 1, of: 1, tooFewItems: true))
+            #expect(period.cheapEscalation == period.firstFinish)
+            #expect(period.fastLaunch == MetricsRatio(count: 2, of: 5, tooFewItems: false))
+            #expect(period.unconfirmed == 5 && period.fallbacks == 0)
+        }
+        let historic = try #require(state.account(.codex)?.period(days: 7))
+        #expect(historic.figures.sessions == 5 && historic.figures.firstAttempt.count == 0)
+        #expect(historic.commits.map(\.commit) == ["old", "new"])
+        #expect(try JSONDecoder().decode(MetricsState.self, from: JSONEncoder().encode(state)) == state)
+        #expect(try JSONDecoder().decode(MetricsState.self, from: Data("{}".utf8)).itemPeriods.isEmpty)
+    }
+}

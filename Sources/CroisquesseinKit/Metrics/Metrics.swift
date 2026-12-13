@@ -68,6 +68,8 @@ public struct MetricsRecords: Equatable, Sendable {
         }
     }
 
+    var launches: [StageOutcomes.Launch] = []
+    var stageActions: [OutcomeAction] = []
     public var sessions: [Session]
     /// Each item's `closed` outcome step.
     public var closes: [Event]
@@ -125,8 +127,11 @@ public struct Metrics: Sendable {
 
     /// Every account's figures for every period, and per commit.
     public var state: MetricsState {
-        MetricsState(minimumItems: minimumItems, accounts: Provider.allCases.map { account in
+        let stages = StageOutcomes(records: records, now: now)
+        return MetricsState(minimumItems: minimumItems, accounts: Provider.allCases.map { account in
             AccountMetrics(account: account, periods: Self.periods.map { period(account, days: $0) })
+        }, itemPeriods: stages.items.isEmpty ? [] : Self.periods.map {
+            stages.period(days: $0, now: now, minimum: minimumItems)
         })
     }
 

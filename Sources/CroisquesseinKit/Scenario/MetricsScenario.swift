@@ -32,6 +32,10 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
         public var toolCalls: Int?
         public var leaseHeld: Double?
         public var leaseWaited: Double?
+        /// Absent in historic months. Only explicitly staged rows get a durable identity.
+        public var stage: String?
+        public var row: QueueItem?
+        public var run: String?
     }
 
     public struct Handoff: Codable, Equatable, Sendable {
@@ -90,22 +94,51 @@ public struct MetricsMonth: Codable, Equatable, Sendable {
             case "crashed": .crashed(reason: "the output stopped short")
             default: .completed
             }
-            try await store.recordSession(SessionRecord(
+            var record = SessionRecord(
                 item: session.item, account: session.account, startedAt: session.start, endedAt: session.end,
                 exit: exit, worktree: "", tokens: TokenCounts(input: session.input, output: session.output),
                 configCommit: session.commit.map { SourceCommit(sha: $0, dirty: false) },
                 runaway: session.runaway.map { RunawayStop(rule: $0, at: session.end, detail: "") },
                 toolCalls: session.toolCalls, leaseHeldSeconds: session.leaseHeld,
-                leaseWaitedSeconds: session.leaseWaited))
+                leaseWaitedSeconds: session.leaseWaited)
+            let repository = session.row?.repository ?? Self.repository
+            if let stage = session.stage {
+                let prior = try await store.latestAttempt(repository: repository, item: session.item)
+                var policy = WorkerPolicy()
+                policy.capable = "large"
+                policy.fast = "small"
+                policy.allowance = .init(model: "small", start: session.start, end: session.end, factor: 2)
+                let worker = WorkerLaunch(
+                    provider: session.account, version: "0.173.0", policy: policy, item: session.row,
+                    locked: prior?.lockedDefault == true, fresh: true, at: session.start, finishing: stage == "finish")
+                let identity = AttemptIdentity(
+                    repository: repository, item: session.item, lifecycle: prior?.identity.lifecycle ?? UUID(),
+                    run: session.run ?? "run-month", stage: stage,
+                    attempt: (prior?.identity.attempt ?? 0) + (stage == "finish" ? 0 : 1),
+                    execution: UUID(), previous: prior?.identity.execution, skill: session.row?.skill,
+                    sourceRevision: nil, config: record.configCommit, worker: worker)
+                record.folder = store.fileURL.deletingLastPathComponent()
+                    .appendingPathComponent("month/item/\(identity.execution)").path
+                if session.outcome == "ready" {
+                    record.receipt = StagePlan.Transition.ready.rawValue
+                    record.checkpointHead = "prepared"
+                } else if let outcome = session.outcome {
+                    record.receipt = "Outcome: " + (outcome == "closed" ? "landed" : outcome)
+                }
+                try await store.finishCapture(record, identity: identity, observedUsage: true, leaseUpdate: nil,
+                                              delivered: session.outcome == "closed")
+            } else {
+                try await store.recordSession(record)
+            }
             switch session.outcome {
             case "closed":
                 try await store.recordOutcomes([OutcomeAction(
                     item: session.item, outcome: .landed, step: .closed, reason: "confirmed on the remote",
-                    at: session.end)])
+                    repository: repository, at: session.end)])
             case "failed":
                 try await store.recordOutcomes([OutcomeAction(
                     item: session.item, outcome: .failed, step: .marked, reason: "the tests still fail",
-                    at: session.end)])
+                    repository: repository, at: session.end)])
             default: break
             }
         }
