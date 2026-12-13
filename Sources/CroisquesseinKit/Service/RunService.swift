@@ -78,6 +78,7 @@ public actor RunService {
             if let remoteCI = try? await store.remoteCISettings() { await live.updateRemoteCI(remoteCI) }
         }
         await live.start()
+        await workEngine?.sweepIfDue(at: clock.now)
         let clock = clock
         beating = Task { [weak self] in
             while !Task.isCancelled {
@@ -103,6 +104,7 @@ public actor RunService {
         heartbeats += 1
         lastHeartbeat = date
         await live.tick()
+        await workEngine?.sweepIfDue(at: date)
     }
 
     /// Applies `request` and answers with the state after it.

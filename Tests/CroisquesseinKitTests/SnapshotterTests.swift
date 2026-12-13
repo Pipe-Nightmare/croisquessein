@@ -237,15 +237,19 @@ private final class Results: @unchecked Sendable {
             "S-20", in: setup.repo.clone, lastSession: nil, after: after, snapshotter: setup.snapshotter) == .unknown)
     }
 
-    @Test func anAbandonedWorktreeWhoseFolderIsAlreadyGoneIsPrunedAndMarkedRemoved() async throws {
+    @Test func anAbandonedWorktreeWhoseFolderIsAlreadyGoneIsUnregisteredByPath() async throws {
         let setup = try await Setup.make()
+        let unknown = setup.repo.worktreeRoot.appendingPathComponent("unregistered-with-the-store")
+        try await setup.repo.git.run(["worktree", "add", "-b", "unknown", unknown.path, "HEAD"], in: setup.repo.clone)
+        try FileManager.default.removeItem(at: unknown)
         try FileManager.default.removeItem(at: setup.folder)
         setup.clock.advance(by: .seconds(60))
         #expect(try await setup.manager.removeIfAbandoned(
             "S-20", in: setup.repo.clone, lastSession: nil, after: .seconds(60), snapshotter: setup.snapshotter)
             == .removed)
-        #expect(try await setup.repo.git.run(["worktree", "list", "--porcelain"], in: setup.repo.clone)
-            .filter { $0.hasPrefix("worktree ") }.count == 1)
+        let registrations = try await setup.repo.git.run(["worktree", "list", "--porcelain"], in: setup.repo.clone)
+        #expect(registrations.contains { $0.hasSuffix("/unregistered-with-the-store") })
+        #expect(!registrations.contains { $0.hasSuffix("/repository-S-20") })
         #expect(try await setup.manager.store.liveWorktree(item: "S-20", repository: setup.repo.clone.path) == nil)
     }
 

@@ -55,6 +55,7 @@ public actor Store {
 
     public nonisolated let fileURL: URL
     private var connection: SQLiteConnection?
+    var worktreeSweeps: Set<String> = []
     var workerPoolObservers: [UUID: AsyncStream<WorkerPoolSettings>.Continuation] = [:]
 
     /// Opens, creating if need be, the store in `folder` and migrates it to the last of
