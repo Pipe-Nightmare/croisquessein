@@ -1,0 +1,22 @@
+{
+  "notes": [
+    "A has one clean attempt across two sessions under two commits. B starts cheap and needs a default retry in another run. C awaits finishing.",
+    "Three starts, one first pass, one repair, one pending, two deliveries. One planned finish passed. One cheap start escalated."
+  ],
+  "now": "2026-12-31T00:00:00Z",
+  "sessions": [
+    { "item": "A", "account": "codex", "stage": "implement", "commit": "old", "exit": "completed", "outcome": "ready",
+      "start": "2026-12-28T00:00:00Z", "end": "2026-12-28T01:00:00Z", "input": 10, "output": 5 },
+    { "item": "A", "account": "codex", "stage": "finish", "commit": "new", "exit": "completed", "outcome": "closed",
+      "start": "2026-12-28T01:00:00Z", "end": "2026-12-28T02:00:00Z", "input": 10, "output": 5 },
+    { "item": "B", "account": "codex", "stage": "single", "commit": "new", "exit": "failed", "outcome": "failed",
+      "row": { "id": "B", "title": "Small edit", "repository": "example/metrics", "class": 2, "lane": "docs", "version": "1",
+        "tier": 1, "workerTier": "fast", "tierSource": "explicit", "size": "small", "complexityHint": "low",
+        "ownedPaths": ["README.md"], "landing": "origin/master", "skill": "do-slice" },
+      "start": "2026-12-29T00:00:00Z", "end": "2026-12-29T01:00:00Z", "input": 10, "output": 5 },
+    { "item": "B", "account": "codex", "stage": "single", "run": "retry", "commit": "new", "exit": "completed", "outcome": "closed",
+      "start": "2026-12-29T04:00:00Z", "end": "2026-12-29T05:00:00Z", "input": 10, "output": 5 },
+    { "item": "C", "account": "codex", "stage": "implement", "commit": "new", "exit": "completed", "outcome": "ready",
+      "start": "2026-12-30T00:00:00Z", "end": "2026-12-30T01:00:00Z", "input": 10, "output": 5 }
+  ]
+}

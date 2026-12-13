@@ -60,6 +60,16 @@ extension Store {
     func metricsRecords() throws -> MetricsRecords {
         let stored = try sessions()
         var records = MetricsRecords()
+        records.launches = try attempts().map {
+            .init(identity: $0.identity, start: $0.startedAt, end: $0.endedAt, outcome: $0.reportedOutcome,
+                  exit: $0.exit, prepared: $0.preparedCommit != nil,
+                  observedModel: $0.attemptUsage?.observations.compactMap(\.model).first)
+        }
+        for lease in try interruptedLeases() where !lease.captured {
+            if let running = lease.running, let identity = running.attempt {
+                records.launches.append(.init(identity: identity, start: running.startedAt))
+            }
+        }
         records.sessions = stored.map { session in
             MetricsRecords.Session(
                 item: session.item, account: session.account, startedAt: session.startedAt, endedAt: session.endedAt,
@@ -71,7 +81,9 @@ extension Store {
         var items: [String] = []
         for session in stored where !items.contains(session.item) { items.append(session.item) }
         for item in items {
-            for action in try outcomes(item: item) where action.step == .closed {
+            let actions = try outcomes(item: item)
+            records.stageActions += actions
+            for action in actions where action.step == .closed {
                 records.closes.append(.init(item: item, at: action.at))
             }
             for handoff in try handoffs(item: item) {
