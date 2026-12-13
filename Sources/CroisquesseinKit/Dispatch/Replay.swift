@@ -24,16 +24,18 @@ public struct ReplaySettings: Decodable, Sendable {
     private var accountRules: [String: UsageChange]?
     private var accountOrder: AccountOrder?
     private var tierRules: [TierRule]?
+    fileprivate var removeAllowance: [Provider]?
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case accountRules, accountOrder, tierRules }
+    private enum CodingKeys: String, CodingKey { case accountRules, accountOrder, tierRules, removeAllowance }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         accountRules = try values.decodeIfPresent([String: UsageChange].self, forKey: .accountRules)
         accountOrder = try values.decodeIfPresent(AccountOrder.self, forKey: .accountOrder)
         tierRules = try values.decodeIfPresent([TierRule].self, forKey: .tierRules)
+        removeAllowance = try values.decodeIfPresent([Provider].self, forKey: .removeAllowance)
         if let accountRules, accountRules.keys.contains(where: { Provider(rawValue: $0) == nil }) {
             throw DecodingError.dataCorruptedError(
                 forKey: .accountRules, in: values, debugDescription: "account rules must name claude-code or codex")
@@ -83,6 +85,7 @@ public struct ReplayEntry: Encodable, Sendable {
         public let kind: Decision.Kind
         public let account: Provider?
         public let reason: String
+        public fileprivate(set) var worker: WorkerPolicy.Choice?
     }
 
     /// The original choice, reason and inputs, including the recorded queue order.
@@ -92,7 +95,10 @@ public struct ReplayEntry: Encodable, Sendable {
     public let detail: String?
 
     public var line: String {
-        switch status {
+        if let worker = replayed?.worker, let original = recorded.inputs?.worker {
+            return "\(recorded.item): worker changed at policy revision \(original.policy.revision)\n  Old: \(original.choice.summary)\n  New: \(worker.summary)"
+        }
+        return switch status {
         case .unchanged: "\(recorded.item): unchanged"
         case .changed:
             "\(recorded.item): changed from \(recorded.account?.displayName ?? "wait") to "
@@ -150,14 +156,28 @@ public enum Replay {
 
         let unchanged = ReplayEntry(recorded: decision, status: .unchanged, replayed: nil, detail: nil)
         let changedSettings = settings.applying(to: original)
-        guard changedSettings != original else { return unchanged }
+        let removeAllowance = decision.account.map { settings.removeAllowance?.contains($0) == true } ?? false
+        guard changedSettings != original || removeAllowance else { return unchanged }
 
         let oldPick = pick(at: decision.at, inputs: inputs, original: original, settings: original)
         guard oldPick.chosen == decision.account else {
             return unavailable("saved inputs do not reproduce the recorded account choice")
         }
         let newPick = pick(at: decision.at, inputs: inputs, original: original, settings: changedSettings)
-        guard newPick.chosen != oldPick.chosen || newPick.wait != oldPick.wait else { return unchanged }
+        if newPick.chosen == oldPick.chosen && newPick.wait == oldPick.wait {
+            guard removeAllowance else { return unchanged }
+            guard let worker = inputs.worker else { return unavailable("worker policy not recorded") }
+            guard worker.policy.resolve(worker.request, at: decision.at) == worker.choice else {
+                return unavailable("saved inputs do not reproduce the worker choice")
+            }
+            var policy = worker.policy
+            policy.allowance = nil
+            let result = policy.resolve(worker.request, at: decision.at)
+            guard result != worker.choice else { return unchanged }
+            let choice = ReplayEntry.Choice(kind: decision.kind, account: decision.account,
+                                            reason: result.summary, worker: result)
+            return ReplayEntry(recorded: decision, status: .changed, replayed: choice, detail: nil)
+        }
 
         let choice = ReplayEntry.Choice(
             kind: newPick.chosen == nil ? .wait : .dispatch, account: newPick.chosen, reason: newPick.reason)

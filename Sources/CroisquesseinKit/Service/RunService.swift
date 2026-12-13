@@ -307,6 +307,7 @@ public actor RunService {
                 case .setAccountOrder(let order): try await store.setAccountOrder(order)
                 case .setResumeSettings(let settings): try await store.setResumeSettings(settings)
                 case .setWorkerPoolSettings(let settings): try await store.setWorkerPoolSettings(settings)
+                case .setWorkerSettings(let settings): try await store.setWorkerSettings(settings)
                 case .setHeldSettings(let settings): try await store.setHeldSettings(settings)
                 case .setRunawaySettings(let settings): // S-81: each account's limits stay as stored
                     try await store.updateRunawayRules(settings)
@@ -504,6 +505,7 @@ public actor RunService {
         var order = AccountOrder.standard
         var resume = ResumeSettings()
         var workers = WorkerPoolSettings()
+        var workerSettings = WorkerSettings()
         var held = HeldSettings()
         var usage = UsageSettings()
         var runaway = RunawaySettings()
@@ -530,6 +532,7 @@ public actor RunService {
                 order = try await store.accountOrder()
                 resume = try await store.resumeSettings()
                 workers = try await store.workerPoolSettings()
+                workerSettings = try await store.workerSettings()
                 held = try await store.heldSettings()
                 usage = try await store.usageSettings()
                 runaway = try await store.runawaySettings()
@@ -548,7 +551,8 @@ public actor RunService {
             stopSettings: stopping, environmentSettings: environment, remoteCISettings: remoteCI,
             accountRules: rules, captureSettings: capture, promptSettings: prompts, outcomeSettings: outcomes,
             mergeQueues: MergeQueueState(settings: mergeQueues, issues: mergeQueues.issues(home: home, at: clock.now)),
-            accountOrder: order, resumeSettings: resume, workerPoolSettings: workers, heldSettings: held, usageSettings: usage,
+            accountOrder: order, resumeSettings: resume, workerPoolSettings: workers,
+            workerSettings: workerSettings, heldSettings: held, usageSettings: usage,
             runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
             improvementSettings: improvement, hostedRun: storeStatus == .open ? await runHost?.read() : nil,

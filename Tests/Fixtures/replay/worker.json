@@ -1,0 +1,156 @@
+{
+  "decisions": [
+    {
+      "at": "2026-12-10T22:00:00Z",
+      "run": "run-20261210T220000Z",
+      "item": "S-901",
+      "repository": "fixture",
+      "kind": "dispatch",
+      "account": "claude-code",
+      "reason": "tier 1, cheapest eligible in the cost order; Codex passed over: later in the cost order",
+      "inputs": {
+        "version": 1,
+        "mode": "automatic",
+        "item": {
+          "id": "S-901",
+          "tier": 1,
+          "parked": false,
+          "class": 2
+        },
+        "queue": {
+          "currentVersion": "v1.0.0",
+          "next": "S-901",
+          "rows": [
+            {
+              "id": "S-901",
+              "tier": 1,
+              "eligible": true,
+              "skipReasons": []
+            },
+            {
+              "id": "S-902",
+              "tier": 2,
+              "eligible": true,
+              "skipReasons": []
+            }
+          ]
+        },
+        "accounts": [
+          {
+            "provider": "claude-code",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 75,
+                "resetsAt": "2026-12-11T03:00:00Z",
+                "observedAt": "2026-12-10T22:00:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          },
+          {
+            "provider": "codex",
+            "refusals": [],
+            "windows": [
+              {
+                "window": "five-hour",
+                "source": "reported",
+                "usedPercent": 25,
+                "resetsAt": "2026-12-11T03:00:00Z",
+                "observedAt": "2026-12-10T22:00:00Z"
+              },
+              {
+                "window": "weekly",
+                "source": "no data"
+              }
+            ],
+            "eligibility": "eligible"
+          }
+        ],
+        "settings": {
+          "accountOrder": {
+            "claude-code": 1,
+            "codex": 2
+          },
+          "accountRules": {
+            "claude-code": {
+              "reservePercent": 85,
+              "weeklyPacing": false
+            },
+            "codex": {
+              "reservePercent": 85,
+              "weeklyPacing": true
+            }
+          },
+          "tierRules": [
+            {
+              "provider": "claude-code",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "provider": "codex",
+              "tiers": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "policy": {
+            "revision": 7,
+            "capable": "Atlas",
+            "fast": "Swiftlet",
+            "effort": "high",
+            "fastEffort": "low",
+            "excluded": [],
+            "allowance": {
+              "model": "Atlas",
+              "factor": 3,
+              "start": "2026-12-10T21:00:00Z",
+              "end": "2026-12-10T22:00:01Z"
+            }
+          },
+          "request": {
+            "tier": "fast",
+            "boundedMechanical": true,
+            "capabilities": {
+              "Atlas": {
+                "efforts": [
+                  "high"
+                ],
+                "units": 12
+              },
+              "Swiftlet": {
+                "efforts": [
+                  "low"
+                ],
+                "units": 6
+              }
+            }
+          },
+          "choice": {
+            "model": "Atlas",
+            "effort": "high",
+            "units": 4,
+            "factor": 3,
+            "reason": "noSavings",
+            "effortFallback": false,
+            "canSplit": false
+          }
+        }
+      }
+    }
+  ]
+}

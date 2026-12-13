@@ -1,5 +1,17 @@
 import Foundation
 
+public struct WorkerInputs: Codable, Equatable, Sendable {
+    public let policy: WorkerPolicy
+    public let request: WorkerPolicy.Request
+    public let choice: WorkerPolicy.Choice
+
+    public init(policy: WorkerPolicy, request: WorkerPolicy.Request, at date: Date) {
+        self.policy = policy
+        self.request = request
+        self.choice = policy.resolve(request, at: date)
+    }
+}
+
 /// What one decision was made from (S-75; SPEC.md, Metrics and config versioning → Replay): the
 /// queue's order with each row's eligibility and skip reasons (S-40), each account's eligibility
 /// with every reason and the ledger figures behind it (S-28), and the value of every setting the
@@ -34,6 +46,8 @@ public struct DecisionInputs: Codable, Equatable, Sendable {
     public var accounts: [AccountInputs]
     /// The settings the decision read; nil for a change by hand to the item itself, which reads none.
     public var settings: SettingsInputs?
+    /// Uses the enclosing decision's account and instant. Older decisions have no model evidence.
+    public var worker: WorkerInputs?
 
     public init(
         version: Int = DecisionInputs.currentVersion, mode: Mode, item: ItemInputs, queue: QueueInputs? = nil,
@@ -55,6 +69,7 @@ public struct DecisionInputs: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case version, mode, item, queue, departure, accounts, settings
+        case worker
     }
 
     /// A record without a version is version 1's; a missing list reads empty.
@@ -67,6 +82,7 @@ public struct DecisionInputs: Codable, Equatable, Sendable {
         departure = try container.decodeIfPresent(OrderDeparture.self, forKey: .departure)
         accounts = try container.decodeIfPresent([AccountInputs].self, forKey: .accounts) ?? []
         settings = try container.decodeIfPresent(SettingsInputs.self, forKey: .settings)
+        worker = try container.decodeIfPresent(WorkerInputs.self, forKey: .worker)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -78,6 +94,7 @@ public struct DecisionInputs: Codable, Equatable, Sendable {
         try container.encodeIfPresent(departure, forKey: .departure)
         try container.encode(accounts, forKey: .accounts)
         try container.encodeIfPresent(settings, forKey: .settings)
+        try container.encodeIfPresent(worker, forKey: .worker)
     }
 
     /// The inputs as stored: sorted keys, ISO 8601 times.

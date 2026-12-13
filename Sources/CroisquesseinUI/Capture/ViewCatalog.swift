@@ -44,6 +44,10 @@ public enum ViewCatalog {
             CatalogEntry("remote-refused") { _ in RemoteScene(model: RemoteMode(status: .refused)) },
             CatalogEntry("remote-incompatible") { _ in RemoteScene(model: RemoteMode(status: .incompatible)) },
             CatalogEntry("pull-request-settings") { _ in PullRequestSettingsSection.capture },
+            CatalogEntry("worker-policy") { _ in WorkerPolicySection.capture(.configured) },
+            CatalogEntry("worker-policy-missing") { _ in WorkerPolicySection.capture(.missing) },
+            CatalogEntry("worker-policy-warning") { _ in WorkerPolicySection.capture(.warning) },
+            CatalogEntry("worker-policy-excluded") { _ in WorkerPolicySection.capture(.excluded) },
             CatalogEntry("notification-settings") { _ in NotificationSettingsCapture(settings: .init()) },
             CatalogEntry("notification-quiet-hours") { _ in
                 NotificationSettingsCapture(settings: .init(quietHoursEnabled: true, allowedDuringQuietHours: [.allAccountsCooling]))

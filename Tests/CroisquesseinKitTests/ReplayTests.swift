@@ -184,3 +184,42 @@ import Testing
         }
     }
 }
+
+extension ReplayTests {
+    @Test func removalUsesSavedCapabilitiesAndInstantWithoutRewritingPolicy() throws {
+        let original = try #require(Replay.readRun(at: Repository.fixture("replay/worker.json")).first)
+        let changes = try settings("ordinary")
+        let result = try #require(Replay.compare([original], settings: changes).decisions.first)
+        #expect(result.status == .changed)
+        #expect(result.recorded.inputs?.worker?.policy.revision == 7)
+        #expect(result.recorded.at == original.at)
+        #expect(result.recorded.inputs?.worker?.choice.units == 4)
+        #expect(result.replayed?.worker?.model == "Swiftlet")
+        #expect(result.replayed?.worker?.units == 6)
+        #expect(result.line.contains("allowance ×3") && result.line.contains("ordinary units"))
+        let encoded = try #require(original.inputs).encoded()
+        #expect(try DecisionInputs.decoded(encoded) == original.inputs)
+        var late = original
+        late.at += 1
+        #expect(Replay.compare([late], settings: changes).decisions.first?.status == .notReplayable)
+        #expect(try Replay.compare(night(), settings: changes).decisions.first?.status == .notReplayable)
+    }
+}
+
+extension ReplayTests {
+    @Test func removingPromotionOnlyChangesAccountsWithAnActiveAllowance() throws {
+        var decision = try #require(try night().first)
+        var policy = WorkerPolicy()
+        policy.capable = "Atlas"
+        let request = WorkerPolicy.Request(tier: .default, capabilities: ["Atlas": .init(efforts: [], units: 12)])
+        decision.inputs?.worker = WorkerInputs(policy: policy, request: request, at: decision.at)
+        let changes = try settings("ordinary")
+        #expect(Replay.compare([decision], settings: changes).decisions.first?.status == .unchanged)
+        policy.allowance = .init(model: "Atlas", start: decision.at, end: decision.at + 10, factor: 3)
+        decision.inputs?.worker = WorkerInputs(policy: policy, request: request, at: decision.at)
+        let entry = try #require(Replay.compare([decision], settings: changes).decisions.first)
+        #expect(entry.status == .changed)
+        #expect(entry.replayed?.worker?.model == "Atlas")
+        #expect(entry.replayed?.worker?.units == 12)
+    }
+}
