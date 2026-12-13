@@ -123,6 +123,18 @@ actor Engine {
         for task in working.values { _ = await task.value }
     }
 
+    func makeRun(named run: String, request: RunRequest) async throws -> UnattendedRun {
+        let (source, ledger) = await live.dispatchContext
+        guard let ledger else { throw RunHostError("the usage ledger is unavailable") }
+        let settings = try await EngineAdapters.Settings(store: store)
+        let loaded = await EngineAdapters.load(settings, home: home, runner: runner, clock: clock)
+        let dispatcher = try await dispatcher(
+            source: source, ledger: ledger, adapters: Array(loaded.adapters.values), namedRun: run)
+        return UnattendedRun(
+            dispatcher: dispatcher, git: git, bound: request.bound, runner: runner, home: home,
+            mode: request.mode, liveSessions: live.sessions)
+    }
+
     func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {
         guard let eligible = queue.order?.eligible, !eligible.isEmpty else { return nil }
         let byID = Dictionary(queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -194,18 +206,19 @@ actor Engine {
     }
 
     private func dispatcher(
-        source: WorkSource?, ledger: Ledger, adapters: [any AgentAdapter], forWork: Bool = false
+        source: WorkSource?, ledger: Ledger, adapters: [any AgentAdapter], forWork: Bool = false,
+        namedRun: String? = nil
     ) async throws -> Dispatcher {
         let worktreeSettings = try await store.worktreeSettings()
         let checkouts = try await store.checkoutSettings()
         let tiers = try await store.accountTiers()
         let runFolder: RunFolder
-        if let folder {
+        if let folder, namedRun == nil {
             runFolder = folder
         } else {
             let capture = try await store.captureSettings()
             let root = capture.runsRoot(support: support, home: home)
-            let name = "run-\(RunFolder.stamp(identity.startedAt))-\(identity.id.uuidString.lowercased())"
+            let name = namedRun ?? "run-\(RunFolder.stamp(identity.startedAt))-\(identity.id.uuidString.lowercased())"
             runFolder = RunFolder(url: root.appendingPathComponent(name, isDirectory: true))
             if forWork { folder = runFolder }
         }

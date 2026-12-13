@@ -1,0 +1,270 @@
+import Foundation
+import IOKit.pwr_mgt
+
+public enum HostedRunAction: Codable, Equatable, Sendable {
+    case start(RunRequest)
+    case schedule(RunRequest, at: RunReset)
+    case cancelSchedule(UUID)
+    case stop(run: String, now: Bool)
+}
+
+/// The agent's latest run and its durable reset schedule.
+public struct HostedRunState: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        public var item: String
+        public var accounts: [Provider]
+        public var step: String
+        public var reason: String
+    }
+
+    public var run: String?
+    public var request: RunRequest?
+    public var pending: ScheduledRun?
+    public var running = false
+    public var stopping = false
+    public var items: [Item] = []
+    public var stop: RunStop?
+    public var problem: String?
+
+    var control: RunControlState {
+        guard let request = pending?.request ?? request else { return RunControlState() }
+        let mode: RunControlState.Mode = request.mode == .attended ? .attended : .unattended
+        switch request.bound {
+        case .items(let count): return RunControlState(mode: mode, itemCount: count, pending: pending)
+        case .until(let date): return RunControlState(mode: mode, boundKind: .until, deadline: date, pending: pending)
+        }
+    }
+}
+
+protocol HostedRunExecution: Sendable {
+    func run() async throws -> RunStop
+    func requestStop(now: Bool) async
+}
+
+/// The release closure belongs to a single run, so all exits balance the assertion.
+typealias RunWakeAssertion = @Sendable () throws -> (@Sendable () -> Void)
+
+enum SystemRunWakeAssertion {
+    static func acquire() throws -> @Sendable () -> Void {
+        var id = IOPMAssertionID(0)
+        let result = IOPMAssertionCreateWithName(
+            kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+            IOPMAssertionLevel(kIOPMAssertionLevelOn), "Croisquessein unattended run" as CFString, &id)
+        guard result == kIOReturnSuccess else {
+            throw RunHostError("could not prevent idle sleep (IOKit error \(result))")
+        }
+        let assertion = id
+        return { IOPMAssertionRelease(assertion) }
+    }
+}
+
+struct RunHostError: LocalizedError, Equatable {
+    var reason: String
+
+    init(_ reason: String) { self.reason = reason }
+
+    var errorDescription: String? { reason }
+}
+
+/// Owns the run task and reset alarm independently of the XPC calls that request them.
+actor RunHost {
+    typealias MakeExecution = @Sendable (String, RunRequest) async throws -> any HostedRunExecution
+
+    private let store: Store
+    private let scheduler: RunScheduler
+    private let clock: any CroisquesseinClock
+    private let makeExecution: MakeExecution
+    private let acquireAssertion: RunWakeAssertion
+    private var state = HostedRunState()
+    private var execution: (any HostedRunExecution)?
+    private var active: Task<Void, Never>?
+    private var resetAlarm: Task<Void, Never>?
+    private var immediateStop = false
+    private var closing = false
+    private var lastMutation: Task<String?, Never>?
+    private var answers: [UUID: Task<String?, Never>] = [:]
+
+    init(
+        store: Store, clock: any CroisquesseinClock, acquireAssertion: @escaping RunWakeAssertion,
+        makeExecution: @escaping MakeExecution
+    ) {
+        self.store = store
+        scheduler = RunScheduler(store: store, clock: clock)
+        self.clock = clock
+        self.acquireAssertion = acquireAssertion
+        self.makeExecution = makeExecution
+    }
+
+    func restore() async {
+        _ = await serialize { host in
+            do {
+                if let pending = try await host.scheduler.pending() { await host.arm(pending) }
+            } catch {
+                await host.report(error.localizedDescription)
+            }
+            return nil
+        }.value
+    }
+
+    func read() async -> HostedRunState {
+        var observed = state
+        if let run = observed.run, let items = try? await store.runItems(run: run) {
+            observed.items = items.map { .init(item: $0.item, accounts: $0.accounts, step: $0.step, reason: $0.reason) }
+        }
+        return observed
+    }
+
+    func perform(_ action: HostedRunAction, requestID: UUID) async -> String? {
+        if let previous = answers[requestID] { return await previous.value }
+        let task = serialize { await $0.apply(action) }
+        answers[requestID] = task
+        return await task.value
+    }
+
+    /// Stop the work before the service closes the shared store. Leave a future schedule durable.
+    func finish() async {
+        closing = true
+        _ = await lastMutation?.value
+        resetAlarm?.cancel()
+        if let active {
+            await requestStop(now: true)
+            await active.value
+        }
+    }
+
+    private func serialize(
+        _ action: @escaping @Sendable (RunHost) async -> String?
+    ) -> Task<String?, Never> {
+        let previous = lastMutation
+        let task = Task { [weak self] in
+            _ = await previous?.value
+            guard let self else { return nil as String? }
+            return await action(self)
+        }
+        lastMutation = task
+        return task
+    }
+
+    private func apply(_ action: HostedRunAction) async -> String? {
+        guard !closing else { return "the background service is stopping" }
+        do {
+            switch action {
+            case .start(let request):
+                try checkAvailable(for: request)
+                _ = try await scheduler.start(request)
+                launch(request)
+            case .schedule(let request, let reset):
+                try checkAvailable(for: request)
+                arm(try await scheduler.schedule(request, at: reset))
+            case .cancelSchedule(let id):
+                guard let pending = state.pending, pending.id == id else {
+                    throw RunHostError("that reset schedule is no longer pending")
+                }
+                _ = try await scheduler.cancel(pending)
+                state.pending = nil
+                resetAlarm?.cancel()
+            case .stop(let run, let now):
+                guard state.running, state.run == run else { throw RunHostError("\(run) is no longer running") }
+                await requestStop(now: now)
+            }
+            return nil
+        } catch {
+            if let refusal = error as? RunScheduler.Refusal {
+                return switch refusal {
+                case .invalidBound: "the bound must allow the run to start"
+                case .resetPassed: "that reset has already passed"
+                case .scheduleExists: "a reset schedule is already pending"
+                }
+            }
+            return error.localizedDescription
+        }
+    }
+
+    private func checkAvailable(for request: RunRequest) throws {
+        if state.running, let run = state.run { throw RunHostError("\(run) is already running") }
+        if state.pending != nil { throw RunHostError("a reset schedule is already pending") }
+        if request.mode != .unattended { throw RunHostError("the background service currently starts unattended runs") }
+    }
+
+    private func arm(_ pending: ScheduledRun) {
+        state.pending = pending
+        resetAlarm?.cancel()
+        resetAlarm = Task { [weak self, clock] in
+            do { try await clock.sleep(until: pending.reset.at) } catch { return }
+            await self?.resetReached(pending)
+        }
+    }
+
+    private func resetReached(_ pending: ScheduledRun) async {
+        _ = await serialize { await $0.fire(pending) }.value
+    }
+
+    private func fire(_ pending: ScheduledRun) async -> String? {
+        guard !closing, state.pending?.id == pending.id else { return nil }
+        do {
+            let event = try await scheduler.waitForStart(pending)
+            state.pending = nil
+            if event?.kind == .started { launch(pending.request) }
+            if event?.kind == .expired { report("the scheduled run's bound expired") }
+        } catch {
+            report(error.localizedDescription)
+        }
+        return nil
+    }
+
+    private func launch(_ request: RunRequest) {
+        let run = "run-\(RunFolder.stamp(clock.now))-\(UUID().uuidString.lowercased())"
+        state = HostedRunState(run: run, request: request, running: true)
+        immediateStop = false
+        active = Task { await execute(run, request: request) }
+    }
+
+    private func requestStop(now: Bool) async {
+        state.stopping = true
+        immediateStop = immediateStop || now
+        await execution?.requestStop(now: immediateStop)
+    }
+
+    private func execute(_ run: String, request: RunRequest) async {
+        defer {
+            execution = nil
+            active = nil
+            state.running = false
+            state.stopping = false
+        }
+        do {
+            let next = try await makeExecution(run, request)
+            execution = next
+            if state.stopping { await next.requestStop(now: immediateStop) }
+            let release = try acquireAssertion()
+            defer { release() }
+            state.stop = try await next.run()
+        } catch {
+            report(error.localizedDescription)
+        }
+    }
+
+    private func report(_ problem: String) { state.problem = problem }
+}
+
+extension UnattendedRun: HostedRunExecution {}
+
+/// Includes a session that finishes launching after a stop-now request. Each session uses
+/// its usual grace period, capture and lease release.
+actor RunSessionStops {
+    private var active: [UUID: RunawaySupervision] = [:]
+    private var requested = false
+
+    func begin(id: UUID, supervision: RunawaySupervision) {
+        active[id] = supervision
+        if requested { Task { await supervision.stop() } }
+    }
+
+    func end(id: UUID) { active[id] = nil }
+
+    func stop() {
+        guard !requested else { return }
+        requested = true
+        for supervision in active.values { Task { await supervision.stop() } }
+    }
+}

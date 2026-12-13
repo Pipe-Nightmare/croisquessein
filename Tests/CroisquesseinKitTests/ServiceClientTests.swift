@@ -126,7 +126,7 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession: break
+            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl: break
             case .runCanary(let provider):
                 #expect(answer.config.tool(provider) == nil)
             case .setAccountRule(let provider, let rule, let limits):

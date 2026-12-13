@@ -106,6 +106,10 @@ public actor UnattendedRun {
     public private(set) var items: [RunItem] = []
     public private(set) var stop: RunStop?
     public private(set) var checkpoint: RunCheckpoint?
+    private let liveSessions: LiveSessions?
+    private let sessionStops = RunSessionStops()
+    private var stopRequested = false
+    private var resetWait: Task<Void, any Error>?
     private var pool = WorkerPool()
     private var started = 0
     private var poolChanged: CheckedContinuation<Void, Never>?
@@ -138,9 +142,11 @@ public actor UnattendedRun {
         dispatcher: Dispatcher, git: Git, bound: RunBound, runner: any ProcessRunner = SystemProcessRunner(),
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         sleep: (@Sendable (Date) async throws -> Void)? = nil,
-        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended
+        watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended,
+        liveSessions: LiveSessions? = nil
     ) {
         self.watch = watch
+        self.liveSessions = liveSessions
         self.dispatcher = dispatcher
         self.git = git
         self.bound = bound
@@ -170,6 +176,14 @@ public actor UnattendedRun {
             default: continue
             }
         }
+    }
+
+    /// Close admissions before waiting for existing workers. A reset/recheck with no workers
+    /// has no item boundary left to wait for.
+    func requestStop(now: Bool) async {
+        stopRequested = true
+        resetWait?.cancel()
+        if now { await sessionStops.stop() }
     }
 
     /// Records the response to the current sheet. An out-of-date response leaves the run waiting.
@@ -247,6 +261,9 @@ public actor UnattendedRun {
         while true {
             if let completion = pool.popCompletion() { return try await settle(completion) }
             try Task.checkCancellation()
+            if stopRequested, terminal == nil {
+                terminal = proposal(.maintainer, "the maintainer stopped the run")
+            }
             if terminal != nil || bound.reached(taken: started, at: clock.now) != nil || source == nil {
                 if !pool.isEmpty { return try await waitForWorker(followPullRequests: false) }
                 if terminal == nil {
@@ -300,7 +317,7 @@ public actor UnattendedRun {
             await ledger.refresh()
             if let completion = pool.popCompletion() { return try await settle(completion) }
             try Task.checkCancellation()
-            if bound.reached(taken: started, at: clock.now) != nil { continue }
+            if stopRequested || bound.reached(taken: started, at: clock.now) != nil { continue }
             nothingEligible.reset()
             let dispatchedAt = clock.now
             switch try await dispatcher.dispatch(item: row, orderDeparture: turn.departure) {
@@ -367,11 +384,12 @@ public actor UnattendedRun {
         started += 1
         let active = WorkerPool.Active(dispatch: dispatched, number: started)
         pool.start(active)
-        let worker = ItemWorker(dispatcher: dispatcher, git: git, runner: runner, home: home, watch: watch)
+        let worker = ItemWorker(
+            dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: liveSessions, watch: watch)
         Task {
             let result: Result<WorkedItem, any Error>
             do {
-                result = .success(try await worker.work(dispatched, startedAt: date, queue: queue))
+                result = .success(try await worker.work(dispatched, startedAt: date, queue: queue, stopControl: sessionStops))
             } catch {
                 result = .failure(error)
             }
@@ -494,6 +512,10 @@ public actor UnattendedRun {
     private func waitForAccount(
         _ row: QueueItem, decision: Decision, wait: ItemWait, queue: QueueState, order: OrderDecision
     ) async throws -> RunStep {
+        if stopRequested {
+            terminal = proposal(.maintainer, "the maintainer stopped the run")
+            return try await finish(queue, order: order)
+        }
         guard case .held(let until, _) = wait else {
             terminal = proposal(.noAccount, decision.reason)
             return try await finish(queue, order: order)
@@ -503,7 +525,7 @@ public actor UnattendedRun {
         var wake = until
         if case .until(let deadline) = bound { wake = min(wake, deadline) }
         if let poll = try await nextPullRequestPoll() { wake = min(wake, poll) }
-        try await sleep(wake)
+        try await waitForResetOrStop(until: wake)
         return .waited(item: row.id, until: wake)
     }
 
@@ -526,7 +548,7 @@ public actor UnattendedRun {
                 at: clock.now, run: run, item: run, repository: "", kind: .wait, account: nil, reason: reason,
                 inputs: DecisionInputs(
                     mode: .automatic, item: ItemInputs(id: run, tier: nil), queue: QueueInputs(queue))))
-            try await sleep(wake)
+            try await waitForResetOrStop(until: wake)
             return .rechecked(until: wake, reason: reason)
         }
         if waiting.isEmpty {
@@ -536,6 +558,18 @@ public actor UnattendedRun {
             terminal = proposal(.nothingEligible, "nothing eligible after 12 hours of rechecks: \(rows)")
         }
         return try await finish(queue, order: order)
+    }
+
+    private func waitForResetOrStop(until date: Date) async throws {
+        guard !stopRequested else { return }
+        let timer = Task { try await sleep(date) }
+        resetWait = timer
+        defer { resetWait = nil }
+        do {
+            try await withTaskCancellationHandler { try await timer.value } onCancel: { timer.cancel() }
+        } catch is CancellationError where stopRequested {
+            return
+        }
     }
 
     private func proposal(_ kind: RunStop.Kind, _ reason: String) -> RunStop {

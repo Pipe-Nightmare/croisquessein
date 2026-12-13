@@ -9,37 +9,53 @@ import Testing
         let folder = scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = ManualClock()
-        let scheduler = RunScheduler(store: try Store(folder: folder), clock: clock)
-        let model = RunControlModel(scheduler: scheduler, clock: clock)
+        let service = RunService(folder: folder, clock: clock, keepAwake: { {} })
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        let model = RunControlModel(client: client, clock: clock)
+        let window = MainWindowModel(client: client, clock: clock, runControl: model)
+        try await client.send(.setCLISearchPath(CLISearchPath(folders: [])))
+        await service.start()
+        await window.reload()
 
         #expect(model.mode == .manual)
         await model.startSelected()
-        #expect(try await scheduler.history().isEmpty)
+        #expect(model.active?.run == nil)
 
         model.itemCount = 3
         model.mode = .attended
-        await model.startSelected()
-        #expect(model.lastEvent?.request == RunRequest(mode: .attended, bound: .items(3)))
+        #expect(!model.canStartSelected)
 
         let deadline = clock.now.addingTimeInterval(60)
         model.deadline = deadline
         model.boundKind = .until
         model.mode = .unattended
         await model.startSelected()
-        let toolbarRequest = try #require(model.lastEvent?.request)
+        let toolbarRequest = try #require(model.active?.request)
         #expect(toolbarRequest == RunRequest(mode: .unattended, bound: .until(deadline)))
+        let first = try #require(model.active?.run)
+        var liveRun = try #require(model.active)
+        liveRun.running = true
+        let reopenedToolbar = RunControlModel(client: client, clock: clock)
+        reopenedToolbar.observe(liveRun)
+        #expect(reopenedToolbar.mode == .unattended)
+        #expect(reopenedToolbar.bound == .until(deadline))
+        #expect(!reopenedToolbar.canStart)
+        for _ in 0..<100 {
+            await window.reload()
+            if model.active?.running == false { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.active?.stop?.kind == .nothingEligible)
 
         model.mode = .manual
         let menu = MenuBarContent(accounts: .init(), clis: [], service: .connecting, runControl: model) { _, _ in }
         await menu.startUnattended()
         #expect(model.mode == .unattended)
-        #expect(model.lastEvent?.request == toolbarRequest)
-
+        #expect(model.active?.request == toolbarRequest)
+        #expect(model.active?.run != first)
         model.boundKind = .items
         #expect(model.bound == .items(3))
-        #expect(try await scheduler.history().map(\.request) == [
-            RunRequest(mode: .attended, bound: .items(3)), toolbarRequest, toolbarRequest,
-        ])
+        await service.stop()
     }
 
     @Test func aScheduledRunWaitsUntilTheSelectedCodexResetAndTakesItOnce() async throws {
@@ -51,7 +67,7 @@ import Testing
             .init(provider: .claudeCode, nextReset: clock.now),
             .init(provider: .codex, nextReset: clock.now.addingTimeInterval(60)),
         ])
-        let model = RunControlModel(scheduler: scheduler, clock: clock)
+        let model = RunControlModel(capture: .init(), now: clock.now)
         let reset = try #require(model.resets(in: ledger).first)
         #expect(model.resets(in: ledger).map(\.provider) == [.codex])
         let request = RunRequest(mode: .unattended, bound: .items(2))
@@ -77,28 +93,30 @@ import Testing
         let folder = scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let clock = ManualClock()
-        let store = try Store(folder: folder)
-        let original = RunScheduler(store: store, clock: clock)
+        let original = RunService(folder: folder, clock: clock)
+        let first = ServiceClient(connector: InProcessServiceConnector(service: original))
         let reset = RunReset(provider: .codex, at: clock.now.addingTimeInterval(60))
-        var control: RunControlModel? = RunControlModel(scheduler: original, clock: clock)
-        control?.mode = .attended
-        await control?.schedule(at: reset)
-        let schedule = try #require(control?.pending)
-        control = nil
-        await store.close()
+        let model = RunControlModel(client: first, clock: clock)
+        model.observe(try await first.state().hostedRun)
+        model.mode = .unattended
+        model.itemCount = 2
+        await model.schedule(at: reset)
+        let schedule = try #require(model.pending)
+        await original.stop()
 
-        let reopened = try Store(folder: folder)
-        let scheduler = RunScheduler(store: reopened, clock: clock)
-        let model = RunControlModel(scheduler: scheduler, clock: clock)
-        await model.restore()
-        #expect(model.pending == schedule)
-        #expect(model.mode == .attended)
-        #expect(model.bound == schedule.request.bound)
-        #expect(!model.canStart)
-        await model.cancel()
-        #expect(model.pending == nil)
-        #expect(model.canStart)
-        await reopened.close()
+        let reopened = RunService(folder: folder, clock: clock)
+        let second = ServiceClient(connector: InProcessServiceConnector(service: reopened))
+        await reopened.start()
+        let control = RunControlModel(client: second, clock: clock)
+        control.observe(try await second.state().hostedRun)
+        #expect(control.pending == schedule)
+        #expect(control.mode == .unattended)
+        #expect(control.bound == schedule.request.bound)
+        #expect(!control.canStart)
+        await control.cancel()
+        #expect(control.pending == nil)
+        #expect(control.canStart)
+        await reopened.stop()
 
         clock.advance(to: reset.at)
         let final = RunScheduler(store: try Store(folder: folder), clock: clock)

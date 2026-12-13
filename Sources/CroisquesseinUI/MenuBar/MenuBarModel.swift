@@ -65,6 +65,7 @@ public final class MenuBarModel {
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
     public let window: MainWindowModel
+    public let runControl: RunControlModel
 
     /// Each account's usage windows as the agent's ledger last read them (S-78), for the menu's
     /// at-a-glance lines: the window's live snapshot, read again by `reload()`.
@@ -91,7 +92,9 @@ public final class MenuBarModel {
     ) {
         self.client = client
         self.login = login ?? LoginItemController(registrar: nil, client: client)
-        window = MainWindowModel(client: client)
+        let runControl = RunControlModel(client: client)
+        self.runControl = runControl
+        window = MainWindowModel(client: client, runControl: runControl)
         self.locator = locator
         cliSearchPathText = defaultCLISearchPath.text
     }

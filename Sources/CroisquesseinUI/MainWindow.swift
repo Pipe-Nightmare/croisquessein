@@ -19,16 +19,21 @@ public final class MainWindowModel {
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let clock: any CroisquesseinClock
+    @ObservationIgnored private weak var runControl: RunControlModel?
 
-    public init(client: ServiceClient, clock: any CroisquesseinClock = SystemClock()) {
+    public init(
+        client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil
+    ) {
         self.client = client
         self.clock = clock
+        self.runControl = runControl
     }
 
     /// Asks the service for the snapshot once. A failure keeps the last snapshot and says why.
     public func reload() async {
         do {
             snapshot = try await client.snapshot()
+            runControl?.observe(snapshot.hostedRun)
             hasSnapshot = true
             unavailable = nil
         } catch {
