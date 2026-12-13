@@ -4,7 +4,7 @@ import Testing
 @testable import CroisquesseinKit
 
 /// Controls when each worker finishes through the adapters' normal process interface.
-private struct CollisionProcesses: ProcessRunner {
+struct CollisionProcesses: ProcessRunner {
     struct Child: Sendable {
         let group: Int32
         let lines = AsyncStream.makeStream(of: String.self)
@@ -21,17 +21,18 @@ private struct CollisionProcesses: ProcessRunner {
     private let codexOutput: [String]
     private let claudeOutput: [String]
 
-    init(items: [String], claude: String = "claude-landed.jsonl") throws {
+    init(items: [String], claude: String = "claude-landed.jsonl", fixtureOutcome: String = "landed") throws {
         children = Dictionary(uniqueKeysWithValues: items.enumerated().map {
             ($0.element, Child(group: Int32(90_001 + $0.offset)))
         })
-        codexOutput = try Self.output("codex-landed.jsonl")
-        claudeOutput = try Self.output(claude)
+        codexOutput = try Self.output("codex-landed.jsonl", fixtureOutcome: fixtureOutcome)
+        claudeOutput = try Self.output(claude, fixtureOutcome: fixtureOutcome)
     }
 
-    private static func output(_ file: String) throws -> [String] {
+    private static func output(_ file: String, fixtureOutcome: String) throws -> [String] {
         try String(contentsOf: Repository.fixture("streams/\(file)"), encoding: .utf8)
-            .split(separator: "\n").filter { $0 != "#worker-gate" }.map(String.init)
+            .split(separator: "\n").filter { $0 != "#worker-gate" }
+            .map { $0.replacingOccurrences(of: "Outcome: landed", with: "Outcome: \(fixtureOutcome)") }
     }
 
     func adapters(clock: ManualClock) -> [any AgentAdapter] {

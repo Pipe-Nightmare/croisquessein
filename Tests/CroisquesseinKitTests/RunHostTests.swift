@@ -8,14 +8,14 @@ import Testing
 
     @Test func theAgentFinishesBothItemsAfterDisconnectAndRefusesADuplicateStart() async throws {
         let wake = WakeAssertions()
-        let runner = HostedFixtureRunner()
-        var launches = runner.launches.stream.makeAsyncIterator()
-        let bench = try await EngineBench.make(hold: true, runner: runner, keepAwake: wake.acquire)
-        defer { try? bench.releaseWorker() }
+        let runner = try DisconnectFixtureRunner()
+        let bench = try await EngineBench.make(runner: runner, keepAwake: wake.acquire)
+        defer { runner.workers.finishAll() }
         let request = ServiceRequest.runControl(.start(twoItems), requestID: UUID())
         let started = try await bench.client.send(request)
         let run = try #require(started.hostedRun?.run)
-        try #require(await launches.next() != nil)
+        let launches = runner.workers.launches.stream
+        try #require(try await milestone(launches, "first worker launch") == "S-901")
         #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository)?.run == run)
         #expect(wake.counts == [1, 0])
         #expect(try await bench.client.send(request).hostedRun?.run == run)
@@ -24,8 +24,15 @@ import Testing
         }
         bench.connector.invalidateAll()
         await bench.client.disconnect()
-        try bench.releaseWorker()
-        try #require(await wake.waitForRelease())
+        let disconnected = bench.connector.connections.allSatisfy(\.isInvalidated)
+        #expect(disconnected)
+        try #require(runner.workers.children["S-901"]).finish()
+        try #require(try await milestone(launches, "second worker launch after disconnect") == "S-902")
+        #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository) == nil)
+        #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository)?.run == run)
+        #expect(wake.counts == [1, 0])
+        try #require(runner.workers.children["S-902"]).finish()
+        try await milestone(wake.releases, "wake assertion release after the second worker exited")
 
         let reader = ServiceClient(connector: bench.connector)
         let snapshot = try await reader.snapshot()
@@ -162,6 +169,49 @@ import Testing
         }
         throw RunHostError("fixture milestone was not reached")
     }
+
+    @discardableResult
+    private func milestone<Event: Sendable>(_ stream: AsyncStream<Event>, _ phase: String) async throws -> Event {
+        try await withThrowingTaskGroup(of: Event.self) { group in
+            group.addTask {
+                var events = stream.makeAsyncIterator()
+                guard let event = await events.next() else {
+                    try Task.checkCancellation()
+                    throw RunHostError("fixture ended while waiting for \(phase)")
+                }
+                return event
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(20))
+                throw RunHostError("fixture timed out waiting for \(phase)")
+            }
+            defer { group.cancelAll() }
+            return try #require(try await group.next())
+        }
+    }
+}
+
+/// Keep the real service, Git and adapter requests. Hold each fake CLI at the process boundary
+/// so a worker is released by identity and its progress does not depend on a shell polling a file.
+private struct DisconnectFixtureRunner: ProcessRunner {
+    let workers: CollisionProcesses
+
+    init() throws {
+        workers = try CollisionProcesses(items: ["S-901", "S-902"], fixtureOutcome: "built")
+    }
+
+    func start(_ request: ProcessRequest) throws -> RunningProcess {
+        guard Provider.allCases.contains(where: { $0.executableName == request.executable.lastPathComponent }),
+              request.arguments != ["--version"] else {
+            return try SystemProcessRunner().start(request)
+        }
+        guard let home = request.environment["HOME"],
+              request.executable.deletingLastPathComponent().path
+                == URL(fileURLWithPath: home).deletingLastPathComponent().appendingPathComponent("bin").path else {
+            throw RunHostError("worker did not launch from the fixture bin with its isolated home")
+        }
+        return try workers.start(request)
+    }
 }
 
 /// The wrappers hold their processes until the fixture releases them. The runner reports the
@@ -189,6 +239,7 @@ private final class WakeAssertions: @unchecked Sendable {
     private var acquired = 0
     private var released = 0
     private let events = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    var releases: AsyncStream<Void> { events.stream }
 
     var counts: [Int] { lock.withLock { [acquired, released] } }
 
