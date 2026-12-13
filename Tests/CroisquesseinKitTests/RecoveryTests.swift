@@ -5,6 +5,52 @@ import Testing
 @testable import CroisquesseinKit
 
 @Suite struct RecoveryTests {
+    @Test func serviceRestartObservesTheOriginalTicketThroughCompletion() async throws {
+        let folder = try TemporaryFolder()
+        let home = try TemporaryFolder()
+        let clock = ManualClock()
+        let store = try Store(folder: folder.url)
+        let original = RunService(folder: folder.url, clock: clock, home: home.url)
+        let fixture = GateFixture()
+        let gate = fixture.gate(in: folder.url)
+        let (live, initial) = try await original.verify(gate)
+        #expect(initial == .pending)
+        await original.stop()
+        let service = RunService(folder: folder.url, clock: clock, home: home.url)
+        await service.start()
+        let (resumed, current) = try await service.verify(gate)
+        #expect(current == .pending)
+        #expect(resumed.ticket == live.ticket)
+        try fixture.publish(live.ticket)
+        let (finished, final) = try await service.verify(gate)
+        let starts = await fixture.starts
+        let rows = try await store.gateAttempts()
+        #expect(final == .passed)
+        #expect(starts == [live.ticket.id])
+        #expect(rows == [finished])
+        print("Restart \(initial) → \(current) → \(final), ticket \(live.ticket.id), starts \(starts.count), keys \(rows.count)")
+        await service.stop()
+    }
+
+    @Test func recoveryReadsTerminalStatusWithoutANewRequest() async throws {
+        let folder = try TemporaryFolder()
+        let home = try TemporaryFolder()
+        let clock = ManualClock()
+        let store = try Store(folder: folder.url)
+        let original = RunService(folder: folder.url, clock: clock, home: home.url)
+        let fixture = GateFixture()
+        let gate = fixture.gate(in: folder.url)
+        let ticket = try await original.verify(gate).0.ticket
+        await original.stop()
+        try fixture.publish(ticket)
+        let restarted = RunService(folder: folder.url, clock: clock, home: home.url)
+        await restarted.start()
+        await restarted.stop()
+        let rows = try await store.gateAttempts()
+        #expect(rows.first?.verdict(permitsPass: true) == .passed)
+        #expect(await fixture.starts == [ticket.id])
+    }
+
     @Test func aGoneWorkerLeavesOneCrashRecordWithItsUncommittedWork() async throws {
         let bench = try await EngineBench.make()
         let worker = try process("/bin/sleep", ["30"])
