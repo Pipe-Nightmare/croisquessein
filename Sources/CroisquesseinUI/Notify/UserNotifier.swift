@@ -48,10 +48,32 @@ enum NotifyStrings {
         bundle.localizedString(forKey: key, value: nil, table: "Notify")
     }
 
-    static func body(_ message: NotificationMessage, bundle: Bundle = .module) -> String {
-        if let summary = message.summary { return MorningSummaryText.body(summary, bundle: bundle) }
-        let template = string("notify.body.\(message.kind.rawValue)", bundle: bundle)
-        if let subject = message.subject { return String(format: template, subject) }
-        return template
+    static func body(
+        _ message: NotificationMessage, bundle: Bundle = .module,
+        now: Date = .now, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        let base: String
+        if let summary = message.summary {
+            base = MorningSummaryText.body(summary, bundle: bundle, locale: locale, timeZone: timeZone)
+        } else {
+            let template = string("notify.body.\(message.kind.rawValue)", bundle: bundle)
+            if let subject = message.subject {
+                base = String(format: template, locale: locale, subject)
+            } else {
+                base = template
+            }
+        }
+        guard let occurredAt = message.occurredAt, now.timeIntervalSince(occurredAt) >= 60 else {
+            return base
+        }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        let occurredLine = String(
+            format: string("notify.occurredAt", bundle: bundle),
+            locale: locale, formatter.string(from: occurredAt))
+        return "\(base)\n\(occurredLine)"
     }
 }

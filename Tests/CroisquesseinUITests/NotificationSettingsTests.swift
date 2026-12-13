@@ -28,9 +28,9 @@ import Testing
     func notificationAndSettingsTextIsTranslated(language: String) throws {
         let bundle = try #require(Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
         let keys = [
-            "title", "allow", "morningSummaryTime", "quietHours", "start", "end", "exceptions", "postFixture",
+            "title", "allow", "appRunningNote", "morningSummaryTime", "quietHours", "start", "end", "exceptions", "postFixture",
             "permission.requested", "permission.allowed", "permission.denied", "permission.failed",
-        ].map { "notify.settings.\($0)" } + NotificationKind.allCases.flatMap {
+        ].map { "notify.settings.\($0)" } + ["notify.occurredAt"] + NotificationKind.allCases.flatMap {
             ["notify.title.\($0.rawValue)", "notify.body.\($0.rawValue)"]
         }
         for key in keys {
@@ -39,6 +39,12 @@ import Testing
         }
         let run = NotificationMessage.runFinished(id: "run-53")
         #expect(NotifyStrings.body(run, bundle: bundle).contains("run-53"))
+        let earlier = Date(timeIntervalSince1970: 1_797_062_400)
+        let delayed = NotificationMessage.runFinished(id: "run-53", occurredAt: earlier)
+        let delayedBody = NotifyStrings.body(
+            delayed, bundle: bundle, now: earlier.addingTimeInterval(3600),
+            locale: Locale(identifier: language), timeZone: TimeZone(secondsFromGMT: 0)!)
+        #expect(delayedBody.contains("\n"))
         let entry = InboxItem(id: "D-53", kind: .deferredDecision, subject: "D-53", reason: "Fixture")
         #expect(NotifyStrings.body(.inbox(entry), bundle: bundle).contains("D-53"))
     }

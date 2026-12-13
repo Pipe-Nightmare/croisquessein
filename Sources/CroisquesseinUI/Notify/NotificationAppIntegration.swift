@@ -15,6 +15,7 @@ public final class NotificationAppIntegration {
         NSApplication.shared.activate()
     }
     @ObservationIgnored private lazy var policy = NotificationPolicy(notifier: notifier)
+    @ObservationIgnored private var relayTask: Task<Void, Never>?
 
     public init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         #if DEBUG
@@ -32,8 +33,19 @@ public final class NotificationAppIntegration {
     }
 
     public func makeMenuBar() -> MenuBarModel {
-        if fixture == nil { return MenuBarModel.launch() }
+        if fixture == nil {
+            let model = MenuBarModel.launch()
+            startRelay(client: model.serviceClient)
+            return model
+        }
         return MenuBarModel(client: ServiceClient(connector: FixtureConnector()), defaultCLISearchPath: .init(folders: []))
+    }
+
+    /// Starts draining due notifications from the background agent while the menu bar app is alive (S-90, D-60).
+    func startRelay(client: ServiceClient, notifier: (any Notifier)? = nil) {
+        relayTask?.cancel()
+        let relay = NotificationRelay(client: client, notifier: notifier ?? self.notifier)
+        relayTask = Task { await relay.watch() }
     }
 
     private struct FixtureConnector: ServiceConnector {

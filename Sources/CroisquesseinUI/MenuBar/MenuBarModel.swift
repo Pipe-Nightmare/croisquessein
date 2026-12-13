@@ -61,6 +61,8 @@ public final class MenuBarModel {
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
     public private(set) var checkoutRefusals: [String: String] = [:]
     public private(set) var improvementSettings = ImprovementSettings()
+    /// Settings → Notifications: quiet hours and morning summary time (S-90).
+    public private(set) var notificationSettings = NotificationSettings()
     /// Settings → Background service: starting the agent at login (S-59).
     public let login: LoginItemController
     /// The main window's live snapshot, read through the same client (S-77).
@@ -77,6 +79,7 @@ public final class MenuBarModel {
     }
 
     @ObservationIgnored private let client: ServiceClient
+    var serviceClient: ServiceClient { client }
     @ObservationIgnored private let locator: CLILocator
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
     @ObservationIgnored private var locating: Task<Void, Never>?
@@ -174,6 +177,9 @@ public final class MenuBarModel {
             runawayRefusals = []
             checkouts = answer.checkouts
             improvementSettings = answer.improvementSettings
+            if let notificationSettings = answer.notificationSettings {
+                self.notificationSettings = notificationSettings
+            }
         }
     }
 
@@ -375,6 +381,13 @@ public final class MenuBarModel {
     public func setImprovementSettings(_ settings: ImprovementSettings) -> Task<Void, Never> {
         improvementSettings = settings
         return write(.setImprovementSettings(settings)) {}
+    }
+
+    /// Takes Settings → Notifications at once, then stores them in the agent (S-90).
+    @discardableResult
+    public func setNotificationSettings(_ settings: NotificationSettings) -> Task<Void, Never> {
+        notificationSettings = settings
+        return write(.setNotificationSettings(settings)) {}
     }
 
     /// Sends `request` after every earlier write, so writes land in the order made.

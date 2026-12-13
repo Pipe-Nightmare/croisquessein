@@ -26,24 +26,30 @@ final class NotificationPermission {
     }
 }
 
-/// The app posts notifications under its own macOS identity, so these preferences are local to it.
+/// The app posts notifications under its own macOS identity while it is running in the menu bar (D-60).
+/// When `liveSettings` is provided, preferences are stored in the background agent; fixture mode keeps them local.
 struct NotificationSettingsSection: View {
     @AppStorage("notifications.settings") private var stored = Data()
     @State private var permission: NotificationPermission
+    private let liveSettings: Binding<NotificationSettings>?
     private let settingsChanged: (NotificationSettings) -> Void
     private let fixtureAction: (() -> Void)?
 
     init(
-        notifier: any Notifier, settingsChanged: @escaping (NotificationSettings) -> Void = { _ in },
+        notifier: any Notifier,
+        settings: Binding<NotificationSettings>? = nil,
+        settingsChanged: @escaping (NotificationSettings) -> Void = { _ in },
         fixtureAction: (() -> Void)? = nil
     ) {
         _permission = State(initialValue: NotificationPermission(notifier: notifier))
+        self.liveSettings = settings
         self.settingsChanged = settingsChanged
         self.fixtureAction = fixtureAction
     }
 
     private var settings: NotificationSettings {
-        (try? JSONDecoder().decode(NotificationSettings.self, from: stored)) ?? .init()
+        if let liveSettings { return liveSettings.wrappedValue }
+        return (try? JSONDecoder().decode(NotificationSettings.self, from: stored)) ?? .init()
     }
 
     var body: some View {
@@ -57,8 +63,11 @@ struct NotificationSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
             NotificationTiming(settings: Binding(get: { settings }, set: { value in
-                guard let encoded = try? JSONEncoder().encode(value) else { return }
-                stored = encoded
+                if let liveSettings {
+                    liveSettings.wrappedValue = value
+                } else if let encoded = try? JSONEncoder().encode(value) {
+                    stored = encoded
+                }
                 settingsChanged(value)
             }))
             if let fixtureAction {
@@ -66,7 +75,9 @@ struct NotificationSettingsSection: View {
                     .disabled(permission.status != .allowed)
             }
         }
-        .onAppear { settingsChanged(settings) }
+        .onAppear {
+            if liveSettings == nil { settingsChanged(settings) }
+        }
     }
 }
 
@@ -75,6 +86,8 @@ private struct NotificationTiming: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     var body: some View {
+        Text(NotifyStrings.string("notify.settings.appRunningNote"))
+            .foregroundStyle(.secondary)
         hour("notify.settings.morningSummaryTime", key: \.morningSummaryMinute)
         option("notify.settings.quietHours", isOn: $settings.quietHoursEnabled)
         if settings.quietHoursEnabled {

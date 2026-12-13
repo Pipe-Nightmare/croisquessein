@@ -40,6 +40,7 @@ import Testing
         .runCanary(.codex),
         .snapshot,
         .setCheckout(repository: "example/alpha", folder: ""), // S-80: an empty folder removes the row
+        .setNotificationSettings(NotificationSettings(quietHoursEnabled: true, startMinute: 22 * 60, endMinute: 7 * 60, morningSummaryMinute: 8 * 60 + 30)),
     ]
 
     static func sampleState() -> ServiceState {
@@ -82,6 +83,13 @@ import Testing
             .work(.started(decision)), .work(.changed(decision)),
             .work(.waiting(decision, wait: "held: no known reset")),
             .work(.refused(["paused"])), .work(.failed("disk full")),
+            .notifications(NotificationsState(
+                settings: NotificationSettings(quietHoursEnabled: true),
+                pending: [.runFinished(id: "run-1", occurredAt: newer.lastHeartbeat)],
+                due: [],
+                posted: [PostedNotification(
+                    message: .runFinished(id: "run-0", occurredAt: newer.lastHeartbeat),
+                    postedAt: newer.lastHeartbeat)])),
         ]
         for response in responses {
             #expect(try ServiceWire.decode(ServiceResponse.self, from: ServiceWire.encode(response)) == response)
@@ -126,7 +134,8 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction: break
+            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction,
+                 .notifications, .markNotificationsPosted: break
             case .runCanary(let provider):
                 #expect(answer.config.tool(provider) == nil)
             case .setAccountRule(let provider, let rule, let limits):
@@ -155,6 +164,7 @@ import Testing
             case .setRunawaySettings(let settings): #expect(answer.runawaySettings == settings)
             case .setCheckout(let repository, _): #expect(!answer.checkouts.contains { $0.repository == repository })
             case .setImprovementSettings(let settings): #expect(answer.improvementSettings == settings)
+            case .setNotificationSettings(let settings): #expect(answer.notificationSettings == settings)
             }
         }
         #expect(await client.connections == 1)

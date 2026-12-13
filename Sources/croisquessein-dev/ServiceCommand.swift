@@ -84,6 +84,10 @@ enum ServiceCommand {
             case .inboxAction(let action, let entryID, let requestID):
                 let status = try await client.inboxAction(action, entryID: entryID, requestID: requestID)
                 answer = try encoder.encode(InboxActionAnswer(status: status))
+            case .notifications:
+                answer = try encoder.encode(try await client.notifications())
+            case .markNotificationsPosted(let ids):
+                answer = try encoder.encode(try await client.markNotificationsPosted(ids))
             default:
                 answer = try encoder.encode(try await client.send(decoded))
             }

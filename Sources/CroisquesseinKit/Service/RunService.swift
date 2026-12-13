@@ -28,6 +28,7 @@ public actor RunService {
     private let workEngine: Engine?
     private let runHost: RunHost?
     private let humanAnswers: HumanAnswers?
+    private let notificationHost: NotificationHost?
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
@@ -38,7 +39,8 @@ public actor RunService {
         folder: URL, clock: any CroisquesseinClock = SystemClock(), processID: Int32 = getpid(),
         fileEvents: (any FileEvents)? = nil, home: URL = FileManager.default.homeDirectoryForCurrentUser,
         processRunner: any ProcessRunner = SystemProcessRunner(), checkoutGit: Git? = nil,
-        keepAwake: (@Sendable () throws -> (@Sendable () -> Void))? = nil
+        keepAwake: (@Sendable () throws -> (@Sendable () -> Void))? = nil,
+        calendar: Calendar = .autoupdatingCurrent
     ) {
         self.clock = clock
         self.fileEvents = fileEvents
@@ -59,7 +61,12 @@ public actor RunService {
                 store: opened, support: folder, home: home, runner: processRunner, clock: clock,
                 git: git, identity: identity, live: live)
             workEngine = work
-            runHost = RunHost(store: opened, clock: clock, acquireAssertion: keepAwake ?? SystemRunWakeAssertion.acquire) {
+            let notifications = NotificationHost(store: opened, clock: clock, calendar: calendar)
+            notificationHost = notifications
+            runHost = RunHost(
+                store: opened, clock: clock, acquireAssertion: keepAwake ?? SystemRunWakeAssertion.acquire,
+                onRunFinished: { runID in await notifications.recordRunFinished(id: runID) }
+            ) {
                 try await work.makeRun(named: $0, request: $1)
             }
             humanAnswers = HumanAnswers(store: opened, git: git, runner: processRunner, clock: clock, home: home)
@@ -69,12 +76,14 @@ public actor RunService {
             workEngine = nil
             runHost = nil
             humanAnswers = nil
+            notificationHost = nil
             storeStatus = .newerDatabase(found: found, supported: supported)
         } catch {
             store = nil
             workEngine = nil
             runHost = nil
             humanAnswers = nil
+            notificationHost = nil
             storeStatus = .failed(String(describing: error))
         }
     }
@@ -113,7 +122,11 @@ public actor RunService {
         }
         await live.start()
         guard !stopping else { return }
-        if storeStatus == .open { await runHost?.restore() }
+        if storeStatus == .open {
+            await notificationHost?.load()
+            await runHost?.restore()
+            await evaluateNotifications()
+        }
         await workEngine?.sweepIfDue(at: clock.now)
         if storeStatus == .open { await workEngine?.landingWatch.start() }
         let clock = clock
@@ -147,6 +160,7 @@ public actor RunService {
         lastHeartbeat = date
         await live.tick()
         await workEngine?.sweepIfDue(at: date)
+        if storeStatus == .open { await evaluateNotifications() }
     }
 
     /// Applies `request` and answers with the state after it.
@@ -201,6 +215,19 @@ public actor RunService {
             case .refused(let reason): return .refused(reason)
             }
         }
+        if case .notifications = request {
+            guard let notificationHost, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            await evaluateNotifications()
+            return .notifications(await notificationHost.state())
+        }
+        if case .markNotificationsPosted(let ids) = request {
+            guard let notificationHost, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            return .notifications(await notificationHost.markPosted(ids))
+        }
         if case .stopSession(let item, let provider, let requestID) = request {
             guard let workEngine, storeStatus == .open else {
                 return .refused("the background service's store is unavailable")
@@ -214,7 +241,8 @@ public actor RunService {
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction: break
+                case .state, .snapshot, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction,
+                     .notifications, .markNotificationsPosted: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
@@ -273,6 +301,12 @@ public actor RunService {
                         }
                     }
                 case .setImprovementSettings(let settings): try await store.setImprovementSettings(settings)
+                case .setNotificationSettings(let settings):
+                    if let notificationHost {
+                        try await notificationHost.updateSettings(settings)
+                    } else {
+                        try await store.setNotificationSettings(settings)
+                    }
                 }
             } catch {
                 storeStatus = .failed(String(describing: error))
@@ -440,6 +474,7 @@ public actor RunService {
         var runaway = RunawaySettings()
         var checkoutSettings = CheckoutSettings()
         var improvement = ImprovementSettings()
+        var notifications: NotificationSettings?
         if let store, storeStatus == .open {
             do {
                 accounts.accounts = try await store.accounts()
@@ -465,6 +500,7 @@ public actor RunService {
                 runaway = try await store.runawaySettings()
                 checkoutSettings = try await store.checkoutSettings()
                 improvement = try await store.improvementSettings()
+                notifications = try await store.notificationSettings()
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -480,6 +516,21 @@ public actor RunService {
             accountOrder: order, resumeSettings: resume, workerPoolSettings: workers, heldSettings: held, usageSettings: usage,
             runawaySettings: runaway,
             checkouts: checkoutSettings.rows(queue: await live.queueState.items.map(\.repository)),
-            improvementSettings: improvement, hostedRun: storeStatus == .open ? await runHost?.read() : nil)
+            improvementSettings: improvement, hostedRun: storeStatus == .open ? await runHost?.read() : nil,
+            notificationSettings: notifications)
+    }
+
+    /// Evaluates live inbox entries, account cooldowns and the morning summary schedule (S-90).
+    private func evaluateNotifications() async {
+        guard let notificationHost, storeStatus == .open else { return }
+        let digests = await runHost?.unattendedDigests() ?? []
+        let currentQueue = await live.queueState
+        let inbox: InboxState
+        if let humanAnswers {
+            inbox = await humanAnswers.inboxState(queue: currentQueue, digests: digests)
+        } else {
+            inbox = InboxState()
+        }
+        await notificationHost.evaluate(inbox: inbox)
     }
 }
