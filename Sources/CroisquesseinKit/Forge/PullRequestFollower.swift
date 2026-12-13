@@ -73,10 +73,17 @@ public struct PullRequestFollower: Sendable {
         var updates: [OutcomeAction] = []
         for action in due {
             try Task.checkCancellation()
-            guard let follow = action.pullRequest else { continue }
-            updates += try await poll(action, follow: follow)
+            updates += try await poll(action)
         }
         return updates
+    }
+
+    /// Poll one pending pull request action. The conditional write keeps competing readers from
+    /// duplicating a result or repair.
+    @discardableResult
+    public func poll(_ action: OutcomeAction) async throws -> [OutcomeAction] {
+        guard let follow = action.pullRequest else { return [] }
+        return try await poll(action, follow: follow)
     }
 
     private func poll(_ previous: OutcomeAction, follow initial: PullRequestFollow) async throws -> [OutcomeAction] {
