@@ -85,12 +85,16 @@ import Testing
         #expect(early.reason.contains("not yet on origin/master"))
         #expect(early.pullRequest?.status?.checks.first?.queuedAt != nil)
         #expect(early.pullRequest?.status?.checks.first?.startedAt != nil)
+        #expect(try await setup.store.runnerWait(item: "S-67", repository: "fixture") == nil)
         #expect(try await setup.inbox().isEmpty)
 
         try await setup.publishMerge()
         setup.clock.advance(by: PullRequestFollower.pollInterval)
         let confirmed = try #require(await setup.follower.pollDue().first)
         #expect(confirmed.step == .closed)
+        #expect(confirmed.runnerWaitSeconds == 60)
+        #expect(try await setup.store.runnerWait(item: "S-67", repository: "fixture") == 60)
+        #expect(try await setup.store.runnerWait(item: "S-67", repository: "another-repository") == nil)
         #expect(await LandingCheck(git: setup.repo.git).check(worktree: setup.checkout) == .notOnRemote(ahead: 1))
         #expect(try await setup.follower.nextPoll() == nil)
     }

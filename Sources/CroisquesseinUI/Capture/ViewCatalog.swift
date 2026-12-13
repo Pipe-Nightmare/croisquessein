@@ -53,6 +53,8 @@ public enum ViewCatalog {
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
             CatalogEntry("decision-tool-settings") { _ in DecisionToolSettingsSection.capture },
+            CatalogEntry("remote-ci-settings") { _ in RemoteCISettingsSection.capture },
+            CatalogEntry("remote-ci-override") { _ in DropRefusalView.remoteCICapture },
             CatalogEntry("decisions", placement: .sidebar(title: { DecisionLogStrings.string("decisions.title") }, symbol: "list.bullet.rectangle")) { DecisionLogView(snapshot: $0) },
             CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },

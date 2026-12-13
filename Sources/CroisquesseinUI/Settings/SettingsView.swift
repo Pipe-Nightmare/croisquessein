@@ -29,7 +29,9 @@ public struct SettingsView: View {
             RunSettingsSection(settings: binding(\.stopSettings) { _ = model.setStopSettings($0) }) // S-18
             RunWorkerSettingsSection(settings: binding(\.workerPoolSettings) { _ = model.setWorkerPoolSettings($0) }) // S-46
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { _ = model.setEnvironmentSettings($0) }) // S-25
-            RemoteCISettingsSection(settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) }) // S-69
+            RemoteCISettingsSection(
+                settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) },
+                repositories: model.checkouts.map(\.repository)) // S-69, S-70
             PullRequestSettingsSection(command: binding(\.outcomeSettings.pullRequestStatusCommand) { command in
                 var settings = model.outcomeSettings
                 settings.pullRequestStatusCommand = command

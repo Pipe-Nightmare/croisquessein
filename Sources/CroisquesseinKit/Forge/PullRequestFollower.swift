@@ -85,6 +85,10 @@ public struct PullRequestFollower: Sendable {
                 case .success(true):
                     action.step = .closed
                     action.reason = "\(label) merged and its merge commit is on origin/master"
+                    if let wait = status.firstRequiredRunnerWait {
+                        action.runnerWaitSeconds = wait
+                        action.reason += "; runner wait \(wait.formatted(.number.locale(Locale(identifier: "en_US_POSIX")))) s"
+                    }
                 case .success(false):
                     action.reason = "\(label) merged on the forge; merge commit is not yet on origin/master"
                 case .failure(let problem):
@@ -152,5 +156,18 @@ extension Store {
             guard case .text(let text) = row.first else { return nil }
             return try OutcomeAction.decoded(text)
         }
+    }
+
+    /// The most recent measured runner wait for an item's confirmed pull request landing.
+    public func runnerWait(item: String, repository: String) throws -> TimeInterval? {
+        let rows = try open().query(
+            """
+            SELECT CAST(json_extract(record, '$.runnerWaitSeconds') AS TEXT) FROM outcomes
+            WHERE item = ? AND json_extract(record, '$.repository') = ?
+              AND step = 'closed' AND json_extract(record, '$.runnerWaitSeconds') IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+            """, [.text(item), .text(repository)])
+        guard case .text(let wait) = rows.first?.first else { return nil }
+        return TimeInterval(wait)
     }
 }

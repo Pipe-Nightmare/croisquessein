@@ -146,8 +146,11 @@ public actor LiveState {
     /// Takes Settings → Remote CI. A changed command drops its old reading and, once started, is
     /// read at once; with no command nothing waits on the clock and every runner kind reads "no data".
     public func updateRemoteCI(_ settings: RemoteCISettings) async {
+        let scheduleChanged = remoteCISettings.command != settings.command
+            || remoteCISettings.intervalMinutes != settings.intervalMinutes
         remoteCISettings = settings
         await remoteCI.update(settings)
+        guard scheduleChanged else { return }
         remoteCIFirstRead?.cancel()
         remoteCIFirstRead = nil
         remoteCIRunning?.cancel()

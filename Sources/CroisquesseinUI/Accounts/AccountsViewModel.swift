@@ -319,11 +319,13 @@ public struct AccountsViewModel: Equatable, Sendable {
 
     public init(
         snapshot: CroisquesseinSnapshot, sessions: [AccountSession] = [],
-        remoteCIThreshold: Int = RemoteCICardModel.defaultThreshold
+        remoteCIThreshold: Int? = nil
     ) {
         self.init(
             ledger: snapshot.ledger, config: snapshot.config, now: snapshot.now, sessions: sessions,
-            remoteCI: snapshot.remoteCI, remoteCIThreshold: remoteCIThreshold, accounts: snapshot.accounts,
+            remoteCI: snapshot.remoteCI,
+            remoteCIThreshold: remoteCIThreshold ?? snapshot.remoteCI.threshold ?? RemoteCISettings.defaultThreshold,
+            accounts: snapshot.accounts,
             rules: snapshot.rules)
     }
 
@@ -398,9 +400,7 @@ public struct RemoteCIKindModel: Identifiable, Equatable, Sendable {
 /// they came from and how old they are, or "no data". It reads like an account card but is not
 /// one: it has no hue, no anchor and no actions.
 public struct RemoteCICardModel: Equatable, Sendable {
-    /// SPEC's "longer than a threshold": S-70's default of 5 queued jobs, until S-70 makes it a
-    /// setting and passes it in ([D-38](DECISIONS.md)).
-    public static let defaultThreshold = 5
+    public static let defaultThreshold = RemoteCISettings.defaultThreshold
 
     /// How current the figures are.
     public enum Freshness: Equatable, Sendable {

@@ -5,6 +5,47 @@ import Testing
 @testable import CroisquesseinKit
 
 @Suite struct EngineTests {
+    @Test func saturationPreservesTheRunningWorkerAndANewDropRequiresExplicitOverride() async throws {
+        let bench = try await EngineBench.make(hold: true)
+        defer { try? bench.releaseWorker() }
+        let repository = EngineBench.repository
+        let first = try await bench.client.work(.drop(item: "S-901", repository: repository, account: .codex))
+        guard case .started(let initial) = first else {
+            Issue.record("Could not start the fixture worker: \(first)")
+            return
+        }
+        #expect(initial.reason.contains("remote CI unknown"))
+        let command = "cat '\(Repository.fixture("forge/ci-saturated.json").path)'"
+        let settings = RemoteCISettings(command: command, threshold: 6, repositoryRunners: [repository: "macos-latest"])
+        _ = try await bench.client.send(.setRemoteCISettings(settings))
+        await bench.service.liveState().settled()
+        #expect(try await bench.store.remoteCISettings() == settings)
+        let snapshot = try await bench.client.snapshot()
+        #expect(snapshot.remoteCI.threshold == 6)
+        #expect(snapshot.remoteCI.runnerKind("macos-latest", at: snapshot.now).queued == 12)
+        #expect(try await bench.store.liveLease(item: "S-901", repository: repository) != nil)
+
+        let drop = WorkAction.drop(item: "S-902", repository: repository, account: .claudeCode)
+        let refusal = try await bench.client.work(drop)
+        guard case .remoteCIOverrideRequired(let reason) = refusal else {
+            Issue.record("Expected an override prompt, got \(refusal)")
+            return
+        }
+        #expect(reason.contains("remote CI saturated"))
+        #expect(try await bench.store.leaseCount(item: "S-902", repository: repository) == 0)
+        let override = try await bench.client.work(.drop(
+            item: "S-902", repository: repository, account: .claudeCode, overridingRemoteCI: true))
+        guard case .started(let decision) = override else {
+            Issue.record("Expected the explicit override to start, got \(override)")
+            return
+        }
+        #expect(decision.reason.contains("overriding remote CI saturated"))
+        #expect(try await bench.store.decisions(item: "S-902").map(\.kind) == [.wait, .dispatch])
+        #expect(try await bench.store.liveLease(item: "S-901", repository: repository) != nil)
+        try bench.releaseWorker()
+        await bench.service.stop()
+    }
+
     @Test(.timeLimit(.minutes(3)))
     func aDropIsCapturedAfterDisconnectAndRetriesReuseTheFirstAnswer() async throws {
         let runner = RecordingWorkerRunner()
@@ -23,7 +64,7 @@ import Testing
             Issue.record("Expected a started item, got \(first)")
             return
         }
-        #expect(decision.line == "S-902 → Codex, chosen by hand")
+        #expect(decision.line == "S-902 → Codex, chosen by hand, remote CI unknown (macos-latest)")
 
         let worktrees = try await bench.store.worktrees()
         let worktree = try #require(worktrees.first)

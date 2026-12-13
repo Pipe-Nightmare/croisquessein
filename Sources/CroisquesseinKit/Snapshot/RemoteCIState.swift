@@ -9,10 +9,13 @@ public struct RemoteCIState: Codable, Equatable, Sendable {
     public var read: CommandRead
     /// The last good reading. A failed read never clears it.
     public var reading: RemoteCIReading?
+    /// The configured threshold the Accounts card uses. Older snapshots omit it.
+    public var threshold: Int?
 
-    public init(read: CommandRead = CommandRead(), reading: RemoteCIReading? = nil) {
+    public init(read: CommandRead = CommandRead(), reading: RemoteCIReading? = nil, threshold: Int? = nil) {
         self.read = read
         self.reading = reading
+        self.threshold = threshold
     }
 
     /// How old the kept reading is at `now`, or nil when there is none.
@@ -46,7 +49,7 @@ public struct RemoteCIState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case read, reading
+        case read, reading, threshold
     }
 
     /// Both parts are optional, so a hand-written state file names only what it shows.
@@ -54,6 +57,7 @@ public struct RemoteCIState: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         read = try container.decodeIfPresent(CommandRead.self, forKey: .read) ?? CommandRead()
         reading = try container.decodeIfPresent(RemoteCIReading.self, forKey: .reading)
+        threshold = try container.decodeIfPresent(Int.self, forKey: .threshold)
     }
 }
 

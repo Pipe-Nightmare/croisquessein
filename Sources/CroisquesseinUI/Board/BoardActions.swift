@@ -132,7 +132,7 @@ extension DropOutcome {
         switch self {
         case .started(let decision), .waiting(let decision): [decision]
         case .refused(let reasons): reasons
-        case .failed(let reason): [reason]
+        case .failed(let reason), .remoteCIOverrideRequired(let reason): [reason]
         }
     }
 }

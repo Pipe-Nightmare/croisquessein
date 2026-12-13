@@ -395,6 +395,14 @@ private let remoteCIState = Repository.fixture("state/accounts-remote-ci.json")
         #expect(AccountsStrings.age(20, locale: Locale(identifier: "en")) == "0 minutes")
     }
 
+    @Test func theAccountsCardUsesTheThresholdFromSettingsViaTheSnapshot() throws {
+        var state = try snapshot(remoteCIState)
+        state.remoteCI.threshold = 12
+        let model = AccountsViewModel(snapshot: state)
+        #expect(model.remoteCI.threshold == 12)
+        #expect(model.remoteCI.kind("macos-latest")?.saturation == nil)
+    }
+
     @Test func theRemoteCICardIsNotADropTarget() throws {
         let model = AccountsViewModel(snapshot: try snapshot(remoteCIState))
         #expect(model.dropTargets == Provider.allCases.map(AccountAnchor.init(provider:)))

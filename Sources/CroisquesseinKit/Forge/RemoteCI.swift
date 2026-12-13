@@ -8,15 +8,32 @@ public struct RemoteCISettings: Codable, Equatable, Sendable {
     public static let settingKey = "remoteCI.settings"
     /// SPEC's "every few minutes".
     public static let defaultIntervalMinutes = 3
+    public static let defaultThreshold = 5
+    public static let defaultRunnerKind = "macos-latest"
 
     /// A command line run by `/bin/sh -c`, as the work-source commands are.
     public var command: String
     /// Minutes between reads.
     public var intervalMinutes: Int
 
-    public init(command: String = "", intervalMinutes: Int = RemoteCISettings.defaultIntervalMinutes) {
+    /// New work is held while more than this many jobs are queued for its runner.
+    public var threshold: Int
+    /// Explicit runner kinds, keyed by the repository name in the work source.
+    public var repositoryRunners: [String: String]
+
+    public init(
+        command: String = "", intervalMinutes: Int = RemoteCISettings.defaultIntervalMinutes,
+        threshold: Int = RemoteCISettings.defaultThreshold, repositoryRunners: [String: String] = [:]
+    ) {
         self.command = command
         self.intervalMinutes = intervalMinutes
+        self.threshold = max(0, threshold)
+        self.repositoryRunners = repositoryRunners
+    }
+
+    public func runnerKind(for repository: String) -> String {
+        let kind = repositoryRunners[repository]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return kind.isEmpty ? Self.defaultRunnerKind : kind
     }
 
     /// Settings stored before a field existed read it as its default.
@@ -25,10 +42,12 @@ public struct RemoteCISettings: Codable, Equatable, Sendable {
         command = try container.decodeIfPresent(String.self, forKey: .command) ?? ""
         intervalMinutes = try container.decodeIfPresent(Int.self, forKey: .intervalMinutes)
             ?? Self.defaultIntervalMinutes
+        threshold = max(0, try container.decodeIfPresent(Int.self, forKey: .threshold) ?? Self.defaultThreshold)
+        repositoryRunners = try container.decodeIfPresent([String: String].self, forKey: .repositoryRunners) ?? [:]
     }
 
     private enum CodingKeys: String, CodingKey {
-        case command, intervalMinutes
+        case command, intervalMinutes, threshold, repositoryRunners
     }
 
     public var isSet: Bool { !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -48,6 +67,7 @@ public actor RemoteCI {
     private let clock: any CroisquesseinClock
     /// When the command was last run, good or not. A failing command waits its interval too.
     private var lastAttempt: Date?
+    private var commandGeneration = 0
 
     /// Reads the command in `settings` through `runner`, in `home`, on `clock`.
     public init(
@@ -68,17 +88,19 @@ public actor RemoteCI {
         self.clock = clock
         self.makeAdapter = makeAdapter
         adapter = settings.isSet ? makeAdapter(settings.command) : nil
-        state = RemoteCIState(read: CommandRead(isSet: settings.isSet))
+        state = RemoteCIState(read: CommandRead(isSet: settings.isSet), threshold: settings.threshold)
     }
 
     /// Takes new settings. A changed command is read afresh, so its old reading is dropped and
     /// the next `readIfDue()` reads at once.
     public func update(_ settings: RemoteCISettings) {
         if settings.command != self.settings.command {
+            commandGeneration += 1
             adapter = settings.isSet ? makeAdapter(settings.command) : nil
             state = RemoteCIState(read: CommandRead(isSet: settings.isSet))
             lastAttempt = nil
         }
+        state.threshold = settings.threshold
         self.settings = settings
     }
 
@@ -100,9 +122,10 @@ public actor RemoteCI {
     @discardableResult
     public func refresh() async -> RemoteCIState {
         guard let adapter else { return state }
-        let started = clock.now
-        lastAttempt = started
+        let generation = commandGeneration
+        lastAttempt = clock.now
         let result = await adapter.read()
+        guard generation == commandGeneration, !Task.isCancelled else { return state }
         let now = clock.now
         switch result {
         case .success(let output):

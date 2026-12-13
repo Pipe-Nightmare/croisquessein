@@ -1,0 +1,61 @@
+{
+  "bin": "../bin",
+  "start": "2026-12-10T12:00:00Z",
+  "timeZone": "UTC",
+  "prompts": {
+    "slice": "Run /do-slice {id} ({title}, {tier})."
+  },
+  "accountOrder": {
+    "codex": 1,
+    "claude-code": 2
+  },
+  "steps": [
+    {
+      "readRemoteCI": "../forge/ci-saturated.json"
+    },
+    {
+      "dispatch": {
+        "queue": "../queues/manual-drop.json",
+        "item": "S-14",
+        "streams": {
+          "codex": "../streams/codex-resume.jsonl",
+          "claude-code": "../streams/claude-complete.jsonl"
+        }
+      }
+    },
+    {
+      "advance": 180
+    },
+    {
+      "readRemoteCI": "../forge/ci-four-queued.json"
+    },
+    {
+      "dispatch": {
+        "queue": "../queues/manual-drop.json",
+        "item": "S-14",
+        "streams": {
+          "codex": "../streams/codex-resume.jsonl",
+          "claude-code": "../streams/claude-complete.jsonl"
+        }
+      }
+    },
+    {
+      "outcomes": {
+        "pullRequestCommand": "../bin/pr-status",
+        "receipts": [
+          {
+            "item": "S-14",
+            "receipt": "../receipts/pull-request.md",
+            "repository": "example/alpha",
+            "pullRequest": {
+              "states": [
+                "../forge/merged.json"
+              ],
+              "squash": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

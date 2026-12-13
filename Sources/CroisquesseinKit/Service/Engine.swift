@@ -4,13 +4,13 @@ import Foundation
 /// own work source. A drop also names the repository the client saw on the card.
 public enum WorkAction: Codable, Equatable, Sendable {
     case dispatch(item: String)
-    case drop(item: String, repository: String, account: Provider)
+    case drop(item: String, repository: String, account: Provider, overridingRemoteCI: Bool? = nil)
     case setTier(item: String, tier: Int)
     case setParked(item: String, parked: Bool)
 
     var item: String {
         switch self {
-        case .dispatch(let item), .drop(let item, _, _), .setTier(let item, _), .setParked(let item, _): item
+        case .dispatch(let item), .drop(let item, _, _, _), .setTier(let item, _), .setParked(let item, _): item
         }
     }
 }
@@ -21,6 +21,7 @@ public enum WorkAnswer: Codable, Equatable, Sendable {
     case waiting(Decision, wait: String)
     case changed(Decision)
     case refused([String])
+    case remoteCIOverrideRequired(String)
     case failed(String)
 }
 
@@ -140,7 +141,7 @@ actor Engine {
         guard let item = queue.items.first(where: { $0.id == action.item }) else {
             return .refused(["\(action.item) is not in the queue"])
         }
-        if case .drop(_, let repository, _) = action, item.repository != repository {
+        if case .drop(_, let repository, _, _) = action, item.repository != repository {
             return .refused(["\(action.item) is not in the queue for \(repository)"])
         }
         guard let ledger else { return .failed("the usage ledger is unavailable") }
@@ -159,9 +160,12 @@ actor Engine {
             switch action {
             case .dispatch:
                 result = try await dispatcher.dispatch(item: Tiers.judged(item))
-            case .drop(_, _, let account):
+            case .drop(_, _, let account, let overridingRemoteCI):
                 let tiers = try await store.accountTiers()
-                switch try await Tiers.dispatchByHand(Tiers.judged(item), to: account, through: dispatcher, tiers: tiers) {
+                switch try await Tiers.dispatchByHand(
+                    Tiers.judged(item), to: account, through: dispatcher, tiers: tiers,
+                    overridingRemoteCI: overridingRemoteCI == true
+                ) {
                 case .asked(let asked): result = asked
                 case .refused(let refusal): return .refused([refusal.description])
                 }
@@ -172,6 +176,10 @@ actor Engine {
             }
             switch result {
             case .refused(let refusals):
+                if case .drop = action, refusals.count == 1,
+                   case .remoteCISaturated(let reason, _) = refusals[0] {
+                    return .remoteCIOverrideRequired(reason)
+                }
                 return .refused(refusals.map(\.description))
             case .waiting(let decision, let wait):
                 return .waiting(decision, wait: wait.description)
@@ -206,7 +214,7 @@ actor Engine {
             worktrees: WorktreeManager(
                 git: git, store: store, root: worktreeSettings.rootFolder(support: support, home: home), clock: clock),
             adapters: adapters, checkout: checkouts.resolver(home: home), runFolder: runFolder, clock: clock,
-            allowsTier: Tiers.rule(tiers))
+            allowsTier: Tiers.rule(tiers), remoteCIState: { [live] in await live.remoteCIState })
     }
 
     private func supervise(_ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]) {

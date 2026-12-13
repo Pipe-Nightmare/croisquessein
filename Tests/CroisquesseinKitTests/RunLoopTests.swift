@@ -116,7 +116,8 @@ struct RunLoopBench {
     /// A run whose waits move the clock straight to the time waited for.
     func loop(
         _ bound: RunBound, adapters: [any AgentAdapter]? = nil, usage: [any UsageSource] = [],
-        mode: RunMode = .unattended, decisionsCommand: String = ""
+        mode: RunMode = .unattended, decisionsCommand: String = "",
+        remoteCIState: (@Sendable () async -> RemoteCIState)? = nil
     ) async throws -> UnattendedRun {
         let source = WorkSource(
             settings: WorkSourceSettings(queueCommand: "\(quoted(fixtureBin.appendingPathComponent("queue").path)) "
@@ -127,20 +128,25 @@ struct RunLoopBench {
             store: store, ledger: try await Ledger(store: store, sources: usage, probes: [], clock: clock),
             workSource: source,
             worktrees: WorktreeManager(git: repo.git, store: store, root: repo.worktreeRoot, clock: clock),
-            adapters: adapters ?? self.adapters(), checkout: { _ in clone }, runFolder: runFolder, clock: clock)
+            adapters: adapters ?? self.adapters(), checkout: { _ in clone }, runFolder: runFolder, clock: clock,
+            remoteCIState: remoteCIState)
         let clock = clock
         return UnattendedRun(
             dispatcher: dispatcher, git: repo.git, bound: bound, home: home, sleep: { clock.advance(to: $0) }, mode: mode)
     }
 
     /// Rewrites the queue file with the rows of `fixture` whose ids are in `ids`, in that order.
-    func writeQueue(_ ids: [String], from fixture: String = "queues/unattended.json", waits: [String: [String]] = [:]) throws {
+    func writeQueue(
+        _ ids: [String], from fixture: String = "queues/unattended.json", waits: [String: [String]] = [:],
+        repositories: [String: String] = [:]
+    ) throws {
         var object = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: Repository.fixture(fixture))) as? [String: Any])
         let rows = try #require(object["items"] as? [[String: Any]])
         object["items"] = ids.compactMap { id -> [String: Any]? in
             guard var row = rows.first(where: { $0["id"] as? String == id }) else { return nil }
             if let waiting = waits[id] { row["waitsOnItems"] = waiting }
+            if let repository = repositories[id] { row["repository"] = repository }
             return row
         }
         try JSONSerialization.data(withJSONObject: object).write(to: queueFile)
