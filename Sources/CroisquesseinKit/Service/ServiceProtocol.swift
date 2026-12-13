@@ -65,6 +65,7 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case setResumeSettings(ResumeSettings)
     /// Settings → Runs: an explicit third-worker request (S-46).
     case setWorkerPoolSettings(WorkerPoolSettings)
+    case setWorkerSettings(WorkerSettings)
     /// Settings → Held results: the brief's held instruction and the tracker patterns (S-73).
     case setHeldSettings(HeldSettings)
     /// Settings → Usage: Claude Code's status file and Codex's sessions folder (S-78).
@@ -165,6 +166,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
     public var resumeSettings: ResumeSettings
     /// Absent in state from an older service.
     public var workerPoolSettings: WorkerPoolSettings?
+    public var workerSettings: WorkerSettings?
     /// Settings → Held results (S-73).
     public var heldSettings: HeldSettings
     /// Settings → Usage (S-78).
@@ -191,6 +193,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         outcomeSettings: OutcomeSettings = OutcomeSettings(), mergeQueues: MergeQueueState? = nil,
         accountOrder: AccountOrder = .standard,
         resumeSettings: ResumeSettings = ResumeSettings(), workerPoolSettings: WorkerPoolSettings? = nil,
+        workerSettings: WorkerSettings? = nil,
         heldSettings: HeldSettings = HeldSettings(), usageSettings: UsageSettings = UsageSettings(),
         runawaySettings: RunawaySettings = RunawaySettings(), checkouts: [Checkout] = [],
         improvementSettings: ImprovementSettings = ImprovementSettings(), hostedRun: HostedRunState? = nil,
@@ -217,6 +220,7 @@ public struct ServiceState: Codable, Equatable, Sendable {
         self.accountOrder = accountOrder
         self.resumeSettings = resumeSettings
         self.workerPoolSettings = workerPoolSettings
+        self.workerSettings = workerSettings
         self.heldSettings = heldSettings
         self.usageSettings = usageSettings
         self.runawaySettings = runawaySettings

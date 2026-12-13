@@ -30,6 +30,7 @@ public struct SettingsView: View {
             WorktreeSettingsSection(settings: binding(\.worktreeSettings) { _ = model.setWorktreeSettings($0) }) // S-19
             RunSettingsSection(settings: binding(\.stopSettings) { _ = model.setStopSettings($0) }) // S-18
             RunWorkerSettingsSection(settings: binding(\.workerPoolSettings) { _ = model.setWorkerPoolSettings($0) }) // S-46
+            WorkerPolicySection(settings: binding(\.workerSettings) { _ = model.setWorkerSettings($0) })
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { _ = model.setEnvironmentSettings($0) }) // S-25
             RemoteCISettingsSection(
                 settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) },

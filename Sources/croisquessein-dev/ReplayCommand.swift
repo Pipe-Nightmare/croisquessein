@@ -11,6 +11,7 @@ enum ReplayCommand {
         For example, {"accountRules": {"claude-code": {"reservePercent": 70}}} changes only Claude Code's reserve.
         Also accepts account rules' weeklyPacing, a replacement accountOrder (provider to cost place),
         and tierRules (entries with provider and tiers, replacing the rule for each named provider).
+        {"removeAllowance":["codex"]} compares worker choices without that account’s promotion.
         """
 
     static func run(_ arguments: [String]) -> Int32 {
