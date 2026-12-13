@@ -39,6 +39,93 @@ private func lines(_ name: String) throws -> [String] {
 private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
 
 @Suite struct WorkSourceTests {
+    @Test func serviceRefreshPreservesRoutingUntilTheNextBoundary() async throws {
+        let folder = try TempFolder()
+        let home = try TempFolder()
+        let file = home.url.appendingPathComponent("queue.json")
+        try FileManager.default.copyItem(at: queueFixture("routing.json"), to: file)
+        let service = RunService(folder: folder.url, clock: ManualClock(), home: home.url)
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        await service.start()
+        try await client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: fixtureCommand("queue", file))))
+        let live = await service.liveState()
+        await live.settled()
+        let routing = try await client.snapshot().queue
+        try Data(contentsOf: queueFixture("mixed.json")).write(to: file, options: .atomic)
+        await live.itemEnded()
+        await live.settled()
+        let mixed = try await client.snapshot().queue
+        await service.stop()
+
+        #expect(routing.queueRead.status == .fresh)
+        #expect(ids(routing) == ["I-03", "S-15", "S-14", "S-16", "S-17"])
+        #expect(routing.refusedItems == [
+            Refusal(index: 5, id: nil, reason: "'id' is missing"),
+            Refusal(index: 6, id: "S-15", reason: "repeats an earlier row's id"),
+        ])
+        let fast = try #require(routing.items.first { $0.id == "S-15" })
+        #expect(fast.tier == .tier(3))
+        #expect(fast.workerTier == .fast && fast.suggestedWorkerTier == .fast)
+        #expect(fast.tierSource == .explicit && fast.complexityHint == .low)
+        #expect(fast.sourceRevision == "0123456789abcdef0123456789abcdef01234567")
+        let normal = try #require(routing.items.first { $0.id == "S-14" })
+        #expect(normal.tier == .tier(1))
+        #expect(normal.workerTier == .default && normal.tierSource == .classDefault)
+        #expect(normal.complexityHint == .standard)
+        #expect(routing.items.first?.suggestedWorkerTier == nil)
+        #expect(routing.routingWarnings.map(\.id) == ["S-16", "S-17"])
+        #expect(routing.routingWarnings.map(\.routingWarnings) == [[.conflictingHints], [.unknownTierSource]])
+        #expect(routing.routingWarnings.allSatisfy { $0.suggestedWorkerTier == .default })
+        #expect(routing.items.last?.tierSource == .unknown)
+        let bytes = try JSONEncoder().encode(routing.items)
+        #expect(try JSONDecoder().decode([QueueItem].self, from: bytes) == routing.items)
+
+        #expect(mixed.queueRead.status == .fresh)
+        #expect(ids(mixed) == ["GATE-01", "D-90", "I-03", "S-14", "S-15", "STD-01", "CH-02"])
+        #expect(mixed.refusedItems == [Refusal(index: 2, id: nil, reason: "'id' is missing")])
+        #expect(mixed.routingWarnings.isEmpty)
+        #expect(mixed.items.allSatisfy {
+            $0.suggestedWorkerTier == nil && $0.tierSource == nil && $0.complexityHint == nil && $0.sourceRevision == nil
+        })
+    }
+
+    @Test func nullAdviceAndFullSHA256StayIndependent() throws {
+        let revision = String(repeating: "ab", count: 32)
+        let output = #"""
+        {"format":1,"items":[{"id":"S-1","title":"t","repository":"r","class":2,"version":"v",
+        "lane":"l","landing":"o","skill":"s","workerTier":null,"tierSource":"class-default",
+        "sourceRevision":"\#(revision)","complexityHint":null}]}
+        """#
+        let reading = try WorkSourceAdapter.parse(output).get()
+        let row = try #require(reading.items.first)
+        #expect(row.suggestedWorkerTier == nil && row.complexityHint == nil)
+        #expect(row.tierSource == .classDefault && row.sourceRevision == revision)
+        #expect(row.routingWarnings.isEmpty)
+    }
+
+    @Test(arguments: [
+        (#""workerTier":true"#, QueueItem.RoutingWarning.invalidWorkerTier),
+        (#""workerTier":"other""#, .invalidWorkerTier),
+        (#""workerTier":"fast","tierSource":[]"#, .unknownTierSource),
+        (#""workerTier":"fast","complexityHint":"maybe""#, .invalidComplexityHint),
+        (#""workerTier":"fast","sourceRevision":"abc""#, .invalidSourceRevision),
+        (#""workerTier":"fast","sourceRevision":"0123456789abcdef0123456789abcdef0123456x""#, .invalidSourceRevision),
+        (#""workerTier":"fast","sourceRevision":"０123456789abcdef0123456789abcdef012345""#, .invalidSourceRevision),
+        (#""workerTier":"default","complexityHint":"low""#, .conflictingHints),
+    ])
+    func badAdviceKeepsTheRowButCannotSuggestFast(fields: String, warning: QueueItem.RoutingWarning) throws {
+        let output = #"""
+        {"format":1,"items":[{"id":"S-1","title":"t","repository":"r","class":2,"version":"v",
+        "lane":"l","landing":"o","skill":"s",\#(fields)}]}
+        """#
+        let reading = try WorkSourceAdapter.parse(output).get()
+        #expect(reading.refused.isEmpty)
+        let row = try #require(reading.items.first)
+        #expect(row.routingWarnings == [warning])
+        #expect(row.suggestedWorkerTier == .default)
+        #expect(try JSONDecoder().decode(QueueItem.self, from: JSONEncoder().encode(row)) == row)
+    }
+
     @Test func theMixedQueueComesBackInRankOrderWithEveryFieldRead() async throws {
         let home = try TempFolder()
         let source = WorkSource(

@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "items": [
+    {
+      "id": "S-15",
+      "title": "Update a fixture",
+      "repository": "example/alpha",
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "class": 2,
+      "tier": 3,
+      "workerTier": "fast",
+      "tierSource": "explicit",
+      "complexityHint": "low",
+      "sourceRevision": "0123456789abcdef0123456789abcdef01234567",
+      "extra": true
+    },
+    {
+      "id": "I-03",
+      "title": "The menu shows a stale reset time",
+      "repository": "example/alpha",
+      "class": 1,
+      "version": "v1.0.0",
+      "lane": "FOUNDATION",
+      "tier": 2,
+      "landing": "origin/master",
+      "skill": "fix-issue",
+      "workerTier": "-",
+      "tierSource": "-",
+      "complexityHint": "-",
+      "sourceRevision": "-"
+    },
+    {
+      "id": "S-14",
+      "title": "Review the watcher",
+      "repository": "example/alpha",
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "class": 2,
+      "tier": 1,
+      "workerTier": "default",
+      "tierSource": "classDefault",
+      "complexityHint": "standard"
+    },
+    {
+      "id": "S-16",
+      "title": "Conflicting advice",
+      "repository": "example/alpha",
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "class": 2,
+      "workerTier": "fast",
+      "complexityHint": "standard"
+    },
+    {
+      "id": "S-17",
+      "title": "Unknown source",
+      "repository": "example/alpha",
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "class": 2,
+      "workerTier": "fast",
+      "tierSource": "future"
+    },
+    {
+      "title": "A row with no id",
+      "repository": "example/alpha",
+      "class": 5,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "landing": "origin/master",
+      "skill": "fix-issue",
+      "workerTier": "fast"
+    },
+    {
+      "id": "S-15",
+      "title": "Duplicate",
+      "repository": "example/alpha",
+      "version": "v1.0.0",
+      "lane": "AGENTS",
+      "landing": "origin/master",
+      "skill": "do-slice",
+      "class": 2,
+      "workerTier": "default"
+    }
+  ]
+}

@@ -858,6 +858,10 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `title`, `repository`, `version`, `lane` | yes | Text, shown as given |
 | `class` | yes | The rank from [Order](../SPEC.md#order): 0 decision owed, 1 defect at P1 or P2, 2 slice, 3 roadmap feature, 4 standards violation, 5 chore or P3 defect, 6 coverage gap, 7 refactor candidate |
 | `tier` | no | 1, 2 or 3. Absent or `null` reads *untiered*, treated as tier 2 |
+| `workerTier` | no | Suggested worker cost, `fast` or `default`, independent of numeric `tier` |
+| `tierSource` | no | `explicit` or `classDefault` (also accepts `class-default`). Other values read as `unknown` with a warning |
+| `complexityHint` | no | `low` or `standard` |
+| `sourceRevision` | no | Full source commit ID (40 or 64 hexadecimal digits) |
 | `size` | no | `small`, `medium` or `large`. Absent or `null` uses tier history |
 | `waitsOnItems`, `waitsOnDecisions` | no | Ids this item still waits on; absent means none. The command lists only open waits: every id listed keeps the row from being eligible |
 | `ownedPaths` | no | Paths the item may change; absent means none |
@@ -865,6 +869,13 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `placement` | no | `first` (a broken master, a change to the gate or landing tools) or `lastAlone` (timing work) |
 | `brief`, `skill` | one of them | The brief the worker opens, and the skill it runs |
 
+- **Routing advice.** In these four fields, omitted, null and `-` mean absent. A missing
+  worker tier gives no suggestion. Malformed advice or a conflict (`fast` with `standard`,
+  `default` with `low`) keeps the row and its valid inputs. The snapshot lists warning codes
+  on that item in `routingWarnings` and `suggestedWorkerTier` falls back to `default`.
+  Replay retains these warnings. A suggestion alone never authorizes a fast launch.
+  Each fresh read replaces all advice, including for returning IDs. See
+  [routing.json](../Tests/Fixtures/queues/routing.json).
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
