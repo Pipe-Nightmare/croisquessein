@@ -86,6 +86,17 @@ public struct ItemWorker: Sendable {
             throw error
         }
         await liveSessions?.finish(id: liveID)
+        if worked.action != nil {
+            do {
+                let settings = try await store.runawaySettings()
+                await WorktreeSweeper(
+                    store: store, git: git, clock: clock, liveSessions: liveSessions,
+                    leaseStatus: settings.leaseAdapter(runner: runner, clock: clock, home: home)
+                ).sweep(after: dispatched.worktree)
+            } catch {
+                NSLog("Croisquessein could not read lease settings for worktree cleanup: %@", String(describing: error))
+            }
+        }
         return worked
     }
 

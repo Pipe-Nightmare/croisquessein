@@ -24,6 +24,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case budget(SizeAssessment)
     /// The item already holds a lease: it was dispatched and has not been released.
     case leaseHeld(ItemLease)
+    case sweepingWorktree
     /// The protected queue already holds this candidate; dispatch waits for its outcome.
     case followingQueue
     /// No brief could be written: its class has no prompt template.
@@ -43,6 +44,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .leaseHeld(let lease):
             "already dispatched to \(lease.account.displayName) at \(ISO8601Text.text(lease.takenAt)); its lease is held"
         case .followingQueue: "the item is still following the merge queue"
+        case .sweepingWorktree: "worktree cleanup is in progress"
         case .brief(let refusal): refusal.description
         case .noCheckout(let repository): "no checkout of \(repository) is known"
         case .noAdapter(let provider): "no \(provider.displayName) CLI is set up"
@@ -231,7 +233,7 @@ public struct Dispatcher: Sendable {
             // Another dispatch took it since the check above.
             return .refused(try await store.liveLease(item: item.id, repository: item.repository).map {
                 [.leaseHeld($0)]
-            } ?? [])
+            } ?? [.sweepingWorktree])
         }
         do {
             let worktree = try await worktrees.worktree(for: item.id, in: checkout)
@@ -415,6 +417,7 @@ public struct ItemLease: Codable, Equatable, Sendable {
 extension Store {
     /// Takes `lease` unless its item already holds a live one in its repository. True when taken.
     public func takeLease(_ lease: ItemLease) throws -> Bool {
+        guard !worktreeSweeps.contains(lease.item) else { return false }
         let connection = try open()
         try connection.query(
             """

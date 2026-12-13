@@ -195,7 +195,8 @@ public struct WorktreeManager: Sendable {
             _ = try await snapshotter.snapshot(item, worktree: folder, reason: .abandoned)
             try await git.run(["worktree", "remove", "--force", folder.path], in: repository)
         } else {
-            try await git.run(["worktree", "prune"], in: repository)
+            // Git can clear this registration without touching any other missing worktree.
+            try await git.run(["worktree", "remove", folder.path], in: repository)
         }
         try await store.markWorktreeRemoved(item: item, repository: repository.path, at: clock.now)
         return .removed

@@ -41,6 +41,9 @@ actor Engine {
     private var working: [UUID: Task<Bool, Never>] = [:]
     private var stopAnswers: [UUID: Task<String?, Never>] = [:]
     private var stopping = false
+    private var sweepTask: Task<Void, Never>?
+    private var nextSweep: Date?
+    static let sweepInterval: Duration = .seconds(86_400)
 
     init(
         store: Store, support: URL, home: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
@@ -54,6 +57,26 @@ actor Engine {
         self.git = git
         self.identity = identity
         self.live = live
+    }
+
+    /// Starts the initial sweep, then uses the service heartbeat to start later sweeps.
+    @discardableResult
+    func sweepIfDue(at now: Date) -> Task<Void, Never>? {
+        guard sweepTask == nil, !stopping, now >= (nextSweep ?? .distantPast) else { return nil }
+        nextSweep = now.addingTimeInterval(Self.sweepInterval.timeInterval)
+        sweepTask = Task {
+            defer { sweepTask = nil }
+            do {
+                let settings = try await store.runawaySettings()
+                await WorktreeSweeper(
+                    store: store, git: git, clock: clock, liveSessions: live.sessions,
+                    leaseStatus: settings.leaseAdapter(runner: runner, clock: clock, home: home)
+                ).sweep()
+            } catch {
+                NSLog("Croisquessein could not read lease settings for worktree cleanup: %@", String(describing: error))
+            }
+        }
+        return sweepTask
     }
 
     func perform(_ action: WorkAction, requestID: UUID) async -> WorkAnswer {
@@ -93,6 +116,8 @@ actor Engine {
     /// Let dispatched workers finish capturing and releasing their leases before closing the store.
     func finish() async {
         stopping = true
+        sweepTask?.cancel()
+        _ = await sweepTask?.value
         _ = await lastRequest?.value
         for task in working.values { _ = await task.value }
     }
