@@ -1,6 +1,6 @@
 ---
 roadmap:
-  updated: 2026-12-12
+  updated: 2026-12-13
   milestone: "v1.0.0 — Claude and Codex, unattended"
   state: in-progress
   target: null
@@ -67,6 +67,17 @@ connection, visible state and controls.
 | Private connection to the Studio | F-25; The existing Mac window and a native iPad app open the Studio's Board over an authenticated private connection and show when their last reading is stale. | F-25: 0/3 slices; open: S-98, S-99, S-100; acceptance: not-required |
 | Live work on Mac and iPad | F-26; The Board shows recent outcomes; Sessions and Accounts show the Studio's active work and account capacity. | F-26: 0/3 slices; open: S-101, S-102, S-103; acceptance: not-required |
 | Remote pause and clean stop | F-27; Pause or resume new work on an account, and stop one identified session through the Studio's existing clean-stop path. | F-27: 0/2 slices; open: S-104, S-105; acceptance: not-required |
+
+## v1.3.0 — Worker tiers and two-stage dispatch
+
+Surface the `fast` / `default` worker tiers, per-item complexity hints, two-stage coding-to-finisher handoffs, and measured tier savings in Croisquessein's Board, Sessions, and Metrics views.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| Complexity hints and tier badges on the Board | F-28; Read the queue's resolved worker tier (`fast`, `default`, or `-`) and per-item complexity hints from slice and issue adapters; show a vivid tier pill and its source (explicit tag vs class default) on every Board card and Session row, with a tier filter on the Board. | F-28: not sliced; acceptance: not-required. |
+| Two-stage progress and escalation state | F-29; Show `Stage: implement` (`default`) → `ready-to-land` → `Stage: finish` (`fast`) as one unified item journey on the Board card and Sessions view, and badge automatic `fast` → `default` repair escalations with the failing check and log link. | F-29: not sliced; acceptance: not-required. |
+| Pre-scout packets and tier overrides | F-30; Surface `fast` pre-scout context packets (`<ID>-context.md`) in the item inspector, and let the user override an item's starting tier or two-stage split from the Board or manual dispatch, logged in the decision log. | F-30: not sliced; acceptance: not-required. |
+| Tier savings and escalation metrics | F-31; Extend the Metrics view (7-day and 30-day) with `fast` vs `default` share, cost per landed item by tier, `fast` first-pass vs escalation/repair rate, and two-stage finisher pass rate so tier routing is judged on measured outcomes. | F-31: not sliced; acceptance: not-required. |
 
 ## Deliberately not doing
 
