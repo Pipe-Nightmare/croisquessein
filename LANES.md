@@ -247,11 +247,10 @@ test and capture is headless and fixture-driven.
 
 ## Native remote control
 
-The plan follows the current v1.0.0 work and the v1.1.0 provider milestone in
-[ROADMAP.md](ROADMAP.md). The default project queue takes the earlier open milestone
-first, including the unsliced provider work. The dependencies in [SLICES.md](SLICES.md)
-also describe what each row needs if v1.2.0 is explicitly selected. S-98 is the first
-buildable row in that case, since S-59 has landed.
+Native remote control (v1.2.0) follows v1.0.0. The providers in the
+[unversioned backlog](ROADMAP.md#unversioned-backlog) do not block it.
+[SLICES.md](SLICES.md) lists each row's dependencies. S-98 is the first
+buildable row because S-59 has landed.
 
 | Lane | Pending | Responsibility | Skills a contributor needs |
 |---|---|---|---|

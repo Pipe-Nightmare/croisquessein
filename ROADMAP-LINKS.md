@@ -10,9 +10,8 @@ unsliced. Feature acceptance is `not-required` ([D-34](DECISIONS.md)): each feat
 serves F-06 and F-08, and S-24 serves F-08 and F-09. S-77 to S-93 connect the engine to the running app; they reopened
 six features whose slices had landed with their work reachable only from test scenarios (F-01, F-05, F-07, F-08, F-09
 and F-11). S-94 to S-97 and F-24 follow Greg's merge-queue ruling of 2026-12-11 ([D-55](DECISIONS.md)); S-92 serves
-F-12, F-20 and F-24. F-19 to F-24 belong to v1.0.0 although their IDs follow v1.1.0's, since
-IDs are never reused or renumbered. v1.1.0's F-16 to F-18 are not cut yet and are left unmapped here; their roadmap
-rows say "not sliced".
+F-12, F-20 and F-24. F-19 to F-24 belong to v1.0.0. F-16 to F-18 retain their IDs in the
+[unversioned backlog](ROADMAP.md#unversioned-backlog) and have no slice mappings.
 
 ```json
 {

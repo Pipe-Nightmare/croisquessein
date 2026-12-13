@@ -71,16 +71,16 @@ radius (`raised`: 10), 20 points of padding and 20 points between them (`Surface
 
 ## Accounts
 
-One vivid hue per account. Version 1 uses the first two; the other three are kept for the
-accounts version 1.1 adds ([SPEC.md](../SPEC.md#version-11)).
+One vivid hue per account. Version 1 uses the first two. The other three are reserved
+for the [provider backlog](../SPEC.md#provider-backlog).
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
 | `accountClaudeCode` | `#D2421A` | `#FF7F57` | Claude Code: coral orange |
 | `accountCodex` | `#0070F0` | `#4DA0FF` | Codex: blue |
-| `account3` | `#4F8500` | `#B3F03C` | The third account (1.1): lime |
-| `account4` | `#008775` | `#2EE6CF` | The fourth account (1.1): teal |
-| `account5` | `#4F40FF` | `#8A7FFF` | The fifth account (1.1): indigo |
+| `account3` | `#4F8500` | `#B3F03C` | The third account: lime |
+| `account4` | `#008775` | `#2EE6CF` | The fourth account: teal |
+| `account5` | `#4F40FF` | `#8A7FFF` | The fifth account: indigo |
 
 ## Tiers
 
