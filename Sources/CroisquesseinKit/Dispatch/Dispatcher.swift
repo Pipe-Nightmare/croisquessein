@@ -204,6 +204,8 @@ public struct Dispatcher: Sendable {
         if let budgetRefusal { refusals.append(budgetRefusal) }
         if let lease = try await store.liveLease(item: item.id, repository: item.repository) {
             refusals.append(.leaseHeld(lease))
+        } else if try await store.parkedItems(item: item.id).contains(where: { $0.reason == FailedApproach.reason }) {
+            refusals.append(.worker(FailedApproach.reason))
         }
         let checkout = checkout(item.repository)
         if checkout == nil { refusals.append(.noCheckout(repository: item.repository)) }
@@ -263,6 +265,10 @@ public struct Dispatcher: Sendable {
             } ?? [.sweepingWorktree])
         }
         do {
+            // Recheck under the reservation. A manual drop must not skip an inbox park.
+            if try await store.parkedItems(item: item.id).contains(where: { $0.reason == FailedApproach.reason }) {
+                throw StartRefusal.worker(FailedApproach.reason)
+            }
             let prepared = try await PreparedWork.prepare(
                 item, in: checkout, manager: worktrees, run: runFolder, source: workSource, queue: queueRead,
                 repair: repair, failedLandingBranch: latest?.step == .failedLanding ? latest?.branch : nil)
@@ -270,8 +276,11 @@ public struct Dispatcher: Sendable {
             let canPlan = prepared.owners.isEmpty && prepared.head == worktree.baseCommit
                 && worktree.base == LandingCheck.target && latest == nil
             let plan = canPlan ? try await stages(for: item, adapter: adapter, repair: false) : nil
+            let failures = try await FailedApproach.history(
+                for: item, store: store, git: worktrees.git, worktree: URL(fileURLWithPath: worktree.path))
             let brief = writer.render(
                 template, for: item, traps: traps, repair: repair, prepared: prepared, implementing: plan != nil)
+                + HandoffBundle.failureNote(failures)
             let number = try await store.leaseCount(item: item.id, repository: item.repository)
             let briefFile = try runFolder.writeBrief(brief, item: item.id, number: number)
             let request = SessionRequest(

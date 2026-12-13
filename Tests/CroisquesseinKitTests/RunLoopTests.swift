@@ -157,6 +157,66 @@ struct RunLoopBench {
 /// One test at a time: each runs fake CLIs and git, and the suite beside time-limited ones (`ConfigPipelineTests`)
 /// must not crowd them on CI's runner.
 @Suite(.serialized) struct RunLoopTests {
+
+    @Test func stubbornFailuresParkOnceAndAChangedCandidateCarriesBothLogs() async throws {
+        let bench = try await RunLoopBench.make(queue: "queues/tier-escalation.json")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let scenario = try decoder.decode(Scenario.self, from: Data(contentsOf: Repository.fixture("scenarios/tier-escalation.json")))
+        try await bench.store.setWorkerSettings(try #require(scenario.workerSettings))
+        let adapter = CodexAdapter(
+            executable: fixtureBin.appendingPathComponent("codex"), runner: SystemProcessRunner(), clock: bench.clock,
+            environment: bench.environment("codex-stubborn.jsonl"), cliVersion: "0.173.0", policy: .fixture(.codex))
+        let loop = try await bench.loop(.items(3), adapters: [adapter])
+        guard case .took(let first) = try await loop.next(), case .took(let second) = try await loop.next() else {
+            Issue.record("expected both attempts")
+            return
+        }
+        #expect(first.step == "marked")
+        #expect(second.step == "park")
+        let brief = try String(contentsOf: bench.runFolder.url.appendingPathComponent(second.briefFile), encoding: .utf8)
+        #expect(brief.contains("Previous failed approach"))
+        let firstFolder = try #require(first.sessions.last?.folder)
+        #expect(brief.contains(firstFolder + "/last-output.txt"))
+        let dispatcher = await loop.dispatcher
+        let queue = try #require(await dispatcher.workSource?.state)
+        let row = try #require(queue.items.first)
+        #expect(try await bench.store.tierFailures(item: row.id, repository: row.repository, tier: 1).count == 2)
+        #expect(try await bench.store.itemOverride(item: row.id, repository: row.repository).tier == 2)
+        #expect(try await bench.store.decisions(item: row.id).filter { $0.kind == .park }.count == 1)
+        let refused = try await dispatcher.dispatch(item: row, account: .codex, reason: .byHand)
+        #expect(refused.refusals.contains(.worker(FailedApproach.reason)))
+        #expect(try await bench.store.leaseCount(item: row.id, repository: row.repository) == 2)
+
+        let reopened = try Store(folder: bench.repo.folder.appendingPathComponent("store", isDirectory: true))
+        #expect(try await reopened.parkedItems(item: row.id).count == 1)
+        let inbox = Inbox(store: reopened, git: bench.repo.git)
+        let entries = try await inbox.state(queue: queue).entries
+        #expect(entries.count == 1)
+        let entry = try #require(entries.first)
+        #expect(entry.reason.contains("Greeting: error: missing name"))
+        #expect(entry.lastOutput?.contains("missing name") == true)
+        let worktree = try #require(second.sessions.last?.worktree)
+        try "new input".write(to: URL(fileURLWithPath: worktree).appendingPathComponent("README.md"),
+                              atomically: true, encoding: .utf8)
+        let command = WorkSourceCommand(runner: SystemProcessRunner(), clock: bench.clock, home: bench.home)
+        let actions = InboxActions(inbox: inbox, tool: DecisionToolAdapter(command: command), clock: bench.clock)
+        try await actions.perform(.requeue, entryID: entry.id, queue: queue, settings: WorkSourceSettings())
+        guard case .took(let third) = try await loop.next() else { Issue.record("not requeued"); return }
+        let next = try String(contentsOf: bench.runFolder.url.appendingPathComponent(third.briefFile), encoding: .utf8)
+        print("Changed candidate brief", next.components(separatedBy: "## Repeated failed approach").last ?? "")
+        #expect(next.contains("Repeated failed approach"))
+        #expect(next.components(separatedBy: "/last-output.txt").count == 3)
+        #expect(next.contains("new hypothesis"))
+        #expect(third.step == "marked")
+        #expect(try await reopened.parkedItems(item: row.id).isEmpty)
+        let attempts = try await reopened.attempts()
+        #expect(attempts.map { $0.identity.worker?.inputs.choice.model } == ["fixture-small", "fixture-large", "fixture-large"])
+        #expect(attempts.last?.lockedDefault == true)
+        let stop = try await loop.run()
+        #expect(stop.kind == .bound && stop.taken == 3)
+    }
+
     @Test func aThreeItemQueueWithBoundTwoTakesExactlyTwoItemsThenStopsNamingTheBound() async throws {
         let bench = try await RunLoopBench.make()
         let loop = try await bench.loop(.items(2))
@@ -559,6 +619,10 @@ extension RunLoopTests {
             #expect(starts.isEmpty)
         case .pending:
             #expect(item.pendingTicket?.id == starts.first)
+            let waiting = try #require(await run.dispatcher.workSource?.state.items.first)
+            let history = try await bench.store.failedAttempts(for: waiting)
+            #expect(history.isEmpty)
+            #expect(try await bench.store.parkedItems(item: waiting.id).isEmpty)
             #expect(starts.count == 1)
             #expect(try await bench.store.gateAttempts(pendingOnly: true).map(\.ticket.id) == starts)
             #expect(try await bench.store.liveLease(item: item.item, repository: item.repository) != nil)
