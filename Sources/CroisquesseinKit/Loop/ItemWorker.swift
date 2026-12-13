@@ -177,8 +177,10 @@ public struct ItemWorker: Sendable {
                     account: nil, reason: String(decision.description.dropFirst("\(item.id): ".count)))
                 break
             }
+            let queueLocations = try await store.mergeQueueSettings().locations(home: home)
             let actions = try await Outcomes(
-                store: store, git: git, clock: clock, settings: try await store.outcomeSettings()
+                store: store, git: git, clock: clock, settings: try await store.outcomeSettings(),
+                queueLocations: queueLocations
             ).act(on: record, queue: queue, repository: item.repository)
             worked.outcomes = actions.map(\.description)
             // One outcome decision per step taken, the item's own first, then its dependents'.

@@ -23,7 +23,10 @@ import Testing
         .setAccountRules(AccountRules(codex: AccountRule(reservePercent: 70, weeklyPacing: false))),
         .setCaptureSettings(CaptureSettings(runsFolder: "~/Runs", tailLines: 40, testCommands: "swift test")),
         .setPromptSettings(PromptSettings(templates: [.slice: "Run /do-slice {id}.", .chore: "Run /fix-issue {id}."])),
-        .setOutcomeSettings(OutcomeSettings(landed: "Result: merged", mergeQueueCommand: "merge-queue.sh owner/name")),
+        .setOutcomeSettings(OutcomeSettings(landed: "Result: merged")),
+        .setMergeQueueSettings(MergeQueueSettings(rows: [
+            .init(repository: "example/alpha", key: "alpha", home: "/nonexistent/croisquessein-s95-lockkeeper"),
+        ])),
         .setAccountOrder(AccountOrder(places: [.claudeCode: 1, .codex: 1])),
         .setResumeSettings(ResumeSettings(waitLimitMinutes: 90, handoffLimit: 5)),
         .setWorkerPoolSettings(WorkerPoolSettings(allowThirdWorker: true)),
@@ -85,6 +88,32 @@ import Testing
         }
     }
 
+    @Test func mergeQueueRowsAndTheirIdentityChecksSurviveAnAgentRelaunch() async throws {
+        let folder = try TemporaryFolder()
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1100))
+        let service = RunService(folder: folder.url, clock: clock, home: folder.url)
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        try lockkeeperFixture("idle").write(to: folder.url.appendingPathComponent("queue-observation-v2.json"))
+        let ready = MergeQueueSettings.Row(repository: "owner/ready", key: "example", home: "~")
+        let mismatch = MergeQueueSettings.Row(repository: "owner/mismatch", key: "wrong", home: folder.url.path)
+        let settings = MergeQueueSettings(rows: [ready, mismatch])
+        let state = try await client.send(.setMergeQueueSettings(settings))
+        let expected = MergeQueueState(settings: settings, issues: ["owner/mismatch": .wrongKey])
+        #expect(state.mergeQueues == expected)
+        await #expect(throws: ServiceConnectionError.refused(
+            MergeQueueSettings.Refusal.duplicateRepository.description)) {
+            try await client.send(.setMergeQueueSettings(MergeQueueSettings(rows: [ready, ready])))
+        }
+        #expect(try await client.state().mergeQueues == expected)
+
+        await service.stop()
+        let restarted = RunService(folder: folder.url, clock: clock, home: folder.url)
+        let reconnected = ServiceClient(connector: InProcessServiceConnector(service: restarted))
+        let reloaded = try await reconnected.state()
+        #expect(reloaded.engine != state.engine)
+        #expect(reloaded.mergeQueues == expected)
+    }
+
     @Test func eachRequestReachesTheServiceThroughTheConnectionAndItsAnswerIsTheServicesState() async throws {
         let folder = try TemporaryFolder()
         let service = RunService(folder: folder.url, clock: ManualClock())
@@ -117,6 +146,7 @@ import Testing
             case .setCaptureSettings(let settings): #expect(answer.captureSettings == settings)
             case .setPromptSettings(let settings): #expect(answer.promptSettings == settings)
             case .setOutcomeSettings(let settings): #expect(answer.outcomeSettings == settings)
+            case .setMergeQueueSettings(let settings): #expect(answer.mergeQueues?.settings == settings)
             case .setAccountOrder(let order): #expect(answer.accountOrder == order)
             case .setResumeSettings(let settings): #expect(answer.resumeSettings == settings)
             case .setWorkerPoolSettings(let settings): #expect(answer.workerPoolSettings == settings)

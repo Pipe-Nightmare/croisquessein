@@ -110,8 +110,20 @@ private struct Setup {
     @Test func theStoreKeepsTheOutcomeSettings() async throws {
         let setup = try await Setup.make()
         #expect(try await setup.store.outcomeSettings() == OutcomeSettings())
-        let settings = OutcomeSettings(deferred: "Deferred:", mergeQueueCommand: "merge-queue.sh owner/name")
+        try await setup.store.setSetting(
+            """
+            {"deferred":"Deferred:","mergeQueueCommand":"old queue",
+             "pullRequest":"PR:","pullRequestStatusCommand":"fixture status",
+             "pullRequestUpdateCommand":"fixture update","pullRequestUpdateLimit":4}
+            """,
+            for: OutcomeSettings.settingKey)
+        let settings = try await setup.store.outcomeSettings()
+        #expect(settings == OutcomeSettings(
+            pullRequest: "PR:", pullRequestStatusCommand: "fixture status",
+            pullRequestUpdateCommand: "fixture update", pullRequestUpdateLimit: 4, deferred: "Deferred:"))
         try await setup.store.setOutcomeSettings(settings)
+        let saved = try #require(try await setup.store.setting(OutcomeSettings.settingKey))
+        #expect(!saved.contains("mergeQueueCommand"))
         #expect(try await setup.store.outcomeSettings() == settings)
     }
 
@@ -285,11 +297,11 @@ private struct Setup {
         #expect(try await outcomes.followQueue().isEmpty)
     }
 
-    @Test func unconfiguredRepositoriesUseOnlyTheRemoteAndIgnoreTheLegacyCommand() async throws {
+    @Test func unconfiguredRepositoriesUseOnlyTheRemote() async throws {
         let setup = try await Setup.make()
         let pushed = try await setup.work("S-919", push: true)
         let waiting = try await setup.work("S-920")
-        let outcomes = setup.outcomes(settings: OutcomeSettings(mergeQueueCommand: "exit 3"))
+        let outcomes = setup.outcomes()
         let first = try await setup.act(on: "S-919", "queued", in: pushed, using: outcomes)
         let second = try await setup.act(on: "S-920", "queued", in: waiting, using: outcomes)
         #expect(first.reason == "not followed: not on Lockkeeper")

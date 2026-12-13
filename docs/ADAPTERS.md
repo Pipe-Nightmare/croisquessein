@@ -1064,11 +1064,19 @@ parked with that reason, never guessed.
 | deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
 | escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
 
-**Lockkeeper status.** `Outcomes` accepts a map from the work source's repository name to a Lockkeeper key and
-status folder. It reads only the regular file `queue-observation-v2.json` in that folder, up to 1 MiB, and matches
-each item by its `croisquessein/<item>` branch. The `lockkeeper-observation/v2` publication must name that key
-and its observation time must be current. A missing, unreadable, unfamiliar, mismatched, future or expired
-publication leaves the branch waiting with the reason and preserves any previously recorded journey.
+**Lockkeeper status.** In Settings → Runs → Merge queues, add one row for each repository that uses Lockkeeper.
+Enter the repository as the work source names it (`owner/name`), its Lockkeeper key and the folder holding
+`queue-observation-v2.json`. The folder accepts an absolute path or `~/` resolved by the agent. The agent stores
+the list as JSON under `runs.mergeQueues` and refuses invalid paths, empty keys and repeated repositories or keys
+before saving. The service reports the status it can read for each row. On Mac hosts where LaunchAgents cannot
+read `~/BuildDrive`, point the setting to the queue's actual status folder under the repository's git common directory.
+
+The item worker passes the stored locations to `Outcomes`. It opens only `queue-observation-v2.json` read-only,
+refuses symlinks and non-regular files, reads at most 1 MiB plus one byte, and matches the `croisquessein/<item>` branch. The `lockkeeper-observation/v2` publication must name that key
+and its observation time must be current. A publication with another key is an identity mismatch. A missing,
+unreadable, unfamiliar, mismatched, future or expired publication leaves the branch waiting with the reason and
+preserves any previously recorded journey. A repository with no row uses the remote Git check. Older receipt-pattern
+settings still load, and the next save drops the retired merge queue command.
 
 Progress is stored when the state, batch or gate stage changes. The journey carries the position, held predecessor,
 batch tier and gate elapsed time reported with the change. A rejection or conflict carries the item's detail unless

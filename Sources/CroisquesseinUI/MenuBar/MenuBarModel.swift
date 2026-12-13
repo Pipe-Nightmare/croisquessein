@@ -42,6 +42,8 @@ public final class MenuBarModel {
     public private(set) var promptSettings = PromptSettings()
     /// Settings → Runs, how an outcome is read (S-41).
     public private(set) var outcomeSettings = OutcomeSettings()
+    public private(set) var mergeQueues = MergeQueueState()
+    public private(set) var mergeQueueRefusal: String?
     /// Settings → Account order (S-37).
     public private(set) var accountOrder = AccountOrder.standard
     /// Settings → Runs, when a stopped item resumes (S-50).
@@ -147,6 +149,7 @@ public final class MenuBarModel {
         state = answer.accounts
         config = answer.config
         service = .running(answer.engine)
+        if let mergeQueues = answer.mergeQueues { self.mergeQueues = mergeQueues }
         if settings {
             cliSearchPathText = answer.cliSearchPath.text
             configSettings = answer.configSettings
@@ -288,6 +291,31 @@ public final class MenuBarModel {
     public func setResumeSettings(_ settings: ResumeSettings) -> Task<Void, Never> {
         resumeSettings = settings
         return write(.setResumeSettings(settings)) {}
+    }
+
+    /// Saves the complete validated list in one service write and keeps the service's read results.
+    @discardableResult
+    public func setMergeQueueSettings(_ settings: MergeQueueSettings) -> Task<Void, Never> {
+        let previous = lastWrite
+        let task = Task { @MainActor in
+            await previous?.value
+            do {
+                let answer = try await client.send(.setMergeQueueSettings(settings))
+                apply(answer, settings: false)
+                if case .open = answer.accounts.store {
+                    mergeQueueRefusal = nil
+                } else {
+                    mergeQueueRefusal = String(describing: answer.accounts.store)
+                }
+            } catch ServiceConnectionError.refused(let reason) {
+                mergeQueueRefusal = reason
+            } catch {
+                mergeQueueRefusal = String(describing: error)
+                service = .unavailable(String(describing: error))
+            }
+        }
+        lastWrite = task
+        return task
     }
 
     /// Takes Settings → Held results at once, then stores them (S-73).

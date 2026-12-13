@@ -247,14 +247,20 @@ private final class AnchorsSeen: @unchecked Sendable {
 /// The Accounts view as captured: the catalog entry, the anchors it publishes, and the pixels its
 /// hue and cooling roles draw.
 @MainActor @Suite struct AccountsCaptureTests {
-    private func count(_ color: HexColor, in bitmap: CaptureBitmap) -> Int {
-        var total = 0
-        for i in stride(from: 0, to: bitmap.pixels.count, by: 4)
-        where bitmap.pixels[i] == color.red && bitmap.pixels[i + 1] == color.green && bitmap.pixels[i + 2] == color.blue
-            && bitmap.pixels[i + 3] == 255 {
-            total += 1
+    private func counts(_ colors: [HexColor], in bitmap: CaptureBitmap) -> [Int] {
+        let targets = colors.map { color in
+            UInt32(color.red) | UInt32(color.green) << 8 | UInt32(color.blue) << 16 | 0xFF00_0000
         }
-        return total
+        var totals = Array(repeating: 0, count: targets.count)
+        bitmap.pixels.withUnsafeBytes { rgba in
+            for offset in stride(from: 0, to: rgba.count, by: 4) {
+                let pixel = UInt32(littleEndian: rgba.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+                for index in targets.indices where targets[index] == pixel {
+                    totals[index] += 1
+                }
+            }
+        }
+        return totals
     }
 
     @Test func theAccountsViewIsAMainViewInTheCatalog() throws {
@@ -283,11 +289,13 @@ private final class AnchorsSeen: @unchecked Sendable {
     func theMixedCaptureDrawsEachHueAndTheCoolingRole(appearance: CaptureAppearance) throws {
         let scheme: ColorScheme = appearance == .dark ? .dark : .light
         let bitmap = try #require(Capture.render(view: "accounts", snapshot: try snapshot(), appearance: appearance))
-        for role in [Palette.accountClaudeCode, Palette.accountCodex, StatusRole.cooling.role] {
-            #expect(count(role.value(in: scheme), in: bitmap) > 1000, "\(role) in \(appearance)")
+        let roles = [Palette.accountClaudeCode, Palette.accountCodex, StatusRole.cooling.role, StatusRole.failed.role]
+        let mixedCounts = counts(roles.map { $0.value(in: scheme) }, in: bitmap)
+        for (role, count) in zip(roles.dropLast(), mixedCounts) {
+            #expect(count > 1000, "\(role) in \(appearance)")
         }
         // Nothing in the mixed state fails, waits or is unconfigured.
-        #expect(count(StatusRole.failed.role.value(in: scheme), in: bitmap) == 0)
+        #expect(mixedCounts.last == 0)
         // Without a cooling account, the cooling role is not drawn at all.
         var calm = try snapshot()
         calm.ledger.accounts = calm.ledger.accounts.map { usage in
@@ -296,7 +304,7 @@ private final class AnchorsSeen: @unchecked Sendable {
             return usage
         }
         let calmBitmap = try #require(Capture.render(view: "accounts", snapshot: calm, appearance: appearance))
-        #expect(count(StatusRole.cooling.role.value(in: scheme), in: calmBitmap) == 0)
+        #expect(counts([StatusRole.cooling.role.value(in: scheme)], in: calmBitmap) == [0])
     }
 
     @Test func theSameStateCapturedTwiceIsPixelIdentical() throws {
