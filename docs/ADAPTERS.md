@@ -1328,6 +1328,31 @@ account's latest session before it began, and only its time inside the period co
 figures with fewer than `MetricsQuery.minimumCount` (3) items shows "too few items" for every rate and for tokens per
 completed item; its counts still show. `MetricsQuery.median` is the median later figures share (S-60).
 
+**Worker costs.** The separate `workerCosts` series groups confirmed closures by starting
+worker tier for 7 and 30 days. Each lifecycle counts once. Its total includes earlier scouts,
+implementation, finishes, hand-offs and repairs, even outside the period. Other work groups
+by latest activity as pending, failed or explicitly dropped in the inbox (abandoned).
+The component breakdown uses the observed model, selected effort, skill, config, launch tier
+and stage. Unknown models stay absent. Counts show executions with complete observations
+alongside the total number of executions.
+
+An exclusive parent observation can name an `execution` UUID in that run to attribute all
+its tokens to one item. Without a match it stays in run overhead once. Inclusive reports
+only contribute their known remainder to overhead and always signal a gap. An absent
+component stays unknown. The mechanical parent itself makes no calls.
+
+Observed tokens include each input, cache read, cache write and output once. Reasoning
+is already in output. A complete observation matching the dispatch choice uses that
+choice’s allowance units per token, including any promotion effective at launch.
+Optional policy `prices` map model names to a currency code (`currency`) and a positive
+`perToken` assumption. Currency estimates ignore allowance promotions and never mix
+currencies. A missing price or mismatched identity leaves the corresponding estimate
+unavailable. No savings or billing amount is inferred.
+
+[The worker cost scenario](../Tests/Fixtures/scenarios/metrics-costs.json) uses
+[a synthetic ledger](../Tests/Fixtures/metrics/worker-costs.json). Its one landing uses
+3 + 12 + 6 + 9 worker tokens and 2 attributed parent tokens. Another 5 remain shared overhead.
+
 **Doubles.** [`metrics/month.json`](../Tests/Fixtures/metrics/month.json) is a month of records, 29 sessions across
 both accounts and two commits, with the figures worked out by hand in its `notes`. A scenario's `metrics` step stores a
 month file in a fresh store and works out the figures at its `now`:

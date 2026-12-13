@@ -280,3 +280,31 @@ extension MetricsTests {
         #expect(try JSONDecoder().decode(MetricsState.self, from: Data("{}".utf8)).itemPeriods.isEmpty)
     }
 }
+
+extension MetricsTests {
+    @Test func workerCostsReconcileAcrossRunsAndWindowBoundary() async throws {
+        let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/metrics-costs.json"))
+        let state = try #require(export.metrics?.first?.metrics)
+        #expect(state.workerCosts.map(\.days) == [7, 30])
+        for period in state.workerCosts {
+            #expect(Set(period.cohorts.map(\.status)) == [.landed, .pending, .failed, .abandoned])
+            let landed = try #require(period.cohorts.first { $0.status == .landed })
+            #expect(landed.startingTier == .default && landed.total.items == 1)
+            #expect(landed.total.executions == 4 && landed.total.completeExecutions == 4)
+            #expect(landed.total.observedTokens == 32 && landed.tokensPerLanding == 32)
+            #expect(landed.unitsPerLanding == nil && landed.total.currency == nil)
+            let parts = period.components.filter { $0.group.status == .landed }
+            #expect(parts.map(\.group.stage).sorted() == ["finish", "implement", "parent", "repair", "scout"])
+            let finish = try #require(parts.first { $0.group.stage == "finish" })
+            #expect(finish.group.model == "small" && finish.group.launchTier == .fast)
+            #expect(finish.group.effort == "low" && finish.group.skill == "do-slice")
+            #expect(finish.group.config == "before" && finish.total.allowanceUnits == 3)
+            #expect(parts.first { $0.group.stage == "repair" }?.total.allowanceUnits == 9)
+            #expect(period.overhead.count == 1 && period.overhead.first?.run == "shared")
+            #expect(period.overhead.first?.observedTokens == 5)
+            #expect(period.cohorts.first { $0.status == .failed }?.total.observedTokens == nil)
+            #expect(period.cohorts.first { $0.status == .pending }?.total.allowanceUnits == nil)
+        }
+        #expect(try JSONDecoder().decode(MetricsState.self, from: JSONEncoder().encode(state)) == state)
+    }
+}

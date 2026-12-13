@@ -72,6 +72,13 @@ public struct WorkerPolicy: Codable, Equatable, Sendable {
     public var excluded: [String] = []
     public var allowance: Allowance?
 
+    /// Optional user assumption captured at dispatch. It never changes routing.
+    public struct Price: Codable, Equatable, Sendable {
+        public var currency: String
+        public var perToken: Double
+    }
+    public var prices: [String: Price]?
+
     public init() {}
 
     public func resolve(_ request: Request, at date: Date) -> Choice {

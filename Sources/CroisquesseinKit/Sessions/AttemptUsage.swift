@@ -98,7 +98,8 @@ public struct AttemptUsage: Codable, Equatable, Sendable {
 }
 
 /// One optional external observation per run. The original file is never copied.
-struct ParentUsage: Codable, Equatable {
+struct ParentUsage: Codable, Equatable, Sendable {
+    var execution: UUID? = nil
     enum Coverage: String, Codable { case exclusive, includingChildren }
     let run: String
     let coverage: Coverage
@@ -108,7 +109,7 @@ struct ParentUsage: Codable, Equatable {
     static func read(_ file: URL, run: String) throws -> Self {
         guard file.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
         let value = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
-        guard value.run == run, value.counts.valid, value.counts.inclusiveInput == nil,
+        guard value.run == run, value.execution == nil || value.coverage == .exclusive, value.counts.valid, value.counts.inclusiveInput == nil,
               value.counts.components.contains(where: { $0 != nil }),
               value.model == AttemptUsage.model(value.model) else { throw CocoaError(.coderReadCorrupt) }
         return value
@@ -168,18 +169,18 @@ struct RunUsage: Encodable {
             }
         }
         reportedParent = parent
-        if let parent { unallocated = Self.remainder(of: parent, children: children) }
+        if let parent { unallocated = Self.remainder(of: parent, children: children.map(\.usage)) }
         else { unallocated = nil }
     }
 
     /// Inclusive observations are comparisons only. Subtract known components once,
     /// leaving unknown or inconsistent remainders absent rather than inventing zero.
-    private static func remainder(of parent: ParentUsage, children: [Child]) -> UsageCounts {
+    static func remainder(of parent: ParentUsage, children: [AttemptUsage?]) -> UsageCounts {
         guard parent.coverage == .includingChildren else { return parent.counts }
         func subtract(_ key: KeyPath<UsageCounts, Int?>) -> Int? {
             guard var remaining = parent.counts[keyPath: key] else { return nil }
             for child in children {
-                guard let usage = child.usage, !usage.uncertain, !usage.observations.isEmpty else { return nil }
+                guard let usage = child, !usage.uncertain, !usage.observations.isEmpty else { return nil }
                 let values = key == \.calls ? [usage.calls] : usage.observations.map { $0.counts[keyPath: key] }
                 for value in values {
                     guard let value, value >= 0, value <= remaining else { return nil }
