@@ -19,6 +19,35 @@ private var disabledNotes: ImprovementNoteSettings {
 private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in a trap is left as written."
 
 @Suite struct BriefWriterTests {
+    @Test func preparationPreservesLiteralTrapsAndDoesNotExpandPlaceholdersTwice() throws {
+        let checkout = WorktreeRecord(
+            item: item.id, repository: "fixture", path: "fixture/{id}", branch: "croisquessein/S-14",
+            base: "origin/master", baseCommit: "abc", createdAt: noon)
+        let work = PreparedWork(
+            worktree: checkout, head: "abc", owners: [], evidence: Repository.fixture("runs"))
+        let writer = BriefWriter(settings: PromptSettings(), improvementNotes: disabledNotes)
+        var odd = item
+        odd.title = "{tier}"
+        let text = writer.render("{title} / {tier}", for: odd, traps: traps, repair: nil, prepared: work)
+        #expect(text.hasPrefix("{tier} / tier 1\n\n## Prepared work"))
+        #expect(text.contains("- Checkout: fixture/{id}"))
+        #expect(text.contains("- Source: SLICES.md#s-14 at abc"))
+        #expect(text.hasSuffix("\n\n" + traps))
+    }
+
+    @Test func runFolderNeverWritesThroughAnItemSymlinkOrReplacesPriorEvidence() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let run = RunFolder(url: root.appendingPathComponent("run"))
+        let first = try run.writeBrief("original", item: item.id, number: 1)
+        let next = try run.writeBrief("different", item: item.id, number: 1)
+        #expect(try Data(contentsOf: first) == Data("original".utf8))
+        #expect(try Data(contentsOf: next) == Data("different".utf8))
+        try FileManager.default.createSymbolicLink(at: run.url.appendingPathComponent("S-15"), withDestinationURL: root)
+        #expect(throws: BriefRefusal.unsafePath("S-15")) { try run.newEvidenceFolder(item: "S-15") }
+        #expect(throws: BriefRefusal.unsafePath("../S-14")) { try run.writeBrief("bad", item: "../S-14", number: 1) }
+    }
+
     @Test func theBriefIsTheClassTemplateFilledWithTheItem() throws {
         let writer = BriefWriter(settings: PromptSettings(templates: [
             .slice: "Run /{skill} {id}: {title} ({tier}, {class}, {version}, {lane}) in {repository}; "

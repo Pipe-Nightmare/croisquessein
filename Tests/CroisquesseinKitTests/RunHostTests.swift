@@ -251,9 +251,26 @@ struct DisconnectFixtureRunner: ProcessRunner {
         return try workers.start(request)
     }
 
+    /// Both lifecycle fixtures use TempRepo's repository and sibling worktrees folders.
+    static func preparedCheckout(_ arguments: [String], in directory: URL) -> FakeProcessRunner.Script? {
+        switch arguments {
+        case ["rev-parse", "--path-format=absolute", "--git-common-dir"]:
+            return .exits(0, lines: [directory.appendingPathComponent(".git").path])
+        case ["rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir",
+              "HEAD", "refs/remotes/origin/master", "--abbrev-ref", "HEAD"]:
+            let common = directory.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("repository/.git")
+            let item = directory.lastPathComponent.dropFirst("repository-".count)
+            guard ["S-901", "S-902"].contains(String(item)) else { return nil }
+            return .exits(0, lines: [directory.path, common.path, "fixture-head", "fixture-head", "croisquessein/\(item)"])
+        default: return nil
+        }
+    }
+
     private static func gitResponse(_ request: ProcessRequest) -> FakeProcessRunner.Script {
         guard let directory = request.workingDirectory else { return unexpected(request) }
         let arguments = request.arguments
+        if let prepared = DisconnectFixtureRunner.preparedCheckout(arguments, in: directory) { return prepared }
         switch arguments {
         case ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]:
             let git = directory.appendingPathComponent(".git").path

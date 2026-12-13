@@ -36,6 +36,39 @@ public struct RunFolder: Sendable {
         self.url = url
     }
 
+    private func briefFolder(item: String) throws -> URL {
+        guard item.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*\z"#, options: .regularExpression) != nil else {
+            throw BriefRefusal.unsafePath(item)
+        }
+        let folder = url.appendingPathComponent(item, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard folder.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().appendingPathComponent(item).path
+        else { throw BriefRefusal.unsafePath(item) }
+        return folder
+    }
+
+    func newEvidenceFolder(item: String) throws -> URL {
+        let folder = try briefFolder(item: item)
+            .appendingPathComponent("evidence-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        return folder
+    }
+
+    /// Lease counts are per repository. A different repository may already have filed this number.
+    public func writeBrief(_ brief: String, item: String, number: Int) throws -> URL {
+        let folder = try briefFolder(item: item)
+        var index = number
+        while true {
+            let file = folder.appendingPathComponent("brief-\(index).md")
+            do {
+                try Data(brief.utf8).write(to: file, options: .withoutOverwriting)
+                return file
+            } catch CocoaError.fileWriteFileExists {
+                index += 1
+            }
+        }
+    }
+
     /// The folder of a run started at `startedAt`, inside `root`: `run-20261210T120000Z`.
     public init(root: URL, startedAt: Date) {
         url = root.appendingPathComponent("run-" + Self.stamp(startedAt), isDirectory: true)

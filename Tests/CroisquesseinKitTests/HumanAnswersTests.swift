@@ -319,6 +319,7 @@ private final class GateFixtureRunner: ProcessRunner, @unchecked Sendable {
     private static func gitResponse(_ request: ProcessRequest) -> FakeProcessRunner.Script {
         guard let directory = request.workingDirectory else { return .exits(127) }
         let arguments = request.arguments
+        if let prepared = DisconnectFixtureRunner.preparedCheckout(arguments, in: directory) { return prepared }
         switch arguments {
         case ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]:
             let git = directory.appendingPathComponent(".git").path

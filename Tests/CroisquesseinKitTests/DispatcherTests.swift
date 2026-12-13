@@ -98,6 +98,80 @@ private struct Bench {
 }
 
 @Suite struct DispatcherTests {
+    @Test func missingTemplateTakesNoLeaseOrCheckout() async throws {
+        let bench = try await Bench.make(prompts: PromptSettings())
+        let result = try await bench.dispatcher().dispatch(item: slice(), account: .codex, reason: .byHand)
+        #expect(result.refusals == [.brief(.noTemplate(.slice))])
+        #expect(try await bench.store.leaseCount(item: slice().id, repository: slice().repository) == 0)
+        try await bench.expectNothingStarted()
+    }
+
+    @Test func automaticLaunchFilesExactlyOneLiteralPromptWithOwnersAndRevision() async throws {
+        let bench = try await Bench.make(prompts: PromptSettings(templates: [.slice: "{title} / {tier}"]))
+        var item = slice()
+        item.title = "Keep {id} and {tier}"
+        item.ownedPaths = ["Sources/**"]
+        let owner = ItemLease(item: "S-9", repository: item.repository, account: .claudeCode, run: "other", takenAt: noon)
+        #expect(try await bench.store.takeLease(owner))
+        let started = try #require(try await bench.dispatcher().dispatch(item: item).dispatched)
+        _ = await started.session.allEvents()
+        #expect(try Data(contentsOf: started.briefFile) == Data(started.request.prompt.utf8))
+        #expect(started.request.prompt.hasPrefix("Keep {id} and {tier} / tier 1\n\n## Prepared work"))
+        #expect(started.brief.contains("- Allowed paths: Sources/**"))
+        #expect(started.brief.contains("- Other live owners: S-9"))
+        #expect(started.brief.contains("- Checkout: \(started.request.worktree.path)"))
+        #expect(started.brief.contains("- Branch: \(started.worktree.branch) at \(started.worktree.baseCommit)"))
+    }
+
+    @Test func aMovedBaseRefreshesTheQueueAndReleasesOnlyTheReservedLease() async throws {
+        let bench = try await Bench.make()
+        let source = await bench.workSource("manual-drop.json")
+        let row = try #require(await source.state.items.first { $0.id == "S-14" })
+        let revision = try await bench.repo.head(of: bench.repo.clone)
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any])
+        json["sourceRevision"] = revision
+        let item = try JSONDecoder().decode(QueueItem.self, from: JSONSerialization.data(withJSONObject: json))
+        let owner = ItemLease(item: item.id, repository: "example/beta", account: .codex, run: "other", takenAt: noon)
+        #expect(try await bench.store.takeLease(owner))
+        let moved = try await bench.repo.advanceRemote()
+        bench.clock.advance(by: .seconds(1))
+        let result = try await bench.dispatcher(workSource: source).dispatch(item: item, account: .codex, reason: .byHand)
+        #expect(result.refusals == [.brief(.changedBase)])
+        #expect(await source.state.queueRead.readAt == bench.clock.now)
+        #expect(try await bench.store.liveLease(item: item.id, repository: item.repository) == nil)
+        #expect(try await bench.store.liveLease(item: item.id, repository: owner.repository) == owner)
+        #expect(try await bench.store.decisions().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: bench.promptFile.path))
+        var changed = item
+        changed.ownedPaths = ["Old/**"]
+        let refused = try await bench.dispatcher(workSource: source).dispatch(item: changed, account: .codex, reason: .byHand)
+        #expect(refused.refusals == [.brief(.changedScope)])
+        #expect(try await bench.store.liveLease(item: item.id, repository: item.repository) == nil)
+        print("Moved source \(revision) → \(moved): \(result.refusals), no fake CLI launch")
+    }
+
+    @Test func traversalAndReplacedBranchesRefuseLaunch() async throws {
+        let bench = try await Bench.make()
+        let dispatcher = bench.dispatcher()
+        var item = slice()
+        item.ownedPaths = ["../outside"]
+        let unsafe = try await dispatcher.dispatch(item: item, account: .codex, reason: .byHand)
+        #expect(unsafe.refusals == [.brief(.unsafePath("../outside"))])
+        try await bench.expectNothingStarted()
+        let tree = try await dispatcher.worktrees.worktree(for: item.id, in: bench.repo.clone)
+        let folder = URL(fileURLWithPath: tree.path)
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("escape"), withDestinationURL: bench.repo.clone)
+        item.ownedPaths = ["escape/new/**"]
+        let escaped = try await dispatcher.dispatch(item: item, account: .codex, reason: .byHand)
+        #expect(escaped.refusals == [.brief(.unsafePath("escape/new/**"))])
+        try await bench.repo.git.run(["switch", "-c", "someone-else"], in: folder)
+        let wrong = try await dispatcher.dispatch(item: slice(), account: .codex, reason: .byHand)
+        #expect(wrong.refusals == [.brief(.changedCheckout)])
+        #expect(try await bench.store.liveLease(item: item.id, repository: item.repository) == nil)
+        #expect(!FileManager.default.fileExists(atPath: bench.promptFile.path))
+    }
+
     @Test func droppingAnItemOnCodexCreatesItsWorktreeLaunchesTheFakeCodexThereAndLogsChosenByHand() async throws {
         let bench = try await Bench.make()
         let result = try await bench.dispatcher().dispatch(item: slice(), account: .codex, reason: .byHand)
@@ -110,9 +184,12 @@ private struct Bench {
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("README.md").path))
         #expect(try await bench.store.liveWorktree(item: "S-34", repository: bench.repo.clone.path) == started.worktree)
         // The brief, given as the prompt and filed in the run folder, ending with the improvement instruction.
-        let brief = "Run /do-slice S-34 (An item dropped on an account starts there). The brief is SLICES.md#s-34.\n\n"
-            + HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction
-        #expect(started.brief == brief)
+        let brief = started.brief
+        #expect(brief.hasPrefix("Run /do-slice S-34 (An item dropped on an account starts there). The brief is SLICES.md#s-34.\n\n"))
+        #expect(brief.contains("- Checkout: \(folder.path)"))
+        #expect(brief.contains("- Source: SLICES.md#s-34 at \(started.worktree.baseCommit)"))
+        #expect(brief.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction))
+        #expect(try Data(contentsOf: started.briefFile) == Data(started.request.prompt.utf8))
         #expect(started.request.prompt == brief)
         #expect(started.briefFile.path == bench.runFolder.url.path + "/S-34/brief-1.md")
         #expect(try String(contentsOf: started.briefFile, encoding: .utf8) == brief)
@@ -219,6 +296,9 @@ private struct Bench {
             .dispatched)
         _ = await second.session.allEvents()
         #expect(second.briefFile.lastPathComponent == "brief-2.md")
+        let receipt = try #require(first.brief.components(separatedBy: "\n").first { $0.hasPrefix("- Receipt: ") })
+        #expect(!second.brief.contains(receipt))
+        #expect(try Data(contentsOf: first.briefFile) == Data(first.request.prompt.utf8))
         #expect(second.worktree.path == first.worktree.path, "the item keeps its worktree")
         #expect(try await bench.store.leaseCount(item: "S-34", repository: "example/alpha") == 2)
         #expect(try await bench.store.decisions().map(\.line)
@@ -280,9 +360,14 @@ private struct Bench {
         #expect(started.worktree == "worktrees/repository-S-14")
         #expect(started.branch == "croisquessein/S-14")
         #expect(started.briefFile == "run-20261210T120000Z/S-14/brief-1.md")
-        #expect(started.brief
-            == "Run /do-slice S-14 (The watcher snapshots every few minutes) in example/alpha. The brief is SLICES.md#s-14."
-            + "\n\n" + HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction)
+        let text = try #require(started.brief)
+        let base = try #require(started.baseCommit)
+        #expect(text.hasPrefix("Run /do-slice S-14 (The watcher snapshots every few minutes) in example/alpha. The brief is SLICES.md#s-14. Tier: tier 1."))
+        #expect(text.contains("- Branch: croisquessein/S-14 at \(base)"))
+        #expect(text.contains("- Source: SLICES.md#s-14 at \(base)"))
+        #expect(text.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction))
+        let file = runs.appendingPathComponent(try #require(started.briefFile))
+        #expect(try Data(contentsOf: file) == Data(text.utf8))
         #expect(started.prompt?.contains("/worktrees/repository-S-14\n") == true, "\(started.prompt ?? "")")
         #expect(started.prompt?.contains(started.brief ?? "-") == true)
         #expect(started.decision == "S-14 → Codex, chosen by hand")

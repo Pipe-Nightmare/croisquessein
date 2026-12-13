@@ -4,7 +4,7 @@
   "timeZone": "UTC",
   "paused": ["claude-code"],
   "prompts": {
-    "slice": "Run /do-slice {id} ({title}) in {repository}. The brief is {brief}."
+    "slice": "Run /do-slice {id} ({title}) in {repository}. The brief is {brief}. Tier: {tier}."
   },
   "steps": [
     { "drop": { "queue": "../queues/manual-drop.json", "item": "S-14", "account": "codex", "stream": "../streams/codex-resume.jsonl" } },
