@@ -36,6 +36,11 @@ public final class MainWindowModel {
         }
     }
 
+    var accountActions: ServiceAccountActions? {
+        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        return ServiceAccountActions(client: client) { [weak self] in await self?.reload() }
+    }
+
     var configActions: ServiceConfigActions? {
         guard hasSnapshot, unavailable == nil else { return nil }
         return ServiceConfigActions(client: client) { [weak self] in await self?.reload() }
@@ -127,6 +132,7 @@ public struct MainWindow: View {
             }
         }
         .environment(\.navigation, navigation)
+        .environment(\.accountActions, model?.accountActions)
         .environment(\.configActions, model?.configActions)
         .environment(\.dispatchActions, model?.workActions)
         .environment(\.boardActions, model?.workActions)

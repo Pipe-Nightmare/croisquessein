@@ -238,11 +238,15 @@ public final class MenuBarModel {
         return write(.setRemoteCISettings(settings)) {}
     }
 
-    /// Takes Settings → Account rules at once, then stores it (S-28).
+    /// Takes Settings → Account rules at once and sends only the accounts edited here.
     @discardableResult
     public func setAccountRules(_ rules: AccountRules) -> Task<Void, Never> {
+        let changed = Provider.allCases.filter { accountRules[$0] != rules[$0] }
         accountRules = rules
-        return write(.setAccountRules(rules)) {}
+        for provider in changed {
+            _ = write(.setAccountRule(provider, rule: rules[provider], limits: nil)) {}
+        }
+        return lastWrite ?? Task {}
     }
 
     /// Takes Settings → Runs' capture settings at once, then stores them (S-21).

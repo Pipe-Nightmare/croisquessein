@@ -28,6 +28,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     /// Read the service's state.
     case state
     case setPaused(Provider, paused: Bool)
+    /// An account's usage rule, and its session limits when saved from the card.
+    case setAccountRule(Provider, rule: AccountRule, limits: SessionLimits?)
+    /// Ask only this tool for its canary, subject to the same cooldown as Config.
+    case runCanary(Provider)
     case setCLISearchPath(CLISearchPath)
     case setConfigSettings(ConfigSettings)
     /// Render both tools' config from the stored source.

@@ -280,6 +280,30 @@ extension Store {
         return try JSONDecoder().decode(AccountRules.self, from: Data(text.utf8))
     }
 
+    /// Merge the account's rule and optional limits into the current settings in one write.
+    public func updateAccountRule(
+        _ rule: AccountRule, limits: SessionLimits?, for provider: Provider
+    ) throws -> (AccountRule, SessionLimits) {
+        let connection = try open()
+        try connection.execute("BEGIN IMMEDIATE")
+        do {
+            var rules = try accountRules()
+            var runaway = try runawaySettings()
+            let before = (rules[provider], runaway.limits(for: provider))
+            rules[provider] = rule
+            try setAccountRules(rules)
+            if let limits {
+                runaway.setLimits(limits, for: provider)
+                try setRunawaySettings(runaway)
+            }
+            try connection.execute("COMMIT")
+            return before
+        } catch {
+            try? connection.execute("ROLLBACK")
+            throw error
+        }
+    }
+
     public func setAccountRules(_ rules: AccountRules) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

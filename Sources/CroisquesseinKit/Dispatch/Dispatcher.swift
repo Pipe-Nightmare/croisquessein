@@ -67,6 +67,8 @@ public struct Dispatched: Sendable {
     public let briefFile: URL
     public let request: SessionRequest
     public let session: AgentSession
+    /// The limits and supervision rules in force when the CLI was launched.
+    let runawaySettings: RunawaySettings
     public let lease: ItemLease
     public let decision: Decision
     /// The departure from the order the work source logged (S-40), or nil when the item was the
@@ -262,6 +264,7 @@ public struct Dispatcher: Sendable {
             let briefFile = try runFolder.writeBrief(brief, item: item.id, number: number)
             let request = SessionRequest(
                 item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true))
+            let runawaySettings = try await store.runawaySettings()
             let session = try adapter.launch(request)
             let decision: Decision
             do {
@@ -282,7 +285,8 @@ public struct Dispatcher: Sendable {
             }
             return .started(Dispatched(
                 item: item, account: account, worktree: worktree, brief: brief, briefFile: briefFile, request: request,
-                session: session, lease: lease, decision: decision, departure: recordedDeparture))
+                session: session, runawaySettings: runawaySettings, lease: lease, decision: decision,
+                departure: recordedDeparture))
         } catch {
             _ = try? await store.releaseLease(item: item.id, repository: item.repository, at: clock.now)
             throw error

@@ -21,6 +21,7 @@ struct EngineAdapters: Sendable {
 
     static func load(
         _ settings: Settings, home: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
+        providers: [Provider] = Provider.allCases,
         variable: @Sendable (String) -> String? = { name in getenv(name).map { String(cString: $0) } }
     ) async -> EngineAdapters {
         let locator = CLILocator(runner: runner, clock: clock, home: home)
@@ -31,9 +32,8 @@ struct EngineAdapters: Sendable {
             ? nil : CommandVerificationAdapter(
                 template: template, runner: runner, clock: clock, home: home, environment: baseEnvironment)
         var result = EngineAdapters()
-        for entry in await locator.locateAll(in: settings.searchPath) {
-            let provider = entry.provider
-            switch entry.status {
+        for provider in providers {
+            switch await locator.locate(provider, in: settings.searchPath) {
             case .found(let path, _):
                 let policy = EnvironmentPolicy(provider: provider, settings: settings.environment, home: home.path)
                 var environment = baseEnvironment
