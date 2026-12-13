@@ -38,6 +38,7 @@ public struct ClaudeAdapter: AgentAdapter {
 
     /// The `claude` executable, as `CLILocator` found it.
     public let executable: URL
+    public let cliVersion: String?
     public let runner: any ProcessRunner
     public let clock: any CroisquesseinClock
     /// The child's whole environment. It needs a `PATH` (the CLI is a `#!/usr/bin/env` script) and
@@ -60,9 +61,10 @@ public struct ClaudeAdapter: AgentAdapter {
         executable: URL, runner: any ProcessRunner, clock: any CroisquesseinClock,
         environment: [String: String], timeZone: TimeZone = .current, usage: ClaudeUsageSource? = nil,
         grace: Duration = StopSettings().grace, verification: (any VerificationAdapter)? = nil,
-        policy: EnvironmentPolicy = EnvironmentPolicy(provider: .claudeCode)
+        cliVersion: String? = nil, policy: EnvironmentPolicy = EnvironmentPolicy(provider: .claudeCode)
     ) {
         self.executable = executable
+        self.cliVersion = cliVersion
         self.runner = runner
         self.clock = clock
         self.environment = environment
@@ -83,6 +85,7 @@ public struct ClaudeAdapter: AgentAdapter {
     /// prompt straight after one would be read as a directory.
     public func arguments(for request: SessionRequest) -> [String] {
         policy.directoryArguments() + request.handoffDirectoryArguments
+            + (request.worker?.arguments ?? [])
             + ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
     }
 

@@ -34,7 +34,7 @@ struct EngineAdapters: Sendable {
         var result = EngineAdapters()
         for provider in providers {
             switch await locator.locate(provider, in: settings.searchPath) {
-            case .found(let path, _):
+            case .found(let path, let version):
                 let policy = EnvironmentPolicy(provider: provider, settings: settings.environment, home: home.path)
                 var environment = baseEnvironment
                 for name in policy.variables where environment[name] == nil {
@@ -45,11 +45,11 @@ struct EngineAdapters: Sendable {
                 case .claudeCode:
                     result.adapters[provider] = ClaudeAdapter(
                         executable: executable, runner: runner, clock: clock, environment: environment,
-                        grace: settings.stop.grace, verification: verification, policy: policy)
+                        grace: settings.stop.grace, verification: verification, cliVersion: version, policy: policy)
                 case .codex:
                     result.adapters[provider] = CodexAdapter(
                         executable: executable, runner: runner, clock: clock, environment: environment,
-                        grace: settings.stop.grace, verification: verification, policy: policy)
+                        grace: settings.stop.grace, verification: verification, cliVersion: version, policy: policy)
                 }
             case .notFound:
                 result.unavailable[provider] = "\(provider.executableName) was not found on the CLI search path"

@@ -14,6 +14,7 @@ struct AttemptIdentity: Codable, Equatable, Sendable {
     let skill: String?
     let sourceRevision: String?
     let config: SourceCommit?
+    var worker: WorkerLaunch?
 }
 
 /// A worker claim is not proof of a landing. Only Outcomes can confirm one.
@@ -33,6 +34,7 @@ struct AttemptReceipt: Codable, Equatable, Sendable {
     var attemptUsage: AttemptUsage?
     let missing: [String]
     let next: String
+    var lockedDefault: Bool?
 
     /// Allowlist only. Never interpolate the worker's message, identifiers, paths or error text.
     var summary: String {
@@ -99,6 +101,15 @@ extension Store {
         return identity
     }
 
+    /// The committed attempt itself is the lock. It is written in the same
+    /// transaction as session capture, before the lease can be released.
+    func lockedDefault(repository: String, item: String) throws -> Bool {
+        try !open().query("""
+            SELECT 1 FROM attempts WHERE repository = ? AND item = ?
+            AND json_extract(record, '$.lockedDefault') = 1 LIMIT 1
+            """, [.text(repository), .text(item)]).isEmpty
+    }
+
     func attempts() throws -> [AttemptReceipt] {
         try open().query("SELECT record FROM attempts ORDER BY session_id").map { row in
             guard case .text(let text) = row[0] else { throw CocoaError(.coderReadCorrupt) }
@@ -150,6 +161,12 @@ extension Store {
         // The outcome handler still reports malformed settings. Capture must survive that error.
         let outcome = record.exit == .completed ? (try? outcomeSettings())?.read(record.receipt).outcome : nil
         var missing = ["requestedModel", "selectedModel", "observedModel", "requestedEffort", "selectedEffort"]
+        if let worker = identity.worker {
+            if worker.requestedModel != nil { missing.removeAll { $0 == "requestedModel" } }
+            if worker.requestedEffort != nil { missing.removeAll { $0 == "requestedEffort" } }
+            if worker.inputs.choice.model != nil { missing.removeAll { $0 == "selectedModel" } }
+            if worker.inputs.choice.effort != nil { missing.removeAll { $0 == "selectedEffort" } }
+        }
         if identity.repository == nil { missing.append("repository") }
         if identity.skill == nil { missing.append("skill") }
         if identity.sourceRevision == nil { missing.append("sourceRevision") }
@@ -165,13 +182,21 @@ extension Store {
             if !usage.complete { missing.append("completeUsage") }
         }
         let evidence = URL(fileURLWithPath: folder).lastPathComponent
-        let receipt = AttemptReceipt(
+        var receipt = AttemptReceipt(
             identity: identity, provider: record.account, session: record.session,
             startedAt: record.startedAt, endedAt: record.endedAt, baseCommit: record.baseCommit,
             snapshot: record.snapshot, exit: record.exit.name, reportedOutcome: outcome,
             evidence: "\(record.item)/\(evidence)/\(RunFolder.sessionFile)",
             usage: observedUsage ? record.tokens : nil, usageSource: observedUsage ? "session events" : nil,
             attemptUsage: record.attemptUsage, missing: missing, next: outcome == nil ? "inspect incomplete session" : "check reported outcome")
+        if let worker = identity.worker {
+            let failure: Bool = switch record.exit {
+            case .failed, .crashed: true
+            case .completed: outcome == .failed || outcome == .blocked || outcome == .escalated
+            case .limitReached, .killed: false
+            }
+            receipt.lockedDefault = worker.lockedDefault || failure
+        }
         try recordSession(record, sizingItem: sizingItem, leaseUpdate: leaseUpdate, attempt: receipt)
         try publishAttempts()
     }

@@ -6,6 +6,25 @@
     "slice": "Run /do-slice {id} ({title}, {tier})."
   },
   "accountTiers": { "codex": [1] },
+  "workerSettings": {
+    "accounts": {
+      "codex": {
+        "policy": {
+          "revision": 2, "capable": "fixture-large", "fast": "fixture-small",
+          "effort": "high", "fastEffort": "low", "excluded": [],
+          "allowance": { "model": "fixture-small", "factor": 3, "start": "2026-12-10T00:00:00Z", "end": "2026-12-11T00:00:00Z" }
+        },
+        "preview": {}
+      },
+      "claude-code": {
+        "policy": {
+          "revision": 3, "capable": "claude-fixture-1", "fast": "claude-fixture-small",
+          "effort": "high", "fastEffort": "low", "excluded": []
+        },
+        "preview": {}
+      }
+    }
+  },
   "steps": [
     {
       "unattended": {

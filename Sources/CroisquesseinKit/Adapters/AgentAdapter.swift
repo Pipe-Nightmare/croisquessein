@@ -13,6 +13,7 @@ public struct SessionRequest: Equatable, Sendable {
     public var worktree: URL
     /// A hand-off bundle to resume from (S-22 writes them). Nil for a fresh start.
     public var handoff: URL?
+    var worker: WorkerLaunch?
 
     public init(item: String, prompt: String, worktree: URL, handoff: URL? = nil) {
         self.item = item
@@ -178,6 +179,7 @@ public struct LimitPatterns: Equatable, Sendable {
 /// `canary(in:)` starts the canary question, and `Canary` (`Config/Canary.swift`, S-13) reads and
 /// judges its answer.
 public protocol AgentAdapter: Sendable {
+    var cliVersion: String? { get }
     var provider: Provider { get }
     /// What means "out of quota" for this CLI.
     var limitPatterns: LimitPatterns { get }
@@ -201,6 +203,10 @@ public protocol AgentAdapter: Sendable {
     /// The account's best usage snapshot, from its usage source (S-26, `Ledger/`), or nil when the
     /// adapter was given none or it holds no figure yet.
     func readUsage() async -> UsageSnapshot?
+}
+
+extension AgentAdapter {
+    public var cliVersion: String? { nil }
 }
 
 /// How every adapter's `classifyExit` reads a session's events, so both CLIs classify alike.
@@ -271,5 +277,76 @@ public enum SessionClassifier {
             }
         }
         return false
+    }
+}
+
+/// Only routing options are retained. Never save the prompt or environment in an attempt.
+struct WorkerLaunch: Codable, Equatable, Sendable {
+    let inputs: WorkerInputs
+    let cliVersion: String?
+    let lockedDefault: Bool
+    let requestedModel: String?
+    let requestedEffort: String?
+    let arguments: [String]
+
+    init(provider: Provider, version: String?, policy: WorkerPolicy, item: QueueItem?,
+         locked: Bool, fresh: Bool, at date: Date) {
+        cliVersion = version
+        lockedDefault = locked
+        let fast = item?.workerTier == .fast
+        let name = fast ? policy.fast : policy.capable
+        let effort = fast ? policy.fastEffort : policy.effort
+        requestedModel = name.isEmpty ? nil : name
+        requestedEffort = effort.isEmpty ? nil : effort
+
+        // Option contracts checked with claude --help and codex exec --help.
+        // CLI support is not model execution evidence. Without a measured price
+        // advantage both names cost one ordinary unit before a dated allowance.
+        let efforts: [String]
+        switch (provider, version) {
+        case (.claudeCode, "2.1.334"): efforts = ["low", "medium", "high", "xhigh", "max"]
+        case (.codex, "0.173.0"): efforts = ["low", "medium", "high", "xhigh"]
+        default: efforts = []
+        }
+        var capabilities: [String: WorkerPolicy.Capability] = [:]
+        for model in [policy.capable, policy.fast] where !efforts.isEmpty {
+            guard model.range(of: #"^[a-zA-Z0-9][a-zA-Z0-9._:/+\-]*\z"#, options: .regularExpression) != nil else { continue }
+            capabilities[model] = .init(efforts: efforts, units: 1)
+        }
+        let request = WorkerPolicy.Request(
+            tier: fast ? .fast : .default,
+            boundedMechanical: fresh && !locked && item?.mechanicalScope == true,
+            capabilities: capabilities)
+        inputs = WorkerInputs(policy: policy, request: request, at: date)
+        var options: [String] = []
+        if let model = inputs.choice.model {
+            options = ["--model", model]
+            if let effort = inputs.choice.effort {
+                switch provider {
+                case .claudeCode: options += ["--effort", effort]
+                case .codex: options += ["-c", "model_reasoning_effort=\"\(effort)\""]
+                }
+            }
+        }
+        arguments = options
+    }
+
+    var reason: String {
+        "worker policy \(inputs.policy.revision), CLI \(cliVersion ?? "unknown"), "
+            + (lockedDefault ? "locked_default, " : "") + inputs.choice.summary
+    }
+}
+
+private extension QueueItem {
+    /// A low hint alone cannot authorize a launch. Restrict the first fast
+    /// route to one concrete documentation file and ordinary, small work.
+    var mechanicalScope: Bool {
+        guard suggestedWorkerTier == .fast, tierSource == .explicit, complexityHint == .low,
+              tier == .tier(1), size == .small, placement == nil,
+              itemClass == .slice || itemClass == .chore,
+              waitsOnItems.isEmpty, waitsOnDecisions.isEmpty,
+              ownedPaths.count == 1, let path = ownedPaths.first else { return false }
+        return path == "README.md" || path.range(
+            of: #"^docs/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.md\z"#, options: .regularExpression) != nil
     }
 }

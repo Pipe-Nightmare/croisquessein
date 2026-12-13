@@ -374,6 +374,7 @@ public struct Scenario: Codable, Equatable, Sendable {
     public var accountOrder: AccountOrder?
     /// Each account's allowed tiers for `dispatch` and `unattended` steps (S-48). Absent: every tier.
     public var accountTiers: AccountTiers?
+    public var workerSettings: WorkerSettings?
     /// Runaway detection for `supervise` steps (S-23). Absent: SPEC.md's thresholds, no lease command.
     public var runaway: RunawayScenario?
     public var steps: [Step]
@@ -1095,6 +1096,9 @@ public struct ScenarioRunner: Sendable {
                 await source.update(WorkSourceSettings(
                     queueCommand: command("queue", fixture: run.queue),
                     decisionsCommand: run.decisions.map { command("decisions", fixture: $0) } ?? ""))
+                if let settings = scenario.workerSettings {
+                    try await repository.manager.store.setWorkerSettings(settings)
+                }
                 var adapters: [any AgentAdapter] = []
                 for (name, stream) in run.streams.sorted(by: { $0.key < $1.key }) {
                     guard let provider = Provider(rawValue: name) else { continue }

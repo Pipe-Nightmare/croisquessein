@@ -70,10 +70,10 @@ private struct Bench {
             adapters: [
                 ClaudeAdapter(
                     executable: fixtureBin.appendingPathComponent("claude"), runner: SystemProcessRunner(), clock: clock,
-                    environment: environment(claude), policy: .fixture(.claudeCode)),
+                    environment: environment(claude), cliVersion: "2.1.334", policy: .fixture(.claudeCode)),
                 CodexAdapter(
                     executable: fixtureBin.appendingPathComponent("codex"), runner: SystemProcessRunner(), clock: clock,
-                    environment: environment(codex), policy: .fixture(.codex)),
+                    environment: environment(codex), cliVersion: "0.173.0", policy: .fixture(.codex)),
             ],
             checkout: { _ in clone }, runFolder: runFolder, clock: clock, allowsTier: Tiers.rule(tiers))
     }
@@ -99,6 +99,101 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
 /// One test at a time: each runs fake CLIs and git, and the suite beside time-limited ones (`ConfigPipelineTests`)
 /// must not crowd them on CI's runner.
 @Suite(.serialized) struct TierTests {
+    private func configure(_ bench: Bench) async throws -> QueueItem {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let scenario = try decoder.decode(Scenario.self, from: Data(contentsOf: Repository.fixture("scenarios/tier-escalation.json")))
+        try await bench.store.setWorkerSettings(try #require(scenario.workerSettings))
+        return try await refresh(bench)
+    }
+
+    private func refresh(_ bench: Bench) async throws -> QueueItem {
+        let dispatcher = try await bench.dispatcher(queue: Repository.fixture("queues/tier-escalation.json"))
+        return try #require(await dispatcher.workSource?.refresh().items.first)
+    }
+
+    @Test func failureSurvivesAQueueRefreshAndStoreRestartButNotAcrossRepositories() async throws {
+        let bench = try await Bench.make()
+        let item = try await configure(bench)
+        let dispatcher = try await bench.dispatcher(codex: "codex-failed.jsonl")
+        let start = try #require(try await dispatcher.dispatch(item: item, account: .codex, reason: .byHand).dispatched)
+        #expect(start.request.worker?.inputs.choice.model == "fixture-small")
+        let worker = ItemWorker(dispatcher: dispatcher, git: bench.repo.git, home: bench.home)
+        _ = try await worker.work(start, startedAt: noon, queue: [item])
+        let receipt = try #require(try await bench.store.attempts().first)
+        #expect(receipt.lockedDefault == true)
+        #expect(receipt.missing.contains("observedModel"))
+        #expect(!receipt.missing.contains("selectedModel"))
+        #expect(try await bench.store.tierFailures(item: item.id, repository: item.repository).isEmpty)
+        await bench.store.close()
+        let reopened = try Store(folder: bench.repo.folder.appendingPathComponent("store", isDirectory: true))
+        let next = Bench(repo: bench.repo, clock: bench.clock, store: reopened, runFolder: bench.runFolder)
+        let refreshed = try await refresh(next)
+        let manual = try await next.dispatcher()
+        let retry = try #require(try await manual.dispatch(item: refreshed, account: .codex, reason: .byHand).dispatched)
+        _ = await retry.session.allEvents()
+        #expect(retry.request.worker?.requestedModel == "fixture-small")
+        #expect(retry.request.worker?.inputs.choice.model == "fixture-large")
+        #expect(retry.decision.reason.contains("locked_default"))
+        try await manual.release(item)
+        var other = refreshed
+        other.repository = "example/other"
+        let independent = try #require(try await manual.dispatch(item: other, account: .codex, reason: .byHand).dispatched)
+        _ = await independent.session.allEvents()
+        #expect(independent.request.worker?.inputs.choice.model == "fixture-small")
+    }
+
+    @Test func rejectionForcesCapableDespiteFreshCheapAdvice() async throws {
+        let bench = try await Bench.make()
+        let item = try await configure(bench)
+        let repair = RepairItem(id: "repair-1", item: item.id, branch: WorktreeManager.branch(for: item.id),
+                                blocker: "conflict", log: "check", createdAt: noon)
+        try await bench.store.recordOutcomes([OutcomeAction(
+            item: item.id, outcome: .queued, step: .repair, reason: "rejected", repair: repair,
+            repository: item.repository, at: noon)])
+        let retry = try #require(try await bench.dispatcher().dispatch(item: item).dispatched)
+        _ = await retry.session.allEvents()
+        #expect(retry.request.worker?.inputs.choice.model == "fixture-large")
+        #expect(retry.request.worker?.lockedDefault == true)
+    }
+
+    @Test func limitAndLiveWaitDoNotEscalateAndHandoffUsesReceivingPolicy() async throws {
+        let bench = try await Bench.make()
+        let item = try await configure(bench)
+        let dispatcher = try await bench.dispatcher(codex: "codex-limit.jsonl")
+        let start = try #require(try await dispatcher.dispatch(item: item).dispatched)
+        #expect(try await dispatcher.dispatch(item: item).refusals == [.leaseHeld(start.lease)])
+        var dependent = row()
+        dependent.waitsOnItems = [item.id]
+        let worker = ItemWorker(dispatcher: dispatcher, git: bench.repo.git, home: bench.home)
+        _ = try await worker.work(start, startedAt: noon, queue: [item, dependent])
+        let attempts = try await bench.store.attempts()
+        #expect(attempts.map(\.lockedDefault) == [false, false])
+        #expect(attempts.map { $0.identity.worker?.inputs.choice.model } == ["fixture-small", "claude-fixture-1"])
+        #expect(attempts.last?.identity.stage == "handoff")
+        #expect(try await bench.store.tierFailures(item: item.id, repository: item.repository).isEmpty)
+    }
+
+    @Test func riskOrConflictingAdviceRulesOutFast() async throws {
+        let bench = try await Bench.make()
+        var item = try await configure(bench)
+        let policy = try await bench.store.workerSettings()[.codex].policy
+        func selected(_ row: QueueItem) -> String? {
+            WorkerLaunch(provider: .codex, version: "0.173.0", policy: policy,
+                         item: row, locked: false, fresh: true, at: noon).inputs.choice.model
+        }
+        #expect(selected(item) == "fixture-small")
+        item.itemClass = .urgentDefect
+        #expect(selected(item) == "fixture-large")
+        item.itemClass = .slice
+        item.ownedPaths = ["Sources/**"]
+        #expect(selected(item) == "fixture-large")
+        item.ownedPaths = ["README.md"]
+        let text = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
+        let conflict = try JSONDecoder().decode(QueueItem.self, from: Data(text.replacingOccurrences(of: "low", with: "standard").utf8))
+        #expect(selected(conflict) == "fixture-large")
+    }
+
     @Test func anUntieredItemIsTreatedAsTierTwoEverywhereATierIsRead() async throws {
         let untiered = row(tier: .untiered)
         #expect(Tiers.tier(untiered) == 2)
@@ -261,6 +356,9 @@ private func queueRow(_ id: String, tier: Int?) -> [String: Any] {
         #expect(run.items.map(\.accounts) == [[.codex], [.codex], [.claudeCode]])
         let decisions = try #require(export.decisions?.filter { $0.kind != .outcome && $0.kind != .stop })
         #expect(decisions.map(\.kind) == [.dispatch, .dispatch, .tierChange, .dispatch])
+        #expect(decisions.compactMap { $0.inputs?.worker?.choice.model } ==
+            ["fixture-small", "fixture-large", "claude-fixture-1"])
+        #expect(decisions[1].reason.contains("locked_default"))
         #expect(decisions[2].reason == "escalated from tier 1 to tier 2 after two failures at tier 1: failure 1 at "
             + "tier 1: the tests still fail; failure 2 at tier 1: the tests still fail")
         #expect(decisions[3].reason.hasPrefix("tier 2, cheapest eligible in the cost order; Codex passed over: tier 2 not allowed"))
