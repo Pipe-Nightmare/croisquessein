@@ -46,13 +46,14 @@ Version 1 drives Claude Code and Codex through their own CLIs.
 
 ### Development preview
 
-Over half of version 1 is built and tested against fake CLIs and fixture queues: the app and its
-background service, the Claude Code and Codex adapters with their clean stop, config rendering with
-canaries, a worktree and snapshots per item, the usage rules (cooldowns, reserve, weekly pacing,
-capacity estimates and resets), dispatch by hand and by Croisquessein's own choice, the decision
-log, live sessions, hand-offs, runaway stops, outcomes confirmed on the remote, and an unattended
-run to a bound. It has not yet dispatched real work. The picture above is the board as the capture
-tool draws it from an invented queue (`Tests/Fixtures/state/readme-board.json`).
+The background agent can dispatch work and finish a queue after the window closes. In the
+[end-to-end test](Tests/CroisquesseinKitTests/EndToEndTests.swift), it sends three items to
+fixture versions of Codex and Claude Code. When Codex hits a limit, Claude Code takes over the
+first item. The agent checks all three landings against a local Git remote, removes the worktrees
+and keeps the reasons for each decision.
+
+An overnight run with real accounts remains unverified. The board above shows an invented queue
+(`Tests/Fixtures/state/readme-board.json`).
 
 ### Contributing
 

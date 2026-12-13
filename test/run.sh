@@ -53,7 +53,9 @@ swift_test=(swift test)
 if swift test --help 2>/dev/null | grep -q swiftbuild; then
   swift_test+=(--build-system swiftbuild)
 fi
-heavy_step "${swift_test[@]}"
+# Swift Testing otherwise starts hundreds of cases together. Bound the simultaneous
+# Git and CLI fixtures so they can finish within their individual time limits.
+SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 heavy_step "${swift_test[@]}"
 
 echo "== app build"
 heavy_step xcodebuild -quiet \

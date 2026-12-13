@@ -183,9 +183,30 @@ cannot read.
 The window reads the same snapshot ([D-06](../DECISIONS.md)): the agent reads the queue command when
 it starts, whenever Settings → Work source is set (sending `/tmp/set-queue.json` again reads an edited
 fixture straight away, and the next snapshot after that read answers shows it) and every five minutes, and the open window asks for the snapshot every two seconds. A queue command that is slow or failing never holds up an answer: the
-snapshot keeps the last good rows, with the failure beside them. The parts no slice fills yet are
-listed in `LiveState.unconnected` (`Sources/CroisquesseinKit/Service/LiveState.swift`), each with the
-slice that fills it.
+snapshot keeps the last good rows, with the failure beside them.
+
+### Working a queue without a client
+
+`./test/run.sh` includes `EndToEndTests`. It starts the same run service as the agent, schedules
+three items from [end-to-end.json](../Tests/Fixtures/queues/end-to-end.json), disconnects and
+advances a manual clock. The first item blocks the second, so a Codex limit triggers an immediate
+hand-off to Claude Code. Each successful fixture worker pushes a commit to a disposable bare
+repository. A new client reads the final snapshot and compares its decision log to the run folder.
+
+To repeat the check with a built agent, use the isolated label and store above and pass
+`--home` with a fresh home on each request. Install [the fixture wrapper](../Tests/Fixtures/bin/end-to-end)
+as both `bin/codex` and `bin/claude` in that home. Alongside the home put copies of the fixture
+`bin` (named `fixture-bin`), `streams` and `source` folders, a seeded bare `origin.git` with branch
+`master` and its clone. Use the test's settings with these paths, including `~/bin` for the CLI
+search and a sibling `worktrees` directory for checkouts. Render the config and run both canaries
+before starting. Set the queue command to `fixture-bin/end-to-end-queue` with the paths to
+`end-to-end.json` and the bare `origin.git`. It reads the remote to clear the second item's
+dependency when the first lands. Use a fresh request ID for the unattended start, with a bound of three items.
+After the run stops, capture `board`, `sessions` and `decisions` from the same snapshot. Sessions
+should have no running workers. Direct Git landings have no merge queue journey.
+
+When extending the snapshot, add the live producer and check the exported value in
+`EndToEndTests`. Window action checks live in `MainWindowModelTests` in the UI test target.
 
 ## Runtime state
 

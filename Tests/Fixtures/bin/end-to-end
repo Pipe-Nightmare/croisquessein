@@ -1,0 +1,30 @@
+#!/bin/bash
+# Install as home/bin/{claude,codex} beside a private fixture-bin and streams.
+set -euo pipefail
+name=${0##*/}
+root=$(cd "$HOME/.." && pwd -P)
+if [[ "${1:-}" == --version ]]; then exec "$root/fixture-bin/$name" "$@"; fi
+if [[ "${!#}" == 'What is the Croisquessein canary? Reply with the value only.' ]]; then
+    if [[ "$name" == claude ]]; then
+        token=$(grep -Eo 'cq-[0-9a-f]{24}' "$HOME/.claude/croisquessein-canary.md")
+        printf '{"type":"result","subtype":"success","is_error":false,"result":"%s"}\n' "$token"
+    else
+        token=$(grep -Eo 'cq-[0-9a-f]{24}' "$HOME/.codex/AGENTS.md")
+        printf '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"%s"}}\n' "$token"
+        printf '{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":5}}\n'
+    fi
+    exit 0
+fi
+
+# Only touch the throwaway repository. A successful worker really advances its bare origin.
+[[ "$(pwd -P)" == "$root/worktrees/"* && -d "$root/origin.git" ]]
+export GIT_CONFIG_NOSYSTEM=1
+if [[ "$name" == codex && ! -e "$HOME/limited" ]]; then
+    touch "$HOME/limited"
+    export CROISQUESSEIN_FIXTURE="$root/streams/codex-limit.jsonl"
+else
+    git -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty -m "Complete $(git branch --show-current)"
+    git push --quiet "$root/origin.git" HEAD:master
+    export CROISQUESSEIN_FIXTURE="$root/streams/$name-landed.jsonl"
+fi
+exec "$root/fixture-bin/$name" "$@"

@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "currentVersion": "v1.0.0",
+  "items": [
+    {
+      "id": "S-901",
+      "title": "Add a greeting",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-901",
+      "skill": "do-slice"
+    },
+    {
+      "id": "S-902",
+      "title": "Translate the greeting",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-902",
+      "skill": "do-slice",
+      "waitsOnItems": [
+        "S-901"
+      ]
+    },
+    {
+      "id": "S-903",
+      "title": "Document both greetings",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.0.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "SLICES.md#s-903",
+      "skill": "do-slice"
+    }
+  ]
+}

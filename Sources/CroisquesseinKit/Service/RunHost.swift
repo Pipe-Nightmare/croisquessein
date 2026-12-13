@@ -150,6 +150,12 @@ actor RunHost {
         return await task.value
     }
 
+    /// Await a scheduled start and its execution without requesting a stop.
+    func waitForRun() async {
+        await resetAlarm?.value
+        await active?.value
+    }
+
     /// Stop the work before the service closes the shared store. Leave a future schedule durable.
     func finish() async {
         closing = true
