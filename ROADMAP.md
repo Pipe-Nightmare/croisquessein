@@ -70,14 +70,19 @@ connection, visible state and controls.
 
 ## v1.3.0 — Worker tiers and two-stage dispatch
 
-Surface the `fast` / `default` worker tiers, per-item complexity hints, two-stage coding-to-finisher handoffs, and measured tier savings in Croisquessein's Board, Sessions, and Metrics views.
+[Worker routing and evidence](SPEC.md#worker-routing-and-evidence) defines the planned contract.
+[Lane order](LANES.md#worker-tiers-and-two-stage-dispatch) separates independent work from shared changes.
 
 | Feature | Notes | Progress |
 | --- | --- | --- |
-| Complexity hints and tier badges on the Board | F-28; Read the queue's resolved worker tier (`fast`, `default`, or `-`) and per-item complexity hints from slice and issue adapters; show a vivid tier pill and its source (explicit tag vs class default) on every Board card and Session row, with a tier filter on the Board. | F-28: not sliced; acceptance: not-required. |
-| Two-stage progress and escalation state | F-29; Show `Stage: implement` (`default`) → `ready-to-land` → `Stage: finish` (`fast`) as one unified item journey on the Board card and Sessions view, and badge automatic `fast` → `default` repair escalations with the failing check and log link. | F-29: not sliced; acceptance: not-required. |
-| Pre-scout packets and tier overrides | F-30; Surface `fast` pre-scout context packets (`<ID>-context.md`) in the item inspector, and let the user override an item's starting tier or two-stage split from the Board or manual dispatch, logged in the decision log. | F-30: not sliced; acceptance: not-required. |
-| Tier savings and escalation metrics | F-31; Extend the Metrics view (7-day and 30-day) with `fast` vs `default` share, cost per landed item by tier, `fast` first-pass vs escalation/repair rate, and two-stage finisher pass rate so tier routing is judged on measured outcomes. | F-31: not sliced; acceptance: not-required. |
+| Complexity hints and tier badges on the Board | F-28; Read optional queue advice separately from numeric eligibility. Show hint, source and effective tier on Board and Sessions with a Board filter. | F-28: 0/2 slices; open: S-106, S-112; acceptance: not-required |
+| Two-stage progress and escalation state | F-29; Track implement → ready-for-verification → finish for eligible heavy direct pushes. Follow existing tickets, surface failures and link repair evidence. | F-29: 0/3 slices; open: S-113, S-114, S-119; acceptance: not-required |
+| Pre-scout packets and tier overrides | F-30; Inspect narrow read-only evidence packets. Request a starting tier or split from Board or manual dispatch with a logged safety check. | F-30: 0/2 slices; open: S-117, S-118; acceptance: not-required |
+| Tier savings and escalation metrics | F-31; Compare 7-day and 30-day first-pass, repair and finisher rates, launch share and complete costs by skill and model with coverage visible. | F-31: 0/3 slices; open: S-120, S-121, S-122; acceptance: not-required |
+| Prepared worker startup | F-32; Give a worker one filed template with verified source, checkout, ownership and checks. Prove the full journey with fixture tools. | F-32: 0/2 slices; open: S-107, S-123; acceptance: not-required |
+| Model and effort policy | F-33; Apply configurable models, effort, expiring allowances and capability fallback. Keep repairs on default through completion. | F-33: 0/2 slices; open: S-108, S-111; acceptance: not-required |
+| Automatic attempt receipts | F-34; Capture incomplete and completed sessions automatically. Separate parent usage from worker totals and preserve observed identity. | F-34: 0/2 slices; open: S-109, S-110; acceptance: not-required |
+| Checkpoint continuation and failed approaches | F-35; Resume the unfinished stage with the same evidence and stop identical failed approaches. | F-35: 0/2 slices; open: S-115, S-116; acceptance: not-required |
 
 ## Deliberately not doing
 

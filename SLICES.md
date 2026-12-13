@@ -151,6 +151,26 @@ leaves the earlier milestones in place.
 
 <!-- tracker-records: docs/slices/v1.2.0/S-*.md bodies -->
 
+## v1.3.0 — Worker tiers and two-stage dispatch
+
+[Slice records](docs/slices/v1.3.0/) · [Lane order](LANES.md#worker-tiers-and-two-stage-dispatch)
+· [Contract](SPEC.md#worker-routing-and-evidence). This cut leaves the current milestone unchanged.
+
+Paths in these briefs are relative to `Sources/CroisquesseinKit/` unless rooted at the repository.
+`UI/` means `Sources/CroisquesseinUI/`. Test filenames use `Tests/CroisquesseinKitTests/`
+or, with `UI/`, `Tests/CroisquesseinUITests/`. Each named new scenario includes its JSON
+under `Tests/Fixtures/scenarios/` and its ScenarioRunner registration where needed.
+Use Swift Testing, ManualClock, TempRepo and fixture CLIs only. Follow the
+[service walkthrough](docs/DEVELOPMENT.md#talking-to-a-built-apps-agent) with a disposable
+store and local remotes. Use the dev tool and capture pairs above. Every changed view
+includes both appearances, en/es/de/fr/ja and applicable plural tests in the pull request.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+<!-- tracker-records: docs/slices/v1.3.0/S-*.md rows -->
+
+<!-- tracker-records: docs/slices/v1.3.0/S-*.md bodies -->
+
 ## Parked
 
 Slices deliberately not being built. Invisible to `/do-slice` and `/work-slices`.

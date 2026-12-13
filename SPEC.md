@@ -254,6 +254,82 @@ stops at `built` until a Claude or Codex worker checks it or the maintainer acce
 **Sizing:** each item carries a size estimate, refined from past items; it goes only to an
 account whose remaining budget fits.
 
+### Worker routing and evidence
+
+The following is planned for v1.3.0. Account eligibility, numeric tier (1–3), size,
+capacity and the existing two-failure rule still apply. Worker cost is a separate decision.
+
+**Input and startup.** The configured queue command returns the existing
+[format 1 envelope](docs/ADAPTERS.md#work-source). A producer such as the reference setup's
+`project-queue.sh <repo-key> --json` can add optional item fields `workerTier` (fast or default),
+`tierSource` (explicit or class default, with unrecognized values treated as unknown),
+`complexityHint` (low or standard) and `sourceRevision` (the full source commit).
+Absent or `-` advice gives no fast authorization. Keep `tier` numeric. Never parse
+tracker markup, shell fragments or extra table columns here. Legacy input still dispatches.
+Refresh the row against the configured checkout before spending an attempt. If an explicit
+revision changed, refresh the queue and compare ownership, dependencies and eligibility again.
+
+Use the class template once. Include the single skill and source location, exact repository,
+base, branch, checkout, allowed paths and other live owners, applicable instructions, checks
+and landing procedure, remaining bounds, prior traps, evidence location and unique receipt path.
+Never put machine paths into public fixtures. An optional read-only scout may answer a narrow
+unresolved question with revision-bound quotations. Prefer deterministic retrieval when possible.
+No scout for routine startup, an already answered question or an unsupported read-only mode.
+
+**Model and effort.** Respect user selections, account constraints, safety and existing gates
+at every start. Use a configured capable default whenever scope is unclear, hints disagree,
+risk is high (urgent failures, concurrency, shared infrastructure, signing, cross-repository
+changes, destructive work or judgment), or cheap operation cannot be demonstrated safe.
+Only bounded mechanical work with positive scope evidence qualifies for fast. Per-provider
+policy maps tier and task to allowed CLI models and supported effort, with explicit exclusions,
+capability fallback and optional dated allowance factors. Use ordinary units outside the window.
+Prefer the configured default when a lower tier offers no proven benefit. Never substitute an
+unapproved model. Record the policy revision and reason for every override, refusal and fallback.
+
+A real cheap failure, conflict, unexpected blocker or discovered complexity sets
+`locked_default` on the repository and item before retry. All repairs, including rejected
+deliveries, use default through confirmed completion, even after re-selection or restart.
+Manual overrides may narrow or disable a split but cannot clear this lock. Observe pending
+tickets without retrying. Missing proof is inconclusive. Carry failed approaches and their
+evidence forward. On a second unchanged failure require a changed approach or park visibly.
+
+**Planned stages.** Single-worker delivery is normal. Only an explicitly configured heavy,
+predictable direct push with distinct suitable models can split. The repository skill owns
+scoped verification, demonstration, coverage, reconciliation, commit and refreshed base.
+If any judgment is left, including whether a tracker may close, stay with that worker.
+A complete clean candidate may return `ready-for-verification` as a pending stage result.
+Pass the same reservation and a short verified list of outstanding mechanical commands to
+a fresh fast finisher. Recheck the checkout, branch, commit, tree, upstream, scope, proofs,
+authorization and lock before starting and again before delivery. Never edit, resolve
+conflicts, bypass hooks or run a second gate. A direct delivery requires fresh remote proof
+of that exact commit with zero ahead. Follow pull requests and merge queues as before.
+Only [Lockkeeper v2](#merge-queue-landings) supplies queue state. Optional separate evidence
+can enrich diagnostics but never change the outcome. Signalbox is unnecessary.
+
+Key gate evidence by repository, candidate tree, required command and plan, destination,
+toolchain and relevant configuration. Preserve the original ticket and log, exit, stages
+and required test counts. Missing or stale proof cannot pass. A current complete pass may
+be reused only as the repository permits. Unknown operation state blocks another launch.
+
+**Accounting.** The service owns an append-only attempt history by repository, item lifecycle,
+run, stage, attempt and execution. Preserve original worker text and link immutable stage
+receipts. Capture skill, source and config revisions, requested and selected model and effort,
+observed identity where reported, exit and outcome, evidence links, remaining action and
+raw usage with source and completeness. Record input, cache reads and writes, output, reasoning
+subset and calls only where observable. Never add subsets twice. The mechanical parent makes
+no model calls. Optional external parent usage must distinguish exclusive totals from totals
+including children. Show unallocated overhead once per run. Missing data stays unknown.
+
+For the new item series, planned implement and finish form one first attempt. Count a confirmed
+closure without retry, unplanned handoff or escalation as a first pass. Divide by started items
+in the cohort and show unresolved counts alongside. Count repairs by distinct affected items,
+cheap escalation by cheap starts, and verified first finishes by planned finishes started.
+Show launch share over worker launches with fallback and unconfirmed execution separate.
+Cost per landed item divides all attributable usage of the closure cohort by distinct confirmed
+items, grouped by starting tier. Break out component spend by actual model and skill. Show
+coverage, unresolved and unsuccessful work alongside, never a savings estimate from missing data.
+Keep the historic account series distinct. Compare only like workloads with explicit assumptions.
+
 ### Gates and modes
 
 - **Up-front gate:** before item one, every owed decision, every row whose next action is the
