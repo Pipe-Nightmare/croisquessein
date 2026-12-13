@@ -213,7 +213,7 @@ import Testing
 /// commands see a clean checkout and a fixed queue. The signed agent also runs the actual tools.
 private struct DisconnectFixtureRunner: ProcessRunner {
     let workers: CollisionProcesses
-    let git = FakeProcessRunner(respond: Self.gitResponse)
+    let git = FakeProcessRunner(Self.gitResponse)
     private let commands: FakeProcessRunner
 
     init() throws {
