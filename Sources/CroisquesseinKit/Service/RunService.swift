@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import Darwin
 import Foundation
 
@@ -347,6 +348,41 @@ public actor RunService {
         if let refusal { return .refused(refusal) }
         if request == .snapshot { return .snapshot(await snapshot()) }
         return .state(await state())
+    }
+
+    /// Applies one authenticated remote client's action (S-104). The client and request ID are
+    /// claimed durably before any effect, so a repeated delivery, from a reconnect or a relaunch,
+    /// returns the first result and changes nothing. A pause or resume goes through the same
+    /// `setPaused` as the Studio's own card. The record and the log name the client, action,
+    /// target and result, never a credential.
+    func remoteAction(_ request: RemoteActionRequest, client: UUID) async -> RemoteActionReceipt.Result {
+        await starting?.value
+        guard let store, storeStatus == .open, !stopping else { return .unavailable }
+        do {
+            if let existing = try await store.claimRemoteAction(client: client, request: request, at: clock.now) {
+                guard existing.action == request.action else { return .conflict }
+                return existing.result ?? .pending
+            }
+        } catch {
+            return .unavailable
+        }
+        let result: RemoteActionReceipt.Result
+        switch request.action {
+        case .setPaused(let account, let paused):
+            if let provider = Provider(rawValue: account.rawValue) {
+                if case .refused = await handle(.setPaused(provider, paused: paused)) {
+                    result = .unavailable
+                } else {
+                    result = storeStatus == .open ? .applied : .unavailable
+                }
+            } else {
+                result = .unlisted
+            }
+        }
+        // A result that cannot be written leaves the claim pending: a repeat still applies nothing.
+        try? await store.settleRemoteAction(client: client, request: request.id, result: result)
+        AccountLog.log(AccountLog.remote(request.action, client: client, request: request.id, result: result))
+        return result
     }
 
     /// Decodes a request, applies it and encodes the answer: what a connection carries.

@@ -180,7 +180,9 @@ import Testing
                     "accounts.remote.readOnly", "accounts.unavailable", "accounts.used", "accounts.paused",
                     "accounts.paused.note", "accounts.source.reported", "accounts.source.estimated",
                     "accounts.source.inferred", "accounts.source.none", "accounts.window.five-hour",
-                    "accounts.window.weekly"]
+                    "accounts.window.weekly", "accounts.remote.pause", "accounts.remote.resume",
+                    "accounts.remote.pending", "accounts.remote.refused", "accounts.remote.unknown",
+                    "accounts.remote.offline"]
         let words = keys.map { AccountCapacityStrings.string($0, bundle: bundle) }
         for (key, word) in zip(keys, words) {
             #expect(word != key && !word.isEmpty, "\(locale): \(key)")
@@ -194,5 +196,159 @@ import Testing
             bundle: bundle, locale: Locale(identifier: locale))
         #expect(used.contains("62") && !used.contains("%@"), "\(locale): \(used)")
         #expect(AccountCapacityStrings.workers(2, bundle: bundle, locale: Locale(identifier: locale)).contains("2"))
+        // Pause, resume and each outcome read differently; the VoiceOver labels name the account.
+        #expect(Set(words[15...]).count == 6, "\(locale): \(words[15...])")
+        #expect(AccountCapacityStrings.pauseAction(paused: false, bundle: bundle) == words[15])
+        #expect(AccountCapacityStrings.pauseAction(paused: true, bundle: bundle) == words[16])
+        let labels = [false, true].map {
+            AccountCapacityStrings.pauseActionLabel(paused: $0, account: "Codex", bundle: bundle,
+                                                    locale: Locale(identifier: locale))
+        }
+        #expect(labels.allSatisfy { $0.contains("Codex") && !$0.contains("%@") } && labels[0] != labels[1],
+                "\(locale): \(labels)")
+    }
+
+    // MARK: Pause and resume (S-104)
+
+    /// Reads the Board and accounts as queued, and answers each action as queued, counting them.
+    private actor Acting: StudioConnecting, StudioBoardReading, StudioAccountsReading, StudioActing {
+        let board: RemoteBoardState
+        var reads: [Result<RemoteAccountsState, RemoteFailure>]
+        var answers: [Result<RemoteActionReceipt.Result, RemoteFailure>]
+        private(set) var sent: [RemoteActionRequest] = []
+        init(board: RemoteBoardState, reads: [Result<RemoteAccountsState, RemoteFailure>],
+             answers: [Result<RemoteActionReceipt.Result, RemoteFailure>]) {
+            self.board = board
+            self.reads = reads
+            self.answers = answers
+        }
+        func connect(_ enrollment: Enrollment) -> StudioIdentity { board.host }
+        func board(_ enrollment: Enrollment) -> RemoteBoardState { board }
+        func accounts(_ enrollment: Enrollment) throws -> RemoteAccountsState { try reads.removeFirst().get() }
+        func perform(_ request: RemoteActionRequest, _ enrollment: Enrollment) throws -> RemoteActionReceipt {
+            sent.append(request)
+            return RemoteActionReceipt(host: board.host, request: request.id, result: try answers.removeFirst().get())
+        }
+    }
+
+    private func connected(_ client: Acting) async throws -> RemoteMode {
+        let mode = RemoteMode(storage: MemoryStorage(), client: client, reader: client, now: { self.now },
+                              pause: { throw CancellationError() })
+        let enrollment = Enrollment(address: .init(ip: "127.0.0.1", port: 7482), pin: Data(repeating: 1, count: 32),
+                                    client: UUID(), secret: Data(repeating: 2, count: 32))
+        await mode.connect(code: try enrollment.code())
+        await mode.refresh()
+        return mode
+    }
+
+    /// Claude Code paused or not, Codex paused.
+    private func claude(paused: Bool) -> RemoteAccountsState {
+        let base = accounts()
+        let claude = base.accounts[0]
+        return .init(host: host, accounts: [
+            .init(provider: .claudeCode, windows: claude.windows, cooling: nil, paused: paused, workers: 1),
+            base.accounts[1]], now: now)
+    }
+
+    @Test func aPauseIsSentOnceAndTheNextReadShowsItThenResumeRestoresIt() async throws {
+        let client = Acting(board: board(), reads: [.success(claude(paused: false)), .success(claude(paused: true)),
+                                                    .success(claude(paused: false))],
+                            answers: [.success(.applied), .success(.applied)])
+        let mode = try await connected(client)
+        #expect(mode.canAct)
+        let card = try #require(mode.accounts.map(RemoteAccountsViewModel.init(remote:))?.card(.claudeCode))
+        #expect(mode.control(for: card).canTap && mode.control(for: card).noteKey == nil)
+        await mode.setPaused(.claudeCode, paused: true)
+        #expect(mode.accounts?.accounts.first?.paused == true && mode.accountActions.isEmpty)
+        await mode.setPaused(.claudeCode, paused: false)
+        #expect(mode.accounts?.accounts.first?.paused == false && mode.accountActions.isEmpty)
+        let sent = await client.sent
+        #expect(sent.map(\.action) == [.setPaused(account: .claudeCode, paused: true),
+                                       .setPaused(account: .claudeCode, paused: false)])
+        #expect(Set(sent.map(\.id)).count == 2)
+    }
+
+    @Test func aDroppedReplyIsUnknownNeverResentAndClearsOnceAReadConfirmsIt() async throws {
+        let client = Acting(board: board(), reads: [.success(claude(paused: false)), .failure(.unavailable),
+                                                    .success(claude(paused: false)), .success(claude(paused: true))],
+                            answers: [.failure(.unavailable)])
+        let mode = try await connected(client)
+        await mode.setPaused(.claudeCode, paused: true)
+        // The reply and the re-read were both lost: the outcome is unknown and actions are off.
+        #expect(mode.accountActions[.claudeCode]?.outcome == .unknown && mode.status == .stale && !mode.canAct)
+        let card = try #require(mode.accounts.map(RemoteAccountsViewModel.init(remote:))?.card(.claudeCode))
+        let control = mode.control(for: card)
+        #expect(!control.canTap && control.noteKey == "accounts.remote.unknown")
+        // Asking again while stale sends nothing.
+        await mode.setPaused(.claudeCode, paused: true)
+        // A read that does not show the pause keeps the outcome unknown; one that does clears it.
+        await mode.refresh()
+        #expect(mode.status == .connected && mode.accountActions[.claudeCode]?.outcome == .unknown)
+        await mode.refresh()
+        #expect(mode.accountActions.isEmpty && mode.canAct)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func aRefusalShowsAndAPendingClaimReadsAsUnknown() async throws {
+        let client = Acting(board: board(), reads: [.success(claude(paused: false)), .success(claude(paused: false)),
+                                                    .success(claude(paused: false))],
+                            answers: [.success(.unlisted), .success(.pending)])
+        let mode = try await connected(client)
+        await mode.setPaused(.claudeCode, paused: true)
+        #expect(mode.accountActions[.claudeCode]?.outcome == .refused && mode.canAct)
+        let card = try #require(mode.accounts.map(RemoteAccountsViewModel.init(remote:))?.card(.claudeCode))
+        #expect(mode.control(for: card).noteKey == "accounts.remote.refused" && mode.control(for: card).canTap)
+        await mode.setPaused(.claudeCode, paused: true)
+        #expect(mode.accountActions[.claudeCode]?.outcome == .unknown)
+        #expect(RemoteActionReceipt.Result.allCases.filter(\.isRefusal) == [.unlisted, .conflict, .unavailable])
+    }
+
+    @Test(arguments: [RemoteFailure.refused, .untrusted])
+    func trustLossOrARefusedCredentialClearsTheAccountsAndTheirActions(_ failure: RemoteFailure) async throws {
+        let client = Acting(board: board(), reads: [.success(claude(paused: false)), .failure(.unavailable)],
+                            answers: [.failure(failure)])
+        let mode = try await connected(client)
+        await mode.setPaused(.claudeCode, paused: true)
+        #expect(mode.accounts == nil && mode.board == nil && mode.accountActions.isEmpty && !mode.canAct)
+        #expect(mode.status == (failure == .refused ? .refused : .untrusted))
+        // With no fresh read, nothing can be sent.
+        await mode.setPaused(.codex, paused: false)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func linkLossDisablesTheControlAndEachStateDrawsDifferently() async throws {
+        let client = Acting(board: board(), reads: [.success(claude(paused: false)), .failure(.unavailable)],
+                            answers: [])
+        let mode = try await connected(client)
+        await mode.refresh()
+        #expect(mode.status == .stale && mode.accounts != nil && !mode.canAct)
+        await mode.setPaused(.claudeCode, paused: true)
+        #expect(await client.sent.isEmpty && mode.accountActions.isEmpty)
+        let card = try #require(mode.accounts.map(RemoteAccountsViewModel.init(remote:))?.card(.claudeCode))
+        #expect(mode.control(for: card).noteKey == "accounts.remote.offline")
+        let paused = try #require(RemoteAccountsViewModel(remote: claude(paused: true)).card(.claudeCode))
+        let controls: [(AccountCapacity, AccountControl?)] = [
+            (card, nil),
+            (card, AccountControl(enabled: true, outcome: nil) { _ in }),
+            (paused, AccountControl(enabled: true, outcome: nil) { _ in }),
+            (card, AccountControl(enabled: true, outcome: .pending) { _ in }),
+            (card, AccountControl(enabled: true, outcome: .refused) { _ in }),
+            (card, AccountControl(enabled: false, outcome: .unknown) { _ in }),
+            (card, AccountControl(enabled: false, outcome: nil) { _ in }),
+        ]
+        let frames = try controls.map { try draw(RemoteAccountCard(card: $0.0, now: now, control: $0.1), width: 420) }
+        #expect(Set(frames).count == frames.count)
+        #expect(!AccountControl(enabled: true, outcome: .pending) { _ in }.canTap)
+        // The list and the tablet tab carry a control to every card.
+        var asked: [String] = []
+        let list = RemoteAccountsList(model: RemoteAccountsViewModel(remote: claude(paused: false))) { card in
+            asked.append(card.id)
+            return AccountControl(enabled: true, outcome: nil) { _ in }
+        }
+        _ = try draw(list, width: 834)
+        #expect(Set(asked) == ["claude-code", "codex"], "\(asked)")
+        let tab = PadAccounts(accounts: claude(paused: true), updated: now, stale: false,
+                              control: mode.control(for:), refresh: {})
+        #expect(ImageRenderer(content: tab.frame(width: 834, height: 820)).cgImage != nil)
     }
 }

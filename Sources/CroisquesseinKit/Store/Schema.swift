@@ -33,6 +33,7 @@ public enum Schema {
         M026RunningSessions.migration, // S-86
         M027Attempts.migration, // S-109
         M028GateAttempts.migration, // S-113
+        M029RemoteActions.migration, // S-104
     ]
 
     /// The version a fully migrated file is at.

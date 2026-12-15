@@ -1,34 +1,125 @@
 import CroisquesseinRemote
 import SwiftUI
 
-/// A remote client's account card: the Studio's figures for one account, read-only. Its hue
-/// across the top and beside its name, the paused and cooling banners, each window's figure with
-/// its source, bar and reset, and its workers in use. No config status, rules, reserve mark or
-/// actions: those stay on the Studio. An account with no figure in any window says so.
+/// A remote client's account card: the Studio's figures for one account. Its hue across the top
+/// and beside its name, the paused and cooling banners, each window's figure with its source, bar
+/// and reset, and its workers in use. No config status, rules, reserve mark or canary: those stay
+/// on the Studio. With a `control`, it can pause or resume new work there (S-104). An account
+/// with no figure in any window says so.
 package struct RemoteAccountCard: View {
     let card: AccountCapacity
     let now: Date?
     var compact = false
+    var control: AccountControl?
 
-    package init(card: AccountCapacity, now: Date?, compact: Bool = false) {
+    package init(card: AccountCapacity, now: Date?, compact: Bool = false, control: AccountControl? = nil) {
         self.card = card
         self.now = now
         self.compact = compact
+        self.control = control
     }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            AccountNameLine(name: card.name, hue: card.hue)
-            AccountCapacityBody(card: card, now: now, compact: compact)
-            if card.isUnavailable {
-                Label(AccountCapacityStrings.string("accounts.unavailable"), systemImage: "questionmark.circle")
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
+            VStack(alignment: .leading, spacing: 18) {
+                AccountNameLine(name: card.name, hue: card.hue)
+                AccountCapacityBody(card: card, now: now, compact: compact)
+                if card.isUnavailable {
+                    Label(AccountCapacityStrings.string("accounts.unavailable"), systemImage: "questionmark.circle")
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let control {
+                PauseControl(card: card, control: control)
             }
         }
         .accountCardFrame(hue: card.hue, cooling: card.cooling != nil)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(card.anchorName)
+    }
+}
+
+/// A remote card's pause control (S-104): whether it may act now, the open outcome, and what a
+/// tap asks for (the pause state wanted).
+package struct AccountControl {
+    /// False while the view is stale or not yet read: link loss keeps the card, not its control.
+    package let enabled: Bool
+    package let outcome: AccountAction.Outcome?
+    package let act: @MainActor (Bool) -> Void
+
+    package init(enabled: Bool, outcome: AccountAction.Outcome?, act: @escaping @MainActor (Bool) -> Void) {
+        self.enabled = enabled
+        self.outcome = outcome
+        self.act = act
+    }
+
+    /// A tap sends: enabled, with no answer awaited.
+    package var canTap: Bool { enabled && outcome != .pending }
+
+    /// The note under the button, in the `AccountCapacity` table: waiting, refused, no answer, or
+    /// that the link is down. Nil with nothing to say.
+    package var noteKey: String? {
+        switch outcome {
+        case .pending: "accounts.remote.pending"
+        case .refused: "accounts.remote.refused"
+        case .unknown: "accounts.remote.unknown"
+        case nil: enabled ? nil : "accounts.remote.offline"
+        }
+    }
+}
+
+/// "Pause new work" or "Resume new work", outlined in the account's hue, and under it what became
+/// of the last tap.
+struct PauseControl: View {
+    let card: AccountCapacity
+    let control: AccountControl
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { control.act(!card.paused) } label: {
+                Label(AccountCapacityStrings.pauseAction(paused: card.paused),
+                      systemImage: card.paused ? "play.circle.fill" : "pause.circle.fill")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Palette.raised, in: Capsule())
+                    .overlay { Capsule().strokeBorder(card.hue, lineWidth: 2) }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(!control.canTap)
+            .opacity(control.canTap ? 1 : 0.45)
+            .accessibilityLabel(Text(AccountCapacityStrings.pauseActionLabel(paused: card.paused, account: card.name)))
+            .accessibilityIdentifier(card.anchorName + ".pause")
+            if let key = control.noteKey {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if control.outcome == .pending {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: symbol)
+                            .font(.system(size: TypeScale.body + 1, weight: .semibold))
+                            .foregroundStyle(control.outcome == nil ? Palette.textSecondary : StatusRole.attention.role)
+                    }
+                    Text(AccountCapacityStrings.string(key))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var symbol: String {
+        switch control.outcome {
+        case .refused: "xmark.octagon.fill"
+        case .unknown: "questionmark.circle.fill"
+        default: "wifi.slash"
+        }
     }
 }
 
@@ -303,14 +394,18 @@ extension View {
 }
 
 /// A remote client's Accounts: the title, then the Studio's cards (side by side, or stacked when
-/// `compact`), or the empty state; under them, that pause, rules and canaries are set on the Studio.
+/// `compact`), or the empty state; under them, that rules and canaries are set on the Studio.
+/// `control` gives each card its pause control (S-104); a capture passes none.
 package struct RemoteAccountsList: View {
     let model: RemoteAccountsViewModel
     var compact = false
+    var control: (@MainActor (AccountCapacity) -> AccountControl)?
 
-    package init(model: RemoteAccountsViewModel, compact: Bool = false) {
+    package init(model: RemoteAccountsViewModel, compact: Bool = false,
+                 control: (@MainActor (AccountCapacity) -> AccountControl)? = nil) {
         self.model = model
         self.compact = compact
+        self.control = control
     }
 
     package var body: some View {
@@ -332,7 +427,7 @@ package struct RemoteAccountsList: View {
                                      : AnyLayout(HStackLayout(alignment: .top, spacing: Surfaces.gap))
                 layout {
                     ForEach(model.cards) { card in
-                        RemoteAccountCard(card: card, now: model.now, compact: compact)
+                        RemoteAccountCard(card: card, now: model.now, compact: compact, control: control?(card))
                     }
                 }
                 Label(AccountCapacityStrings.string("accounts.remote.readOnly"), systemImage: "desktopcomputer")
@@ -350,19 +445,22 @@ package struct RemoteAccountsPane: View {
     let updated: Date
     let stale: Bool
     var compact = false
+    var control: (@MainActor (AccountCapacity) -> AccountControl)?
 
-    package init(accounts: RemoteAccountsState, updated: Date, stale: Bool, compact: Bool = false) {
+    package init(accounts: RemoteAccountsState, updated: Date, stale: Bool, compact: Bool = false,
+                 control: (@MainActor (AccountCapacity) -> AccountControl)? = nil) {
         self.accounts = accounts
         self.updated = updated
         self.stale = stale
         self.compact = compact
+        self.control = control
     }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             RemoteFreshness(stale: stale, updated: updated,
                             staleText: AccountCapacityStrings.string("accounts.remote.stale"))
-            RemoteAccountsList(model: RemoteAccountsViewModel(remote: accounts), compact: compact)
+            RemoteAccountsList(model: RemoteAccountsViewModel(remote: accounts), compact: compact, control: control)
         }
     }
 }
