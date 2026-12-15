@@ -57,8 +57,14 @@ public final class MenuBarModel {
     public private(set) var runawaySettings = RunawaySettings()
     /// Why the runaway settings as typed were not stored; empty once a value in range is stored.
     public private(set) var runawayRefusals: [RunawaySettingsRefusal] = []
-    /// Settings → Checkouts as the service last answered (S-80): stored rows, then the queue's repositories with none.
-    public private(set) var checkouts: [Checkout] = []
+    /// Settings → Checkouts (S-80): the rows the service last stored, then each repository the live snapshot's queue
+    /// names with none. The queue side follows the snapshot the Board shows, not the settings read at launch, so a
+    /// queue that answers after launch lists its repositories here without a relaunch (B-11).
+    public var checkouts: [Checkout] {
+        CheckoutSettings(checkouts: storedCheckouts).rows(queue: window.snapshot.queue.items.map(\.repository))
+    }
+    /// The rows with a folder from the service's last answer; the queue-only rows are rebuilt from the snapshot.
+    private var storedCheckouts: [Checkout] = []
     /// Why the service refused the folder last given for each repository, until one is stored (S-80).
     public private(set) var checkoutRefusals: [String: String] = [:]
     public private(set) var improvementSettings = ImprovementSettings()
@@ -177,7 +183,7 @@ public final class MenuBarModel {
             usageSettings = answer.usageSettings
             runawaySettings = answer.runawaySettings
             runawayRefusals = []
-            checkouts = answer.checkouts
+            storedCheckouts = answer.checkouts.filter(\.isSet)
             improvementSettings = answer.improvementSettings
             if let notificationSettings = answer.notificationSettings {
                 self.notificationSettings = notificationSettings
@@ -371,7 +377,7 @@ public final class MenuBarModel {
             do {
                 let answer = try await client.send(.setCheckout(repository: repository, folder: folder))
                 self.apply(answer, settings: false)
-                self.checkouts = answer.checkouts
+                self.storedCheckouts = answer.checkouts.filter(\.isSet)
                 self.checkoutRefusals[repository] = nil
             } catch ServiceConnectionError.refused(let reason) {
                 self.checkoutRefusals[repository] = reason
