@@ -5,12 +5,13 @@ import Foundation
 extension RemoteSessionsState {
     /// The active sessions only: a finished session leaves the list. The fields are listed one
     /// by one, so the tail, worktree and anything added to `LiveSession` later stay on the host.
-    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity) {
+    /// `stops` are the reading client's own (S-105).
+    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity, stops: [StopReceipt] = []) {
         let active = snapshot.sessions.sessions.filter { $0.status != .finished }
         let rows = Self.rows(active, now: snapshot.now) { text in
             text.contains("/") || text.contains("\\") || text.contains(where: \.isNewline) ? "…" : text
         }
-        self.init(host: host, rows: rows, now: snapshot.now)
+        self.init(host: host, rows: rows, now: snapshot.now, stops: stops)
     }
 
     /// One row per session, in the engine's order, with distinct execution identities. Elapsed
@@ -20,11 +21,19 @@ extension RemoteSessionsState {
     ) -> [Row] {
         let recorded = sessions.flatMap { [$0.startedAt, $0.endedAt].compactMap { $0 } }
         let reference = now ?? recorded.max() ?? Date(timeIntervalSince1970: 0)
+        return zip(sessions, executions(sessions)).map { session, execution in
+            Row(session, execution: execution, now: reference, label: label)
+        }
+    }
+
+    /// The distinct execution identity of each of `sessions`, in order: what a Sessions read
+    /// shows and what a remote stop names (S-105), so both come from this one place.
+    package static func executions(_ sessions: [LiveSession]) -> [String] {
         var used = Set<String>()
         return sessions.enumerated().map { index, session in
             var execution = Self.execution(session, index: index)
             while !used.insert(execution).inserted { execution += "·" }
-            return Row(session, execution: execution, now: reference, label: label)
+            return execution
         }
     }
 

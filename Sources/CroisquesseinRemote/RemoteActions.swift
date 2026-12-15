@@ -6,6 +6,9 @@ public enum RemoteAction: Codable, Equatable, Sendable {
     /// Set `account`'s pause to `paused`: a paused account takes no new work and its running
     /// sessions carry on. A desired state, so a repeat sets nothing new.
     case setPaused(account: RemoteSessionsState.Account, paused: Bool)
+    /// Stop one session cleanly (S-105), named by the execution identity a Sessions read gave
+    /// it. A later execution of the same item has another identity, so a stale row cannot stop it.
+    case stop(execution: String)
 }
 
 /// One action under a client-chosen request ID. The Studio claims the authenticated client and
@@ -33,6 +36,12 @@ public struct RemoteActionReceipt: Codable, Equatable, Sendable {
         case conflict
         /// The Studio's store could not take it: nothing changed.
         case unavailable
+        /// The Studio's own rules turned it down (S-105): no running session has that execution,
+        /// or its stop is already under way. Nothing changed.
+        case refused
+        /// The Studio ran its clean stop and it did not finish: the session did not exit, or its
+        /// worker could not capture or release its lease. The next read shows where it stands.
+        case failed
 
         public var isRefusal: Bool { self != .applied && self != .pending }
     }

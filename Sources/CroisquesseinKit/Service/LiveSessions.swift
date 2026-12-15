@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import Foundation
 
 /// The agent's current session rows. The monitor owns the event stream. This actor alone reads
@@ -68,6 +69,18 @@ public actor LiveSessions {
         guard matches.count == 1, let (id, entry) = matches.first, let active = entry.active,
               let report = await active.supervision.stop() else { return nil }
         return (id, report)
+    }
+
+    /// Stops the session a remote client named by its execution identity (S-105). The lookup
+    /// runs over the rows a Sessions read shows, inside this actor, so the identity resolves to
+    /// the one execution it was read from: a later execution of the same item has another and is
+    /// never reached. Nil for an unknown, ended or already stopping execution.
+    func stop(execution: String) async -> (id: UUID, report: StopReport)? {
+        let listed = newestFirst.filter { entries[$0].map { $0.row.status != .finished } ?? false }
+        let executions = RemoteSessionsState.executions(listed.compactMap { entries[$0]?.row })
+        guard let index = executions.firstIndex(of: execution), let active = entries[listed[index]]?.active,
+              let report = await active.supervision.stop() else { return nil }
+        return (listed[index], report)
     }
 
     func handoff(id: UUID, to provider: Provider, record: SessionRecord, at time: Date) {

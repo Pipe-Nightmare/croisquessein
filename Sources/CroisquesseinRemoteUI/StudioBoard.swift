@@ -25,7 +25,8 @@ public struct StudioBoard: View {
                     }
                     .tabItem { Label(StudioPane.board.title, systemImage: StudioPane.board.symbol) }
                     .tag(StudioPane.board)
-                    PadSessions(sessions: model.sessions, updated: updated, stale: model.status == .stale) {
+                    PadSessions(sessions: model.sessions, updated: updated, stale: model.status == .stale,
+                                stop: model.stopControl(for:), notices: model.stopNotices) {
                         await model.refresh()
                     }
                     .tabItem { Label(StudioPane.sessions.title, systemImage: StudioPane.sessions.symbol) }
@@ -83,12 +84,15 @@ public struct StudioBoard: View {
     }
 }
 
-/// The Studio's sessions on the tablet: the same rows as the Mac's remote mode, stacked below
-/// 600 points. Pull to refresh.
+/// The Studio's sessions on the tablet: the same rows and Stop cleanly as the Mac's remote mode,
+/// stacked below 600 points. Pull to refresh.
 struct PadSessions: View {
     let sessions: RemoteSessionsState?
     let updated: Date
     let stale: Bool
+    /// Each row's Stop cleanly, and stops whose rows have gone (S-105).
+    var stop: (@MainActor (SessionRowModel) -> SessionStopControl)?
+    var notices: [SessionStop] = []
     let refresh: () async -> Void
 
     var body: some View {
@@ -98,7 +102,8 @@ struct PadSessions: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if let sessions {
                         Label(sessions.host.name, systemImage: "desktopcomputer").font(.headline)
-                        RemoteSessionsPane(sessions: sessions, updated: updated, stale: stale, compact: compact)
+                        RemoteSessionsPane(sessions: sessions, updated: updated, stale: stale, compact: compact,
+                                           stop: stop, notices: notices)
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }

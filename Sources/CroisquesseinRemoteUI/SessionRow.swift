@@ -18,21 +18,75 @@ package struct SessionRowActions {
     }
 }
 
+/// A remote row's Stop cleanly (S-105): whether it may be tapped now, the open outcome, and the
+/// tap, which asks the Studio once.
+package struct SessionStopControl {
+    /// False while the view is stale or not yet read: link loss keeps the row, not its control.
+    package let enabled: Bool
+    /// The session is running, so there is a process to stop; otherwise no button is drawn.
+    package let stoppable: Bool
+    package let outcome: SessionStop.Outcome?
+    package let act: @MainActor () -> Void
+
+    package init(enabled: Bool, stoppable: Bool = true, outcome: SessionStop.Outcome?,
+                 act: @escaping @MainActor () -> Void) {
+        self.enabled = enabled
+        self.stoppable = stoppable
+        self.outcome = outcome
+        self.act = act
+    }
+
+    /// A tap sends: enabled, running, and no stop of this execution in flight, unconfirmed or done.
+    package var canTap: Bool { enabled && stoppable && (outcome?.allowsAnother ?? true) }
+
+    /// The note under the button, in the `Sessions` table. Nil with nothing to say.
+    package var noteKey: String? {
+        outcome.map(Self.noteKey) ?? (stoppable && !enabled ? "sessions.remote.stop.offline" : nil)
+    }
+
+    /// What `outcome` says: stopping, refused, did not finish, no answer, or stopped.
+    package static func noteKey(_ outcome: SessionStop.Outcome) -> String {
+        switch outcome {
+        case .pending: "sessions.remote.stop.pending"
+        case .unknown: "sessions.remote.stop.unknown"
+        case .refused: "sessions.remote.stop.refused"
+        case .failed: "sessions.remote.stop.failed"
+        case .stopped: "sessions.remote.stop.stopped"
+        }
+    }
+
+    /// The note's symbol; nil while waiting, which draws progress instead.
+    package static func symbol(_ outcome: SessionStop.Outcome?) -> String? {
+        switch outcome {
+        case .pending: nil
+        case .unknown: "questionmark.circle.fill"
+        case .refused: "xmark.octagon.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        case .stopped: "checkmark.circle.fill"
+        case nil: "wifi.slash"
+        }
+    }
+}
+
 /// One session: its account's hue down its edge and on its mark, which breathes while the session
 /// is live and working; the item, account, status and lease; elapsed time, tokens and diffstat.
 /// On the Studio's Mac the output tail follows, monospaced and short, then Stop cleanly and Open
 /// worktree. A compact row stacks its states and figures for a narrow window.
 package struct SessionRow: View {
     let row: SessionRowModel
-    /// Nil on a remote client, which draws no tail and no controls.
+    /// Nil on a remote client, which draws no tail and no worktree control.
     let actions: SessionRowActions?
     var compact = false
+    /// A remote client's Stop cleanly (S-105). Nil on the Mac and in captures.
+    var remoteStop: SessionStopControl?
     @Environment(\.motionPhase) private var phase
 
-    package init(row: SessionRowModel, actions: SessionRowActions?, compact: Bool = false) {
+    package init(row: SessionRowModel, actions: SessionRowActions?, compact: Bool = false,
+                 remoteStop: SessionStopControl? = nil) {
         self.row = row
         self.actions = actions
         self.compact = compact
+        self.remoteStop = remoteStop
     }
 
     package var body: some View {
@@ -60,6 +114,9 @@ package struct SessionRow: View {
                             }
                         }
                     }
+                }
+                if let remoteStop {
+                    RemoteStopButton(row: row, control: remoteStop)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,6 +162,70 @@ package struct SessionRow: View {
             }
             .buttonStyle(SessionButtonStyle())
             .frame(width: SessionsLayout.actionsWidth)
+    }
+}
+
+/// Stop cleanly on a remote client, outlined in the account's hue, and under it what became of the
+/// last tap: stopping, refused, did not finish, no answer, or stopped.
+struct RemoteStopButton: View {
+    let row: SessionRowModel
+    let control: SessionStopControl
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if control.stoppable {
+                Button { control.act() } label: {
+                    Label(SessionsStrings.string("sessions.action.stop"), systemImage: "stop.circle.fill")
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(Palette.raised, in: Capsule())
+                        .overlay { Capsule().strokeBorder(row.hue, lineWidth: 2) }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!control.canTap)
+                .opacity(control.canTap ? 1 : 0.45)
+                .accessibilityLabel(Text(SessionsStrings.stopLabel(item: row.item, account: row.name)))
+                .accessibilityIdentifier("session.\(row.item).stop")
+            }
+            if let key = control.noteKey {
+                StopNote(outcome: control.outcome, text: SessionsStrings.string(key))
+            }
+        }
+    }
+}
+
+/// A stop's outcome as a symbol in its role (or progress while waiting), then its words.
+struct StopNote: View {
+    let outcome: SessionStop.Outcome?
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let symbol = SessionStopControl.symbol(outcome) {
+                Image(systemName: symbol)
+                    .font(.system(size: TypeScale.body + 1, weight: .semibold))
+                    .foregroundStyle(role)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            Text(text)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var role: PaletteRole {
+        switch outcome {
+        case .stopped: StatusRole.running.role
+        case nil: Palette.textSecondary
+        default: StatusRole.attention.role
+        }
     }
 }
 

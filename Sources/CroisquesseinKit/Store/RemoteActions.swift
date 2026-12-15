@@ -12,10 +12,16 @@ public struct RemoteActionRecord: Equatable, Sendable {
     public let result: RemoteActionReceipt.Result?
     public let claimedAt: Date
 
-    /// The account or other thing the action names: `codex`.
-    public var target: String {
-        switch action {
+    /// The account or session the action names: `codex`, or an execution identity.
+    public var target: String { action.target }
+}
+
+extension RemoteAction {
+    /// The account or session the action names: `codex`, or an execution identity.
+    var target: String {
+        switch self {
         case .setPaused(let account, _): account.rawValue
+        case .stop(let execution): execution
         }
     }
 }
@@ -66,6 +72,18 @@ extension Store {
         try open().query(
             "UPDATE remote_actions SET result = ? WHERE client = ? AND request = ? AND result IS NULL",
             [.text(result.rawValue), .text(client.uuidString), .text(request.uuidString)])
+    }
+
+    /// `client`'s own most recent stops, newest first, at most `limit` (S-105): what its Sessions
+    /// read carries so a lost reply can be confirmed from the record.
+    func remoteStops(client: UUID, limit: Int = 20) throws -> [RemoteSessionsState.StopReceipt] {
+        try remoteActions(
+            #"WHERE client = ? AND action LIKE '{"stop":%' ORDER BY claimed_at DESC, rowid DESC LIMIT ?"#,
+            [.text(client.uuidString), .integer(Int64(limit))]
+        ).compactMap { record in
+            guard case .stop(let execution) = record.action else { return nil }
+            return .init(request: record.request, execution: execution, result: record.result)
+        }
     }
 
     /// Every remote action the host has recorded, oldest first.

@@ -155,22 +155,43 @@ actor Engine {
     /// A retry keeps the original answer and can never stop a later run of the same item.
     func stopSession(item: String, provider: Provider, requestID: UUID) async -> String? {
         if let previous = stopAnswers[requestID] { return await previous.value }
-        let workers = working
         let sessions = live.sessions
+        let stop = cleanStop { await sessions.stop(item: item, provider: provider) }
         let task = Task<String?, Never> {
-            guard let (id, report) = await sessions.stop(item: item, provider: provider) else {
-                return "no stoppable session for \(item) on \(provider.displayName)"
+            switch await stop.value {
+            case .stopped: nil
+            case .noSession: "no stoppable session for \(item) on \(provider.displayName)"
+            case .noExit: "\(item) did not exit during clean stop"
+            case .notReleased: "\(item) stopped, but the worker could not finish capture or release its lease"
             }
-            guard report.exit != nil else {
-                return "\(item) did not exit during clean stop"
-            }
-            if await workers[id]?.value == false {
-                return "\(item) stopped, but the worker could not finish capture or release its lease"
-            }
-            return nil
         }
         stopAnswers[requestID] = task
         return await task.value
+    }
+
+    /// Stops the one execution a remote client named (S-105), through the same clean stop, capture
+    /// and lease release as the Mac's own Stop cleanly. The caller has claimed the request, so a
+    /// repeat never reaches here.
+    func stopSession(execution: String) async -> CleanStopOutcome {
+        let sessions = live.sessions
+        return await cleanStop { await sessions.stop(execution: execution) }.value
+    }
+
+    /// What became of one clean stop: the session's own stop, then its worker's capture and release.
+    enum CleanStopOutcome: Equatable, Sendable {
+        case stopped, noSession, noExit, notReleased
+    }
+
+    private func cleanStop(
+        _ stop: @escaping @Sendable () async -> (id: UUID, report: StopReport)?
+    ) -> Task<CleanStopOutcome, Never> {
+        let workers = working
+        return Task {
+            guard let (id, report) = await stop() else { return .noSession }
+            guard report.exit != nil else { return .noExit }
+            if await workers[id]?.value == false { return .notReleased }
+            return .stopped
+        }
     }
 
     /// Let dispatched workers finish capturing and releasing their leases before closing the store.

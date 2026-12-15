@@ -353,7 +353,8 @@ public actor RunService {
     /// Applies one authenticated remote client's action (S-104). The client and request ID are
     /// claimed durably before any effect, so a repeated delivery, from a reconnect or a relaunch,
     /// returns the first result and changes nothing. A pause or resume goes through the same
-    /// `setPaused` as the Studio's own card. The record and the log name the client, action,
+    /// `setPaused` as the Studio's own card; a stop through the same clean stop as its Sessions
+    /// view, for the one execution named (S-105). The record and the log name the client, action,
     /// target and result, never a credential.
     func remoteAction(_ request: RemoteActionRequest, client: UUID) async -> RemoteActionReceipt.Result {
         await starting?.value
@@ -378,11 +379,25 @@ public actor RunService {
             } else {
                 result = .unlisted
             }
+        case .stop(let execution):
+            result = switch await workEngine?.stopSession(execution: execution) {
+            case .stopped: .applied
+            case .noSession: .refused
+            case .noExit, .notReleased: .failed
+            case nil: .unavailable
+            }
         }
         // A result that cannot be written leaves the claim pending: a repeat still applies nothing.
         try? await store.settleRemoteAction(client: client, request: request.id, result: result)
         AccountLog.log(AccountLog.remote(request.action, client: client, request: request.id, result: result))
         return result
+    }
+
+    /// `client`'s own recent remote stops and their recorded results (S-105). Empty when the
+    /// store cannot be read: a read never invents an outcome.
+    func remoteStops(client: UUID) async -> [RemoteSessionsState.StopReceipt] {
+        guard let store, storeStatus == .open else { return [] }
+        return (try? await store.remoteStops(client: client)) ?? []
     }
 
     /// Decodes a request, applies it and encodes the answer: what a connection carries.

@@ -79,15 +79,34 @@ public struct RemoteSessionsState: Codable, Equatable, Sendable {
         }
     }
 
+    /// One stop this client asked for and what the Studio recorded for it (S-105). A read carries
+    /// the reader's own recent stops, so an outcome whose reply was lost is confirmed by the host's
+    /// record rather than guessed from a row that has gone.
+    public struct StopReceipt: Codable, Hashable, Sendable {
+        public let request: UUID
+        public let execution: String
+        /// Nil while the stop is still under way.
+        public let result: RemoteActionReceipt.Result?
+
+        package init(request: UUID, execution: String, result: RemoteActionReceipt.Result?) {
+            self.request = request
+            self.execution = execution
+            self.result = result
+        }
+    }
+
     public let host: StudioIdentity
     /// Newest first, as the engine lists them.
     public let rows: [Row]
     public let now: Date?
+    /// The reading client's own recent stops, newest first; never another client's.
+    public let stops: [StopReceipt]
 
-    package init(host: StudioIdentity, rows: [Row], now: Date?) {
+    package init(host: StudioIdentity, rows: [Row], now: Date?, stops: [StopReceipt] = []) {
         self.host = host
         self.rows = rows
         self.now = now
+        self.stops = stops
     }
 }
 

@@ -66,7 +66,9 @@ enrollment in Keychain. Leave the field empty to reconnect. Never put codes in l
 The Sessions tab shows the Studio's active sessions with the same item, account, status, lease
 and counters as the Mac's remote Sessions pane, read beside the Board on each refresh. The
 Accounts tab shows each Studio account's windows, source, reset, cooldown, pause and workers,
-read the same way; pause, rules and canaries stay on the Studio.
+read the same way. Each card can pause or resume new work there; rules and canaries stay on
+the Studio. A running session's row has Stop cleanly, which asks the Studio to stop that one
+execution through its own clean stop (see below).
 
 Compare the items with the Mac Board. Narrow the iPad window below 600 points for a
 vertical stack of lanes. Tap a card to see its dependencies and the items it unblocks.
@@ -77,6 +79,36 @@ or a changed host identity clear it.
 For device evidence, select a signed iPad destination and enroll a separate client over
 the private route. Record any local network prompt, host name and an observed queue change
 after refresh. Revoke the test client on the Mac when done.
+
+### Stopping a Studio session from a client
+
+Stop cleanly on a remote Sessions row (Mac remote mode or the iPad) sends one typed action
+naming that row's execution identity under a fresh request ID. The Studio claims the client and
+request before any effect, finds the execution among the rows a Sessions read shows, and runs
+the same clean stop, capture and lease release as its own Stop cleanly. A later execution of the
+same item has another identity, so a stale row is refused rather than stopping the replacement.
+A lost reply shows "No answer" until a Sessions read carries the host's record for that request;
+the client never sends it again, and a row that has gone confirms nothing.
+
+To walk it across devices, use a scoped fixture agent rather than your own:
+
+1. Load an isolated agent with `croisquessein-dev service --label com.pipe-nightmare.croisquessein.agent.<name>
+   --store <fresh folder> --home <fresh home>` (see [Talking to a built app's agent](#talking-to-a-built-apps-agent)).
+   In that home put fixture `codex` and `claude` wrappers that wait for a `release-worker` file
+   before running `Tests/Fixtures/bin/codex` or `claude`, as `EngineBench` does, and set the CLI
+   search path, worktree root, checkout, prompt template and work source to match.
+2. Mark both canaries passed, then send two `work` drops (one per account) so two fixture
+   sessions run and each holds its lease.
+3. Enable remote access at an explicit private address and enroll one client per device. Keep
+   the Studio app closed: the agent answers on its own.
+4. On the MacBook (remote mode) and the iPad, open Sessions and check both show the same items,
+   accounts, statuses and leases. Drop one device's link (Wi-Fi off, or stop the listener) and
+   check its view turns stale with Stop disabled; restore it and check the next read is fresh.
+5. Tap Stop cleanly on one row. The row shows "Stopping on the Studio…", then the row leaves
+   and a notice says it stopped cleanly. On the Studio, `remote_actions` in the store holds one
+   row for that client and request with result `applied`, the session's exit is `killed`, its
+   lease is gone, and the other session still runs with its lease.
+6. Release the other worker, boot the agent out with `--boot-out`, and revoke the clients.
 
 ## Running the app
 

@@ -34,7 +34,8 @@ public struct RemoteScene: View {
         Group {
             if let board = model.board, let updated = model.updated {
                 RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
-                                 stale: model.status == .stale, accountControl: model.control(for:)) {
+                                 stale: model.status == .stale, accountControl: model.control(for:),
+                                 sessionStop: model.stopControl(for:), stopNotices: model.stopNotices) {
                     model.disconnect()
                 }
             } else {
@@ -277,11 +278,16 @@ struct RemoteBoardPanel: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
     /// Each account card's pause control (S-104); nil draws the cards without one.
     let accountControl: (@MainActor (AccountCapacity) -> AccountControl)?
+    /// Each session row's Stop cleanly, and stops whose rows have gone (S-105); nil draws none.
+    let sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)?
+    let stopNotices: [SessionStop]
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
          stale: Bool, pane: StudioPane = .board,
-         accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil, changeHost: @escaping () -> Void) {
+         accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil,
+         sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
+         changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -289,6 +295,8 @@ struct RemoteBoardPanel: View {
         self.stale = stale
         _pane = State(initialValue: pane)
         self.accountControl = accountControl
+        self.sessionStop = sessionStop
+        self.stopNotices = stopNotices
         self.changeHost = changeHost
     }
 
@@ -372,10 +380,10 @@ struct RemoteBoardPanel: View {
         }
     }
 
-    /// The Studio's sessions, display fields only: no output, worktree or controls cross over.
+    /// The Studio's sessions, display fields and Stop cleanly (S-105): no output or worktree crosses over.
     @ViewBuilder private var sessionsPane: some View {
         if let sessions {
-            let list = SessionsList(model: SessionsViewModel(remote: sessions))
+            let list = SessionsList(model: SessionsViewModel(remote: sessions), stop: sessionStop, notices: stopNotices)
                 .padding(SessionsLayout.margin)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             if drawsForCapture {

@@ -300,7 +300,7 @@ import Testing
         #expect(mode.control(for: card).noteKey == "accounts.remote.refused" && mode.control(for: card).canTap)
         await mode.setPaused(.claudeCode, paused: true)
         #expect(mode.accountActions[.claudeCode]?.outcome == .unknown)
-        #expect(RemoteActionReceipt.Result.allCases.filter(\.isRefusal) == [.unlisted, .conflict, .unavailable])
+        #expect(RemoteActionReceipt.Result.allCases.filter(\.isRefusal) == [.unlisted, .conflict, .unavailable, .refused, .failed])
     }
 
     @Test(arguments: [RemoteFailure.refused, .untrusted])
