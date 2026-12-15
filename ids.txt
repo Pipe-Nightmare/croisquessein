@@ -5,3 +5,4 @@ B-08	2026-12-15T16:49:52Z	gregsMacStudio-97879-709411331
 B-09	2026-12-15T17:43:13Z	gregsMacStudio-90506-1227214935	
 B-10	2026-12-15T17:56:30Z	gregsMacStudio-93813-896930994	
 B-11	2026-12-15T19:04:36Z	gregsMacStudio-24817-1114420551	Settings Checkouts rows frozen at launch; dispatch refused no checkout (S-124)
+H-02	2026-12-15T19:04:42Z	gregsMacStudio-31356-1907528532	screen-free control of the installed agent (S-124)
