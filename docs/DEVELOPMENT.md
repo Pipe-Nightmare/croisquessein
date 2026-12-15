@@ -256,6 +256,28 @@ it starts, whenever Settings → Work source is set (sending `/tmp/set-queue.jso
 fixture straight away, and the next snapshot after that read answers shows it) and every five minutes, and the open window asks for the snapshot every two seconds. A queue command that is slow or failing never holds up an answer: the
 snapshot keeps the last good rows, with the failure beside them.
 
+### Talking to the installed agent
+
+```sh
+swift build --product croisquessein-dev
+dev=$(swift build --show-bin-path)/croisquessein-dev
+printf '{"state":{}}' > /tmp/state.json
+"$dev" agent --request /tmp/state.json --out /tmp/agent-state.json
+printf '{"setCheckout":{"repository":"%s","folder":"%s"}}' owner/name "$HOME/Projects/name" > /tmp/checkout.json
+"$dev" agent --request /tmp/checkout.json
+printf '{"work":{"_0":{"dispatch":{"item":"%s"}},"requestID":"%s"}}' B-33 "$(uuidgen)" > /tmp/dispatch.json
+"$dev" agent --request /tmp/dispatch.json
+```
+
+`agent` sends one request to the agent the installed app runs, on its own store: the screen-free way to
+set up and dispatch on a Mac nobody is sitting at ([H-02](issues/H-02.md)). It is the same client and the
+same requests as the window, so every setting is checked and stored as from Settings, and a dispatch meets
+the same duplicate, canary and account checks as Board → Dispatch. It never loads, starts or boots out an
+agent, and it takes no `--app`, `--label`, `--store` or `--home`: open the app once to start the agent. It
+reaches the agent from a process in the logged-in user's session, such as a Claude Code session on that
+Mac. The requests and exit statuses are those of `service` above; a setting the service refuses, such as a
+folder that is no main checkout, exits 1 with the reason.
+
 ### Working a queue without a client
 
 `./test/run.sh` includes `EndToEndTests`. It starts the same run service as the agent, schedules
