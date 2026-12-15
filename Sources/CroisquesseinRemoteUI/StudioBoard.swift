@@ -17,7 +17,9 @@ public struct StudioBoard: View {
         Group {
             if let board = model.board, let updated = model.updated {
                 TabView(selection: $pane) {
-                    PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected) {
+                    PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected,
+                             dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
+                             showSession: { pane = .sessions }) {
                         selected = nil
                         model.disconnect()
                     } refresh: {
@@ -158,11 +160,18 @@ struct PadQueue: View {
     let updated: Date
     let stale: Bool
     @Binding var selected: String?
+    /// The selected card's Dispatch (S-126); nil draws none, as for a reader that cannot act.
+    var dispatch: (@MainActor (RemoteBoardState.Row) -> DispatchControl)?
+    /// This client's Dispatches that carry an outcome, so one whose card is not selected or has
+    /// left the Board still says what happened.
+    var notices: [DispatchEntry] = []
+    var showSession: () -> Void = {}
     let changeHost: () -> Void
     let refresh: () async -> Void
 
     var body: some View {
         let model = RemoteBoardPresentation(board, selected: selected)
+        let notices = notices.filter { $0.id != model.selection?.id }
         GeometryReader { proxy in
             let compact = proxy.size.width < 600
             ScrollView {
@@ -200,6 +209,12 @@ struct PadQueue: View {
                         }
                     }
                     RecentOutcomes(model.recent)
+                    if !notices.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
+                            ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
+                        }.surface(.surface)
+                    }
                     if let message = model.emptyMessage {
                         Label(message, systemImage: "rectangle.split.3x1").font(.headline)
                     } else if compact {
@@ -216,21 +231,8 @@ struct PadQueue: View {
             .refreshable { await refresh() }
             .safeAreaInset(edge: .bottom) {
                 if let row = model.selection {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(verbatim: row.id + " · " + row.title).font(.headline)
-                            Spacer()
-                            Button(RemoteText.close.text()) { selected = nil }.buttonStyle(.bordered).controlSize(.large)
-                        }
-                        StatusLine(status: row.status)
-                        if !row.waitsOn.isEmpty {
-                            Label(BoardStrings.waitsOn(row.waitsOn), systemImage: "arrow.turn.up.left")
-                        }
-                        if !model.dependents.isEmpty {
-                            Label(RemoteText.dependents.text() + " · " + model.dependents.formatted(),
-                                  systemImage: "arrow.turn.down.right")
-                        }
-                    }.padding(20).background(Palette.raised)
+                    PadSelection(row: row, dependents: model.dependents, dispatch: dispatch?(row),
+                                 showSession: showSession) { selected = nil }
                 }
             }
         }
@@ -263,5 +265,49 @@ struct PadQueue: View {
             }
             .frame(width: width, alignment: .leading)
         }
+    }
+}
+
+/// The selected card under the iPad queue: its status and lines, then its Dispatch (S-126).
+package struct PadSelection: View {
+    let row: RemoteBoardState.Row
+    let dependents: [String]
+    let dispatch: DispatchControl?
+    var showSession: () -> Void = {}
+    /// Nil draws no Close, as in a capture, which cannot draw a bordered system button.
+    let close: (() -> Void)?
+
+    package init(row: RemoteBoardState.Row, dependents: [String], dispatch: DispatchControl?,
+                 showSession: @escaping () -> Void = {}, close: (() -> Void)?) {
+        self.row = row
+        self.dependents = dependents
+        self.dispatch = dispatch
+        self.showSession = showSession
+        self.close = close
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(verbatim: row.id + " · " + row.title).font(.headline)
+                Spacer()
+                if let close {
+                    Button(RemoteText.close.text(), action: close).buttonStyle(.bordered).controlSize(.large)
+                }
+            }
+            StatusLine(status: row.status)
+            if !row.waitsOn.isEmpty {
+                Label(BoardStrings.waitsOn(row.waitsOn), systemImage: "arrow.turn.up.left")
+            }
+            if !dependents.isEmpty {
+                Label(RemoteText.dependents.text() + " · " + dependents.formatted(),
+                      systemImage: "arrow.turn.down.right")
+            }
+            if let dispatch, dispatch.dispatchable || dispatch.outcome != nil {
+                DispatchItem(entry: DispatchEntry(id: row.id, title: row.title, control: dispatch),
+                             showsSubject: false, showSession: showSession)
+            }
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading).background(Palette.raised)
     }
 }

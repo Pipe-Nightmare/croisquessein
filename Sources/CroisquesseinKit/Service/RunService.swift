@@ -490,6 +490,13 @@ public actor RunService {
         return (try? await store.remoteStops(client: client)) ?? []
     }
 
+    /// `client`'s own recent remote dispatches and their recorded outcomes (S-126). Empty when the
+    /// store cannot be read: a read never invents an outcome.
+    func remoteDispatches(client: UUID) async -> [RemoteSessionsState.DispatchReceipt] {
+        guard let store, storeStatus == .open else { return [] }
+        return (try? await store.remoteDispatches(client: client)) ?? []
+    }
+
     /// Decodes a request, applies it and encodes the answer: what a connection carries.
     public func handle(wire request: Data) async -> Data {
         let response: ServiceResponse

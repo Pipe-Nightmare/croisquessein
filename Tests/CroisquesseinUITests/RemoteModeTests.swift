@@ -1,6 +1,7 @@
 import CroisquesseinKit
 import CroisquesseinRemote
 import Foundation
+import SwiftUI
 import Testing
 @testable import CroisquesseinUI
 
@@ -64,4 +65,66 @@ import Testing
             #expect(retry.status == text && retry.host == nil && retry.updated == nil)
         }
     }
+
+    // MARK: - S-126: Dispatch on the Mac's remote panel
+
+    /// A remote Studio that records what it is asked to start.
+    private actor Studio: StudioConnecting, StudioBoardReading, StudioSessionsReading, StudioActing {
+        let board: RemoteBoardState
+        private(set) var sent: [RemoteActionRequest] = []
+        init(board: RemoteBoardState) { self.board = board }
+        func connect(_ enrollment: Enrollment) -> StudioIdentity { board.host }
+        func board(_ enrollment: Enrollment) -> RemoteBoardState { board }
+        func sessions(_ enrollment: Enrollment) -> RemoteSessionsState {
+            .init(host: board.host, rows: [], now: board.now)
+        }
+        func perform(_ request: RemoteActionRequest, _ enrollment: Enrollment) -> RemoteActionReceipt {
+            sent.append(request)
+            return RemoteActionReceipt(host: board.host, request: request.id, result: .refused,
+                                       dispatch: .init(reason: .noAccount))
+        }
+    }
+
+    @Test func theRemoteMacsDispatchGoesToTheStudioAndStartsNoLocalAgent() async throws {
+        let fixture = DispatchFixture(outcome: nil)
+        let studio = Studio(board: fixture.board)
+        let mode = RemoteMode(storage: MemoryStorage(), client: studio, reader: studio,
+                              pause: { throw CancellationError() })
+        await mode.connect(code: try Enrollment(address: StudioAddress(ip: "127.0.0.1", port: 7482),
+                                                pin: Data(repeating: 1, count: 32), client: UUID(),
+                                                secret: Data(repeating: 2, count: 32)).code())
+        await mode.refresh()
+        // The panel lists the eligible cards with a target, in the Board's order.
+        #expect(mode.dispatchEntries.map(\.id) == ["S-201", "S-203"])
+        var launches = 0
+        #expect(MacMode.local(remote: true) { launches += 1 } == nil)
+        let card = try #require(mode.board?.rows.first)
+        await mode.dispatch(card)
+        // One typed request crossed to the Studio; nothing local was launched to start it.
+        #expect(await studio.sent.map(\.action) == [.dispatch(target: try #require(card.target))])
+        #expect(launches == 0)
+        #expect(mode.dispatchControl(for: card).outcome == .waiting(.noAccount))
+        // The remote Board draws no local actions: its cards are read-only, and the panel draws.
+        #expect(!BoardView(remote: fixture.board).allowsMutations)
+        let panel = RemoteBoardPanel(board: fixture.board, sessions: nil, updated: Date(timeIntervalSince1970: 0),
+                                     stale: false, dispatches: mode.dispatchEntries) {}
+        #expect(ImageRenderer(content: panel.environment(\.drawsForCapture, true).frame(width: 1280, height: 800))
+            .cgImage != nil)
+    }
+
+    @Test func dispatchCapturesDrawEveryStateInLightAndDarkForBothShells() throws {
+        for shell in ["remote-dispatch", "pad-dispatch"] {
+            let states = ["", "-pending", "-started", "-refused", "-unknown"]
+                + (shell == "remote-dispatch" ? ["-waiting", "-offline"] : [])
+            var drawn: [[UInt8]] = []
+            for state in states {
+                for appearance in [CaptureAppearance.light, .dark] {
+                    let bitmap = try #require(Capture.render(view: shell + state, snapshot: .empty, appearance: appearance))
+                    drawn.append(bitmap.pixels)
+                }
+            }
+            #expect(Set(drawn).count == drawn.count, "\(shell)")
+        }
+    }
 }
+

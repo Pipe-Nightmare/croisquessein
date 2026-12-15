@@ -37,6 +37,11 @@ import Testing
         // The other client sees the same execution in its Sessions read.
         let row = try await studio.session(execution, reader: iPad)
         #expect(row.item == "S-902" && row.provider == account && row.status == .running)
+        // S-126: the requester's own Sessions read carries the host's record of the request, so a lost
+        // reply can be confirmed from it; no other client's read does.
+        #expect(try await studio.client.sessions(mac).dispatches
+            == [.init(request: request.id, result: .applied, dispatch: started)])
+        #expect(try await studio.client.sessions(iPad).dispatches.isEmpty)
 
         // The reply and the audit carry no credential, path or raw output.
         let reply = String(decoding: try JSONEncoder().encode(receipt), as: UTF8.self)

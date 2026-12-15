@@ -8,6 +8,20 @@ package enum RemoteText: String, CaseIterable {
     case title, host, name, address, port, enable, disable, enroll, revoke, code, copy, copied, close
     case remoteNext, localNext, remote, local, connect, update, status, idle, connecting, connected
     case refused, incompatible, unavailable, untrusted, storage, invalidAddress, enabled, disabled, pending, reload
+    // S-126: Dispatch from a remote Board, its outcomes and the Studio's safe reasons.
+    case dispatch
+    case dispatchItem = "dispatch.item", dispatchTitle = "dispatch.title", dispatchNone = "dispatch.none"
+    case dispatchOffline = "dispatch.offline", dispatchPending = "dispatch.pending"
+    case dispatchUnknown = "dispatch.unknown", dispatchStarted = "dispatch.started"
+    case dispatchStartedUnlisted = "dispatch.startedUnlisted", dispatchRefused = "dispatch.refused"
+    case showSession = "dispatch.showSession"
+    case reasonQueueUnavailable = "dispatch.reason.queueUnavailable"
+    case reasonTargetChanged = "dispatch.reason.targetChanged", reasonIneligible = "dispatch.reason.ineligible"
+    case reasonParked = "dispatch.reason.parked", reasonAlreadyStarted = "dispatch.reason.alreadyStarted"
+    case reasonUnknownLanding = "dispatch.reason.unknownLanding"
+    case reasonProtectedTarget = "dispatch.reason.protectedTarget", reasonNoAccount = "dispatch.reason.noAccount"
+    case reasonRemoteCISaturated = "dispatch.reason.remoteCISaturated"
+    case reasonNotConfigured = "dispatch.reason.notConfigured", reasonInterrupted = "dispatch.reason.interrupted"
     package func text(_ bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: "remote." + rawValue, value: nil, table: "Remote")
     }
@@ -35,12 +49,21 @@ package final class RemoteMode {
     package private(set) var accountActions: [RemoteSessionsState.Account: AccountAction] = [:]
     /// Each session's last stop from this client, by execution identity (S-105).
     package private(set) var sessionStops: [String: SessionStop] = [:]
+    /// Each Board item's last Dispatch from this client, by item ID (S-126).
+    package private(set) var boardDispatches: [String: BoardDispatch] = [:]
 
     /// Actions need a fresh authenticated read: link loss keeps the view but not its controls.
     package var canAct: Bool { status == .connected && accounts != nil && reader is any StudioActing }
 
     /// The same for a session's stop: a fresh authenticated Sessions read (S-105).
     package var canStop: Bool { status == .connected && sessions != nil && reader is any StudioActing }
+
+    /// The same for Dispatch (S-126), and the Studio's own queue read must be current: a source
+    /// never read, or whose last read failed, offers no start.
+    package var canDispatch: Bool {
+        guard status == .connected, sessions != nil, reader is any StudioActing, let board else { return false }
+        return board.readAt != nil && board.failedAt == nil
+    }
 
     package init(storage: any CredentialStorage = KeychainStorage(account: "mac"),
                  client: any StudioConnecting = StudioClient(), status: RemoteText = .idle,
@@ -65,6 +88,7 @@ package final class RemoteMode {
         accounts = nil
         accountActions = [:]
         sessionStops = [:]
+        boardDispatches = [:]
         host = nil
         updated = nil
         status = .idle
@@ -92,6 +116,7 @@ package final class RemoteMode {
             accounts = capacity
             settle(capacity)
             settle(active)
+            settleDispatches(active)
             host = value.host.name
             updated = now()
             status = .connected
@@ -220,6 +245,94 @@ package final class RemoteMode {
     package var stopNotices: [SessionStop] {
         let listed = Set(sessions?.rows.map(\.execution) ?? [])
         return sessionStops.values.filter { !listed.contains($0.execution) }.sorted { $0.sent < $1.sent }
+    }
+
+    /// Asks the Studio, once, to start `row`'s item (S-126), naming only the target the fresh Board
+    /// gave it. The Studio chooses the account. A lost reply stays unknown until a read carries the
+    /// host's record of this request; nothing is sent again on its own, and a later attempt on the
+    /// same item (another target) starts with no outcome of its own.
+    package func dispatch(_ row: RemoteBoardState.Row) async {
+        guard canDispatch, let enrollment, let actor = reader as? any StudioActing,
+              let fresh = board?.rows.first(where: { $0.id == row.id }), fresh == row, row.status == .eligible,
+              dispatchShown(for: row)?.allowsAnother ?? true, boardDispatches[row.id]?.outcome.isSettled ?? true,
+              let target = row.target, let request = RemoteActionRequest.dispatch(row) else { return }
+        // Settled Dispatches of items no longer on the Board have been seen; keep the list short.
+        let onBoard = Set(board?.rows.map(\.id) ?? [])
+        boardDispatches = boardDispatches.filter { onBoard.contains($0.key) || !$0.value.outcome.isSettled }
+        boardDispatches[row.id] = BoardDispatch(item: row.id, title: row.title, target: target,
+                                                request: request.id, outcome: .pending)
+        do {
+            let receipt = try await actor.perform(request, enrollment)
+            guard current(request.id, item: row.id, enrollment) else { return }
+            boardDispatches[row.id]?.outcome = BoardDispatch.Outcome(receipt.result, receipt.dispatch) ?? .unknown
+        } catch {
+            guard current(request.id, item: row.id, enrollment) else { return }
+            guard error as? RemoteFailure == .unavailable else {
+                disconnect()
+                failed(error)
+                return
+            }
+            // The reply was lost: the Studio may or may not have started it.
+            boardDispatches[row.id]?.outcome = .unknown
+            status = .stale
+        }
+        await refresh()
+    }
+
+    /// The outcome `row`'s control shows: its own attempt's, or one still open for the item.
+    private func dispatchShown(for row: RemoteBoardState.Row) -> BoardDispatch.Outcome? {
+        boardDispatches[row.id].flatMap { $0.covers(row) ? $0.outcome : nil }
+    }
+
+    /// What `row`'s Dispatch offers on a remote client now.
+    package func dispatchControl(for row: RemoteBoardState.Row) -> DispatchControl {
+        let outcome = dispatchShown(for: row)
+        return DispatchControl(enabled: canDispatch, dispatchable: row.status == .eligible && row.target != nil,
+                               outcome: outcome, sessionListed: listed(outcome)) { [weak self] in
+            Task { await self?.dispatch(row) }
+        }
+    }
+
+    /// Every eligible card in the Board's order, each with its Dispatch, then this client's
+    /// Dispatches whose items the Board no longer lists, newest first: their outcome still has to
+    /// be said somewhere, and a row that has gone says nothing about whether it started.
+    package var dispatchEntries: [DispatchEntry] {
+        let rows = board?.rows ?? []
+        let shown = rows.filter { ($0.status == .eligible && $0.target != nil) || dispatchShown(for: $0) != nil }
+            .map { DispatchEntry(id: $0.id, title: $0.title, control: dispatchControl(for: $0)) }
+        let onBoard = Set(rows.map(\.id))
+        let gone = boardDispatches.values.filter { !onBoard.contains($0.item) }.sorted { $0.sent > $1.sent }
+            .map { record in
+                DispatchEntry(id: record.item, title: record.title, control: DispatchControl(
+                    enabled: canDispatch, dispatchable: false, outcome: record.outcome,
+                    sessionListed: self.listed(record.outcome)) {})
+            }
+        return shown + gone
+    }
+
+    /// The entries that carry an outcome: what the iPad lists beside its cards.
+    package var dispatchNotices: [DispatchEntry] { dispatchEntries.filter { $0.control.outcome != nil } }
+
+    /// A start whose session the latest Sessions read lists.
+    private func listed(_ outcome: BoardDispatch.Outcome?) -> Bool {
+        guard case .started(_, let execution?) = outcome else { return false }
+        return sessions?.rows.contains { $0.execution == execution } ?? false
+    }
+
+    /// The open Dispatch is still this one, for the same host.
+    private func current(_ request: UUID, item: String, _ enrollment: Enrollment) -> Bool {
+        self.enrollment?.client == enrollment.client && boardDispatches[item]?.request == request
+    }
+
+    /// A fresh read confirms an unknown Dispatch once it carries the host's result for that request.
+    private func settleDispatches(_ active: RemoteSessionsState?) {
+        guard let active else { return }
+        for (item, record) in boardDispatches where record.outcome == .unknown {
+            if let receipt = active.dispatches.first(where: { $0.request == record.request }),
+               let result = receipt.result, let outcome = BoardDispatch.Outcome(result, receipt.dispatch) {
+                boardDispatches[item]?.outcome = outcome
+            }
+        }
     }
 
     /// The open stop is still this one, for the same host.

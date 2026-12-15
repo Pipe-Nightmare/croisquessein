@@ -207,4 +207,349 @@ import Testing
         let two = ImageRenderer(content: RecentOutcomes(outcomes).frame(width: 260)).cgImage
         #expect((one?.height ?? 0) > 0 && (two?.height ?? 0) > (one?.height ?? 0))
     }
+
+    // MARK: - S-126: Dispatch from either Board
+
+    private static let targetA = String(repeating: "a", count: RemoteDispatchTarget.length)
+    private static let targetB = String(repeating: "b", count: RemoteDispatchTarget.length)
+
+    private func eligible(_ id: String = "S-201", target: String? = targetA, waits: [String] = []) -> RemoteBoardState.Row {
+        .init(id: id, title: "Title " + id, lane: "UI", rank: 2, tier: 2, placement: nil, dependencies: waits,
+              decisions: [], confirmed: nil, journey: nil, target: target)
+    }
+
+    private func sessions(_ executions: [String] = [], dispatches: [RemoteSessionsState.DispatchReceipt] = [])
+        -> RemoteSessionsState {
+        .init(host: host, rows: executions.map {
+            .init(execution: $0, item: "S-201", provider: .codex, status: .running, elapsed: 5, tokens: nil,
+                  diffstat: nil, lease: .none)
+        }, now: now, dispatches: dispatches)
+    }
+
+    private nonisolated static func started(_ request: RemoteActionRequest, host: StudioIdentity,
+                                            execution: String? = "x201") -> RemoteActionReceipt {
+        RemoteActionReceipt(host: host, request: request.id, result: .applied,
+                            dispatch: .init(account: .codex, execution: execution))
+    }
+
+    private func answer(_ result: RemoteActionReceipt.Result, _ reason: RemoteDispatchOutcome.Reason?)
+        -> @Sendable (RemoteActionRequest) -> RemoteActionReceipt {
+        { [host] in RemoteActionReceipt(host: host, request: $0.id, result: result, dispatch: reason.map { .init(reason: $0) }) }
+    }
+
+    /// Reads the Board and Sessions it is given in turn (the last one repeats) and answers each
+    /// Dispatch with the next answer. `hold` keeps the first answer back until `release()`.
+    private actor Dispatching: StudioConnecting, StudioBoardReading, StudioSessionsReading, StudioActing {
+        var boards: [Result<RemoteBoardState, RemoteFailure>]
+        var reads: [Result<RemoteSessionsState, RemoteFailure>]
+        var answers: [Result<@Sendable (RemoteActionRequest) -> RemoteActionReceipt, RemoteFailure>]
+        private(set) var sent: [RemoteActionRequest] = []
+        private(set) var boardReads = 0
+        var held: CheckedContinuation<Void, Never>?
+        var hold: Bool
+        init(boards: [Result<RemoteBoardState, RemoteFailure>], reads: [Result<RemoteSessionsState, RemoteFailure>],
+             answers: [Result<@Sendable (RemoteActionRequest) -> RemoteActionReceipt, RemoteFailure>], hold: Bool = false) {
+            self.boards = boards
+            self.reads = reads
+            self.answers = answers
+            self.hold = hold
+        }
+        func connect(_ enrollment: Enrollment) -> StudioIdentity { StudioIdentity(version: 1, name: "Fixture Studio") }
+        func board(_ enrollment: Enrollment) throws -> RemoteBoardState {
+            boardReads += 1
+            return try (boards.count > 1 ? boards.removeFirst() : boards[0]).get()
+        }
+        func sessions(_ enrollment: Enrollment) throws -> RemoteSessionsState {
+            try (reads.count > 1 ? reads.removeFirst() : reads[0]).get()
+        }
+        func perform(_ request: RemoteActionRequest, _ enrollment: Enrollment) async throws -> RemoteActionReceipt {
+            sent.append(request)
+            if hold {
+                hold = false
+                await withCheckedContinuation { held = $0 }
+            }
+            return try answers.removeFirst().get()(request)
+        }
+        func then(board: RemoteBoardState? = nil, sessions: RemoteSessionsState? = nil) {
+            if let board { boards = [.success(board)] }
+            if let sessions { reads = [.success(sessions)] }
+        }
+        func release() { held?.resume() }
+    }
+
+    private func connected(_ client: Dispatching) async throws -> RemoteMode {
+        let mode = RemoteMode(storage: MemoryStorage(), client: client, reader: client, now: { self.now },
+                              pause: { throw CancellationError() })
+        let enrollment = Enrollment(address: .init(ip: "127.0.0.1", port: 7482), pin: Data(repeating: 1, count: 32),
+                                    client: UUID(), secret: Data(repeating: 2, count: 32))
+        await mode.connect(code: try enrollment.code())
+        await mode.refresh()
+        return mode
+    }
+
+    @Test func aFreshEligibleCardSendsOneTargetAndRepeatedTapsWhilePendingSendNothing() async throws {
+        let card = eligible(), other = eligible("S-203", target: Self.targetB)
+        let client = Dispatching(boards: [.success(board([card, other]))], reads: [.success(sessions())],
+                                 answers: [.success { [host] in Self.started($0, host: host) }], hold: true)
+        let mode = try await connected(client)
+        #expect(mode.canDispatch && mode.dispatchControl(for: card).canTap)
+        #expect(mode.dispatchEntries.map(\.id) == ["S-201", "S-203"])
+        let first = Task { await mode.dispatch(card) }
+        while await client.sent.isEmpty { await Task.yield() }
+        // Pending: the control is busy, and further taps (or the control's own action) send nothing.
+        #expect(mode.boardDispatches["S-201"]?.outcome == .pending)
+        #expect(!mode.dispatchControl(for: card).canTap && mode.dispatchControl(for: card).note == .dispatchPending)
+        await mode.dispatch(card)
+        mode.dispatchControl(for: card).act()
+        for _ in 0..<20 { await Task.yield() }
+        #expect(await client.sent.count == 1)
+        // Only that card's target was sent, under one request; the other card is untouched.
+        #expect(await client.sent.map(\.action) == [.dispatch(target: Self.targetA)])
+        #expect(mode.dispatchControl(for: other).canTap && mode.dispatchControl(for: other).outcome == nil)
+        await client.then(sessions: sessions(["x201"]))
+        await client.release()
+        await first.value
+        // Started: the returned account is named and the matching session is linked.
+        let control = mode.dispatchControl(for: card)
+        #expect(control.outcome == .started(account: .codex, execution: "x201") && control.sessionListed)
+        #expect(control.noteText()?.contains("Codex") == true && !control.canTap)
+        // A start is not dispatched again from the same row.
+        await mode.dispatch(card)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func aStartWhoseSessionIsNotListedSaysSoAndLinksNothing() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                 answers: [.success { [host] in Self.started($0, host: host, execution: nil) }])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        let control = mode.dispatchControl(for: card)
+        #expect(control.outcome == .started(account: .codex, execution: nil) && !control.sessionListed)
+        #expect(control.note == .dispatchStartedUnlisted)
+    }
+
+    @Test func aReplyThatTheStartIsStillUnderWayStaysUnknownAndIsNotSentAgain() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                 answers: [.success(answer(.pending, nil))])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        #expect(mode.status == .connected && mode.boardDispatches["S-201"]?.outcome == .unknown)
+        #expect(!mode.dispatchControl(for: card).canTap)
+        await mode.dispatch(card)
+        await mode.refresh()
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func waitsAndRefusalsShowTheirReasonAndAWaitMayBeSentAgain() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())], answers: [
+            .success(answer(.refused, .noAccount)), .success(answer(.refused, .remoteCISaturated)),
+            .success(answer(.refused, .alreadyStarted)), .success(answer(.unavailable, nil)),
+        ])
+        let mode = try await connected(client)
+        let expected: [(BoardDispatch.Outcome, RemoteText)] = [
+            (.waiting(.noAccount), .reasonNoAccount), (.waiting(.remoteCISaturated), .reasonRemoteCISaturated),
+            (.refused(.alreadyStarted), .reasonAlreadyStarted), (.refused(nil), .dispatchRefused),
+        ]
+        for (outcome, text) in expected {
+            await mode.dispatch(card)
+            let control = mode.dispatchControl(for: card)
+            #expect(control.outcome == outcome && control.note == text && control.canTap)
+            #expect(!control.sessionListed)
+        }
+        // Each was a new request, never a replay of the last.
+        #expect(Set(await client.sent.map(\.id)).count == 4)
+    }
+
+    @Test func everyReceiptReadsAsOneOutcome() {
+        #expect(BoardDispatch.Outcome(.pending, nil) == nil)
+        #expect(BoardDispatch.Outcome(.applied, nil) == .started(account: nil, execution: nil))
+        for result in RemoteActionReceipt.Result.allCases where result.isRefusal {
+            #expect(BoardDispatch.Outcome(result, nil) == .refused(nil))
+        }
+        for reason in RemoteDispatchOutcome.Reason.allCases {
+            let outcome = BoardDispatch.Outcome(.refused, .init(reason: reason))
+            #expect(outcome == (reason.isWait ? .waiting(reason) : .refused(reason)))
+            #expect(outcome?.isSettled == true && outcome?.allowsAnother == true)
+        }
+        for open in [BoardDispatch.Outcome.pending, .unknown] { #expect(!open.isSettled && !open.allowsAnother) }
+        #expect(Set(RemoteDispatchOutcome.Reason.allCases.map { RemoteText($0) }).count
+                == RemoteDispatchOutcome.Reason.allCases.count)
+    }
+
+    @Test func missingStaleOrFailedSourceReadsDisableDispatch() async throws {
+        let card = eligible()
+        for unread in [board([card], read: false), board([card], failed: true)] {
+            let client = Dispatching(boards: [.success(unread)], reads: [.success(sessions())], answers: [])
+            let mode = try await connected(client)
+            #expect(mode.status == .connected && !mode.canDispatch)
+            #expect(!mode.dispatchControl(for: card).canTap && mode.dispatchControl(for: card).note == .dispatchOffline)
+            await mode.dispatch(card)
+            #expect(await client.sent.isEmpty)
+        }
+        // Link loss keeps the Board but not its Dispatch.
+        let client = Dispatching(boards: [.success(board([card])), .failure(.unavailable)],
+                                 reads: [.success(sessions())], answers: [])
+        let mode = try await connected(client)
+        #expect(mode.canDispatch)
+        await mode.refresh()
+        #expect(mode.status == .stale && mode.board != nil && !mode.canDispatch)
+        await mode.dispatch(card)
+        // A card without a target, waiting on others, or not from this read offers nothing.
+        let fresh = try await connected(Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                                    answers: []))
+        for row in [eligible(target: nil), eligible(waits: ["S-200"])] {
+            #expect(!fresh.dispatchControl(for: row).dispatchable && fresh.dispatchControl(for: row).note == nil)
+        }
+        await fresh.dispatch(eligible(target: nil))
+        await fresh.dispatch(eligible(target: Self.targetB))
+        #expect(fresh.boardDispatches.isEmpty && fresh.dispatchEntries.map(\.id) == ["S-201"])
+        // A reader that cannot act never offers Dispatch.
+        let reading = Client([.success(board([card]))])
+        let readOnly = RemoteMode(storage: MemoryStorage(), client: reading, reader: reading, now: { self.now },
+                                  pause: { throw CancellationError() })
+        await readOnly.connect(code: try Enrollment(address: .init(ip: "127.0.0.1", port: 7482),
+                                                    pin: Data(repeating: 1, count: 32), client: UUID(),
+                                                    secret: Data(repeating: 2, count: 32)).code())
+        await readOnly.refresh()
+        #expect(readOnly.board != nil && !readOnly.canDispatch)
+        #expect(await client.sent.isEmpty)
+    }
+
+    @Test(arguments: [RemoteFailure.refused, .untrusted])
+    func trustLossOrAHostSwitchClearsDispatchState(_ failure: RemoteFailure) async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                 answers: [.success(answer(.refused, .noAccount)), .failure(failure)])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        #expect(mode.boardDispatches.count == 1)
+        // Switching host starts over with nothing of the last host's.
+        await mode.connect(code: try Enrollment(address: .init(ip: "127.0.0.2", port: 7482),
+                                                pin: Data(repeating: 3, count: 32), client: UUID(),
+                                                secret: Data(repeating: 4, count: 32)).code())
+        #expect(mode.boardDispatches.isEmpty && mode.dispatchEntries.isEmpty)
+        await mode.refresh()
+        // A refused credential on the action clears the view and its Dispatches.
+        await mode.dispatch(card)
+        #expect(mode.board == nil && mode.boardDispatches.isEmpty && !mode.canDispatch)
+        #expect(mode.status == (failure == .refused ? .refused : .untrusted))
+        #expect(await client.sent.count == 2)
+    }
+
+    @Test func aDroppedReplyStaysUnknownUntilAMatchingReceiptArrivesAndIsNeverResent() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card])), .failure(.unavailable)],
+                                 reads: [.success(sessions())], answers: [.failure(.unavailable)])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        let request = try #require(mode.boardDispatches["S-201"]?.request)
+        #expect(mode.boardDispatches["S-201"]?.outcome == .unknown && mode.status == .stale && !mode.canDispatch)
+        #expect(mode.dispatchControl(for: card).note == .dispatchUnknown)
+        // Back, the card has gone and a session for the item runs: neither confirms anything, nor
+        // does another request's record or this one's while still under way.
+        let others: [RemoteSessionsState.DispatchReceipt] = [
+            .init(request: UUID(), result: .applied, dispatch: .init(account: .codex, execution: "x201")),
+            .init(request: request, result: nil),
+        ]
+        await client.then(board: board([]), sessions: sessions(["x201"], dispatches: others))
+        for _ in 0..<2 {
+            await mode.refresh()
+            #expect(mode.status == .connected && mode.boardDispatches["S-201"]?.outcome == .unknown)
+        }
+        // The card has gone, so the notice says what is known: nothing yet.
+        #expect(mode.dispatchEntries.map(\.id) == ["S-201"] && mode.dispatchNotices.count == 1)
+        #expect(mode.dispatchEntries.first?.control.dispatchable == false)
+        // Reopening the scene reads again and sends nothing.
+        await mode.watchScene(active: true)
+        await mode.watchScene(active: false)
+        #expect(await client.sent.count == 1)
+        // The host's record of this request settles it.
+        await client.then(sessions: sessions(["x201"], dispatches: [
+            .init(request: request, result: .applied, dispatch: .init(account: .codex, execution: "x201")),
+        ]))
+        await mode.refresh()
+        #expect(mode.boardDispatches["S-201"]?.outcome == .started(account: .codex, execution: "x201"))
+        #expect(mode.dispatchNotices.first?.control.sessionListed == true)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func aLaterAttemptOnTheSameItemNeverInheritsTheEarlierResult() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                 answers: [.success { [host] in Self.started($0, host: host) }, .success(answer(.refused, .ineligible))])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        #expect(mode.dispatchControl(for: card).outcome != nil)
+        // The item's revision moved on: its new attempt shows no outcome and may be sent.
+        let next = eligible(target: Self.targetB)
+        await client.then(board: board([next]))
+        await mode.refresh()
+        #expect(mode.dispatchControl(for: next).outcome == nil && mode.dispatchControl(for: next).canTap)
+        await mode.dispatch(next)
+        #expect(await client.sent.map(\.action) == [.dispatch(target: Self.targetA), .dispatch(target: Self.targetB)])
+        #expect(mode.dispatchControl(for: next).outcome == .refused(.ineligible))
+    }
+
+    @Test func aSessionsReplyFromAStudioWithoutDispatchRecordsReadsAsNone() throws {
+        var fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(sessions())) as? [String: Any])
+        fields.removeValue(forKey: "dispatches")
+        let wire = try JSONDecoder().decode(RemoteSessionsState.self, from: JSONSerialization.data(withJSONObject: fields))
+        #expect(wire.dispatches.isEmpty && wire.host == host)
+    }
+
+    @Test(arguments: ["en", "de", "es", "fr", "ja"])
+    func dispatchStringsAndLabelsResolveInEachLocale(_ language: String) throws {
+        let url = try #require(BoardStrings.resources.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        let locale = Locale(identifier: language)
+        let outcomes: [BoardDispatch.Outcome] = [.pending, .unknown, .started(account: .codex, execution: "x"),
+                                                 .started(account: .claudeCode, execution: nil), .refused(nil)]
+            + RemoteDispatchOutcome.Reason.allCases.map { $0.isWait ? .waiting($0) : .refused($0) }
+        let notes = try outcomes.map { outcome in
+            try #require(DispatchControl(enabled: true, outcome: outcome) {}.noteText(bundle: bundle, locale: locale))
+        } + [try #require(DispatchControl(enabled: false, outcome: nil) {}.noteText(bundle: bundle, locale: locale))]
+        #expect(Set(notes).count == notes.count, "\(language): \(notes)")
+        for note in notes { #expect(!note.isEmpty && !note.contains("%") && !note.contains("remote."), "\(note)") }
+        #expect(notes[2].contains("Codex") && notes[3].contains("Claude Code"))
+        let label = RemoteText.dispatchLabel(item: "S-201", bundle: bundle, locale: locale)
+        #expect(label.contains("S-201") && !label.contains("%"))
+        for key in [RemoteText.dispatch, .dispatchTitle, .dispatchNone, .showSession] {
+            #expect(!key.text(bundle).isEmpty && key.text(bundle) != "remote." + key.rawValue)
+        }
+    }
+
+    @Test func eachDispatchStateDrawsDifferentlyInBothShells() throws {
+        let card = eligible()
+        let states: [DispatchControl] = [
+            .init(enabled: true, outcome: nil) {}, .init(enabled: false, outcome: nil) {},
+            .init(enabled: true, outcome: .pending) {}, .init(enabled: true, outcome: .unknown) {},
+            .init(enabled: true, outcome: .started(account: .codex, execution: "x201"), sessionListed: true) {},
+            .init(enabled: true, outcome: .refused(.alreadyStarted)) {}, .init(enabled: true, outcome: .waiting(.noAccount)) {},
+        ]
+        func pixels<V: View>(_ view: V) throws -> Data {
+            let image = try #require(ImageRenderer(content: view).cgImage)
+            return try #require(image.dataProvider?.data as Data?)
+        }
+        // The Mac panel's column and the iPad's selected card.
+        let column = try states.map { try pixels(DispatchList(entries: [.init(id: "S-201", title: "T", control: $0)]) {}
+            .frame(width: 250, height: 260)) }
+        let pad = try states.map { try pixels(PadSelection(row: card, dependents: [], dispatch: $0) {}
+            .frame(width: 834, height: 300)) }
+        #expect(Set(column).count == states.count && Set(pad).count == states.count)
+        #expect(try pixels(DispatchList(entries: []) {}.frame(width: 250, height: 260)) != column[0])
+        // A selected card without Dispatch draws as it did before, and the queue carries notices.
+        #expect(try pixels(PadSelection(row: card, dependents: [], dispatch: nil) {}.frame(width: 834, height: 300))
+                != pad[0])
+        for width in [390, 834] {
+            let queue = PadQueue(board: board([card]), updated: now, stale: false, selected: .constant("S-201"),
+                                 dispatch: { _ in states[2] },
+                                 notices: [.init(id: "S-209", title: "Gone", control: states[3])],
+                                 changeHost: {}, refresh: {})
+            #expect(ImageRenderer(content: queue.frame(width: CGFloat(width), height: 820)).cgImage?.width == width)
+        }
+    }
 }
+
