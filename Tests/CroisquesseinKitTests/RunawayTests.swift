@@ -286,6 +286,22 @@ private func items(_ ids: [String]) -> [QueueItem] {
         #expect(try await bench.store.parkedItems(item: "S-23").map(\.reason) == ["no progress"])
     }
 
+    /// B-14: Claude Code in print mode reports a successful turn while a background command still
+    /// runs, and exits 0 when the clean stop interrupts it. A session a rule stopped is recorded as
+    /// `killed`, never `completed`; any other end keeps the adapter's own classification.
+    @Test func aRuleStopIsRecordedAsKilledEvenAfterASuccessfulTurnAndExitZero() async throws {
+        let bench = try await Bench.make()
+        let adapter = bench.adapter(try bench.stream([initLine]))
+        let events: [SessionEvent] = [
+            .result(isError: false, text: "Waiting for the before-fix run to finish."), .exit(SessionExit(status: 0)),
+        ]
+        let stop = RunawayStop(rule: NoProgressRule.name, at: bench.clock.now, detail: "quiet")
+
+        #expect(RunawaySupervision.exitClass(events, adapter: adapter, stopRequested: true, fired: stop) == .killed)
+        #expect(RunawaySupervision.exitClass(events, adapter: adapter, stopRequested: true, fired: nil) == .completed)
+        #expect(RunawaySupervision.exitClass(events, adapter: adapter, stopRequested: false, fired: nil) == .completed)
+    }
+
     @Test func twentyMinutesWaitingOnTheBuildLeaseKeepTheSessionRunning() async throws {
         let bench = try await Bench.make()
         let start = bench.clock.now
