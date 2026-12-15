@@ -101,6 +101,53 @@ private struct Setup {
         #expect(OutcomeSettings().read("Outcome: built\nOutcome: landed").outcome == .built)
     }
 
+    /// B-16: the reference setup's sessions end with their own close-out block, whose verdict words
+    /// match no pattern, and wrote `Outcome: **queued**` in their receipt, which the bold breaks.
+    @Test func aCloseOutBlockFollowedByTheOutcomeLineReadsAsThatLine() {
+        let closeOut = """
+            ```
+            VERDICT   done — B-33 fixed, scoped tests green, queued to land
+            LANDED    none — queued in the merge queue at 10d6aa5
+            OPEN      none
+            REPOS     moon-cola-ios: branch croisquessein/B-33 queued
+            SESSION   close
+            ```
+            """
+        #expect(OutcomeSettings().read(closeOut).outcome == nil)
+        #expect(OutcomeSettings().read(closeOut + "\nOutcome: **queued**").outcome == nil)
+        let reading = OutcomeSettings().read(closeOut + "\n\nOutcome: queued — croisquessein/B-33 at 10d6aa5")
+        #expect(reading.outcome == .queued)
+        #expect(reading.detail == "croisquessein/B-33 at 10d6aa5")
+        let blocked = OutcomeSettings().read(closeOut + "\nOutcome: blocked — a privacy prompt at the Studio")
+        #expect(blocked.outcome == .blocked && blocked.detail == "a privacy prompt at the Studio")
+    }
+
+    /// B-16: the brief's outcome section names each outcome's configured pattern, and the line a
+    /// worker copies from it reads back as that outcome, so every name maps.
+    @Test func everyLineTheBriefOffersReadsBackAsItsOwnOutcome() {
+        var settings = OutcomeSettings()
+        settings.landed = "Result: merged\nOutcome: landed"
+        settings.escalated = "  \n"
+        let section = settings.briefInstruction()
+        #expect(section.hasPrefix("## Outcome\n\nEnd your final message with exactly one line"))
+        let offered = section.split(separator: "\n").filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
+        let expected: [Outcome] = [.landed, .queued, .pullRequest, .held, .built, .blocked, .deferred, .failed]
+        #expect(offered.count == expected.count)
+        for (line, outcome) in zip(offered, expected) {
+            #expect(settings.read(line).outcome == outcome, "\(line)")
+        }
+        #expect(offered.first?.hasPrefix("Result: merged — ") == true)
+        #expect(offered.contains { $0.hasPrefix("Outcome: pull request — ") })
+        // Only the offered lines hold a pattern: the section's own prose reads as no outcome.
+        let prose = section.split(separator: "\n").filter { !$0.hasPrefix("- ") }.joined(separator: "\n")
+        #expect(settings.read(prose).outcome == nil)
+        #expect(settings.briefInstruction(implementing: true)
+            .contains("Unless you return exactly ready-for-verification, end your final message"))
+        var silent = OutcomeSettings()
+        for outcome in Outcome.allCases { silent[keyPath: OutcomeSettings.keyPath(outcome)] = "" }
+        #expect(silent.briefInstruction() == "")
+    }
+
     @Test func settingsStoredBeforeAFieldExistedReadItsDefault() throws {
         let decoded = try JSONDecoder().decode(OutcomeSettings.self, from: Data(#"{"landed":"merged"}"#.utf8))
         #expect(decoded == OutcomeSettings(landed: "merged"))

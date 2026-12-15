@@ -122,6 +122,30 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         }
     }
 
+    /// B-16: without this section a session ends with its own close-out block, which matches no
+    /// outcome pattern, and a landed or queued item is parked as an unknown outcome.
+    @Test func theBriefEndsWithTheOutcomeLineTheSessionMustWriteLast() throws {
+        let prompts = PromptSettings(templates: [.slice: "Run {id}."])
+        let held = HeldSettings(instruction: "Held instruction.")
+        let notes = ImprovementNoteSettings()
+        let writer = BriefWriter(settings: prompts, held: held, improvementNotes: notes, outcomes: OutcomeSettings())
+        let brief = try writer.brief(for: item, traps: traps)
+        let section = OutcomeSettings().briefInstruction()
+        #expect(brief == "Run S-14.\n\n" + traps + "\n\nHeld instruction.\n\n" + notes.briefInstruction + "\n\n" + section)
+        for outcome in Outcome.allCases { #expect(section.contains("- " + OutcomeSettings.defaultPatterns(outcome) + " — ")) }
+        #expect(section.contains("no bold, backticks or other formatting"))
+        // Implementing: ready-for-verification stays the whole message; otherwise the line is owed.
+        let checkout = WorktreeRecord(
+            item: item.id, repository: "fixture", path: "checkout", branch: "croisquessein/S-14",
+            base: "origin/master", baseCommit: "abc", createdAt: noon)
+        let work = PreparedWork(worktree: checkout, head: "abc", owners: [], evidence: Repository.fixture("runs"))
+        let staged = writer.render("Run {id}.", for: item, traps: "", repair: nil, prepared: work, implementing: true)
+        #expect(staged.hasSuffix(BriefWriter.implement + "\n\n" + OutcomeSettings().briefInstruction(implementing: true)))
+        // No outcome settings adds nothing, as before.
+        let without = BriefWriter(settings: prompts, held: held, improvementNotes: notes)
+        #expect(try without.brief(for: item, traps: traps).hasSuffix(notes.briefInstruction))
+    }
+
     @Test func theRepairFollowsTheTemplateAndTrapsAndCarriesTheQueueEvidence() throws {
         let writer = BriefWriter(
             settings: PromptSettings(templates: [.slice: "Run {id}."]), improvementNotes: disabledNotes)

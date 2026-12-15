@@ -102,8 +102,8 @@ public enum BriefRefusal: Error, Equatable, Sendable, CustomStringConvertible {
 
 /// Writes an item's worker brief (SPEC.md, Work model → Unattended dispatch): its class's prompt
 /// template filled with the item, then the previous receipt's traps for the same repository,
-/// unedited (S-21 keeps them), any repair evidence (S-97), the held instruction (S-73), and the
-/// improvement instruction (S-61).
+/// unedited (S-21 keeps them), any repair evidence (S-97), the held instruction (S-73), the
+/// improvement instruction (S-61), and last the outcome line the session must end with (B-16).
 public struct BriefWriter: Sendable {
     public let settings: PromptSettings
     /// Settings → Held results: the instruction to commit a tracker-only change and stop with
@@ -112,13 +112,18 @@ public struct BriefWriter: Sendable {
 
     public let improvementNotes: ImprovementNoteSettings
 
+    /// Settings → Runs' outcome patterns, which the brief's last section asks the session to end
+    /// its final message with (B-16). Nil adds nothing; a dispatch always passes the store's.
+    public let outcomes: OutcomeSettings?
+
     public init(
         settings: PromptSettings, held: HeldSettings = HeldSettings(instruction: ""),
-        improvementNotes: ImprovementNoteSettings = ImprovementNoteSettings()
+        improvementNotes: ImprovementNoteSettings = ImprovementNoteSettings(), outcomes: OutcomeSettings? = nil
     ) {
         self.settings = settings
         self.held = held
         self.improvementNotes = improvementNotes
+        self.outcomes = outcomes
     }
 
     /// The brief for `item`: its class's template with every placeholder filled, then, when
@@ -137,7 +142,8 @@ public struct BriefWriter: Sendable {
         var brief = Self.fill(template, with: item)
         let parts = [prepared?.instructions(for: item) ?? "", traps, repair.map(Self.repairSection) ?? "",
                      held.briefInstruction ?? "",
-                     implementing ? Self.implement : improvementNotes.briefInstruction]
+                     implementing ? Self.implement : improvementNotes.briefInstruction,
+                     outcomes?.briefInstruction(implementing: implementing) ?? ""]
         for part in parts where !part.isEmpty {
             brief = (brief.hasSuffix("\n") ? brief : brief + "\n") + "\n" + part
         }
