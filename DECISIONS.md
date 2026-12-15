@@ -90,7 +90,7 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 - [D-26 · Where does S-20 keep its snapshots, when is a worktree abandoned, and how does the scenario stand in for the CLI? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-26.md)
 
 <a name="d-27--how-does-s-14-store-render-state-run-its-scenario-and-reach-the-running-app--unattended-agent-decision"></a>
-- [D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION](docs/decisions/D-27.md)
+- [D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-27.md)
 
 <a name="d-29--what-does-s-69s-remote-ci-command-print-what-reads-no-data-and-how-do-its-settings-and-scenario-reach-the-app--unattended-agent-decision"></a>
 <a name="d-29--what-does-s-69s-remote-ci-command-print-what-reads-no-data-and-how-do-its-settings-and-scenario-reach-the-app--unattended-agent-decision--resolved"></a>
