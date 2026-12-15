@@ -99,6 +99,10 @@ struct PreparedWork {
         - Allowed paths: \(item.ownedPaths.isEmpty ? "derive from the item brief" : item.ownedPaths.joined(separator: ", "))
         - Other live owners: \(owners.isEmpty ? "none" : owners.joined(separator: ", "))
         - Bounds: this item only. Respect other owners and all configured limits.
+        - Writes: commit only in this checkout; outside it, write only evidence and build output. Never edit, commit or push another repository, and never \
+        the user's configuration, memory or problem register (such as ~/.claude/PROBLEMS.md), even where other \
+        instructions ask you to record something there. Report a blocker outside this checkout, such as a \
+        permission prompt, a missing drive or a machine fault, in your final message and outcome instead.
         - Instructions and checks: follow the checkout's applicable AGENTS.md, CLAUDE.md and item checks.
         - Landing: \(item.landing). Follow the repository's landing procedure.
         - Evidence: \(evidence.path)
