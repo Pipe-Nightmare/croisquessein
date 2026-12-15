@@ -31,6 +31,11 @@ package final class RemoteMode {
     package private(set) var accounts: RemoteAccountsState?
     package var pollID: UUID? { enrollment?.client }
     private var generation = 0
+    /// Each account's last pause or resume from this client while its outcome is open (S-104).
+    package private(set) var accountActions: [RemoteSessionsState.Account: AccountAction] = [:]
+
+    /// Actions need a fresh authenticated read: link loss keeps the view but not its controls.
+    package var canAct: Bool { status == .connected && accounts != nil && reader is any StudioActing }
 
     package init(storage: any CredentialStorage = KeychainStorage(account: "mac"),
                  client: any StudioConnecting = StudioClient(), status: RemoteText = .idle,
@@ -53,6 +58,7 @@ package final class RemoteMode {
         board = nil
         sessions = nil
         accounts = nil
+        accountActions = [:]
         host = nil
         updated = nil
         status = .idle
@@ -78,6 +84,7 @@ package final class RemoteMode {
             board = value
             sessions = active
             accounts = capacity
+            settle(capacity)
             host = value.host.name
             updated = now()
             status = .connected
@@ -117,6 +124,67 @@ package final class RemoteMode {
         }
     }
 
+    /// Asks the Studio, once, to pause or resume new work on `account`. The outcome stays open
+    /// until the Studio answers or, after a lost reply, a fresh read shows the requested state:
+    /// nothing is sent again on its own.
+    package func setPaused(_ account: RemoteSessionsState.Account, paused: Bool) async {
+        guard canAct, let enrollment, let actor = reader as? any StudioActing,
+              accountActions[account]?.outcome != .pending else { return }
+        let request = RemoteActionRequest(action: .setPaused(account: account, paused: paused))
+        accountActions[account] = AccountAction(paused: paused, request: request.id, outcome: .pending)
+        let outcome: AccountAction.Outcome?
+        do {
+            let receipt = try await actor.perform(request, enrollment)
+            outcome = switch receipt.result {
+            case .applied: nil
+            case .pending: .unknown
+            case .unlisted, .conflict, .unavailable: .refused
+            }
+        } catch {
+            guard current(request.id, account, enrollment) else { return }
+            if error as? RemoteFailure == .unavailable {
+                // The reply was lost: the Studio may or may not have applied it.
+                accountActions[account]?.outcome = .unknown
+                status = .stale
+                await refresh()
+            } else {
+                disconnect()
+                failed(error)
+            }
+            return
+        }
+        guard current(request.id, account, enrollment) else { return }
+        if let outcome {
+            accountActions[account]?.outcome = outcome
+            await refresh()
+        } else {
+            // Applied: the control stays busy until the read that shows it.
+            await refresh()
+            if current(request.id, account, enrollment) { accountActions[account] = nil }
+        }
+    }
+
+    /// What `card`'s pause control offers now.
+    package func control(for card: AccountCapacity) -> AccountControl {
+        AccountControl(enabled: canAct, outcome: accountActions[card.provider]?.outcome) { [weak self] paused in
+            Task { await self?.setPaused(card.provider, paused: paused) }
+        }
+    }
+
+    /// The open action is still this one, for the same host.
+    private func current(_ request: UUID, _ account: RemoteSessionsState.Account, _ enrollment: Enrollment) -> Bool {
+        self.enrollment?.client == enrollment.client && accountActions[account]?.request == request
+    }
+
+    /// A fresh read confirms an unknown outcome once the account shows the state asked for.
+    private func settle(_ capacity: RemoteAccountsState?) {
+        for (account, action) in accountActions where action.outcome == .unknown {
+            if capacity?.accounts.first(where: { $0.provider == account })?.paused == action.paused {
+                accountActions[account] = nil
+            }
+        }
+    }
+
     private func failed(_ error: Error) {
         switch error as? RemoteFailure {
         case .refused: status = .refused
@@ -127,4 +195,21 @@ package final class RemoteMode {
         default: status = .unavailable
         }
     }
+}
+
+/// One pause or resume this client sent, while its outcome is open.
+package struct AccountAction: Equatable, Sendable {
+    package enum Outcome: Equatable, Sendable {
+        /// Sent; no answer yet.
+        case pending
+        /// The Studio refused it: nothing changed.
+        case refused
+        /// The reply was lost, or the Studio had no result: shown until a read confirms it.
+        case unknown
+    }
+
+    /// The pause state asked for.
+    package let paused: Bool
+    package let request: UUID
+    package var outcome: Outcome
 }

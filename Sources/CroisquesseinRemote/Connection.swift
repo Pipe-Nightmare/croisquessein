@@ -45,8 +45,15 @@ package enum Frame {
 package struct Hello: Codable, Sendable {
     package enum View: String, Codable, Sendable { case board, sessions, accounts }
     package let view: View?
-    package init(version: Int, client: UUID, secret: Data, view: View? = nil) {
+    /// A remote action (S-104), in place of a view.
+    package let action: RemoteActionRequest?
+    /// True when the request carried an action that does not decode as a listed one. The
+    /// credential still decides whether anything answers it.
+    package let unreadableAction: Bool
+    package init(version: Int, client: UUID, secret: Data, view: View? = nil, action: RemoteActionRequest? = nil) {
         self.view = view
+        self.action = action
+        unreadableAction = false
         self.version = version
         self.client = client
         self.secret = secret
@@ -54,6 +61,19 @@ package struct Hello: Codable, Sendable {
     package let version: Int
     package let client: UUID
     package let secret: Data
+
+    private enum CodingKeys: String, CodingKey { case view, action, version, client, secret }
+
+    package init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        view = try container.decodeIfPresent(View.self, forKey: .view)
+        version = try container.decode(Int.self, forKey: .version)
+        client = try container.decode(UUID.self, forKey: .client)
+        secret = try container.decode(Data.self, forKey: .secret)
+        // An unlisted or malformed action must not read as a bad credential: keep the hello.
+        action = try? container.decodeIfPresent(RemoteActionRequest.self, forKey: .action)
+        unreadableAction = container.contains(.action) && action == nil
+    }
 }
 
 public struct StudioIdentity: Codable, Equatable, Sendable {
@@ -71,8 +91,9 @@ public protocol StudioConnecting: Sendable {
 
 public struct StudioClient: StudioConnecting {
     /// 2 adds the Sessions view (S-102); 3 the Board's recent outcomes (S-101); 4 the Accounts view
-    /// (S-103). A peer on another version gets only the identity reply.
-    public static let version = 4
+    /// (S-103); 5 account pause and resume (S-104). A peer on another version gets only the
+    /// identity reply.
+    public static let version = 5
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

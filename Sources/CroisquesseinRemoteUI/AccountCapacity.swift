@@ -109,8 +109,8 @@ public struct AccountCapacity: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A remote client's Accounts: the Studio's cards in its order, counted from its clock. Read-only:
-/// pause, rules, canaries and drops stay on the Studio.
+/// A remote client's Accounts: the Studio's cards in its order, counted from its clock. Pause and
+/// resume can be asked for (S-104); rules, canaries and drops stay on the Studio.
 public struct RemoteAccountsViewModel: Equatable, Sendable {
     public let cards: [AccountCapacity]
     /// The Studio's "now" when it read the state.
@@ -214,6 +214,19 @@ public enum AccountCapacityStrings {
         }
         return String(format: string("accounts.cooling.back", bundle: bundle), locale: locale, at,
                       countdown(remaining, locale: locale))
+    }
+
+    /// What a remote card's control does to an account now `paused` or not: "Resume new work" or
+    /// "Pause new work" (S-104).
+    public static func pauseAction(paused: Bool, bundle: Bundle? = nil) -> String {
+        string(paused ? "accounts.remote.resume" : "accounts.remote.pause", bundle: bundle)
+    }
+
+    /// The same for VoiceOver, naming the account: "Pause new work on Codex".
+    public static func pauseActionLabel(paused: Bool, account: String, bundle: Bundle? = nil,
+                                        locale: Locale = .current) -> String {
+        String(format: string(paused ? "accounts.remote.resume.label" : "accounts.remote.pause.label", bundle: bundle),
+               locale: locale, account)
     }
 
     /// "1 worker in use", with each locale's plural forms.

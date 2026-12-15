@@ -156,7 +156,16 @@ public actor RemoteListener {
                 return
             }
             let identity = StudioIdentity(version: StudioClient.version, name: config.name)
-            if hello.version == StudioClient.version, let view = hello.view {
+            if hello.version == StudioClient.version, hello.action != nil || hello.unreadableAction {
+                // Typed actions only (S-104); one that does not read changes nothing.
+                let result = if let action = hello.action {
+                    await service.remoteAction(action, client: hello.client)
+                } else {
+                    RemoteActionReceipt.Result.unlisted
+                }
+                let receipt = RemoteActionReceipt(host: identity, request: hello.action?.id, result: result)
+                try await Frame.send(JSONEncoder().encode(receipt), on: connection)
+            } else if hello.version == StudioClient.version, let view = hello.view {
                 let snapshot = await service.snapshot()
                 let reply = switch view {
                 case .board: try JSONEncoder().encode(RemoteBoardState(snapshot: snapshot, host: identity))

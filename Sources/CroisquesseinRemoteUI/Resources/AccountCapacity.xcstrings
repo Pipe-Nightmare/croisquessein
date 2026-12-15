@@ -217,38 +217,290 @@
         }
       }
     },
-    "accounts.remote.readOnly" : {
-      "comment" : "Under a remote client's Accounts cards: nothing on them can be changed from here.",
+    "accounts.remote.offline" : {
+      "comment" : "Under a disabled pause button while the link to the Studio is down or stale.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause, Regeln und Canaries werden im Studio festgelegt"
+            "value" : "Zum Ändern dieses Kontos wieder mit dem Studio verbinden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause, rules and canaries are set on the Studio"
+            "value" : "Reconnect to the Studio to change this account"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La pausa, las reglas y los canarios se ajustan en el Studio"
+            "value" : "Vuelve a conectar con el Studio para cambiar esta cuenta"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La pause, les règles et les canaris se règlent sur le Studio"
+            "value" : "Reconnectez-vous au Studio pour modifier ce compte"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一時停止、ルール、カナリアは Studio で設定します"
+            "value" : "このアカウントを変更するには Studio に再接続してください"
+          }
+        }
+      }
+    },
+    "accounts.remote.pause" : {
+      "comment" : "A remote card's button: the Studio stops giving this account new work; its running sessions carry on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Arbeit pausieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause new work"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar trabajo nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suspendre le nouveau travail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい作業を一時停止"
+          }
+        }
+      }
+    },
+    "accounts.remote.pause.label" : {
+      "comment" : "VoiceOver label of the pause button. %@ is the account, e.g. 'Codex'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Arbeit für %@ pausieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause new work on %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar trabajo nuevo en %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suspendre le nouveau travail sur %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の新しい作業を一時停止"
+          }
+        }
+      }
+    },
+    "accounts.remote.pending" : {
+      "comment" : "Under the pause button while the Studio has not answered yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf das Studio …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the Studio…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando al Studio…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente du Studio…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio の応答を待っています…"
+          }
+        }
+      }
+    },
+    "accounts.remote.readOnly" : {
+      "comment" : "Under a remote client's Accounts cards: what can only be changed on the Studio.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regeln und Canaries werden im Studio festgelegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules and canaries are set on the Studio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las reglas y los canarios se ajustan en el Studio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les règles et les canaris se règlent sur le Studio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ルールとカナリアは Studio で設定します"
+          }
+        }
+      }
+    },
+    "accounts.remote.refused" : {
+      "comment" : "Under the pause button: the Studio refused the change and nothing changed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Studio hat diese Änderung abgelehnt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Studio refused this change"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Studio rechazó este cambio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Studio a refusé ce changement"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio がこの変更を拒否しました"
+          }
+        }
+      }
+    },
+    "accounts.remote.resume" : {
+      "comment" : "A remote card's button on a paused account: the Studio may give it new work again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Arbeit fortsetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume new work"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudar trabajo nuevo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre le nouveau travail"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい作業を再開"
+          }
+        }
+      }
+    },
+    "accounts.remote.resume.label" : {
+      "comment" : "VoiceOver label of the resume button. %@ is the account, e.g. 'Codex'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Arbeit für %@ fortsetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume new work on %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanudar trabajo nuevo en %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre le nouveau travail sur %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の新しい作業を再開"
           }
         }
       }
@@ -285,6 +537,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オフライン · 前回のアカウント"
+          }
+        }
+      }
+    },
+    "accounts.remote.unknown" : {
+      "comment" : "Under the pause button: the reply was lost, so the change may or may not have been applied. Nothing is sent again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort vom Studio. Vor einem neuen Versuch den angezeigten Stand prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer from the Studio. Check the state shown before trying again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin respuesta del Studio. Comprueba el estado mostrado antes de reintentar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réponse du Studio. Vérifiez l’état affiché avant de réessayer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio から応答がありません。表示中の状態を確認してから再試行してください"
           }
         }
       }

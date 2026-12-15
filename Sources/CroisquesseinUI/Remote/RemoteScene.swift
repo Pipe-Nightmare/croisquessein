@@ -34,7 +34,7 @@ public struct RemoteScene: View {
         Group {
             if let board = model.board, let updated = model.updated {
                 RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
-                                 stale: model.status == .stale) {
+                                 stale: model.status == .stale, accountControl: model.control(for:)) {
                     model.disconnect()
                 }
             } else {
@@ -275,16 +275,20 @@ struct RemoteBoardPanel: View {
     let stale: Bool
     @State var pane = StudioPane.board
     @Environment(\.drawsForCapture) private var drawsForCapture
+    /// Each account card's pause control (S-104); nil draws the cards without one.
+    let accountControl: (@MainActor (AccountCapacity) -> AccountControl)?
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
-         stale: Bool, pane: StudioPane = .board, changeHost: @escaping () -> Void) {
+         stale: Bool, pane: StudioPane = .board,
+         accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil, changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
         self.updated = updated
         self.stale = stale
         _pane = State(initialValue: pane)
+        self.accountControl = accountControl
         self.changeHost = changeHost
     }
 
@@ -352,10 +356,10 @@ struct RemoteBoardPanel: View {
         }
     }
 
-    /// The Studio's accounts, read-only: no rules, canaries, pause or drops cross over.
+    /// The Studio's accounts, with pause and resume (S-104): no rules, canaries or drops cross over.
     @ViewBuilder private var accountsPane: some View {
         if let accounts {
-            let list = RemoteAccountsList(model: RemoteAccountsViewModel(remote: accounts))
+            let list = RemoteAccountsList(model: RemoteAccountsViewModel(remote: accounts), control: accountControl)
                 .padding(SessionsLayout.margin)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             if drawsForCapture {

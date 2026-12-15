@@ -30,7 +30,8 @@ public struct StudioBoard: View {
                     }
                     .tabItem { Label(StudioPane.sessions.title, systemImage: StudioPane.sessions.symbol) }
                     .tag(StudioPane.sessions)
-                    PadAccounts(accounts: model.accounts, updated: updated, stale: model.status == .stale) {
+                    PadAccounts(accounts: model.accounts, updated: updated, stale: model.status == .stale,
+                                control: model.control(for:)) {
                         await model.refresh()
                     }
                     .tabItem { Label(StudioPane.accounts.title, systemImage: StudioPane.accounts.symbol) }
@@ -109,12 +110,14 @@ struct PadSessions: View {
     }
 }
 
-/// The Studio's accounts on the tablet: the same cards as the Mac's remote mode, stacked below
-/// 600 points. Pull to refresh.
+/// The Studio's accounts on the tablet: the same cards and pause controls as the Mac's remote
+/// mode, stacked below 600 points. Pull to refresh.
 struct PadAccounts: View {
     let accounts: RemoteAccountsState?
     let updated: Date
     let stale: Bool
+    /// Each card's pause control (S-104).
+    var control: (@MainActor (AccountCapacity) -> AccountControl)?
     let refresh: () async -> Void
 
     var body: some View {
@@ -124,7 +127,8 @@ struct PadAccounts: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if let accounts {
                         Label(accounts.host.name, systemImage: "desktopcomputer").font(.headline)
-                        RemoteAccountsPane(accounts: accounts, updated: updated, stale: stale, compact: compact)
+                        RemoteAccountsPane(accounts: accounts, updated: updated, stale: stale, compact: compact,
+                                           control: control)
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }
