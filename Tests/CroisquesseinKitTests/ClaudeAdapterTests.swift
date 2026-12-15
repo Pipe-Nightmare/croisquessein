@@ -24,7 +24,8 @@ private final class BundleMarker {}
         }
         request.worker = selection("high")
         #expect(adapter.arguments(for: request) ==
-            ["--model", "Atlas", "--effort", "high", "-p", "--output-format", "stream-json", "--verbose", "Work"])
+            ["--model", "Atlas", "--effort", "high", "--permission-mode", "bypassPermissions",
+             "-p", "--output-format", "stream-json", "--verbose", "Work"])
         let fallback = selection("bad")
         #expect(fallback.inputs.choice.effortFallback)
         #expect(fallback.arguments == ["--model", "Atlas"])
@@ -41,7 +42,10 @@ private final class BundleMarker {}
         _ = await session.allEvents()
         let request = try #require(fake.requests.first)
         #expect(request.executable == fixtureBin.appendingPathComponent("claude"))
-        #expect(request.arguments == ["-p", "--output-format", "stream-json", "--verbose", "Do the slice."])
+        #expect(request.arguments == [
+            "--permission-mode", "bypassPermissions", "-p", "--output-format", "stream-json", "--verbose",
+            "Do the slice.",
+        ])
         #expect(request.workingDirectory == worktree)
         // Exactly the environment it was given: nothing of the test process's own.
         #expect(request.environment == ["PATH": "/usr/bin:/bin", "HOME": "/tmp/home"])
@@ -55,7 +59,33 @@ private final class BundleMarker {}
             item: "S-16", prompt: "Carry on.", worktree: worktree, handoff: URL(fileURLWithPath: "/tmp/handoff.md"))
         #expect(adapter.arguments(for: request).last == "Carry on.\n\nResume from the hand-off bundle at /tmp/handoff.md.")
         // The bundle's folder is opened before print mode, as every `--add-dir` path is (S-22).
-        #expect(Array(adapter.arguments(for: request).prefix(3)) == ["--add-dir", "/tmp", "-p"])
+        #expect(Array(adapter.arguments(for: request).prefix(3)) == ["--add-dir", "/tmp", "--permission-mode"])
+    }
+
+    /// B-13: in print mode nobody can approve a tool call, so a session left in the user's
+    /// `default` mode had every edit and its receipt write refused. D-63: dispatched sessions run in
+    /// `bypassPermissions`, and the evidence folder, outside the worktree, is opened for the receipt.
+    @Test func aDispatchedSessionBypassesPermissionsAndOpensItsEvidenceFolder() throws {
+        let fake = FakeProcessRunner { _ in .exits(0) }
+        let adapter = ClaudeAdapter(
+            executable: fixtureBin.appendingPathComponent("claude"), runner: fake, clock: ManualClock(),
+            environment: [:])
+        let evidence = URL(fileURLWithPath: "/tmp/croisquessein-run/evidence/S-16-1", isDirectory: true)
+        let request = SessionRequest(item: "S-16", prompt: "Do the slice.", worktree: worktree, evidence: evidence)
+        #expect(adapter.arguments(for: request) == [
+            "--add-dir", evidence.path, "--permission-mode", "bypassPermissions",
+            "-p", "--output-format", "stream-json", "--verbose", "Do the slice.",
+        ])
+        _ = try adapter.launch(request)
+        let launched = try #require(fake.requests.first)
+        #expect(launched.arguments == adapter.arguments(for: request))
+        // The canary only answers a question in an empty folder: it keeps the user's own mode.
+        #expect(!adapter.canaryArguments().contains("--permission-mode"))
+        // Codex keeps its user's sandbox and approval settings; it is given the folder too.
+        let codex = CodexAdapter(
+            executable: fixtureBin.appendingPathComponent("codex"), runner: fake, clock: ManualClock(),
+            environment: [:])
+        #expect(codex.arguments(for: request) == ["exec", "--json", "--add-dir", evidence.path, "Do the slice."])
     }
 
     @Test func eventsEndWithTheExitAndTheSessionCarriesTheChildsGroup() async throws {
@@ -88,7 +118,8 @@ private final class BundleMarker {}
         let session = try #require(export.sessions.first)
         #expect(session.executable == fixtureBin.appendingPathComponent("claude").path)
         #expect(session.workingDirectory == export.worktree)
-        #expect(session.arguments.prefix(4) == ["-p", "--output-format", "stream-json", "--verbose"])
+        #expect(session.arguments.prefix(6)
+            == ["--permission-mode", "bypassPermissions", "-p", "--output-format", "stream-json", "--verbose"])
         #expect(session.messages.count == 3)
         #expect(session.toolCalls == ["Read", "Edit"])
         #expect(session.tokens == TokenCounts(input: 190, output: 113, cacheWrite: 400, cacheRead: 820))

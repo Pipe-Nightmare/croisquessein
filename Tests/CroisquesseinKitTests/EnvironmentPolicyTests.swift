@@ -139,7 +139,8 @@ extension EnvironmentPolicy {
             environment: [:], policy: EnvironmentPolicy(provider: .claudeCode, settings: settings, home: "/Users/me"))
         #expect(claude.arguments(for: request) == [
             "--add-dir", "/Users/me/scripts", "--add-dir", "/tmp/evidence",
-            "-p", "--output-format", "stream-json", "--verbose", "Do the slice.",
+            "--permission-mode", "bypassPermissions", "-p", "--output-format", "stream-json", "--verbose",
+            "Do the slice.",
         ])
         let codex = CodexAdapter(
             executable: fixtureBin.appendingPathComponent("codex"), runner: fake, clock: ManualClock(),
@@ -226,8 +227,8 @@ extension EnvironmentPolicy {
         let home = try #require(session.arguments.firstIndex(of: "--add-dir").map { session.arguments[$0 + 1] })
         #expect(home.hasSuffix("/home/shared-scripts"))
         #expect(Array(session.arguments.dropFirst(2)) == [
-            "--add-dir", "/tmp/croisquessein-evidence", "-p", "--output-format", "stream-json", "--verbose",
-            "Print your environment.",
+            "--add-dir", "/tmp/croisquessein-evidence", "--permission-mode", "bypassPermissions",
+            "-p", "--output-format", "stream-json", "--verbose", "Print your environment.",
         ])
         #expect(session.exit == .completed)
     }

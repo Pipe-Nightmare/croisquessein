@@ -135,6 +135,11 @@ private struct Bench {
         #expect(started.brief.contains("- Other live owners: S-9"))
         #expect(started.brief.contains("- Checkout: \(started.request.worktree.path)"))
         #expect(started.brief.contains("- Branch: \(started.worktree.branch) at \(started.worktree.baseCommit)"))
+        // The receipt the brief names sits in the evidence folder, outside the worktree, and the
+        // session is given that folder, or it cannot write its receipt (B-13).
+        let evidence = try #require(started.request.evidence)
+        #expect(started.brief.contains("- Receipt: \(evidence.appendingPathComponent(RunFolder.receiptFile).path)"))
+        #expect(!evidence.path.hasPrefix(started.request.worktree.path))
     }
 
     @Test func aMovedBaseRefreshesTheQueueAndReleasesOnlyTheReservedLease() async throws {

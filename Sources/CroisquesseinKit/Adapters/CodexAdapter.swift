@@ -77,11 +77,12 @@ public struct CodexAdapter: AgentAdapter {
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
     /// The command line after the executable: `exec --json`, each path `policy` opens as
-    /// `--add-dir <path>`, and a hand-off bundle's folder the same way, then the prompt with the
-    /// bundle named at its end (S-22).
+    /// `--add-dir <path>`, and a hand-off bundle's folder and the evidence folder the same way, then
+    /// the prompt with the bundle named at its end (S-22, B-13). Sandbox and approval settings stay
+    /// the user's Codex config: D-63 ruled only on Claude Code's mode.
     public func arguments(for request: SessionRequest) -> [String] {
-        ["exec", "--json"] + policy.directoryArguments() + request.handoffDirectoryArguments + (request.worker?.arguments ?? [])
-            + [request.fullPrompt]
+        ["exec", "--json"] + policy.directoryArguments() + request.handoffDirectoryArguments
+            + request.evidenceDirectoryArguments + (request.worker?.arguments ?? []) + [request.fullPrompt]
     }
 
     public func launch(_ request: SessionRequest) throws -> AgentSession {

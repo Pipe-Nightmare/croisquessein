@@ -2,8 +2,8 @@ import Foundation
 import os
 
 /// What a headless session is started with: the item it works, the worker brief it is given, the
-/// worktree it runs in and, when it resumes another session's work, that session's hand-off
-/// bundle.
+/// worktree it runs in, the folder its receipt is written to and, when it resumes another
+/// session's work, that session's hand-off bundle.
 public struct SessionRequest: Equatable, Sendable {
     /// The item's id, for example `S-16`.
     public var item: String
@@ -13,13 +13,18 @@ public struct SessionRequest: Equatable, Sendable {
     public var worktree: URL
     /// A hand-off bundle to resume from (S-22 writes them). Nil for a fresh start.
     public var handoff: URL?
+    /// The run's evidence folder, where the brief tells the session to write its receipt. It sits
+    /// outside the worktree, so the CLI is given it with `--add-dir` (B-13). Nil when the brief
+    /// asks for no receipt.
+    public var evidence: URL?
     var worker: WorkerLaunch?
 
-    public init(item: String, prompt: String, worktree: URL, handoff: URL? = nil) {
+    public init(item: String, prompt: String, worktree: URL, handoff: URL? = nil, evidence: URL? = nil) {
         self.item = item
         self.prompt = prompt
         self.worktree = worktree
         self.handoff = handoff
+        self.evidence = evidence
     }
 
     /// The prompt as a CLI is given it: the brief, then, when the session resumes another's work,
@@ -34,6 +39,13 @@ public struct SessionRequest: Equatable, Sendable {
     public var handoffDirectoryArguments: [String] {
         guard let handoff else { return [] }
         return ["--add-dir", handoff.deletingLastPathComponent().path]
+    }
+
+    /// `--add-dir <folder>` for the evidence folder, so the session may write its receipt there
+    /// (B-13); empty when there is none. Both CLIs take the option.
+    public var evidenceDirectoryArguments: [String] {
+        guard let evidence else { return [] }
+        return ["--add-dir", evidence.path]
     }
 }
 
