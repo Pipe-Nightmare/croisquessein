@@ -87,7 +87,8 @@ private func row(_ id: String, _ itemClass: QueueItem.ItemClass = .slice) -> Que
             .urgentDefect, .slice, .feature, .standardsViolation, .chore, .coverageGap, .refactor,
         ])
         let english = try localisation("en")
-        #expect(Strings.label(.slice, bundle: english) == "Slice")
+        let labels = try #require(BoardStrings.resources.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init))
+        #expect(Strings.label(.slice, bundle: labels) == "Slice")
         #expect(Strings.string(Strings.titleKey, bundle: english) == "Prompts")
         let footer = Strings.footer(bundle: english)
         #expect(footer.contains("{id} {title} {repository}"), "\(footer)")

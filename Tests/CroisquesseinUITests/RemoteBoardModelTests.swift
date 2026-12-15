@@ -42,7 +42,8 @@ import Testing
         let clock = ManualClock()
         let empty = board([]), old = board(["B", "A"], failed: true), new = board(["A", "C"])
         let client = Client([.success(empty), .success(old), .failure(.unavailable), .success(new)])
-        let mode = RemoteMode(storage: MemoryStorage(), client: client, reader: client, clock: clock)
+        let mode = RemoteMode(storage: MemoryStorage(), client: client, reader: client,
+                              now: { clock.now }, pause: { try await clock.sleep(for: MainWindowModel.interval) })
         await mode.connect(code: try code())
         let watch = Task { await mode.watch() }
         await clock.waitForSleepers()

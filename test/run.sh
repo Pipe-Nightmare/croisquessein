@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # test/run.sh — Croisquessein's one check command, run the same way locally and in CI.
 #
-# The planning and brand checks first, then the package tests (`swift test`) and the app build
-# (`xcodebuild` of the Croisquessein scheme into build/dd). The two heavy commands run through
+# The planning and brand checks first, then the package tests (`swift test`) and the app builds
+# (`xcodebuild` of the Croisquessein scheme into build/dd). The heavy commands run through
 # the maintainer's build lease when ~/.claude/scripts/build-lease.sh is executable, and plainly
 # when it is not.
 #
@@ -76,3 +76,25 @@ program=$(plutil -extract BundleProgram raw -o - "$agent_list")
 [[ -x "$app/$program" ]] || { echo "FAIL $app/$program is not an executable in the bundle"; exit 1; }
 codesign --verify --deep --strict "$app"
 echo "agent bundled at $program"
+
+echo "== iPad simulator build"
+heavy_step xcodebuild -quiet \
+  -project App/Croisquessein.xcodeproj -scheme CroisquesseinPad -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd-pad \
+  CODE_SIGNING_ALLOWED=NO build
+pad=build/dd-pad/Build/Products/Debug-iphonesimulator/CroisquesseinPad.app
+[[ -x "$pad/CroisquesseinPad" && ! -e "$pad/Contents/Library/LaunchAgents" ]]
+# Check the actual linked simulator image, including statically linked Swift packages.
+image="$pad/CroisquesseinPad.debug.dylib"
+[[ -f "$image" ]] || image="$pad/CroisquesseinPad"
+xcrun nm "$image" | xcrun swift-demangle | awk '
+  /CroisquesseinRemoteUI\./ { presentation = 1 }
+  /CroisquesseinRemote\./ { client = 1 }
+  /CroisquesseinKit\.|CroisquesseinAgent\.|CroisquesseinUI\./ { engine = 1 }
+  END {
+    if (!client || !presentation || engine) {
+      print "FAIL iPad must link the remote client and presentation without the Mac engine"
+      exit 1
+    }
+  }'
+echo "built $pad"

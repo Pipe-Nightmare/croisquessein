@@ -160,7 +160,7 @@ public enum Motion {
         return clamp(elapsed / duration)
     }
 
-    static func clamp(_ phase: Double) -> Double {
+    package static func clamp(_ phase: Double) -> Double {
         guard phase.isFinite else { return phase > 0 ? 1 : 0 }
         return min(max(phase, 0), 1)
     }

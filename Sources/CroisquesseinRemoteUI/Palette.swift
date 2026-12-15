@@ -196,7 +196,7 @@ public enum Palette {
 
     /// The hue of tier `number`, 1 to 3. Nil outside that range.
     public static func tier(_ number: Int) -> PaletteRole? {
-        tiers.indices.contains(number - 1) ? tiers[number - 1] : nil
+        (1...tiers.count).contains(number) ? tiers[number - 1] : nil
     }
 }
 

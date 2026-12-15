@@ -2,9 +2,9 @@
 
 Read this before building a view. Views draw **roles**, never raw colours, and use the four type
 styles, never a font of their own. The roles live in
-[`Palette.swift`](../Sources/CroisquesseinUI/Design/Palette.swift), the styles in
-[`TypeScale.swift`](../Sources/CroisquesseinUI/Design/TypeScale.swift) and the surface levels in
-[`Surfaces.swift`](../Sources/CroisquesseinUI/Design/Surfaces.swift). This page lists every
+[`Palette.swift`](../Sources/CroisquesseinRemoteUI/Palette.swift), the styles in
+[`TypeScale.swift`](../Sources/CroisquesseinRemoteUI/TypeScale.swift) and the surface levels in
+[`Surfaces.swift`](../Sources/CroisquesseinRemoteUI/Surfaces.swift). This page lists every
 value; `PaletteTests` fails if it and `Palette.swift` disagree.
 
 
@@ -126,7 +126,7 @@ System fonts only, four styles, every size in `TypeScale`. Use `.typeStyle(_:)` 
 ## Motion
 
 Three motions, each with one meaning; nothing else moves. Each is a pure function of a phase
-from 0 to 1 in [`Motion.swift`](../Sources/CroisquesseinUI/Design/Motion.swift): a view takes a
+from 0 to 1 in [`Motion.swift`](../Sources/CroisquesseinRemoteUI/Motion.swift): a view takes a
 phase, asks `Motion` for its values and draws them, so a capture can pin any phase and a test
 checks a curve without a clock. `MotionTests` checks every rule below.
 
