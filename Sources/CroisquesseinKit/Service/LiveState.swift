@@ -239,7 +239,7 @@ public actor LiveState {
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         improvements: ImprovementState? = nil, runCheckpoint: RunCheckpoint? = nil,
         inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil,
-        landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil
+        landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil, outcomeTimes: [String: Date]? = nil
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
         var queue = queueState
@@ -250,7 +250,8 @@ public actor LiveState {
         return CroisquesseinSnapshot(
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
             sessions: sessions, decisions: decisions, rules: rules, metrics: metrics, runCheckpoint: runCheckpoint,
-            inbox: inbox, runControl: hostedRun?.control, journeys: journeys, improvements: improvements, hostedRun: hostedRun)
+            inbox: inbox, runControl: hostedRun?.control, journeys: journeys, improvements: improvements, hostedRun: hostedRun,
+            outcomeTimes: outcomeTimes)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

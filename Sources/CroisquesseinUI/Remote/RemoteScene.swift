@@ -308,12 +308,21 @@ struct RemoteBoardPanel: View {
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.headline).padding(.top, 16)
                 }
-                if board.rows.isEmpty, board.failedAt != nil || board.readAt != nil {
-                    Label((board.readAt == nil ? RemoteText.sourceFailed : .empty).text(),
-                          systemImage: "rectangle.split.3x1")
-                        .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    BoardView(remote: board)
+                HStack(alignment: .top, spacing: 0) {
+                    if board.rows.isEmpty, board.failedAt != nil || board.readAt != nil {
+                        Label((board.readAt == nil ? RemoteText.sourceFailed : .empty).text(),
+                              systemImage: "rectangle.split.3x1")
+                            .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        BoardView(remote: board)
+                    }
+                    if !board.outcomes.isEmpty {
+                        RecentOutcomes(board.outcomes)
+                            .frame(width: 250, alignment: .leading)
+                            .padding(20)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .background(Palette.surface)
+                    }
                 }
             }
         }

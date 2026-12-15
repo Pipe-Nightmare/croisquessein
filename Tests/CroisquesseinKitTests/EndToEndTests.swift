@@ -108,6 +108,7 @@ import Testing
         #expect(fields == [
             "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions",
             "rules", "metrics", "improvements", "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys",
+            "outcomeTimes",
         ])
         #expect(state.version == CroisquesseinSnapshot.currentVersion)
         #expect(state.now == now)
@@ -125,5 +126,8 @@ import Testing
         #expect(state.runCheckpoint == nil)
         #expect(state.inbox.entries.contains { $0.kind == .gateDigest && $0.subject == state.hostedRun?.run })
         #expect(state.journeys == nil) // direct pushes, no merge queue
+        // Each landed item's latest outcome time, for the remote Board's recent outcomes (S-101).
+        #expect(Set(state.outcomeTimes?.keys ?? [:].keys) == ["S-901", "S-902", "S-903"])
+        #expect(state.outcomeTimes?.values.allSatisfy { $0 <= now } == true)
     }
 }

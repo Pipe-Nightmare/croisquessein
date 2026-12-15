@@ -43,6 +43,39 @@ extension RemoteBoardState.Row: CardContent {
     }
 }
 
+extension RemoteBoardState.Outcome {
+    /// The card's own status for this stage of the landing: a report stays unconfirmed, and only
+    /// the Studio's confirmation reads as landed.
+    package var boardStatus: BoardStatus {
+        switch status {
+        case .reported: .landingUnconfirmed
+        case .queued: .queued
+        case .held: .held
+        case .gating: .gating
+        case .landing: .landing
+        case .rejected: .rejected
+        case .confirmed: .landed
+        }
+    }
+
+    /// "S-14, Landed, 15 Dec 2026 at 12:01" in the reader's language.
+    package func accessibilityText(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: BoardStrings.string("board.recent.entry", bundle: bundle), locale: locale,
+               id, boardStatus.word(bundle: bundle ?? BoardStrings.resources), dateText(locale: locale))
+    }
+
+    package func dateText(locale: Locale = .current) -> String {
+        at.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+    }
+}
+
+extension [RemoteBoardState.Outcome] {
+    /// Newest first; at one time, by item id. At most the reply's own limit.
+    package var newestFirst: [RemoteBoardState.Outcome] {
+        Array(sorted { ($0.at, $1.id) > ($1.at, $0.id) }.prefix(RemoteBoardState.recentLimit))
+    }
+}
+
 /// Group in the same order as the Mac, preserving the host's rank inside each lane.
 struct RemoteBoardPresentation {
     struct Column: Hashable {
@@ -57,6 +90,8 @@ struct RemoteBoardPresentation {
     var statuses: [BoardStatus] { BoardStatus.allCases.filter { counts[$0] != nil } }
     let selection: RemoteBoardState.Row?
     let dependents: [String]
+    /// Newest first by the Studio's time, however the reply arrived.
+    var recent: [RemoteBoardState.Outcome] { board.outcomes.newestFirst }
 
     init(_ board: RemoteBoardState, selected: String?) {
         self.board = board

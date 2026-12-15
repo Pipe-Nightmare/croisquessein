@@ -40,4 +40,147 @@ struct RemoteBoardProjectionTests {
         #expect(received.displayJourneys["S-2"] == .followed(journey: QueueJourney(state: .gating)))
         #expect(received.failedAt == now && received.readAt == now)
     }
+
+    // MARK: - S-101: recent outcomes
+
+    private typealias Outcome = RemoteBoardState.Outcome
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func board(landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil,
+                       times: [String: Date]?, items: [QueueItem] = []) -> RemoteBoardState {
+        let queue = QueueState(items: items, queueRead: CommandRead(isSet: true, readAt: t0), landings: landings)
+        return RemoteBoardState(snapshot: CroisquesseinSnapshot(queue: queue, now: t0, journeys: journeys,
+                                                                outcomeTimes: times), host: host)
+    }
+
+    @Test func outcomesAreNewestFirstAndKeepReportQueueAndConfirmationApart() throws {
+        let gating = QueueJourney(state: .gating, stage: "private-stage")
+        let board = board(
+            landings: [.init(item: "S-1", state: .reported), .init(item: "S-2", state: .confirmed),
+                       .init(item: "/private-folder/S-9", state: .reported)],
+            journeys: ["S-3": .followed(journey: gating, failingTests: ["private-test"]),
+                       "S-4": .notFollowed,
+                       "S-5": .followed(journey: QueueJourney(state: .landed)),
+                       "S-6": .unavailable(reason: "private-reason"),
+                       "S-7": .followed(journey: QueueJourney(state: .withdrawn))],
+            times: ["S-1": t0 - 50, "S-2": t0 - 10, "S-3": t0 - 30, "S-4": t0 - 20, "S-5": t0 - 40,
+                    "S-6": t0 - 60, "S-7": t0, "/private-folder/S-9": t0 - 70, "S-8": t0])
+        #expect(board.outcomes == [
+            Outcome(id: "S-2", status: .confirmed, at: t0 - 10), Outcome(id: "S-4", status: .queued, at: t0 - 20),
+            Outcome(id: "S-3", status: .gating, at: t0 - 30), Outcome(id: "S-5", status: .landing, at: t0 - 40),
+            Outcome(id: "S-1", status: .reported, at: t0 - 50), Outcome(id: "S-6", status: .queued, at: t0 - 60),
+            Outcome(id: "…", status: .reported, at: t0 - 70)
+        ])
+        let text = String(decoding: try JSONEncoder().encode(board), as: UTF8.self)
+        #expect(!text.contains("private-"))
+        #expect(try JSONDecoder().decode(RemoteBoardState.self, from: Data(text.utf8)) == board)
+    }
+
+    @Test func aConfirmedLandingOutranksItsJourneyAndOnlyTimedOutcomesShow() {
+        let board = board(
+            landings: [.init(item: "S-1", state: .confirmed), .init(item: "S-2", state: .reported)],
+            journeys: ["S-1": .followed(journey: QueueJourney(state: .gating)),
+                       "S-2": .followed(journey: QueueJourney(state: .rejected))],
+            times: ["S-1": t0])
+        #expect(board.outcomes == [Outcome(id: "S-1", status: .confirmed, at: t0)])
+        #expect(self.board(landings: [.init(item: "S-1", state: .confirmed)], times: nil).outcomes.isEmpty)
+        #expect(self.board(times: [:]).outcomes.isEmpty)
+        let statuses: [QueueJourney.State: Outcome.Status?] = [
+            .submitted: .queued, .queued: .queued, .batched: .queued, .unknown: .queued, .held: .held,
+            .gating: .gating, .landing: .landing, .landed: .landing, .rejected: .rejected,
+            .conflict: .rejected, .withdrawn: nil, .needsIntervention: nil
+        ]
+        for (state, status) in statuses {
+            #expect(Outcome.Status(landing: nil, journey: .followed(journey: QueueJourney(state: state))) == status)
+        }
+        #expect(Outcome.Status(landing: .init(item: "S-1", state: .reported),
+                               journey: .followed(journey: QueueJourney(state: .withdrawn))) == .reported)
+        #expect(Outcome.Status(landing: .init(item: "S-1", state: .reported), journey: .notFollowed) == .reported)
+    }
+
+    @Test func overflowKeepsTheNewestAndQueueIdentifiersCarryOver() {
+        var landings: [ItemLanding] = []
+        var times: [String: Date] = [:]
+        for index in 1...(RemoteBoardState.recentLimit + 4) {
+            landings.append(.init(item: "S-\(index)", state: .confirmed))
+            times["S-\(index)"] = t0 + Double(index)
+        }
+        landings.append(.init(item: "/private-id", state: .reported))
+        times["/private-id"] = t0 + 100
+        let item = QueueItem(id: "/private-id", title: "Title", repository: "r", itemClass: .slice, version: "v",
+                             lane: "UI", tier: .untiered, waitsOnItems: [], waitsOnDecisions: [], landing: "")
+        let board = board(landings: landings, times: times, items: [item])
+        #expect(board.outcomes.count == RemoteBoardState.recentLimit)
+        #expect(board.outcomes.first == Outcome(id: "#1", status: .reported, at: t0 + 100))
+        #expect(board.outcomes.dropFirst().map(\.id) == (6...12).reversed().map { "S-\($0)" })
+    }
+
+    @Test func aRepliesShapeFromAnOlderHostIsIncompatible() throws {
+        let board = board(landings: [.init(item: "S-1", state: .confirmed)], times: ["S-1": t0])
+        var fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(board)) as? [String: Any])
+        fields["outcomes"] = nil
+        let old = try JSONSerialization.data(withJSONObject: fields)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(RemoteBoardState.self, from: old) }
+        #expect(StudioClient.version == 3)
+    }
+
+    @Test func outcomeTimesSurviveAStateFile() throws {
+        let snapshot = CroisquesseinSnapshot(now: t0, outcomeTimes: ["S-1": t0 - 60])
+        let data = try JSONEncoder().encode(snapshot)
+        #expect(String(decoding: data, as: UTF8.self).contains("2027-01-15T07:59:00Z"))
+        #expect(try JSONDecoder().decode(CroisquesseinSnapshot.self, from: data) == snapshot)
+        let bad = Data(#"{"version":1,"outcomeTimes":{"S-1":"yesterday"}}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CroisquesseinSnapshot.self, from: bad) }
+        #expect(try JSONDecoder().decode(CroisquesseinSnapshot.self, from: Data(#"{"version":1}"#.utf8))
+            .outcomeTimes == nil)
+    }
+
+    /// The Done when: the Studio's own merge queue check, not the worker's word, confirms a landing.
+    @Test func confirmationAdvancesOnlyWhenTheStudioChecks() async throws {
+        let folder = try TemporaryFolder(), home = try TemporaryFolder(), lockkeeper = try TemporaryFolder()
+        let clock = ManualClock(now: t0)
+        let store = try Store(folder: folder.url)
+        try await store.setMergeQueueSettings(MergeQueueSettings(rows: [
+            .init(repository: "example/beta", key: "example", home: lockkeeper.url.path)
+        ]))
+        let branch = WorktreeManager.branch(for: "S-2")
+        func lockkeeperSays(_ scenario: String) throws {
+            var text = try String(contentsOf: Repository.fixture(
+                "lockkeeper/scenarios/\(scenario)/queue-observation-v2.json"), encoding: .utf8)
+            let now = Int(clock.now.timeIntervalSince1970)
+            text = text.replacingOccurrences(of: #""observed_at": 1100"#, with: #""observed_at": \#(now - 10)"#)
+                .replacingOccurrences(of: #""expires_at": 1220"#, with: #""expires_at": \#(now + 600)"#)
+                .replacingOccurrences(of: "croisquessein/S-921", with: branch)
+                .replacingOccurrences(of: "croisquessein/S-922", with: branch)
+            try Data(text.utf8).write(to: lockkeeper.url.appendingPathComponent("queue-observation-v2.json"))
+        }
+        try lockkeeperSays("gating")
+        _ = try await store.recordOutcomes([
+            OutcomeAction(item: "S-1", outcome: .landed, step: .landingUnconfirmed,
+                          reason: "could not reach /private-remote", at: t0 - 60),
+            OutcomeAction(item: "S-2", outcome: .queued, step: .followingQueue, reason: "waiting for Lockkeeper status",
+                          branch: branch, repository: "example/beta", at: t0 - 30)
+        ])
+        let service = RunService(folder: folder.url, clock: clock, home: home.url, processRunner: SystemProcessRunner())
+        let client = ServiceClient(connector: InProcessServiceConnector(service: service))
+        await service.start()
+        await service.landingWatch()?.settled()
+        let before = RemoteBoardState(snapshot: try await client.snapshot(), host: host)
+        #expect(before.outcomes.map(\.id) == ["S-2", "S-1"])
+        #expect(before.outcomes.map(\.status) == [.gating, .reported])
+
+        try lockkeeperSays("landed")
+        await clock.waitForSleepers()
+        clock.advance(by: LandingWatch.queuePollInterval)
+        for _ in 0..<250 where try await store.latestOutcome(item: "S-2")?.step != .closed {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await service.landingWatch()?.settled()
+        let after = RemoteBoardState(snapshot: try await client.snapshot(), host: host)
+        #expect(after.outcomes == [Outcome(id: "S-2", status: .confirmed, at: clock.now),
+                                   Outcome(id: "S-1", status: .reported, at: t0 - 60)])
+        #expect(!String(decoding: try JSONEncoder().encode(after), as: UTF8.self).contains("private-"))
+        await service.stop()
+        await store.close()
+    }
 }

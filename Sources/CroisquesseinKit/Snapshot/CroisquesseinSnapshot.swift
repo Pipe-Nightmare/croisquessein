@@ -46,6 +46,9 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     public var hostedRun: HostedRunState?
     /// Queue journeys by Board item id (S-96). S-92 supplies these from the live service.
     public var journeys: [String: JourneyState]?
+    /// When the Studio recorded each item's latest outcome, by item id (S-101). The remote Board
+    /// orders its recent outcomes by it. ISO 8601 text in a state file. Absent: no recent outcomes.
+    public var outcomeTimes: [String: Date]?
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
@@ -54,7 +57,8 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         sessions: SessionsState = SessionsState(), decisions: DecisionsState = DecisionsState(),
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil,
-        journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil, hostedRun: HostedRunState? = nil
+        journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil, hostedRun: HostedRunState? = nil,
+        outcomeTimes: [String: Date]? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -73,6 +77,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.hostedRun = hostedRun
         self.journeys = journeys
         self.improvements = improvements
+        self.outcomeTimes = outcomeTimes
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -93,6 +98,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case hostedRun
         case journeys
         case improvements
+        case outcomeTimes
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -117,6 +123,9 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         hostedRun = try container.decodeIfPresent(HostedRunState.self, forKey: .hostedRun)
         journeys = try container.decodeIfPresent([String: JourneyState].self, forKey: .journeys)
         improvements = try container.decodeIfPresent(ImprovementState.self, forKey: .improvements)
+        outcomeTimes = try container.decodeIfPresent([String: String].self, forKey: .outcomeTimes)?.mapValues {
+            try ISO8601Text.date($0, key: CodingKeys.outcomeTimes, in: container)
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -138,6 +147,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(hostedRun, forKey: .hostedRun)
         try container.encodeIfPresent(journeys, forKey: .journeys)
         try container.encodeIfPresent(improvements, forKey: .improvements)
+        try container.encodeIfPresent(outcomeTimes?.mapValues(ISO8601Text.text), forKey: .outcomeTimes)
     }
 
     /// The state before any work source is set: nothing to show yet.

@@ -30,8 +30,17 @@ extension RemoteBoardState {
                        decisions: item.waitsOnDecisions.map(label),
                        confirmed: queue.landing(item.id)?.isConfirmed, journey: journey)
         }
+        // Recent outcomes come from the agent's own landing state (S-47, S-92, S-96), ordered by
+        // when the Studio recorded them. Only the Studio's check makes one confirmed.
+        let journeys = snapshot.journeys ?? [:]
+        let times = snapshot.outcomeTimes ?? [:]
+        let recent = Set(queue.landings.map(\.item)).union(journeys.keys).compactMap { item -> Outcome? in
+            guard let at = times[item],
+                  let status = Outcome.Status(landing: queue.landing(item), journey: journeys[item]) else { return nil }
+            return Outcome(id: identifiers[item] ?? label(item), status: status, at: at)
+        }.sorted { ($0.at, $1.id) > ($1.at, $0.id) }
         let read = queue.queueRead
-        self.init(host: host, rows: rows, now: snapshot.now, configured: read.isSet,
+        self.init(host: host, rows: rows, outcomes: recent, now: snapshot.now, configured: read.isSet,
                   readAt: read.readAt, failedAt: read.failure?.at)
     }
 
@@ -60,5 +69,35 @@ extension RemoteBoardState {
             }
         }
         return result
+    }
+}
+
+extension RemoteBoardState.Outcome.Status {
+    /// A confirmed landing first, then the item's journey to master, then a worker's report.
+    /// A journey that says landed is still only landing until the Studio confirms it.
+    init?(landing: ItemLanding?, journey: JourneyState?) {
+        if landing?.isConfirmed == true {
+            self = .confirmed
+            return
+        }
+        switch journey {
+        case .followed(let observation, _, _):
+            switch observation.state {
+            case .submitted, .queued, .batched, .unknown: self = .queued
+            case .held: self = .held
+            case .gating: self = .gating
+            case .landing, .landed: self = .landing
+            case .rejected, .conflict: self = .rejected
+            case .needsIntervention, .withdrawn:
+                guard landing != nil else { return nil }
+                self = .reported
+            }
+        case .notFollowed, .unavailable:
+            // Queued where no Lockkeeper journey is read: the agent's own landing check follows it.
+            self = landing == nil ? .queued : .reported
+        case nil:
+            guard landing != nil else { return nil }
+            self = .reported
+        }
     }
 }

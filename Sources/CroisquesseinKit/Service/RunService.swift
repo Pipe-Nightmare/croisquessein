@@ -430,6 +430,7 @@ public actor RunService {
         var decisions = DecisionsState()
         var landings: [ItemLanding] = []
         var journeys: [String: JourneyState]?
+        var outcomeTimes: [String: Date]?
         if let store, storeStatus == .open {
             do {
                 decisions = DecisionsState(try await store.decisions())
@@ -437,6 +438,7 @@ public actor RunService {
                 landings = LandingWatch.landings(from: latest)
                 journeys = LandingWatch.journeys(
                     from: latest, mergeQueues: state.mergeQueues?.settings ?? MergeQueueSettings())
+                outcomeTimes = Dictionary(latest.map { ($0.item, $0.at) }, uniquingKeysWith: max)
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -457,7 +459,7 @@ public actor RunService {
             accounts: accounts, config: state.config, decisions: decisions, rules: rules,
             metrics: cached?.metrics ?? MetricsState(), improvements: cached?.improvements,
             runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun,
-            landings: landings, journeys: journeys)
+            landings: landings, journeys: journeys, outcomeTimes: outcomeTimes)
         if let humanAnswers, storeStatus == .open {
             snapshot.queue = await humanAnswers.applyingParks(to: snapshot.queue)
         }
