@@ -45,7 +45,7 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 - [D-11 · Does the app icon ship as an Icon Composer file or an `AppIcon` asset catalog? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-11.md)
 
 <a name="d-12--where-do-s-11s-settings-section-and-adapter-notes-go-before-s-09-creates-their-hub-files--unattended-agent-decision"></a>
-- [D-12 · Where do S-11's settings section and adapter notes go before S-09 creates their hub files? — UNATTENDED AGENT DECISION](docs/decisions/D-12.md)
+- [D-12 · Where do S-11's settings section and adapter notes go before S-09 creates their hub files? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-12.md)
 
 <a name="d-13--where-does-croisquessein-link-codexs-skills--unattended-agent-decision--resolved"></a>
 - [D-13 · Where does Croisquessein link Codex's skills? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-13.md)
