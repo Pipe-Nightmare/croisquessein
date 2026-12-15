@@ -213,7 +213,8 @@ public struct Dispatcher: Sendable {
         if adapter == nil { refusals.append(.noAdapter(account)) }
         let writer = BriefWriter(
             settings: try await store.promptSettings(), held: try await store.heldSettings(),
-            improvementNotes: try await store.improvementSettings().receiptNotes)
+            improvementNotes: try await store.improvementSettings().receiptNotes,
+            outcomes: try await store.outcomeSettings())
         var traps = ""
         if let checkout { traps = try await store.previousTraps(repository: checkout.path) }
         let latest = try await store.outcomes(item: item.id).last {

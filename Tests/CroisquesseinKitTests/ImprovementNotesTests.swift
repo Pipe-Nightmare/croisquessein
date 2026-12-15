@@ -109,7 +109,7 @@ import Testing
         let brief = try #require(drop.brief)
         #expect(drop.outcome == "started")
         #expect(drop.prompt?.contains(brief) == true)
-        #expect(brief.hasSuffix(ImprovementNoteSettings().briefInstruction))
+        #expect(brief.hasSuffix(ImprovementNoteSettings().briefInstruction + "\n\n" + OutcomeSettings().briefInstruction()))
         let receipts = try #require(result.improvementNotes)
         #expect(receipts.map(\.fixture) == [
             "improvements-two.md", "improvements-three-one-bad.md", "improvements-none.md", "improvements-missing.md",

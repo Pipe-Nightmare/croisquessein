@@ -151,6 +151,41 @@ public struct OutcomeSettings: Codable, Equatable, Sendable {
         return ReceiptOutcome(outcome: nil, unknownReason: "no line matches an outcome pattern")
     }
 
+    /// The section a dispatched brief ends with (B-16): the session's final message is what `read`
+    /// is given, so it must end with one line holding an outcome's pattern. It lists each outcome's
+    /// first pattern as the exact text to write, and says what goes after it. Because `read` takes
+    /// the first matching line from the top, it forbids any other line holding a pattern. With
+    /// `implementing`, the line is asked for only when the session does not return
+    /// ready-for-verification, which must stay the whole message. Empty when no outcome has a pattern.
+    public func briefInstruction(implementing: Bool = false) -> String {
+        let choices = Outcome.allCases.compactMap { outcome in
+            patterns(outcome).first.map { "- \($0) — \(Self.meaning(of: outcome))" }
+        }
+        guard !choices.isEmpty else { return "" }
+        let lead = implementing ? "Unless you return exactly ready-for-verification, end" : "End"
+        return (["## Outcome", "",
+                 "\(lead) your final message with exactly one line naming your outcome, after any close-out "
+                     + "block or summary. Write it as plain text, exactly as one line below begins, with no bold, "
+                     + "backticks or other formatting, and write no other line containing any of these phrases. "
+                     + "The worker's own close-out, receipt or verdict words do not count; only this line is read.",
+                 ""] + choices).joined(separator: "\n")
+    }
+
+    /// What each outcome means to the worker, and what follows its pattern on the line.
+    static func meaning(of outcome: Outcome) -> String {
+        switch outcome {
+        case .landed: "the change is on the repository's target branch on the remote."
+        case .queued: "the branch is in the repository's merge queue and has not landed yet."
+        case .pullRequest: "a pull request is open for the branch; put its number or link after this."
+        case .held: "your only change records tracker state, committed on your branch for a later combined landing."
+        case .built: "the work is complete and verified on its branch, waiting for acceptance before it lands."
+        case .blocked: "you cannot go on without something outside this checkout; name the blocker after this."
+        case .deferred: "you raised a decision for a person; put its D-NN after this."
+        case .escalated: "the item needs a person or a more capable worker; say why after this."
+        case .failed: "the item cannot be done as written; say why after this."
+        }
+    }
+
     /// What is trimmed from either end of the text after a pattern.
     private static let separators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ":;,.-–—"))
 

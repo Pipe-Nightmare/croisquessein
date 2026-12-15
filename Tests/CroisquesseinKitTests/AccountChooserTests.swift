@@ -161,7 +161,7 @@ private struct Bench {
         #expect(started.brief.hasPrefix("Run /do-slice S-37 (tier 3).\n\n## Prepared work"),
                 "the brief reads the tier set by hand")
         #expect(started.brief.hasSuffix(HeldSettings.defaultInstruction
-            + "\n\n" + ImprovementNoteSettings().briefInstruction),
+            + "\n\n" + ImprovementNoteSettings().briefInstruction + "\n\n" + OutcomeSettings().briefInstruction()),
                 "the instructions remain last")
         // An untiered item is judged at tier 2, and a tier outside 1 to 3 is refused.
         #expect(try await dispatcher.choose(for: slice("S-39", tier: .untiered)).tier == 2)

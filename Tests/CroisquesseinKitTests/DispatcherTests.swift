@@ -207,7 +207,8 @@ private struct Bench {
         #expect(brief.hasPrefix("Run /do-slice S-34 (An item dropped on an account starts there). The brief is SLICES.md#s-34.\n\n"))
         #expect(brief.contains("- Checkout: \(folder.path)"))
         #expect(brief.contains("- Source: SLICES.md#s-34 at \(started.worktree.baseCommit)"))
-        #expect(brief.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction))
+        #expect(brief.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction
+            + "\n\n" + OutcomeSettings().briefInstruction()))
         #expect(try Data(contentsOf: started.briefFile) == Data(started.request.prompt.utf8))
         #expect(started.request.prompt == brief)
         #expect(started.briefFile.path == bench.runFolder.url.path + "/S-34/brief-1.md")
@@ -384,7 +385,8 @@ private struct Bench {
         #expect(text.hasPrefix("Run /do-slice S-14 (The watcher snapshots every few minutes) in example/alpha. The brief is SLICES.md#s-14. Tier: tier 1."))
         #expect(text.contains("- Branch: croisquessein/S-14 at \(base)"))
         #expect(text.contains("- Source: SLICES.md#s-14 at \(base)"))
-        #expect(text.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction))
+        #expect(text.hasSuffix(HeldSettings.defaultInstruction + "\n\n" + ImprovementNoteSettings().briefInstruction
+            + "\n\n" + OutcomeSettings().briefInstruction()))
         let file = runs.appendingPathComponent(try #require(started.briefFile))
         #expect(try Data(contentsOf: file) == Data(text.utf8))
         #expect(started.prompt?.contains("/worktrees/repository-S-14\n") == true, "\(started.prompt ?? "")")
