@@ -287,6 +287,16 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 ```
 and the same with `--appearance dark` give the rules capture pair: Claude Code paused, Codex's sheet open at a 70%
 reserve, 90 minutes and 200 turns.
+
+A remote client (the Mac in remote mode, under Accounts in its header, and the iPad's Accounts tab) draws the same
+card body from the Studio's `RemoteAccountsState`: the paused and cooling banners, each window's figure, source word,
+bar and reset, and the workers in use, all from the portable
+[`AccountCapacityCard.swift`](../Sources/CroisquesseinRemoteUI/AccountCapacityCard.swift), which the Mac's own card
+also composes. Countdowns run from the Studio's `now`. A remote card has no config status, reserve mark, rules or
+buttons and cannot take a drop; under the cards it says "Pause, rules and canaries are set on the Studio". An account
+with no figure in any window says "No usage figures yet"; the pane says "Offline · Last known accounts" when the link
+drops. Below 600 points the iPad stacks the cards and their windows. `--view remote-accounts` and
+`remote-accounts-stale` capture the Mac's remote pane from a state file.
 ## The sessions
 The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/), its rows in the portable
 [`SessionRow.swift`](../Sources/CroisquesseinRemoteUI/SessionRow.swift)) draws the snapshot's `SessionsState` alone, one

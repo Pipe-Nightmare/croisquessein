@@ -1,4 +1,6 @@
 import CroisquesseinKit
+import CroisquesseinRemote
+import CroisquesseinRemoteUI
 import CroisquesseinTestSupport
 import Foundation
 import SwiftUI
@@ -45,7 +47,7 @@ private func plain(_ text: String) -> String {
         let model = AccountsViewModel(snapshot: try snapshot())
         let english = try localisation("en")
         let claude = try #require(model.card(.claudeCode))
-        #expect(claude.windows.map(\.kind) == UsageWindowKind.allCases)
+        #expect(claude.windows.map(\.kind) == RemoteAccountsState.Window.allCases)
         let fiveHour = try #require(claude.window(.fiveHour))
         #expect(fiveHour.usedPercent == 62)
         #expect(fiveHour.source == .reported)
@@ -66,7 +68,7 @@ private func plain(_ text: String) -> String {
     }
 
     @Test func everySourceWordIsItsOwnInEveryLocale() throws {
-        let figures = [UsageSnapshot.Source.reported, .estimated, .inferred, nil].map { source in
+        let figures = [RemoteAccountsState.Source.reported, .estimated, .inferred, nil].map { source in
             AccountWindowFigure(
                 kind: .fiveHour, usedPercent: source == nil ? nil : 10, source: source, resetsAt: nil, countdown: nil)
         }
@@ -481,5 +483,64 @@ private let remoteCIState = Repository.fixture("state/accounts-remote-ci.json")
             .frame(width: 1280, height: 800)
         _ = ImageRenderer(content: view).nsImage
         #expect(seen.anchors == Provider.allCases.map(AccountAnchor.init(provider:)))
+    }
+
+    // MARK: Remote (S-103)
+
+    @Test func theMacsCardsAndARemoteClientsCardsComeFromOneProjection() throws {
+        var state = try snapshot()
+        state.accounts = AccountsState(accounts: [Account(provider: .claudeCode, paused: true), Account(provider: .codex)])
+        state.sessions = SessionsState(sessions: [LiveSession(item: "S-1", provider: .codex, status: .running),
+                                                  LiveSession(item: "S-2", provider: .codex, status: .stopped)])
+        // As the Accounts view passes them: one per running session.
+        let local = AccountsViewModel(snapshot: state, sessions: state.sessions.running.map {
+            AccountSession(provider: $0.provider, isRunning: true)
+        })
+        let remote = RemoteAccountsViewModel(remote: RemoteAccountsState(
+            snapshot: state, host: StudioIdentity(version: StudioClient.version, name: "Studio")))
+        #expect(local.cards.map(\.capacity) == remote.cards)
+        #expect(remote.now == local.now)
+        #expect(remote.card(.claudeCode)?.paused == true && remote.card(.claudeCode)?.cooling == nil)
+        #expect(remote.card(.codex)?.paused == false && remote.card(.codex)?.cooling != nil)
+        #expect(remote.card(.codex)?.workersInUse == 1 && local.card(.codex)?.workersInUse == 1)
+        // The remote card holds the shared part only: no config status, rules, limits or canary.
+        let fields = Mirror(reflecting: try #require(remote.cards.first)).children.compactMap(\.label)
+        #expect(fields == ["provider", "windows", "cooling", "paused", "workersInUse"])
+    }
+
+    @Test func theMacsStringsStillResolveFromTheSharedTableInEveryLocale() throws {
+        let keys = ["accounts.title", "accounts.paused", "accounts.paused.note", "accounts.source.none",
+                    "accounts.window.weekly", "accounts.reserveMark", "accounts.resetUnknown"]
+        for locale in requiredLocales {
+            let bundle = try localisation(locale)
+            let shared = try #require(AccountCapacityStrings.resources.path(forResource: locale, ofType: "lproj")
+                .flatMap(Bundle.init(path:)))
+            for key in keys {
+                let word = AccountsStrings.string(key, bundle: bundle)
+                #expect(word == AccountCapacityStrings.string(key, bundle: shared) && word != key, "\(locale): \(key)")
+            }
+            // The Mac's own keys stay in its own table.
+            #expect(AccountsStrings.string("accounts.action.pause", bundle: bundle) != "accounts.action.pause")
+        }
+        #expect(AccountsStrings.string("accounts.source.reported") == AccountCapacityStrings.string("accounts.source.reported"))
+    }
+
+    @MainActor @Test func theRemoteAccountsCaptureDrawsCardsEmptyAndStaleInBothAppearances() throws {
+        #expect(ViewCatalog.names.contains("remote-accounts") && ViewCatalog.names.contains("remote-accounts-stale"))
+        #expect(!ViewCatalog.mainViews.map(\.name).contains("remote-accounts"))
+        var state = try snapshot()
+        state.accounts = AccountsState(accounts: [Account(provider: .claudeCode, paused: true), Account(provider: .codex)])
+        var changed = state
+        changed.ledger.accounts[0].snapshot?.windows[0].usedPercent = 88
+        let size = CGSize(width: 1120, height: 680)
+        var frames: [CaptureBitmap] = []
+        for (view, snapshot) in [("remote-accounts", state), ("remote-accounts", changed), ("remote-accounts-stale", state)] {
+            for appearance in [CaptureAppearance.light, .dark] {
+                frames.append(try #require(Capture.render(view: view, snapshot: snapshot, appearance: appearance, size: size)))
+            }
+        }
+        for (index, frame) in frames.enumerated() {
+            #expect(!frames[(index + 1)...].contains(frame), "frame \(index)")
+        }
     }
 }

@@ -79,7 +79,7 @@ import Testing
         let frames = try [draw(sessions(25)), draw(sessions(25), compact: true), draw(sessions(25), stale: true),
                           draw(sessions())]
         #expect(Set(frames).count == frames.count)
-        #expect(StudioPane.allCases.map(\.title) == [BoardStrings.string("board.title"), SessionsStrings.string("sessions.title")])
+        #expect(StudioPane.allCases.map(\.title).prefix(2) == [BoardStrings.string("board.title"), SessionsStrings.string("sessions.title")])
     }
 
     @Test(arguments: [390, 834])

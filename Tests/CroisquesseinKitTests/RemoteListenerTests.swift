@@ -60,7 +60,7 @@ import Testing
         #expect(Set(fields.keys) == ["name", "version"])
         // A peer on the previous version gets only the identity reply.
         await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.version - 1) }
-        // A client from before recent outcomes asks for the Board and gets only the version (S-101).
+        // An older client asks for the Board and gets only the identity reply (S-101).
         let older = try await client.exchange(JSONEncoder().encode(Hello(
             version: StudioClient.version - 1, client: first.client, secret: first.secret, view: .board)), enrollment: first)
         #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == identity)
@@ -87,9 +87,14 @@ import Testing
         // Sessions reuse the same endpoint, credential and host identity.
         let sessions = try await client.sessions(first)
         #expect(sessions.host == identity && sessions.rows.isEmpty)
+        // So do accounts: both, in order, with the host's read time and no figures yet.
+        let accounts = try await client.accounts(first)
+        #expect(accounts.host == identity && accounts.accounts.map(\.provider) == [.claudeCode, .codex])
+        #expect(accounts.accounts.allSatisfy { $0.windows.allSatisfy { $0.usedPercent == nil } && $0.workers == 0 })
         let remaining = try await server.administer(.revoke(first.client))
         await #expect(throws: RemoteFailure.refused) { try await client.board(first) }
         await #expect(throws: RemoteFailure.refused) { try await client.sessions(first) }
+        await #expect(throws: RemoteFailure.refused) { try await client.accounts(first) }
         #expect(remaining.clients == [second.client])
         await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
         #expect(try await client.connect(second) == identity)

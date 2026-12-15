@@ -27,6 +27,8 @@ package final class RemoteMode {
     package private(set) var board: RemoteBoardState?
     /// Read beside the Board when the reader also reads sessions, as `StudioClient` does.
     package private(set) var sessions: RemoteSessionsState?
+    /// Read beside the Board when the reader also reads accounts, as `StudioClient` does.
+    package private(set) var accounts: RemoteAccountsState?
     package var pollID: UUID? { enrollment?.client }
     private var generation = 0
 
@@ -50,6 +52,7 @@ package final class RemoteMode {
         enrollment = nil
         board = nil
         sessions = nil
+        accounts = nil
         host = nil
         updated = nil
         status = .idle
@@ -70,9 +73,11 @@ package final class RemoteMode {
         do {
             let value = try await reader.board(enrollment)
             let active = try await (reader as? any StudioSessionsReading)?.sessions(enrollment)
+            let capacity = try await (reader as? any StudioAccountsReading)?.accounts(enrollment)
             guard generation == request, !Task.isCancelled else { return }
             board = value
             sessions = active
+            accounts = capacity
             host = value.host.name
             updated = now()
             status = .connected

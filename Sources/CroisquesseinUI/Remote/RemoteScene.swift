@@ -33,7 +33,7 @@ public struct RemoteScene: View {
     public var body: some View {
         Group {
             if let board = model.board, let updated = model.updated {
-                RemoteBoardPanel(board: board, sessions: model.sessions, updated: updated,
+                RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
                                  stale: model.status == .stale) {
                     model.disconnect()
                 }
@@ -59,6 +59,15 @@ public struct RemoteScene: View {
                             " \($0.item) \($0.provider.rawValue) \($0.status.rawValue) lease \($0.lease.state.rawValue)"
                                 + " \($0.lease.kind ?? "-") tokens \($0.tokens.map(String.init) ?? "-")"
                                 + " files \($0.diffstat.map { String($0.files) } ?? "-")"
+                        }.joined(separator: ";") + "\n"
+                    }
+                    if let accounts = model.accounts {
+                        receipt += "Fixture Accounts" + accounts.accounts.map { account in
+                            " \(account.provider.rawValue)" + account.windows.map {
+                                " \($0.window.rawValue) \($0.usedPercent.map { String(format: "%.0f", $0) } ?? "-")"
+                                    + " \($0.source?.rawValue ?? "none")"
+                            }.joined() + " paused \(account.paused) cooling \(account.cooling != nil)"
+                                + " workers \(account.workers)"
                         }.joined(separator: ";") + "\n"
                     }
                     FileHandle.standardOutput.write(Data(receipt.utf8))
@@ -260,27 +269,31 @@ struct RemoteBoardPanel: View {
     let board: RemoteBoardState
     /// Nil until the Studio has answered a Sessions read.
     let sessions: RemoteSessionsState?
+    /// Nil until the Studio has answered an Accounts read.
+    let accounts: RemoteAccountsState?
     let updated: Date
     let stale: Bool
     @State var pane = StudioPane.board
     @Environment(\.drawsForCapture) private var drawsForCapture
     let changeHost: () -> Void
 
-    init(board: RemoteBoardState, sessions: RemoteSessionsState?, updated: Date, stale: Bool,
-         pane: StudioPane = .board, changeHost: @escaping () -> Void) {
+    init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
+         stale: Bool, pane: StudioPane = .board, changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
+        self.accounts = accounts
         self.updated = updated
         self.stale = stale
         _pane = State(initialValue: pane)
         self.changeHost = changeHost
     }
 
-    /// Both views through the same projections the Studio sends, from one snapshot.
+    /// Every view through the same projections the Studio sends, from one snapshot.
     static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool, pane: StudioPane = .board) -> Self {
         let host = StudioIdentity(version: StudioClient.version, name: "Studio")
         return Self(board: RemoteBoardState(snapshot: snapshot, host: host),
                     sessions: RemoteSessionsState(snapshot: snapshot, host: host),
+                    accounts: RemoteAccountsState(snapshot: snapshot, host: host),
                     updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: stale, pane: pane, changeHost: {})
     }
 
@@ -288,8 +301,7 @@ struct RemoteBoardPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 16) {
                 Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold())
-                Label(stale ? (pane == .sessions ? SessionsStrings.string("sessions.remote.stale") : RemoteText.stale.text())
-                            : RemoteText.fresh.text(),
+                Label(stale ? staleText : RemoteText.fresh.text(),
                       systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
                     .font(.headline)
                     .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
@@ -302,6 +314,8 @@ struct RemoteBoardPanel: View {
             .padding(20).background(Palette.surface)
             if pane == .sessions {
                 sessionsPane
+            } else if pane == .accounts {
+                accountsPane
             } else {
                 if board.failedAt != nil, let readAt = board.readAt {
                     Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
@@ -328,6 +342,30 @@ struct RemoteBoardPanel: View {
         }
         .frame(minWidth: 860, minHeight: 520)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+
+    private var staleText: String {
+        switch pane {
+        case .board: RemoteText.stale.text()
+        case .sessions: SessionsStrings.string("sessions.remote.stale")
+        case .accounts: AccountCapacityStrings.string("accounts.remote.stale")
+        }
+    }
+
+    /// The Studio's accounts, read-only: no rules, canaries, pause or drops cross over.
+    @ViewBuilder private var accountsPane: some View {
+        if let accounts {
+            let list = RemoteAccountsList(model: RemoteAccountsViewModel(remote: accounts))
+                .padding(SessionsLayout.margin)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            if drawsForCapture {
+                list.frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView(.vertical) { list }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     /// The Studio's sessions, display fields only: no output, worktree or controls cross over.

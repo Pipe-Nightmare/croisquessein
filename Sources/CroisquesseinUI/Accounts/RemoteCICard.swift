@@ -30,7 +30,7 @@ struct RemoteCICard: View {
                 RunnerKindRow(kind: kind)
             }
         }
-        .padding(AccountCard.padding)
+        .padding(AccountCardStyle.padding)
         .frame(width: Self.width, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
