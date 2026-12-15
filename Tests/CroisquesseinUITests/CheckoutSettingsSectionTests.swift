@@ -57,4 +57,34 @@ private func localisation(_ locale: String) throws -> Bundle {
         #expect(model.checkouts == [Checkout(repository: "example/alpha", folder: repo.clone.path)])
         await service.stop()
     }
+
+    /// B-11: at launch the queue has not answered, so the service lists no repository. Once the queue answers, the
+    /// rows follow the snapshot the Board shows, so its repository is listed as missing without relaunching the app.
+    @Test func aQueueThatAnswersAfterLaunchListsItsRepositoryWithoutARelaunch() async throws {
+        let store = FileManager.default.temporaryDirectory
+            .appendingPathComponent("croisquessein-checkouts-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: store) }
+        let repo = try await TempRepo.make()
+        try await repo.git.run(["remote", "set-url", "origin", "https://github.com/example/beta.git"], in: repo.clone)
+        let row = #"{"id":"B-33","title":"Item","repository":"example/beta","class":5,"version":"-","#
+            + #""lane":"LOOP","tier":1,"landing":"merge-queue","brief":"ISSUES.md","skill":"fix-issue"}"#
+        let runner = FakeProcessRunner { _ in .exits(0, lines: [#"{"format":1,"items":["# + row + "]}"]) }
+        let service = RunService(
+            folder: store, clock: ManualClock(), home: repo.folder, processRunner: runner, checkoutGit: repo.git)
+        await service.start()
+        let model = MenuBarModel(client: ServiceClient(connector: InProcessServiceConnector(service: service)),
+                                 defaultCLISearchPath: CLISearchPath(folders: []))
+        await model.reload()
+        #expect(model.checkouts == [])
+        await model.setWorkSourceSettings(WorkSourceSettings(queueCommand: "queue")).value
+        await service.liveState().settled()
+        await model.window.reload()
+        #expect(model.window.snapshot.queue.items.map(\.repository) == ["example/beta"])
+        #expect(model.checkouts == [Checkout(repository: "example/beta", folder: "")])
+        await model.setCheckout(repository: "example/beta", folder: repo.clone.path).value
+        #expect(model.checkouts == [Checkout(repository: "example/beta", folder: repo.clone.path)])
+        #expect(await service.checkoutFolder(for: "example/beta") != nil)
+        await service.stop()
+    }
 }
