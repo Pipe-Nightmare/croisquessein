@@ -677,7 +677,9 @@ The Studio supplies an opaque reference tied to the repository, item and work re
 A client sends that reference and a request ID. It cannot supply a prompt, command,
 checkout, account or override. The host authenticates the client and refreshes the
 queue before committing to a start. Reject a failed read, changed or missing target,
-ineligible item or competing claim. Reuse local Dispatch for account choice, rules,
+ineligible item or competing claim. Refuse unknown landing routes and routes that
+conflict with repository policy. Never send a direct push to a protected target.
+Reuse local Dispatch for account choice, rules,
 worktree, lease and execution. A repeat request or simultaneous choice on another
 device must never launch a second worker for the same attempt.
 
