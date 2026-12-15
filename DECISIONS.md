@@ -35,7 +35,8 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 - [D-08 · What makes one eligible account "cheaper" than another? — RESOLVED](docs/decisions/D-08.md)
 
 <a name="d-09--does-a-slice-that-awaits-gregs-look-land-before-he-has-looked--superseded"></a>
-- [D-09 · Does a slice that awaits Greg's look land before he has looked? — SUPERSEDED](docs/decisions/D-09.md)
+<a name="d-09--does-a-slice-that-awaits-gregs-look-land-before-he-has-looked--superseded--resolved"></a>
+- [D-09 · Does a slice that awaits Greg's look land before he has looked? — SUPERSEDED — RESOLVED](docs/decisions/D-09.md)
 
 <a name="d-10--which-direction-does-croisquesseins-mark-take--unattended-agent-decision--resolved"></a>
 - [D-10 · Which direction does Croisquessein's mark take? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-10.md)
