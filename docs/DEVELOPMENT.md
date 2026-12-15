@@ -64,7 +64,9 @@ Enter that code once in the secure field and tap Connect. The client saves the a
 enrollment in Keychain. Leave the field empty to reconnect. Never put codes in logs or arguments.
 
 The Sessions tab shows the Studio's active sessions with the same item, account, status, lease
-and counters as the Mac's remote Sessions pane, read beside the Board on each refresh.
+and counters as the Mac's remote Sessions pane, read beside the Board on each refresh. The
+Accounts tab shows each Studio account's windows, source, reset, cooldown, pause and workers,
+read the same way; pause, rules and canaries stay on the Studio.
 
 Compare the items with the Mac Board. Narrow the iPad window below 600 points for a
 vertical stack of lanes. Tap a card to see its dependencies and the items it unblocks.

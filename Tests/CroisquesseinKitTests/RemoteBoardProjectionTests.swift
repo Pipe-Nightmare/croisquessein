@@ -121,7 +121,8 @@ struct RemoteBoardProjectionTests {
         fields["outcomes"] = nil
         let old = try JSONSerialization.data(withJSONObject: fields)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(RemoteBoardState.self, from: old) }
-        #expect(StudioClient.version == 3)
+        // Outcomes arrived in version 3; later views (S-103) only raise it.
+        #expect(StudioClient.version >= 3)
     }
 
     @Test func outcomeTimesSurviveAStateFile() throws {

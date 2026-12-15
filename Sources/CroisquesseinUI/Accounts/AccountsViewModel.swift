@@ -1,4 +1,5 @@
 import CroisquesseinKit
+import CroisquesseinRemote
 import Foundation
 
 /// A session Croisquessein has on an account, as the Accounts cards count it. The sessions state
@@ -28,38 +29,6 @@ public struct AccountAnchor: Hashable, Sendable, CustomStringConvertible {
     /// `account.claude-code`, `account.codex`: also the card's accessibility identifier.
     public var name: String { "account.\(provider.rawValue)" }
     public var description: String { name }
-}
-
-/// One usage window as a card draws it: its figure and source word, or "no data", and how long
-/// until it resets.
-public struct AccountWindowFigure: Identifiable, Equatable, Sendable {
-    public let kind: UsageWindowKind
-    /// Percent used; nil when the window has no figure. Can pass 100.
-    public let usedPercent: Double?
-    /// Nil with no figure.
-    public let source: UsageSnapshot.Source?
-    public let resetsAt: Date?
-    /// Seconds from the snapshot's "now" to the reset, never below 0. Nil without a reset or a "now".
-    public let countdown: TimeInterval?
-
-    public var id: String { kind.rawValue }
-    public var hasData: Bool { usedPercent != nil }
-
-    /// The source word's key in the `Accounts` table: `accounts.source.reported`, or
-    /// `accounts.source.none` for "no data".
-    public var sourceKey: String { "accounts.source.\(source?.rawValue ?? "none")" }
-
-    /// How full the window's bar is, 0 to 1. A figure over 100% draws a full bar.
-    public var fill: Double { min(max((usedPercent ?? 0) / 100, 0), 1) }
-}
-
-/// A cooling account: the cooling role, symbol and word, and when it returns to work.
-public struct AccountCooling: Equatable, Sendable {
-    public let window: UsageWindowKind
-    public let until: Date
-    /// Seconds from the snapshot's "now" to `until`, never below 0; nil without a "now".
-    public let remaining: TimeInterval?
-    public let status: StatusRole = .cooling
 }
 
 /// A tool's canary as its card shows it (S-13). Never colour alone: each carries a role, a symbol
@@ -120,7 +89,7 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
     /// The account's S-04 hue.
     public let hue: PaletteRole
     public let anchor: AccountAnchor
-    /// Every window, in `UsageWindowKind` order.
+    /// Every window, in `RemoteAccountsState.Window` order.
     public let windows: [AccountWindowFigure]
     /// Set while the account cools after a limit error.
     public let cooling: AccountCooling?
@@ -142,8 +111,14 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
     public var reserveMark: Double { min(max(Double(rule.reservePercent) / 100, 0), 1) }
     public var name: String { provider.displayName }
 
-    public func window(_ kind: UsageWindowKind) -> AccountWindowFigure? {
+    public func window(_ kind: RemoteAccountsState.Window) -> AccountWindowFigure? {
         windows.first { $0.kind == kind }
+    }
+
+    /// What a remote client's card shows of this one: the shared part of every card.
+    public var capacity: AccountCapacity {
+        AccountCapacity(provider: RemoteSessionsState.Account(rawValue: provider.rawValue) ?? .claudeCode,
+                        windows: windows, cooling: cooling, paused: paused, workersInUse: workersInUse)
     }
 
     /// The S-04 hue of `provider`.
@@ -265,21 +240,16 @@ public struct AccountsViewModel: Equatable, Sendable {
         self.now = now
         sheet = rules.sheet
         self.remoteCI = RemoteCICardModel(state: remoteCI, now: now, threshold: remoteCIThreshold)
-        cards = Provider.allCases.map { provider in
-            let usage = ledger.account(provider) ?? AccountUsage(provider: provider)
-            let windows = usage.windows.map { reading in
-                AccountWindowFigure(
-                    kind: reading.kind, usedPercent: reading.usedPercent, source: reading.source,
-                    resetsAt: reading.resetsAt, countdown: Self.remaining(until: reading.resetsAt, now: now))
-            }
-            let cooling = usage.cooldown.map {
-                AccountCooling(window: $0.window, until: $0.until, remaining: Self.remaining(until: $0.until, now: now))
-            }
+        // The same projection the Studio sends remote clients (S-103), plus what stays on this Mac.
+        let projected = RemoteAccountsState.accounts(
+            ledger: ledger, accounts: accounts, running: sessions.filter(\.isRunning).map(\.provider))
+        cards = zip(Provider.allCases, projected).map { provider, account in
+            let capacity = AccountCapacity(account, now: now)
             var card = AccountCardModel(
                 provider: provider, hue: AccountCardModel.hue(provider), anchor: AccountAnchor(provider: provider),
-                windows: windows, cooling: cooling, config: AccountConfigStatus(config.tool(provider)),
-                workersInUse: sessions.filter { $0.provider == provider && $0.isRunning }.count)
-            card.paused = accounts.accounts.first { $0.provider == provider }?.paused ?? false
+                windows: capacity.windows, cooling: capacity.cooling, config: AccountConfigStatus(config.tool(provider)),
+                workersInUse: capacity.workersInUse)
+            card.paused = capacity.paused
             card.rule = rules.usage[provider]
             card.limits = rules.limits(for: provider)
             card.canary = AccountCanaryButton(nextAllowed: config.tool(provider)?.nextAllowed, now: now)
@@ -296,9 +266,7 @@ public struct AccountsViewModel: Equatable, Sendable {
     public var dropTargets: [AccountAnchor] { cards.map(\.anchor) }
 
     static func remaining(until date: Date?, now: Date?) -> TimeInterval? {
-        guard let date, let now else { return nil }
-        // The ledger keeps times to the millisecond; so does the countdown, so it is exact.
-        return max(0, (date.timeIntervalSince(now) * 1000).rounded() / 1000)
+        AccountCapacity.remaining(until: date, now: now)
     }
 }
 
@@ -394,47 +362,46 @@ public struct RemoteCICardModel: Equatable, Sendable {
 public enum AccountsStrings {
     public static let table = "Accounts"
 
+    /// A key this table lacks is read from the shared `AccountCapacity` table, in the same locale.
     public static func string(_ key: String, bundle: Bundle? = nil) -> String {
-        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+        let value = (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+        guard value == key else { return value }
+        return AccountCapacityStrings.string(key, bundle: capacity(bundle))
+    }
+
+    /// The shared table's bundle for the locale `bundle` holds: a remote client shares the card's
+    /// figures, cooldown, pause and workers words (S-103). Nil stays nil, the current locale.
+    static func capacity(_ bundle: Bundle?) -> Bundle? {
+        guard let bundle, bundle.bundleURL.pathExtension == "lproj" else { return nil }
+        let locale = bundle.bundleURL.deletingPathExtension().lastPathComponent
+        return AccountCapacityStrings.resources.url(forResource: locale, withExtension: "lproj").flatMap(Bundle.init(url:))
     }
 
     /// "Five-hour", "Weekly".
-    public static func windowName(_ kind: UsageWindowKind, bundle: Bundle? = nil) -> String {
-        string("accounts.window.\(kind.rawValue)", bundle: bundle)
+    public static func windowName(_ kind: RemoteAccountsState.Window, bundle: Bundle? = nil) -> String {
+        AccountCapacityStrings.windowName(kind, bundle: capacity(bundle))
     }
 
     /// "reported", "estimated", "inferred", or "no data".
     public static func source(_ figure: AccountWindowFigure, bundle: Bundle? = nil) -> String {
-        string(figure.sourceKey, bundle: bundle)
+        AccountCapacityStrings.source(figure, bundle: capacity(bundle))
     }
 
     /// "62%", in the locale's own form ("62 %" in French).
     public static func percent(_ used: Double, locale: Locale = .current) -> String {
-        (used / 100).formatted(.percent.precision(.fractionLength(0)).locale(locale))
+        AccountCapacityStrings.percent(used, locale: locale)
     }
 
-    /// A countdown in whole minutes, rounded up so it never reads zero before the moment comes,
-    /// at most two units: "2 hours", "3 days, 4 hours".
+    /// A countdown in whole minutes, rounded up, at most two units: "2 hours", "3 days, 4 hours".
     public static func countdown(_ remaining: TimeInterval, locale: Locale = .current) -> String {
-        let minutes = Int64((max(0, remaining) / 60).rounded(.up))
-        return Duration.seconds(minutes * 60).formatted(
-            .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 2).locale(locale))
+        AccountCapacityStrings.countdown(remaining, locale: locale)
     }
 
-    /// A moment as a card names it: the time of day, with the weekday when it is not today
-    /// (or when there is no "now" to say what today is).
+    /// A moment as a card names it: the time of day, with the weekday when it is not today.
     public static func moment(
         _ date: Date, now: Date?, locale: Locale = .current, timeZone: TimeZone = .current
     ) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar,
-                                     timeZone: timeZone)
-        if let now, calendar.isDate(date, inSameDayAs: now) {
-            return date.formatted(style)
-        }
-        style = style.weekday(.abbreviated)
-        return date.formatted(style)
+        AccountCapacityStrings.moment(date, now: now, locale: locale, timeZone: timeZone)
     }
 
     /// "Resets in 2 hours"; without a "now", "Resets Thu 17:00"; with no reset, "No reset stated".
@@ -442,15 +409,7 @@ public enum AccountsStrings {
         _ figure: AccountWindowFigure, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
         timeZone: TimeZone = .current
     ) -> String {
-        if let countdown = figure.countdown {
-            return String(format: string("accounts.resetsIn", bundle: bundle), locale: locale,
-                          self.countdown(countdown, locale: locale))
-        }
-        if let resetsAt = figure.resetsAt {
-            return String(format: string("accounts.resetsAt", bundle: bundle), locale: locale,
-                          moment(resetsAt, now: now, locale: locale, timeZone: timeZone))
-        }
-        return string("accounts.resetUnknown", bundle: bundle)
+        AccountCapacityStrings.reset(figure, now: now, bundle: capacity(bundle), locale: locale, timeZone: timeZone)
     }
 
     /// "Back at 17:00, in 2 hours"; without a "now", "Back at Thu 17:00".
@@ -458,17 +417,12 @@ public enum AccountsStrings {
         _ cooling: AccountCooling, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
         timeZone: TimeZone = .current
     ) -> String {
-        let at = moment(cooling.until, now: now, locale: locale, timeZone: timeZone)
-        guard let remaining = cooling.remaining else {
-            return String(format: string("accounts.cooling.backAt", bundle: bundle), locale: locale, at)
-        }
-        return String(format: string("accounts.cooling.back", bundle: bundle), locale: locale, at,
-                      countdown(remaining, locale: locale))
+        AccountCapacityStrings.returns(cooling, now: now, bundle: capacity(bundle), locale: locale, timeZone: timeZone)
     }
 
     /// "1 worker in use", with each locale's plural forms.
     public static func workers(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
-        String(format: string("accounts.workers", bundle: bundle), locale: locale, count)
+        AccountCapacityStrings.workers(count, bundle: capacity(bundle), locale: locale)
     }
 
     /// "Configured", "Unconfigured", "Canary due", "No canary yet".

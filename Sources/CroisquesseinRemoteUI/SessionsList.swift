@@ -131,12 +131,13 @@ package struct RemoteFreshness: View {
 
 /// The views a remote client offers, in both shells' order.
 package enum StudioPane: String, CaseIterable, Hashable, Sendable {
-    case board, sessions
+    case board, sessions, accounts
 
     package var title: String {
         switch self {
         case .board: BoardStrings.string("board.title")
         case .sessions: SessionsStrings.string("sessions.title")
+        case .accounts: AccountCapacityStrings.string("accounts.title")
         }
     }
 
@@ -145,6 +146,7 @@ package enum StudioPane: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .board: "rectangle.split.3x1"
         case .sessions: "waveform.path.ecg"
+        case .accounts: "gauge.with.dots.needle.67percent"
         }
     }
 }

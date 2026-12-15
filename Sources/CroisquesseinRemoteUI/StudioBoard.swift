@@ -30,6 +30,11 @@ public struct StudioBoard: View {
                     }
                     .tabItem { Label(StudioPane.sessions.title, systemImage: StudioPane.sessions.symbol) }
                     .tag(StudioPane.sessions)
+                    PadAccounts(accounts: model.accounts, updated: updated, stale: model.status == .stale) {
+                        await model.refresh()
+                    }
+                    .tabItem { Label(StudioPane.accounts.title, systemImage: StudioPane.accounts.symbol) }
+                    .tag(StudioPane.accounts)
                 }
             } else {
                 setup
@@ -93,6 +98,33 @@ struct PadSessions: View {
                     if let sessions {
                         Label(sessions.host.name, systemImage: "desktopcomputer").font(.headline)
                         RemoteSessionsPane(sessions: sessions, updated: updated, stale: stale, compact: compact)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .refreshable { await refresh() }
+        }
+    }
+}
+
+/// The Studio's accounts on the tablet: the same cards as the Mac's remote mode, stacked below
+/// 600 points. Pull to refresh.
+struct PadAccounts: View {
+    let accounts: RemoteAccountsState?
+    let updated: Date
+    let stale: Bool
+    let refresh: () async -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 600
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let accounts {
+                        Label(accounts.host.name, systemImage: "desktopcomputer").font(.headline)
+                        RemoteAccountsPane(accounts: accounts, updated: updated, stale: stale, compact: compact)
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }

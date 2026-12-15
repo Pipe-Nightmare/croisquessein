@@ -161,6 +161,7 @@ public actor RemoteListener {
                 let reply = switch view {
                 case .board: try JSONEncoder().encode(RemoteBoardState(snapshot: snapshot, host: identity))
                 case .sessions: try JSONEncoder().encode(RemoteSessionsState(snapshot: snapshot, host: identity))
+                case .accounts: try JSONEncoder().encode(RemoteAccountsState(snapshot: snapshot, host: identity))
                 }
                 // A revocation or listener replacement can race the service read.
                 guard listener === server, configuration?.clients[hello.client] == config.clients[hello.client]
