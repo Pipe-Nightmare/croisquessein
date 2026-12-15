@@ -294,6 +294,38 @@ reaches the agent from a process in the logged-in user's session, such as a Clau
 Mac. The requests and exit statuses are those of `service` above; a setting the service refuses, such as a
 folder that is no main checkout, exits 1 with the reason.
 
+### Enrolling a client with nobody at it
+
+```sh
+dev=$(swift build --show-bin-path)/croisquessein-dev
+"$dev" remote enable 192.168.0.10:7482 Studio      # once: the Studio's own private address
+"$dev" remote enroll --out ~/code-macbook          # a new file, mode 0600; the code is never printed
+ssh mac 'mkdir -p "$HOME/Library/Application Support/Croisquessein"'
+scp -p ~/code-macbook 'mac:Library/Application Support/Croisquessein/enrollment-code'
+ssh mac 'pkill -x Croisquessein; open -a Croisquessein; sleep 5;
+  cat "$HOME/Library/Application Support/Croisquessein/enrollment-result"'   # connected Studio
+"$dev" remote enroll --out ~/code-ipad
+xcrun devicectl device copy to --device <ipad> --domain-type appDataContainer \
+  --domain-identifier com.pipe-nightmare.croisquessein.pad --source ~/code-ipad \
+  --destination 'Library/Application Support/Croisquessein/enrollment-code'
+xcrun devicectl device process launch --device <ipad> --terminate-existing com.pipe-nightmare.croisquessein.pad
+rm ~/code-macbook ~/code-ipad
+```
+
+`remote` is Settings → Remote access without the window ([H-03](issues/H-03.md)): `status`, `enable
+<ip>:<port> <name>`, `disable`, `enroll --out <file>` and `revoke <client>`, each one request to the
+installed agent, as the Settings sheet sends it. `enroll` creates its file before it asks, so no client is
+added whose code has nowhere to go, and it refuses a file that exists. The code is written only there.
+
+A client takes a code file once, when it restores at launch: `enrollment-code` in its Application Support
+folder, `Croisquessein` (on the iPad, inside the app's data container). It removes the file first, then
+enrolls exactly as with a pasted code (the same validation, the same authenticated connect, saved to the
+keychain only when the Studio accepts it) and writes the outcome, a status word and no secret, to
+`enrollment-result` beside it. On the Mac the file must be the user's own with mode 0600, or it is removed
+unused (`refused-file`) and the saved enrollment stays. The iPad needs the app in front, so an unlocked
+screen. Two things still need a person once per app identity: the operating system's local network prompt
+on each client, and the Studio's keychain if its app is ad-hoc signed ([B-15](issues/B-15.md)).
+
 ### Working a queue without a client
 
 `./test/run.sh` includes `EndToEndTests`. It starts the same run service as the agent, schedules

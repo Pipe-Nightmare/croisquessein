@@ -48,7 +48,8 @@ public struct StudioBoard: View {
         .task(id: phase == .active) {
             guard phase == .active, restore else { return }
             restore = false
-            await model.connect(code: "")
+            // A code copied into the app's container enrolls with nobody at the iPad (H-03).
+            await model.restore(from: .client())
         }
         .task(id: phase == .active ? model.pollID : nil) {
             await model.watchScene(active: phase == .active)

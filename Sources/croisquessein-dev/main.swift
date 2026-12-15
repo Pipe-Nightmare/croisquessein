@@ -24,6 +24,7 @@ let commands: [DevCommand] = [
     DevCommand(name: "replay", summary: ReplayCommand.summary, run: ReplayCommand.run),
     DevCommand(name: "service", summary: ServiceCommand.summary, run: ServiceCommand.run),
     DevCommand(name: "agent", summary: AgentCommand.summary, run: AgentCommand.run),
+    DevCommand(name: "remote", summary: RemoteCommand.summary, run: RemoteCommand.run),
 ]
 
 @MainActor func usage() -> String {
