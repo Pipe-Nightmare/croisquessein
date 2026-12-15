@@ -76,7 +76,8 @@ public struct RemoteScene: View {
                 return
             }
             #endif
-            await model.connect(code: "")
+            // A code dropped in Application Support enrolls with nobody at this Mac (H-03).
+            await model.restore(from: .client())
         }
         .task(id: phase == .active ? model.pollID : nil) {
             guard !preview, phase == .active, model.pollID != nil else { return }

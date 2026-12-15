@@ -142,4 +142,31 @@ private func devTool(_ arguments: [String]) throws -> Run {
         #expect(undecodable.status == 65)
         #expect(undecodable.error.contains("is not a request"))
     }
+
+    /// H-03: `remote` names the installed agent, never takes a code on its command line or prints one, and refuses
+    /// what it cannot use before it connects: an enroll with nowhere new to write the code included.
+    @Test func remoteRefusesBadArgumentsAndAnUnusableCodeFileBeforeConnecting() throws {
+        let help = try devTool(["remote", "--help"])
+        #expect(help.status == 0)
+        #expect(help.output.contains(ServiceIdentity.label) && help.output.contains("0600"))
+        for arguments in [["remote"], ["remote", "pair"], ["remote", "enroll"], ["remote", "enroll", "--code", "x"],
+                          ["remote", "enable", "8.8.8.8:7482", "Studio"], ["remote", "enable", "192.168.0.10", "Studio"],
+                          ["remote", "revoke", "not-a-client"], ["remote", "status", "extra"]] {
+            let run = try devTool(arguments)
+            #expect(run.status == 64, "\(arguments)")
+            #expect(run.error.hasPrefix("croisquessein-dev remote: "), "\(arguments)")
+        }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("croisquessein-remote-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let existing = folder.appendingPathComponent("code")
+        try Data("keep".utf8).write(to: existing)
+        for out in [existing.path, folder.appendingPathComponent("absent/code").path] {
+            let run = try devTool(["remote", "enroll", "--out", out])
+            #expect(run.status == 73, "\(out)")
+            #expect(run.error.contains("cannot create \(out)"), "\(out)")
+        }
+        #expect(try String(contentsOf: existing, encoding: .utf8) == "keep")
+    }
 }
