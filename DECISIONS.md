@@ -96,7 +96,8 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 - [D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION](docs/decisions/D-29.md)
 
 <a name="d-30--which-variables-and-paths-does-s-25-allow-each-cli-and-where-are-they-set--unattended-agent-decision"></a>
-- [D-30 · Which variables and paths does S-25 allow each CLI, and where are they set? — UNATTENDED AGENT DECISION](docs/decisions/D-30.md)
+<a name="d-30--which-variables-and-paths-does-s-25-allow-each-cli-and-where-are-they-set--unattended-agent-decision--resolved"></a>
+- [D-30 · Which variables and paths does S-25 allow each CLI, and where are they set? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-30.md)
 
 <a name="d-31--which-check-probes-a-cooled-account-and-which-window-does-a-limit-error-fill--unattended-agent-decision"></a>
 - [D-31 · Which check probes a cooled account, and which window does a limit error fill? — UNATTENDED AGENT DECISION](docs/decisions/D-31.md)
