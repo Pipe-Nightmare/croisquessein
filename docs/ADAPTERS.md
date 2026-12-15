@@ -670,15 +670,15 @@ so `HOME` passes through and the CLI signs in, and finds its hooks and skills, t
 
 | | |
 | --- | --- |
-| **Variables, both CLIs** | `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `TMPDIR`, `USER`, when set |
+| **Variables, both CLIs** | `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `LOGNAME`, `PATH`, `SHELL`, `SSH_AUTH_SOCK`, `TMPDIR`, `USER`, when set. `SSH_AUTH_SOCK` is the SSH agent's socket, so a session can push over SSH unasked ([D-30](decisions/D-30.md)) |
 | **Variables, per CLI** | Claude Code: `CLAUDE_CONFIG_DIR`. Codex: `CODEX_HOME`. Each is set only when the user moved the CLI's config folder |
 | **Never passed** | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_REFRESH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, even when added in Settings: Croisquessein never reads, copies or stores a provider token |
 | **Paths** | None by default. Each listed path becomes `--add-dir <path>`, which both CLIs take: Claude Code to read and edit files there, Codex as a workspace root beside the working directory |
 | **Settings** | Settings → Environment, per CLI: variable names separated by spaces, commas or new lines, and paths one per line, with `~` for the home folder. A name that is not a valid variable name, or a path that is not absolute, is ignored. Stored as JSON under `environment.settings` in the `settings` table |
 
 Shared scripts, run and evidence folders, lease state, simulator tools and the git credentials a session pushes with
-are listed in Settings, not opened wholesale. A session that pushes over SSH needs `SSH_AUTH_SOCK` added; one that
-uses `gh` with a token in the environment needs `GH_TOKEN` added.
+are listed in Settings, not opened wholesale. A session pushes over SSH through the user's SSH agent, whose socket
+passes by default; one that uses `gh` with a token in the environment needs `GH_TOKEN` added.
 
 **Doubles.** The fake CLIs' `#env NAME…` prints named variables and `#env-names` prints every name in the child's
 environment, without values ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#replaying-a-stream)). A

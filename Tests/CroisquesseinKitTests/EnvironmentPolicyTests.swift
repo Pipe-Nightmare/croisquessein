@@ -173,6 +173,21 @@ extension EnvironmentPolicy {
         #expect(EnvironmentPolicy(provider: .codex).variables.contains("CODEX_HOME"))
     }
 
+    /// D-30 (Greg, 2026-12-15): both CLIs get the SSH agent by default, with nothing added in
+    /// Settings, so a session can push over SSH; the provider tokens stay refused.
+    @Test(arguments: Provider.allCases)
+    func theDefaultPolicyPassesTheSSHAgent(_ provider: Provider) {
+        let defaults = EnvironmentPolicy(provider: provider)
+        #expect(defaults.variables.contains("SSH_AUTH_SOCK"))
+        #expect(EnvironmentPolicy(provider: provider, settings: EnvironmentSettings()).variables.contains("SSH_AUTH_SOCK"))
+        #expect(defaults.environment(from: ["SSH_AUTH_SOCK": "/tmp/agent.sock", "ANTHROPIC_API_KEY": "x"])
+            == ["SSH_AUTH_SOCK": "/tmp/agent.sock"])
+        #expect(EnvironmentPolicy.refusedVariables == [
+            "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+            "CLAUDE_CODE_OAUTH_TOKEN", "CODEX_API_KEY", "OPENAI_API_KEY",
+        ])
+    }
+
     @Test func settingsTextIsReadAsNamesAndPaths() {
         #expect(EnvironmentPolicy.variableNames(in: " GH_HOST, SSH_AUTH_SOCK\nNODE_OPTIONS ") == [
             "GH_HOST", "SSH_AUTH_SOCK", "NODE_OPTIONS",

@@ -47,16 +47,19 @@ public struct EnvironmentSettings: Codable, Equatable, Sendable {
 /// The CLI keeps its normal config folder, so `HOME` (and `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
 /// when the user sets one) passes through: the CLI signs in, and finds its hooks and skills,
 /// there. Croisquessein never reads, copies or stores a provider token: the defaults name no
-/// credential variable, and `refusedVariables` are left out even when the user adds them.
+/// provider token, and `refusedVariables` are left out even when the user adds them.
 public struct EnvironmentPolicy: Equatable, Sendable {
     public let provider: Provider
     /// The names passed through when set, sorted and without repeats.
     public let variables: [String]
     /// Absolute paths opened besides the worktree, in the order given and without repeats.
     public let paths: [String]
-    /// The names every adapter passes: what a shell, `git` and the CLI need to run as the user.
+    /// The names every adapter passes: what a shell, `git` and the CLI need to run as the user,
+    /// and the SSH agent's socket (`SSH_AUTH_SOCK`), so a session can push over SSH without the
+    /// user adding it in Settings first (Greg's D-30 ruling, 2026-12-15). The socket lets `git`
+    /// ask the agent to sign; it is not a provider token and holds no key.
     public static let commonVariables = [
-        "HOME", "LANG", "LC_ALL", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "TMPDIR", "USER",
+        "HOME", "LANG", "LC_ALL", "LC_CTYPE", "LOGNAME", "PATH", "SHELL", "SSH_AUTH_SOCK", "TMPDIR", "USER",
     ]
     /// Provider tokens, never passed, even when added in Settings. Claude Code's: `ANTHROPIC_API_KEY`,
     /// `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` and
