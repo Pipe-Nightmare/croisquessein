@@ -34,6 +34,7 @@ public enum Schema {
         M027Attempts.migration, // S-109
         M028GateAttempts.migration, // S-113
         M029RemoteActions.migration, // S-104
+        M030RemoteDispatch.migration, // S-125
     ]
 
     /// The version a fully migrated file is at.

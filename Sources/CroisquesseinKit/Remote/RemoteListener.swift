@@ -158,12 +158,18 @@ public actor RemoteListener {
             let identity = StudioIdentity(version: StudioClient.version, name: config.name)
             if hello.version == StudioClient.version, hello.action != nil || hello.unreadableAction {
                 // Typed actions only (S-104); one that does not read changes nothing.
-                let result = if let action = hello.action {
-                    await service.remoteAction(action, client: hello.client)
+                // A dispatch (S-125) also answers with the chosen account and execution, or its reason.
+                var outcome: RemoteDispatchOutcome?
+                let result: RemoteActionReceipt.Result
+                if let action = hello.action, case .dispatch = action.action {
+                    (result, outcome) = await service.remoteDispatch(action, client: hello.client)
+                } else if let action = hello.action {
+                    result = await service.remoteAction(action, client: hello.client)
                 } else {
-                    RemoteActionReceipt.Result.unlisted
+                    result = .unlisted
                 }
-                let receipt = RemoteActionReceipt(host: identity, request: hello.action?.id, result: result)
+                let receipt = RemoteActionReceipt(
+                    host: identity, request: hello.action?.id, result: result, dispatch: outcome)
                 try await Frame.send(JSONEncoder().encode(receipt), on: connection)
             } else if hello.version == StudioClient.version, let view = hello.view {
                 let snapshot = await service.snapshot()

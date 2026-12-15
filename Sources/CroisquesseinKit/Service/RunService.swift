@@ -31,6 +31,9 @@ public actor RunService {
     private let humanAnswers: HumanAnswers?
     private let improvements: ImprovementHost?
     private let notificationHost: NotificationHost?
+    /// Remote dispatch claims under way in this process, by client and request (S-125). An
+    /// unsettled claim not listed here was interrupted, and is settled from its evidence.
+    private var dispatching: Set<String> = []
 
     /// Opens the store in `folder`. A store that cannot be opened is kept as a visible status,
     /// never hidden: every client reads it in `state.accounts.store`. With `fileEvents`, a set
@@ -357,6 +360,7 @@ public actor RunService {
     /// view, for the one execution named (S-105). The record and the log name the client, action,
     /// target and result, never a credential.
     func remoteAction(_ request: RemoteActionRequest, client: UUID) async -> RemoteActionReceipt.Result {
+        if case .dispatch = request.action { return await remoteDispatch(request, client: client).result }
         await starting?.value
         guard let store, storeStatus == .open, !stopping else { return .unavailable }
         do {
@@ -386,11 +390,97 @@ public actor RunService {
             case .noExit, .notReleased: .failed
             case nil: .unavailable
             }
+        case .dispatch:
+            result = .unlisted // answered above
         }
         // A result that cannot be written leaves the claim pending: a repeat still applies nothing.
         try? await store.settleRemoteAction(client: client, request: request.id, result: result)
         AccountLog.log(AccountLog.remote(request.action, client: client, request: request.id, result: result))
         return result
+    }
+
+    /// Starts the one Board item a remote client named by its target (S-125). The client and
+    /// request are claimed durably first, so a repeat, after a lost reply or a relaunch, answers
+    /// from the record and never starts a second worker. Any claim left unsettled by an
+    /// interruption is settled from the item's lease before another start is tried. The start
+    /// itself waits in line with the Board's own actions and goes through local Dispatch.
+    func remoteDispatch(
+        _ request: RemoteActionRequest, client: UUID
+    ) async -> (result: RemoteActionReceipt.Result, dispatch: RemoteDispatchOutcome?) {
+        guard case .dispatch(let target) = request.action else { return (.unlisted, nil) }
+        await starting?.value
+        guard let store, let workEngine, storeStatus == .open, !stopping else { return (.unavailable, nil) }
+        // Listed before the claim, so a second delivery racing this one reads it as under way.
+        let key = Self.dispatchKey(client: client, request: request.id)
+        let mine = dispatching.insert(key).inserted
+        defer { if mine { dispatching.remove(key) } }
+        do {
+            if let existing = try await store.claimRemoteAction(client: client, request: request, at: clock.now) {
+                guard existing.action == request.action else { return (.conflict, nil) }
+                if let result = existing.result { return (result, existing.dispatch) }
+                guard mine else { return (.pending, nil) }
+                return await settleInterrupted(existing, store: store)
+            }
+            guard mine else { return (.pending, nil) }
+            for record in try await store.unsettledRemoteDispatches()
+            where !dispatching.contains(Self.dispatchKey(client: record.client, request: record.request)) {
+                _ = await settleInterrupted(record, store: store)
+            }
+        } catch {
+            return (.unavailable, nil)
+        }
+        let answer: (result: RemoteActionReceipt.Result, dispatch: RemoteDispatchOutcome?)
+        switch await workEngine.startRemote(target: target, bind: { item in
+            try await store.bindRemoteDispatch(
+                client: client, request: request.id, item: item.id, repository: item.repository)
+        }) {
+        case .started(let item, let account, let startedAt):
+            answer = (.applied, RemoteDispatchOutcome(
+                account: RemoteSessionsState.Account(rawValue: account.rawValue),
+                execution: RemoteSessionsState.execution(item: item, provider: account, startedAt: startedAt)))
+        case .refused(let reason): answer = (.refused, RemoteDispatchOutcome(reason: reason))
+        case .unavailable: answer = (.unavailable, nil)
+        }
+        // A result that cannot be written leaves the claim unsettled: a repeat settles it from the
+        // item's lease and starts nothing.
+        try? await store.settleRemoteAction(
+            client: client, request: request.id, result: answer.result, dispatch: answer.dispatch)
+        AccountLog.log(AccountLog.remote(request.action, client: client, request: request.id, result: answer.result))
+        return answer
+    }
+
+    private static func dispatchKey(client: UUID, request: UUID) -> String {
+        "\(client.uuidString)/\(request.uuidString)"
+    }
+
+    /// Settles a dispatch claim this process is not running, from evidence only: a lease taken for
+    /// its item since the claim means it started; no binding, or no such lease, means it did not.
+    /// It never starts anything. A store that cannot be read leaves the claim pending.
+    private func settleInterrupted(
+        _ record: RemoteActionRecord, store: Store
+    ) async -> (result: RemoteActionReceipt.Result, dispatch: RemoteDispatchOutcome?) {
+        var answer: (result: RemoteActionReceipt.Result, dispatch: RemoteDispatchOutcome?) =
+            (.failed, RemoteDispatchOutcome(reason: .interrupted))
+        do {
+            if let item = record.item, let repository = record.repository,
+               let lease = try await store.leases(item: item, repository: repository, since: record.claimedAt).first {
+                let sessions = await live.sessions.state.sessions.filter { $0.status != .finished }
+                let executions = RemoteSessionsState.executions(sessions)
+                let index = sessions.firstIndex {
+                    $0.item == item && $0.provider == lease.account && ($0.startedAt ?? .distantPast) >= lease.takenAt
+                }
+                answer = (.applied, RemoteDispatchOutcome(
+                    account: RemoteSessionsState.Account(rawValue: lease.account.rawValue),
+                    execution: index.map { executions[$0] }))
+            }
+            try await store.settleRemoteAction(
+                client: record.client, request: record.request, result: answer.result, dispatch: answer.dispatch)
+        } catch {
+            return (.pending, nil)
+        }
+        AccountLog.log(AccountLog.remote(record.action, client: record.client, request: record.request,
+                                         result: answer.result))
+        return answer
     }
 
     /// `client`'s own recent remote stops and their recorded results (S-105). Empty when the

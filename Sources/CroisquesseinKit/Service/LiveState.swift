@@ -219,6 +219,13 @@ public actor LiveState {
         departures.append(departure)
     }
 
+    /// A read taken outside the timer, as a remote dispatch takes one before it starts anything
+    /// (S-125), shows at once, unless the work source has since been replaced.
+    func took(_ state: QueueState, from reader: WorkSource) {
+        guard reader === source else { return }
+        queue = state
+    }
+
     /// Starting another item uses the re-derived queue from this boundary once it answers.
     func itemEnded() {
         if started { read() }

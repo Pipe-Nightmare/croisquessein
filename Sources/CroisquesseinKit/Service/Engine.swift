@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import Foundation
 
 /// The operations sent by a board card or an account drop. The service resolves each ID in its
@@ -41,7 +42,9 @@ actor Engine {
     private let onItemClosed: (@Sendable () async -> Void)?
     private var folder: RunFolder?
     private var answers: [UUID: Task<WorkAnswer, Never>] = [:]
-    private var lastRequest: Task<WorkAnswer, Never>?
+    /// The tail of the one line every Board action and remote dispatch waits in, so two starts of
+    /// the same item never overlap (S-125).
+    private var lastRequest: Task<Void, Never>?
     private var working: [UUID: Task<Bool, Never>] = [:]
     private var stopAnswers: [UUID: Task<String?, Never>] = [:]
     private var stopping = false
@@ -142,14 +145,113 @@ actor Engine {
     func perform(_ action: WorkAction, requestID: UUID) async -> WorkAnswer {
         if let previous = answers[requestID] { return await previous.value }
         guard !stopping else { return .refused(["the background service is stopping"]) }
-        let predecessor = lastRequest
-        let task = Task {
-            _ = await predecessor?.value
-            return await apply(action, requestID: requestID)
-        }
+        let task = inLine { await self.apply(action, requestID: requestID) }
         answers[requestID] = task
-        lastRequest = task
         return await task.value
+    }
+
+    /// Runs `body` after every earlier request in the line has finished.
+    private func inLine<Answer: Sendable>(_ body: @escaping @Sendable () async -> Answer) -> Task<Answer, Never> {
+        let predecessor = lastRequest
+        let task = Task<Answer, Never> {
+            _ = await predecessor?.value
+            return await body()
+        }
+        lastRequest = Task { _ = await task.value }
+        return task
+    }
+
+    /// What a remote dispatch did (S-125).
+    enum RemoteStart: Equatable, Sendable {
+        /// Started on `account`; its session was launched at `startedAt`.
+        case started(item: String, account: Provider, startedAt: Date)
+        /// Nothing started, for this safe reason.
+        case refused(RemoteDispatchOutcome.Reason)
+        /// The store, ledger or service could not take it: nothing started.
+        case unavailable
+    }
+
+    /// Starts the one item `target` names, in the same line as the Board's own actions (S-125).
+    /// The queue is read afresh first; a failed read or a target no current row carries starts
+    /// nothing. The item must be eligible and its landing route known and consistent with its
+    /// repository's merge queue. `bind` records the resolved item before the start. Account
+    /// choice, rules, lease, worktree and launch are local Dispatch's own.
+    func startRemote(
+        target: String, bind: @escaping @Sendable (QueueItem) async throws -> Void
+    ) async -> RemoteStart {
+        guard !stopping else { return .unavailable }
+        return await inLine { await self.applyRemote(target: target, bind: bind) }.value
+    }
+
+    private func applyRemote(
+        target: String, bind: @Sendable (QueueItem) async throws -> Void
+    ) async -> RemoteStart {
+        guard !stopping else { return .unavailable }
+        let (source, ledger) = await live.dispatchContext
+        let queue = await source.refresh()
+        await live.took(queue, from: source)
+        guard queue.queueRead.isSet, queue.queueRead.readAt != nil, queue.queueRead.failure == nil else {
+            return .refused(.queueUnavailable)
+        }
+        guard let item = queue.items.first(where: { $0.remoteTarget == target }) else { return .refused(.targetChanged) }
+        guard queue.order?.eligible.contains(item.id) == true else {
+            return .refused(queue.order?.skip(item.id)?.reasons.contains { $0.kind == .parked } == true ? .parked : .ineligible)
+        }
+        guard let ledger else { return .unavailable }
+        do {
+            if let refusal = Self.landingRefusal(item, queues: try await store.mergeQueueSettings()) {
+                return .refused(refusal)
+            }
+            if try await store.liveLease(item: item.id, repository: item.repository) != nil {
+                return .refused(.alreadyStarted)
+            }
+            try await bind(item)
+            let settings = try await EngineAdapters.Settings(store: store)
+            let loaded = await EngineAdapters.load(settings, home: home, runner: runner, clock: clock)
+            let dispatcher = try await dispatcher(
+                source: source, ledger: ledger, adapters: Array(loaded.adapters.values), forWork: true)
+            switch try await dispatcher.dispatch(item: Tiers.judged(item)) {
+            case .started(let dispatched):
+                let startedAt = supervise(dispatched, requestID: UUID(), dispatcher: dispatcher, queue: queue.items)
+                if let departure = dispatched.departure { await live.recordDeparture(departure) }
+                return .started(item: dispatched.item.id, account: dispatched.account, startedAt: startedAt)
+            case .waiting:
+                return .refused(.noAccount)
+            case .refused(let refusals):
+                return .refused(Self.reason(refusals))
+            }
+        } catch {
+            return .unavailable
+        }
+    }
+
+    /// The one route a remote start may take (S-125). A direct push names `origin/master`, which a
+    /// repository with a merge queue protects; a queued landing names `merge-queue`. Any other
+    /// text is unknown and starts nothing.
+    static func landingRefusal(_ item: QueueItem, queues: MergeQueueSettings) -> RemoteDispatchOutcome.Reason? {
+        switch item.landing.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case LandingCheck.target:
+            queues.rows.contains { $0.repository == item.repository } ? .protectedTarget : nil
+        case "merge-queue": nil
+        default: .unknownLanding
+        }
+    }
+
+    /// The one safe reason a remote client is told for local Dispatch's refusals, most specific first.
+    static func reason(_ refusals: [StartRefusal]) -> RemoteDispatchOutcome.Reason {
+        func has(_ test: (StartRefusal) -> Bool) -> Bool { refusals.contains(where: test) }
+        if has({ $0 == .parked }) { return .parked }
+        if has({ if case .leaseHeld = $0 { true } else { $0 == .followingQueue || $0 == .sweepingWorktree } }) {
+            return .alreadyStarted
+        }
+        if has({ if case .order = $0 { true } else { false } }) { return .ineligible }
+        // The checkout's fetched base is not the revision the row was read at.
+        if has({ $0 == .brief(.changedBase) || $0 == .brief(.changedScope) }) { return .targetChanged }
+        if has({ if case .remoteCISaturated = $0 { true } else { false } }) { return .remoteCISaturated }
+        if has({ if case .noCheckout = $0 { true } else if case .noAdapter = $0 { true } else if case .brief = $0 { true } else { false } }) {
+            return .notConfigured
+        }
+        return .noAccount
     }
 
     /// A retry keeps the original answer and can never stop a later run of the same item.
@@ -313,7 +415,11 @@ actor Engine {
             allowsTier: Tiers.rule(tiers), remoteCIState: { [live] in await live.remoteCIState })
     }
 
-    private func supervise(_ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]) {
+    /// Hands `dispatched` to its worker and returns the moment its session counts as launched.
+    @discardableResult
+    private func supervise(
+        _ dispatched: Dispatched, requestID: UUID, dispatcher: Dispatcher, queue: [QueueItem]
+    ) -> Date {
         let worker = ItemWorker(
             dispatcher: dispatcher, git: git, runner: runner, home: home, liveSessions: live.sessions,
             onSessionCaptured: onSessionCaptured)
@@ -336,5 +442,6 @@ actor Engine {
             await onItemClosed?()
             return finished
         }
+        return startedAt
     }
 }

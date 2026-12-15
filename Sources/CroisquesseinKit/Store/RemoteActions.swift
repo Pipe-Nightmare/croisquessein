@@ -11,6 +11,11 @@ public struct RemoteActionRecord: Equatable, Sendable {
     /// Nil while the action is claimed but not yet settled.
     public let result: RemoteActionReceipt.Result?
     public let claimedAt: Date
+    /// The item and repository a dispatch's target resolved to (S-125), recorded before the start.
+    public internal(set) var item: String? = nil
+    public internal(set) var repository: String? = nil
+    /// A dispatch's settled outcome, which a repeat answers with.
+    public internal(set) var dispatch: RemoteDispatchOutcome? = nil
 
     /// The account or session the action names: `codex`, or an execution identity.
     public var target: String { action.target }
@@ -22,6 +27,7 @@ extension RemoteAction {
         switch self {
         case .setPaused(let account, _): account.rawValue
         case .stop(let execution): execution
+        case .dispatch(let target): target
         }
     }
 }
@@ -35,7 +41,8 @@ extension Store {
 
     private func remoteActions(_ condition: String, _ arguments: [SQLValue] = []) throws -> [RemoteActionRecord] {
         try open().query(
-            "SELECT client, request, action, result, claimed_at FROM remote_actions " + condition, arguments
+            "SELECT client, request, action, result, claimed_at, item, repository, detail FROM remote_actions "
+                + condition, arguments
         ).map { row in
             guard case .text(let client) = row[0], let clientID = UUID(uuidString: client),
                   case .text(let request) = row[1], let requestID = UUID(uuidString: request),
@@ -43,10 +50,16 @@ extension Store {
                   case .integer(let claimed) = row[4] else { throw StoreError.sqlite(code: 0, message: "an unreadable remote action record") }
             var result: RemoteActionReceipt.Result?
             if case .text(let value) = row[3] { result = RemoteActionReceipt.Result(rawValue: value) }
-            return RemoteActionRecord(
+            var record = RemoteActionRecord(
                 client: clientID, request: requestID,
                 action: try JSONDecoder().decode(RemoteAction.self, from: Data(action.utf8)),
                 result: result, claimedAt: Date(timeIntervalSince1970: TimeInterval(claimed)))
+            if case .text(let item) = row[5] { record.item = item }
+            if case .text(let repository) = row[6] { record.repository = repository }
+            if case .text(let detail) = row[7] {
+                record.dispatch = try JSONDecoder().decode(RemoteDispatchOutcome.self, from: Data(detail.utf8))
+            }
+            return record
         }
     }
 
@@ -67,11 +80,49 @@ extension Store {
         return existing
     }
 
-    /// Records the claimed action's result once; a later write cannot change it.
-    func settleRemoteAction(client: UUID, request: UUID, result: RemoteActionReceipt.Result) throws {
+    /// Records the claimed action's result once, with a dispatch's outcome; a later write cannot
+    /// change it.
+    func settleRemoteAction(client: UUID, request: UUID, result: RemoteActionReceipt.Result,
+                            dispatch: RemoteDispatchOutcome? = nil) throws {
+        let detail: SQLValue = try dispatch.map { .text(String(decoding: try JSONEncoder().encode($0), as: UTF8.self)) }
+            ?? .null
         try open().query(
-            "UPDATE remote_actions SET result = ? WHERE client = ? AND request = ? AND result IS NULL",
-            [.text(result.rawValue), .text(client.uuidString), .text(request.uuidString)])
+            "UPDATE remote_actions SET result = ?, detail = ? WHERE client = ? AND request = ? AND result IS NULL",
+            [.text(result.rawValue), detail, .text(client.uuidString), .text(request.uuidString)])
+    }
+
+    /// Binds an unsettled dispatch claim to the item its target resolved to (S-125), before the
+    /// start, so a claim interrupted after this point is settled from that item's lease.
+    func bindRemoteDispatch(client: UUID, request: UUID, item: String, repository: String) throws {
+        try open().query(
+            "UPDATE remote_actions SET item = ?, repository = ? WHERE client = ? AND request = ? AND result IS NULL",
+            [.text(item), .text(repository), .text(client.uuidString), .text(request.uuidString)])
+    }
+
+    /// Every dispatch claim with no recorded result, oldest first (S-125): each is either under way
+    /// in this process or was interrupted, and is settled before another start is attempted.
+    func unsettledRemoteDispatches() throws -> [RemoteActionRecord] {
+        try remoteActions(#"WHERE result IS NULL AND action LIKE '{"dispatch":%' ORDER BY claimed_at, rowid"#)
+    }
+
+    /// The item's leases taken at or after `since`, oldest first: the evidence an interrupted
+    /// dispatch is settled from.
+    func leases(item: String, repository: String, since: Date) throws -> [ItemLease] {
+        try open().query(
+            """
+            SELECT item, repository, account, run, taken_at, released_at FROM leases
+            WHERE item = ? AND repository = ? AND taken_at >= ? ORDER BY taken_at, id
+            """,
+            [.text(item), .text(repository), .integer(Int64(since.timeIntervalSince1970.rounded(.down)))]
+        ).compactMap { row in
+            guard row.count == 6, case .text(let item) = row[0], case .text(let repository) = row[1],
+                  case .text(let name) = row[2], let account = Provider(rawValue: name), case .text(let run) = row[3],
+                  case .integer(let taken) = row[4] else { return nil }
+            var released: Date?
+            if case .integer(let seconds) = row[5] { released = Date(timeIntervalSince1970: TimeInterval(seconds)) }
+            return ItemLease(item: item, repository: repository, account: account, run: run,
+                             takenAt: Date(timeIntervalSince1970: TimeInterval(taken)), releasedAt: released)
+        }
     }
 
     /// `client`'s own most recent stops, newest first, at most `limit` (S-105): what its Sessions
