@@ -13,3 +13,4 @@ B-14	2026-12-15T20:13:56Z	gregsMacStudio-21482-2595320717	RUNAWAY worker: no-pro
 B-15	2026-12-15T20:34:51Z	gregsMacStudio-9688-57625346	
 H-03	2026-12-15T20:34:57Z	gregsMacStudio-11394-2987113387	
 B-16	2026-12-15T22:13:24Z	gregsMacStudio-75808-278933417	S-124 worker: dispatched sessions get no outcome-line instruction
+H-04	2026-12-15T22:25:14Z	gregsMacStudio-26586-868012300	
