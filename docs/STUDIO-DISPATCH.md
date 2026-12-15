@@ -40,4 +40,4 @@ an open request, a report alone or a failed read leaves it open.
 | Date | Build | Route | Item | Outcome |
 |---|---|---|---|---|
 | 2026-12-15 | not installed | — | — | Stopped before launch at step 3: the canary import is absent from the Studio's `~/.claude/CLAUDE.md` |
-| 2026-12-15 | Debug ad-hoc of `3445fd1` (includes B-07) | `croisquessein-dev agent` (H-02), no window | Moon Cola `B-33` | Started on Claude Code, run `run-20261215T185856Z-b7f6…`, branch `croisquessein/B-33`, worktree under the default Worktrees folder. Outcome not yet confirmed |
+| 2026-12-15 | Debug ad-hoc of `3445fd1` (includes B-07) | `croisquessein-dev agent` (H-02), no window | Moon Cola `B-33` | Started on Claude Code, run `run-20261215T185856Z-b7f6…`, branch `croisquessein/B-33`, worktree under the default Worktrees folder. The session ended after 2 min 38 s with nothing changed: it ran in `default` permission mode, so its edits and receipt were refused ([B-13](issues/B-13.md), [D-63](decisions/D-63.md)). Parked as an unknown outcome. Not landed |
