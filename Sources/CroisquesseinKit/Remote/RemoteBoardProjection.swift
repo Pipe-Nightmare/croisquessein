@@ -1,4 +1,5 @@
 import CroisquesseinRemote
+import CryptoKit
 import Foundation
 
 extension RemoteBoardState {
@@ -28,7 +29,7 @@ extension RemoteBoardState {
                        rank: item.itemClass.rawValue, tier: tier, placement: item.placement?.rawValue,
                        dependencies: item.waitsOnItems.map { identifiers[$0] ?? label($0) },
                        decisions: item.waitsOnDecisions.map(label),
-                       confirmed: queue.landing(item.id)?.isConfirmed, journey: journey)
+                       confirmed: queue.landing(item.id)?.isConfirmed, journey: journey, target: item.remoteTarget)
         }
         // Recent outcomes come from the agent's own landing state (S-47, S-92, S-96), ordered by
         // when the Studio recorded them. Only the Studio's check makes one confirmed.
@@ -69,6 +70,19 @@ extension RemoteBoardState {
             }
         }
         return result
+    }
+}
+
+extension QueueItem {
+    /// The opaque target a Board row carries for a remote dispatch (S-125): a digest of the
+    /// repository, item, work revision and landing route, so a row read before any of them changed
+    /// no longer names the item. Nil without a revision: such an item is not dispatched remotely.
+    var remoteTarget: String? {
+        guard let sourceRevision else { return nil }
+        let fields = ["croisquessein.dispatch", repository, id, sourceRevision,
+                      landing.trimmingCharacters(in: .whitespacesAndNewlines)]
+        let digest = SHA256.hash(data: Data(fields.joined(separator: "\u{0}").utf8))
+        return digest.prefix(RemoteDispatchTarget.length / 2).map { String(format: "%02x", $0) }.joined()
     }
 }
 

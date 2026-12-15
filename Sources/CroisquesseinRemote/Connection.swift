@@ -71,7 +71,15 @@ package struct Hello: Codable, Sendable {
         client = try container.decode(UUID.self, forKey: .client)
         secret = try container.decode(Data.self, forKey: .secret)
         // An unlisted or malformed action must not read as a bad credential: keep the hello.
-        action = try? container.decodeIfPresent(RemoteActionRequest.self, forKey: .action)
+        let read = try? container.decodeIfPresent(RemoteActionRequest.self, forKey: .action)
+        // A dispatch carries nothing beside the credential and itself (S-125): no view, account or
+        // command rides along in the hello either.
+        if case .dispatch = read?.action,
+           try StrictKeys.names(decoder) != ["action", "client", "secret", "version"] {
+            action = nil
+        } else {
+            action = read
+        }
         unreadableAction = container.contains(.action) && action == nil
     }
 }
@@ -91,9 +99,10 @@ public protocol StudioConnecting: Sendable {
 
 public struct StudioClient: StudioConnecting {
     /// 2 adds the Sessions view (S-102); 3 the Board's recent outcomes (S-101); 4 the Accounts view
-    /// (S-103); 5 account pause and resume (S-104); 6 a clean stop of one session (S-105). A peer
-    /// on another version gets only the identity reply.
-    public static let version = 6
+    /// (S-103); 5 account pause and resume (S-104); 6 a clean stop of one session (S-105); 7 the
+    /// dispatch of one Board item by its target (S-125). A peer on another version gets only the
+    /// identity reply.
+    public static let version = 7
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

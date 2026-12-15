@@ -1,0 +1,492 @@
+import CroisquesseinRemote
+import CroisquesseinTestSupport
+import Foundation
+import Testing
+@testable import CroisquesseinKit
+
+/// S-125: an enrolled client starts one existing Board item on the Studio by its opaque target.
+@Suite struct RemoteDispatchTests {
+    static let revision = String(repeating: "a1", count: 20)
+    static let changed = String(repeating: "b2", count: 20)
+
+    // MARK: Start, follow, repeat
+
+    @Test(.timeLimit(.minutes(2)))
+    func oneEnrolledRequestReturnsTheChosenAccountAndTheExecutionTheOtherClientFollows() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), iPad = try await studio.enroll()
+        let board = try await studio.client.board(mac)
+        // Only a row with a revision carries a target; none of them carries a path or command.
+        #expect(board.rows.map(\.id) == ["S-901", "S-902", "S-903", "S-906"])
+        #expect(board.rows.map { $0.target != nil } == [true, true, true, false])
+        #expect(board.rows.compactMap(\.target).allSatisfy(RemoteDispatchTarget.isWellFormed))
+        let last = try #require(board.rows.last)
+        #expect(RemoteActionRequest.dispatch(last) == nil)
+
+        let s902 = try #require(board.rows.first { $0.id == "S-902" })
+        let request = try #require(RemoteActionRequest.dispatch(s902))
+        let receipt = try await studio.client.perform(request, mac)
+        #expect(receipt.result == .applied && receipt.request == request.id)
+        let started = try #require(receipt.dispatch)
+        let account = try #require(started.account)
+        let execution = try #require(started.execution)
+        #expect(started.reason == nil)
+        #expect(try await studio.bench.store.liveLease(item: "S-902", repository: EngineBench.repository)?.account.rawValue
+            == account.rawValue)
+        // The other client sees the same execution in its Sessions read.
+        let row = try await studio.session(execution, reader: iPad)
+        #expect(row.item == "S-902" && row.provider == account && row.status == .running)
+
+        // The reply and the audit carry no credential, path or raw output.
+        let reply = String(decoding: try JSONEncoder().encode(receipt), as: UTF8.self)
+        let records = try await studio.bench.store.remoteActionRecords()
+        let line = AccountLog.remote(request.action, client: mac.client, request: request.id, result: .applied)
+        #expect(line == "Board item \(request.action.target.prefix(8)) dispatched from remote client "
+            + "\(mac.client.uuidString.prefix(8)) (request \(request.id.uuidString.prefix(8))): applied")
+        for text in [reply, String(reflecting: records), line] {
+            #expect(!text.contains(mac.secret.base64EncodedString()))
+            #expect(!text.contains(studio.bench.repo.folder.path))
+            #expect(!text.contains("Outcome:"))
+        }
+        #expect(!reply.contains("/") && !line.contains("/"))
+        #expect(records.map(\.item) == ["S-902"] && records.map(\.dispatch) == [started])
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func aRepeatAfterALostReplyOrARestartAnswersFromTheRecordAndStartsNothingMore() async throws {
+        var studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll()
+        let request = RemoteActionRequest(action: .dispatch(target: try await studio.target("S-902", mac)))
+        // Two deliveries of one request at once: one starts it, the other reads it as under way.
+        let service = studio.bench.service, client = mac.client
+        async let once = service.remoteDispatch(request, client: client)
+        async let twice = service.remoteDispatch(request, client: client)
+        let both = await [once, twice]
+        #expect(both.allSatisfy { $0.result == .applied || $0.result == .pending })
+        let started = try #require(both.first { $0.result == .applied })
+        let first = try await studio.client.perform(request, mac)
+        #expect(first.result == .applied && first.dispatch == started.dispatch)
+        // The reply was lost: the same request on a new connection, then after a listener restart.
+        #expect(try await studio.client.perform(request, mac) == first)
+        try await studio.restartListener()
+        #expect(try await studio.client.perform(request, mac) == first)
+        // The same request ID for another target conflicts and starts nothing.
+        let reused = RemoteActionRequest(id: request.id, action: .dispatch(target: try await studio.target("S-901", mac)))
+        let conflict = try await studio.client.perform(reused, mac)
+        #expect(conflict.result == .conflict && conflict.dispatch == nil)
+        #expect(try await studio.bench.store.leaseCount(item: "S-901", repository: EngineBench.repository) == 0)
+
+        // The whole service restarts: the record still answers, and nothing starts again.
+        try studio.bench.releaseWorker()
+        await studio.stop()
+        // A stopping service claims nothing and starts nothing.
+        let late = RemoteActionRequest(action: request.action)
+        #expect(await studio.bench.service.remoteDispatch(late, client: mac.client).result == .unavailable)
+        let restarted = RunService(
+            folder: studio.bench.repo.folder.appendingPathComponent("store"), clock: studio.bench.clock,
+            home: studio.bench.repo.folder.appendingPathComponent("home"), checkoutGit: studio.bench.repo.git)
+        let replay = await restarted.remoteDispatch(request, client: mac.client)
+        #expect(replay.result == .applied && replay.dispatch == first.dispatch)
+        #expect(try await studio.bench.store.leaseCount(item: "S-902", repository: EngineBench.repository) == 1)
+        #expect(try await studio.bench.store.remoteActionRecords().map(\.result) == [.applied])
+        await restarted.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func anInterruptedStartIsSettledFromItsLeaseBeforeAnotherAttemptAndNeverStartedAgain() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), iPad = try await studio.enroll()
+        let store = studio.bench.store
+        let now = studio.bench.clock.now
+        // Claimed, then the Studio stopped before the target resolved: nothing can have started.
+        let early = RemoteActionRequest(action: .dispatch(target: try await studio.target("S-901", mac)))
+        #expect(try await store.claimRemoteAction(client: mac.client, request: early, at: now) == nil)
+        // Claimed and bound, the item started, and the receipt was never written.
+        let late = RemoteActionRequest(action: .dispatch(target: try await studio.target("S-902", mac)))
+        #expect(try await store.claimRemoteAction(client: mac.client, request: late, at: now) == nil)
+        try await store.bindRemoteDispatch(
+            client: mac.client, request: late.id, item: "S-902", repository: EngineBench.repository)
+        guard case .started(let decision) = try await studio.bench.client.work(.dispatch(item: "S-902")) else {
+            Issue.record("Could not start S-902 locally")
+            return
+        }
+
+        // A repeat of the late one is settled from the lease: started, on that account, once.
+        let settled = try await studio.client.perform(late, mac)
+        #expect(settled.result == .applied)
+        #expect(settled.dispatch?.account?.rawValue == decision.account?.rawValue)
+        let execution = try #require(settled.dispatch?.execution)
+        #expect(try await studio.session(execution, reader: iPad).item == "S-902")
+        #expect(try await studio.client.perform(late, mac) == settled)
+        #expect(try await store.leaseCount(item: "S-902", repository: EngineBench.repository) == 1)
+
+        // Another client's attempt on S-901 first settles the early claim, then starts once.
+        let next = RemoteActionRequest(action: .dispatch(target: early.action.target))
+        #expect(try await studio.client.perform(next, iPad).result == .applied)
+        let records = try await store.remoteActionRecords()
+        #expect(records.map(\.request) == [early.id, late.id, next.id])
+        #expect(records.map(\.result) == [.failed, .applied, .applied])
+        #expect(records.first?.dispatch == RemoteDispatchOutcome(reason: .interrupted))
+        let repeated = try await studio.client.perform(early, mac)
+        #expect(repeated.result == .failed && repeated.dispatch?.reason == .interrupted)
+        #expect(try await store.leaseCount(item: "S-901", repository: EngineBench.repository) == 1)
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func twoClientsAndLocalDispatchRacingOneRowStartOneWorkerWorktreeAndClaim() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), iPad = try await studio.enroll()
+        let target = try await studio.target("S-902", mac)
+        let client = studio.client, service = studio.bench.client
+        async let fromMac = client.perform(RemoteActionRequest(action: .dispatch(target: target)), mac)
+        async let fromIPad = client.perform(RemoteActionRequest(action: .dispatch(target: target)), iPad)
+        async let local = service.work(.dispatch(item: "S-902"))
+        let (one, two, here) = try await (fromMac, fromIPad, local)
+        let remoteStarts = [one, two].filter { $0.result == .applied }.count
+        let localStarted = if case .started = here { true } else { false }
+        #expect(remoteStarts + (localStarted ? 1 : 0) == 1)
+        for receipt in [one, two] where receipt.result != .applied {
+            #expect(receipt.result == .refused && receipt.dispatch?.reason == .alreadyStarted)
+        }
+        #expect(try await studio.bench.store.leaseCount(item: "S-902", repository: EngineBench.repository) == 1)
+        #expect(try await studio.bench.store.worktrees().filter { $0.item == "S-902" }.count == 1)
+        let records = try await studio.bench.store.remoteActionRecords()
+        #expect(records.count == 2 && records.filter { $0.result == .applied }.count == remoteStarts)
+        var running: [LiveSession] = []
+        for _ in 0..<250 where running.isEmpty {
+            running = try await studio.bench.client.snapshot().sessions.running.filter { $0.item == "S-902" }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(running.count == 1)
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    // MARK: Refusals
+
+    @Test(.timeLimit(.minutes(2)))
+    func anInvalidVersionRevokedClientMalformedActionOrForeignReferenceStartsNothing() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), revoked = try await studio.enroll()
+        let target = try await studio.target("S-902", mac)
+        func raw(_ request: String, extra: String = "", version: Int = StudioClient.version) async throws -> Data {
+            let hello = """
+                {"version":\(version),"client":"\(mac.client.uuidString)",\
+                "secret":"\(mac.secret.base64EncodedString())",\(extra)"action":\(request)}
+                """
+            return try await studio.client.exchange(Data(hello.utf8), enrollment: mac)
+        }
+        let id = UUID().uuidString
+        let listed = #"{"id":"\#(id)","action":{"dispatch":{"target":"\#(target)"}}}"#
+        for (request, extra) in [
+            (#"{"id":"\#(id)","action":{"dispatch":{"target":"\#(target)","command":"make"}}}"#, ""),
+            (#"{"id":"\#(id)","action":{"dispatch":{"target":"\#(target)","account":"codex"}}}"#, ""),
+            (#"{"id":"\#(id)","action":{"dispatch":{"target":"\#(target)"}},"overridingRemoteCI":true}"#, ""),
+            (#"{"id":"\#(id)","action":{"dispatch":{"target":"S-902"}}}"#, ""),
+            (#"{"id":"\#(id)","action":{"dispatch":{"target":"\#(target.uppercased())"}}}"#, ""),
+            (#"{"id":"\#(id)","action":{"dispatch":{}}}"#, ""),
+            (listed, #""prompt":"Do it all.","#),
+            (listed, #""view":"board","#),
+        ] {
+            let receipt = try JSONDecoder().decode(RemoteActionReceipt.self, from: try await raw(request, extra: extra))
+            #expect(receipt == .init(host: studio.identity, request: nil, result: .unlisted), "\(request) \(extra)")
+        }
+        // The previous version gets only the identity, even for a listed dispatch.
+        let older = try await raw(listed, version: StudioClient.version - 1)
+        #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == studio.identity)
+        // A revoked credential is refused before anything is read.
+        _ = try await studio.listener.administer(.revoke(revoked.client))
+        await #expect(throws: RemoteFailure.refused) {
+            try await studio.client.perform(RemoteActionRequest(action: .dispatch(target: target)), revoked)
+        }
+        // A well-formed reference no current row carries, such as another Studio's, is refused.
+        let foreign = String(repeating: "0f", count: 16)
+        let refused = try await studio.client.perform(RemoteActionRequest(action: .dispatch(target: foreign)), mac)
+        #expect(refused.result == .refused && refused.dispatch == RemoteDispatchOutcome(reason: .targetChanged))
+        for item in ["S-901", "S-902", "S-903"] {
+            #expect(try await studio.bench.store.leaseCount(item: item, repository: EngineBench.repository) == 0)
+        }
+        #expect(try await studio.bench.store.remoteActionRecords().map(\.target) == [foreign])
+        await studio.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func aFailedReadChangedRevisionReplacedRepositoryOrRemovedItemRefusesTheStart() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll()
+        let old = try await studio.client.board(mac).rows.reduce(into: [String: String]()) { $0[$1.id] = $1.target }
+        // The queue command fails just as the Studio reads it again: nothing is committed to.
+        try Data("#exit 3\n".utf8).write(to: studio.queue)
+        let s901 = try #require(old["S-901"])
+        #expect(try await studio.dispatch(s901, mac) == .init(reason: .queueUnavailable))
+        // S-901's revision changes, S-902 moves to another repository and S-903 leaves the queue.
+        try studio.write([Studio.row("S-901", revision: Self.changed), Studio.row("S-902", repository: "example/beta")])
+        for id in ["S-901", "S-902", "S-903"] {
+            let target = try #require(old[id])
+            #expect(try await studio.dispatch(target, mac) == .init(reason: .targetChanged), "\(id)")
+        }
+        // The read that refused them is the one the Board now shows: S-901 has a new target. The
+        // Studio's checkout has not fetched that revision, so Dispatch cannot prepare it either.
+        let rows = try await studio.client.board(mac).rows
+        #expect(rows.map(\.id) == ["S-901", "S-902"])
+        let fresh = try #require(rows.first { $0.id == "S-901" }?.target)
+        #expect(fresh != s901)
+        #expect(try await studio.dispatch(fresh, mac) == .init(reason: .targetChanged))
+        // Dispatch's own preparation reserved and released S-901's lease; nothing launched.
+        for item in ["S-901", "S-902", "S-903"] {
+            #expect(try await studio.bench.store.liveLease(item: item, repository: EngineBench.repository) == nil)
+            #expect(try await studio.bench.store.sessions(item: item).isEmpty)
+        }
+        #expect(try await studio.bench.store.leaseCount(item: "S-902", repository: EngineBench.repository) == 0)
+        #expect(try await studio.bench.client.snapshot().sessions.running.isEmpty)
+        // Back at the checkout's revision, the original target names the item again and starts it.
+        try studio.write(Studio.rows)
+        #expect(try await studio.dispatch(s901, mac).account != nil)
+        #expect(try await studio.bench.store.liveLease(item: "S-901", repository: EngineBench.repository) != nil)
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func anUnknownOrInconsistentLandingRouteIsRefusedAndAProtectedTargetNeverGetsADirectPush() async throws {
+        let studio = try await Studio.make(rows: [
+            Studio.row("S-901"), Studio.row("S-904", landing: "lockkeeper"), Studio.row("S-905", landing: "merge-queue"),
+        ])
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll()
+        _ = try await studio.bench.client.send(.setMergeQueueSettings(MergeQueueSettings(rows: [
+            .init(repository: EngineBench.repository, key: "alpha", home: "~/queue"),
+        ])))
+        #expect(try await studio.dispatch(try await studio.target("S-904", mac), mac) == .init(reason: .unknownLanding))
+        #expect(try await studio.dispatch(try await studio.target("S-901", mac), mac) == .init(reason: .protectedTarget))
+        for item in ["S-901", "S-904"] {
+            #expect(try await studio.bench.store.leaseCount(item: item, repository: EngineBench.repository) == 0)
+        }
+        // The route the repository's merge queue expects starts.
+        #expect(try await studio.dispatch(try await studio.target("S-905", mac), mac).account != nil)
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func blockedLeasedParkedOrUnavailableWorkGetsASafeRefusalOrWaitWithoutALaunch() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll()
+        // S-903 waits on S-901.
+        #expect(try await studio.dispatch(try await studio.target("S-903", mac), mac) == .init(reason: .ineligible))
+        // S-901 already runs, started on the Studio itself.
+        let localAnswer = try await studio.bench.client.work(.dispatch(item: "S-901"))
+        guard case .started = localAnswer else {
+            Issue.record("Could not start S-901 locally: \(localAnswer)")
+            return
+        }
+        #expect(try await studio.dispatch(try await studio.target("S-901", mac), mac) == .init(reason: .alreadyStarted))
+        // S-902 is parked by hand, then unparked with every account paused.
+        let s902 = try await studio.target("S-902", mac)
+        _ = try await studio.bench.client.work(.setParked(item: "S-902", parked: true))
+        #expect(try await studio.dispatch(s902, mac) == .init(reason: .parked))
+        _ = try await studio.bench.client.work(.setParked(item: "S-902", parked: false))
+        for provider in Provider.allCases { _ = try await studio.bench.client.send(.setPaused(provider, paused: true)) }
+        let wait = try await studio.dispatch(s902, mac)
+        #expect(wait == .init(reason: .noAccount) && wait.reason?.isWait == true)
+        #expect(try await studio.bench.store.leaseCount(item: "S-901", repository: EngineBench.repository) == 1)
+        for item in ["S-902", "S-903"] {
+            #expect(try await studio.bench.store.leaseCount(item: item, repository: EngineBench.repository) == 0)
+        }
+        #expect(try await studio.bench.store.remoteActionRecords().map(\.result) == [.refused, .refused, .refused, .refused])
+        try studio.bench.releaseWorker()
+        await studio.stop()
+    }
+
+    // MARK: Pure rules
+
+    @Test func theLandingRouteMustBeKnownAndMatchTheRepositorysMergeQueue() {
+        let queued = MergeQueueSettings(rows: [.init(repository: "example/alpha", key: "alpha", home: "~/q")])
+        func item(_ landing: String, _ repository: String = "example/alpha") -> QueueItem {
+            QueueItem(id: "S-1", title: "One", repository: repository, itemClass: .slice, version: "v1",
+                      lane: "L", landing: landing, skill: "do-slice")
+        }
+        #expect(Engine.landingRefusal(item("origin/master"), queues: MergeQueueSettings()) == nil)
+        #expect(Engine.landingRefusal(item(" origin/master\n"), queues: MergeQueueSettings()) == nil)
+        #expect(Engine.landingRefusal(item("origin/master"), queues: queued) == .protectedTarget)
+        #expect(Engine.landingRefusal(item("origin/master", "example/beta"), queues: queued) == nil)
+        #expect(Engine.landingRefusal(item("merge-queue"), queues: queued) == nil)
+        for unknown in ["origin/main", "merge queue", "lockkeeper", "pull request", ""] {
+            #expect(Engine.landingRefusal(item(unknown), queues: queued) == .unknownLanding, "\(unknown)")
+        }
+    }
+
+    @Test func localDispatchRefusalsReachTheClientAsOneSafeReason() {
+        let lease = ItemLease(item: "S-1", repository: "example/alpha", account: .codex, run: "run", takenAt: Date())
+        #expect(Engine.reason([.noAdapter(.codex), .parked]) == .parked)
+        #expect(Engine.reason([.leaseHeld(lease)]) == .alreadyStarted)
+        #expect(Engine.reason([.followingQueue]) == .alreadyStarted)
+        #expect(Engine.reason([.sweepingWorktree]) == .alreadyStarted)
+        #expect(Engine.reason([.order(.decisionOwed("S-1"))]) == .ineligible)
+        #expect(Engine.reason([.remoteCISaturated(reason: "busy", recheckAt: Date())]) == .remoteCISaturated)
+        #expect(Engine.reason([.noCheckout(repository: "example/alpha")]) == .notConfigured)
+        #expect(Engine.reason([.brief(.noTemplate(.slice))]) == .notConfigured)
+        #expect(Engine.reason([.brief(.changedBase)]) == .targetChanged)
+        #expect(Engine.reason([.brief(.changedScope)]) == .targetChanged)
+        #expect(Engine.reason([.account(.paused)]) == .noAccount)
+        #expect(RemoteDispatchOutcome.Reason.allCases.filter(\.isWait) == [.noAccount, .remoteCISaturated])
+    }
+
+    @Test func aTargetBindsRepositoryItemRevisionAndLandingAndAnOlderRowStillReads() throws {
+        func item(_ id: String = "S-1", repository: String = "example/alpha", landing: String = "origin/master",
+                  revision: String? = RemoteDispatchTests.revision) throws -> QueueItem {
+            var fields: [String: Any] = Studio.row(id, repository: repository, revision: revision ?? "-")
+            fields["landing"] = landing
+            return try JSONDecoder().decode(QueueItem.self, from: JSONSerialization.data(withJSONObject: fields))
+        }
+        let first = try item()
+        let base = try #require(first.remoteTarget)
+        #expect(RemoteDispatchTarget.isWellFormed(base))
+        #expect(try item().remoteTarget == base)
+        for other in [try item("S-2"), try item(repository: "example/beta"), try item(landing: "merge-queue"),
+                      try item(revision: Self.changed)] {
+            #expect(other.remoteTarget != base)
+        }
+        #expect(try item(revision: nil).remoteTarget == nil)
+        for text in ["", String(base.dropLast()), base + "0", base.uppercased(), String(repeating: "g", count: 32)] {
+            #expect(!RemoteDispatchTarget.isWellFormed(text), "\(text)")
+        }
+        // A Board row from a Studio before S-125 has no target and reads as one that cannot be dispatched.
+        let older = #"{"id":"S-1","title":"One","lane":"L","rank":2,"dependencies":[],"decisions":[]}"#
+        #expect(try JSONDecoder().decode(RemoteBoardState.Row.self, from: Data(older.utf8)).target == nil)
+    }
+
+    // MARK: The bench
+
+    /// EngineBench's service with fake CLIs held running, a queue file the test rewrites, and an
+    /// enabled listener on a loopback port.
+    private struct Studio {
+        let bench: EngineBench
+        let queue: URL
+        /// The checkout's `origin/master`: the revision a row must name for Dispatch to prepare it.
+        let base: String
+        let vault: MemoryStorage
+        var listener: RemoteListener
+        let client = StudioClient()
+        let identity = StudioIdentity(version: StudioClient.version, name: "Fixture Studio")
+
+        static func row(_ id: String, repository: String = EngineBench.repository,
+                        revision: String = RemoteDispatchTests.revision,
+                        landing: String = "origin/master", waits: [String] = []) -> [String: Any] {
+            ["id": id, "title": "Item \(id)", "repository": repository, "class": 2, "version": "v1.0.0",
+             "lane": "LOOP", "tier": 1, "landing": landing, "brief": "SLICES.md#\(id.lowercased())",
+             "skill": "do-slice", "sourceRevision": revision, "waitsOnItems": waits]
+        }
+
+        static var rows: [[String: Any]] {
+            [row("S-901"), row("S-902"), row("S-903", waits: ["S-901"]), row("S-906", revision: "-")]
+        }
+
+        /// Writes `rows` as the queue, with the placeholder revision replaced by `base`.
+        static func write(_ rows: [[String: Any]], to file: URL, base: String) throws {
+            let items = rows.map { row in
+                var row = row
+                if row["sourceRevision"] as? String == RemoteDispatchTests.revision { row["sourceRevision"] = base }
+                return row
+            }
+            let queue: [String: Any] = ["format": 1, "currentVersion": "v1.0.0", "items": items]
+            try JSONSerialization.data(withJSONObject: queue).write(to: file)
+        }
+
+        func write(_ rows: [[String: Any]]) throws {
+            try Self.write(rows, to: queue, base: base)
+        }
+
+        static func make(rows: [[String: Any]] = rows) async throws -> Studio {
+            let bench = try await EngineBench.make(hold: true)
+            let queue = bench.repo.folder.appendingPathComponent("remote-queue.json")
+            let base = try #require(try await bench.repo.git.run(
+                ["rev-parse", "refs/remotes/origin/master"], in: bench.repo.clone).first)
+            try write(rows, to: queue, base: base)
+            func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+            let command = quote(Repository.fixture("bin/queue").standardizedFileURL.path) + " " + quote(queue.path)
+            _ = try await bench.client.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: command)))
+            await bench.service.liveState().settled()
+            let vault = MemoryStorage()
+            let listener = RemoteListener(service: bench.service, storage: vault)
+            // A random port can be one the busy host already uses: then take another.
+            for attempt in 1...3 {
+                let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+                _ = try await listener.administer(.enable(address, "Fixture Studio"))
+                if try await ready(listener) { break }
+                if attempt == 3 {
+                    Issue.record("The listener did not become ready")
+                    throw RemoteFailure.unavailable
+                }
+            }
+            return Studio(bench: bench, queue: queue, base: base, vault: vault, listener: listener)
+        }
+
+        func enroll() async throws -> Enrollment {
+            try #require(try await listener.administer(.enroll).invitation)
+        }
+
+        /// The target the current Board read gives `item`.
+        func target(_ item: String, _ reader: Enrollment) async throws -> String {
+            let rows = try await client.board(reader).rows
+            return try #require(rows.first { $0.id == item }?.target)
+        }
+
+        /// One fresh dispatch of `target`: its outcome, refused or started.
+        func dispatch(_ target: String, _ enrollment: Enrollment) async throws -> RemoteDispatchOutcome {
+            let receipt = try await client.perform(RemoteActionRequest(action: .dispatch(target: target)), enrollment)
+            #expect(receipt.result == (receipt.dispatch?.reason == nil ? .applied : .refused))
+            return try #require(receipt.dispatch)
+        }
+
+        /// The row `reader`'s Sessions read shows for `execution`, once the session has begun.
+        func session(_ execution: String, reader: Enrollment) async throws -> RemoteSessionsState.Row {
+            for _ in 0..<250 {
+                if let row = try await client.sessions(reader).rows.first(where: { $0.execution == execution }) {
+                    return row
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            Issue.record("No session showed execution \(execution)")
+            throw RemoteFailure.unavailable
+        }
+
+        mutating func restartListener() async throws {
+            await listener.shutdown()
+            listener = RemoteListener(service: bench.service, storage: vault)
+            try await listener.start()
+            try await Self.waitForHost(listener)
+        }
+
+        func stop() async {
+            await listener.shutdown()
+            await bench.service.stop()
+        }
+
+        private static func ready(_ host: RemoteListener) async throws -> Bool {
+            for _ in 0..<150 {
+                if try await host.administer(.status).ready { return true }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return false
+        }
+
+        private static func waitForHost(_ host: RemoteListener) async throws {
+            guard try await ready(host) else {
+                Issue.record("The listener did not become ready")
+                throw RemoteFailure.unavailable
+            }
+        }
+    }
+}

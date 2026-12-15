@@ -110,6 +110,22 @@ To walk it across devices, use a scoped fixture agent rather than your own:
    lease is gone, and the other session still runs with its lease.
 6. Release the other worker, boot the agent out with `--boot-out`, and revoke the clients.
 
+### Dispatching a Board item from a client
+
+Each Board row whose work source gives a `sourceRevision` carries an opaque `target`, a digest
+of its repository, item, revision and landing route. A client starts that one item by sending a
+typed `dispatch` action with the target and a fresh request ID, and nothing else: a command,
+prompt, account or override field makes the whole request unreadable (S-125). The Studio claims
+the client and request in `remote_actions`, reads its queue again, and refuses a failed read, a
+target no current row carries, an ineligible or parked item, an unknown landing route, or a
+direct push to a repository with a merge queue. Otherwise the start waits in line with the
+Board's own actions and goes through local Dispatch, so a second client or a local Dispatch of
+the same row is refused as already started. The receipt names the chosen account and the
+execution a Sessions read shows, or one safe reason. A repeat answers from the record; a claim
+left unsettled by a crash is settled from the item's lease before another start is tried.
+`swift test --filter RemoteDispatchTests` exercises all of it over loopback with fixture CLIs.
+The client controls are S-126's.
+
 ## Running the app
 
 After `./test/run.sh`, open the built app:

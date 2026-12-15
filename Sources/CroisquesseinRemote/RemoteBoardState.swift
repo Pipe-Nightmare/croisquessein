@@ -11,9 +11,14 @@ public struct RemoteBoardState: Codable, Equatable, Sendable {
         public let dependencies, decisions: [String]
         public let confirmed: Bool?
         public let journey: String?
+        /// The opaque reference a dispatch of this row sends back (S-125), bound on the Studio to
+        /// the item's repository, ID, revision and landing. Nil when the item cannot be dispatched
+        /// from a client, such as one whose work source gives no revision.
+        public let target: String?
 
         package init(id: String, title: String, lane: String, rank: Int, tier: Int?, placement: String?,
-                     dependencies: [String], decisions: [String], confirmed: Bool?, journey: String?) {
+                     dependencies: [String], decisions: [String], confirmed: Bool?, journey: String?,
+                     target: String? = nil) {
             self.id = id
             self.title = title
             self.lane = lane
@@ -24,6 +29,7 @@ public struct RemoteBoardState: Codable, Equatable, Sendable {
             self.decisions = decisions
             self.confirmed = confirmed
             self.journey = journey
+            self.target = target
         }
     }
 

@@ -40,8 +40,18 @@ extension RemoteSessionsState {
     /// Hashes the item, account and start, so a stale row never names a later execution of the
     /// same item and the reader learns nothing it is not already shown.
     static func execution(_ session: LiveSession, index: Int) -> String {
-        let start = session.startedAt.map(ISO8601Text.text) ?? "#\(index)"
-        let digest = SHA256.hash(data: Data("\(session.item)\u{0}\(session.provider.rawValue)\u{0}\(start)".utf8))
+        execution(item: session.item, provider: session.provider,
+                  start: session.startedAt.map(ISO8601Text.text) ?? "#\(index)")
+    }
+
+    /// The identity a session of `item` on `provider` launched at `startedAt` is shown under: what
+    /// a remote dispatch answers with (S-125), so its client can follow it in a Sessions read.
+    static func execution(item: String, provider: Provider, startedAt: Date) -> String {
+        execution(item: item, provider: provider, start: ISO8601Text.text(startedAt))
+    }
+
+    private static func execution(item: String, provider: Provider, start: String) -> String {
+        let digest = SHA256.hash(data: Data("\(item)\u{0}\(provider.rawValue)\u{0}\(start)".utf8))
         return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 }
