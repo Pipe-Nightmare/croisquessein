@@ -7,3 +7,4 @@ B-10	2026-12-15T17:56:30Z	gregsMacStudio-93813-896930994
 B-11	2026-12-15T19:04:36Z	gregsMacStudio-24817-1114420551	Settings Checkouts rows frozen at launch; dispatch refused no checkout (S-124)
 H-02	2026-12-15T19:04:42Z	gregsMacStudio-31356-1907528532	screen-free control of the installed agent (S-124)
 B-12	2026-12-15T19:13:22Z	gregsMacStudio-55431-193067696	installed ad-hoc app: SMAppService reports notFound while agent runs from launchctl fallback (S-124)
+B-13	2026-12-15T19:15:06Z	gregsMacStudio-38169-626315668	dispatched claude -p runs in default permission mode; every edit refused (S-124)
