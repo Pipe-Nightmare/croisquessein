@@ -103,4 +103,20 @@ import Testing
         let stale = try #require(Capture.render(view: "remote-board-stale", snapshot: .empty, appearance: .dark))
         #expect(fresh.pixels != stale.pixels)
     }
+
+    /// S-101: the Mac Board gains the Studio's recent outcomes beside its columns.
+    @Test func theMacBoardShowsRecentOutcomes() throws {
+        let now = ManualClock().now
+        var queue = QueueState(queueRead: CommandRead(isSet: true, readAt: now))
+        queue.landings = [ItemLanding(item: "S-1", state: .reported)]
+        let reported = CroisquesseinSnapshot(queue: queue, now: now, outcomeTimes: ["S-1": now])
+        queue.landings = [ItemLanding(item: "S-1", state: .confirmed)]
+        let confirmed = CroisquesseinSnapshot(queue: queue, now: now, outcomeTimes: ["S-1": now])
+        let none = try #require(Capture.render(view: "remote-board", snapshot: .init(queue: queue, now: now),
+                                               appearance: .light))
+        let before = try #require(Capture.render(view: "remote-board", snapshot: reported, appearance: .light))
+        let after = try #require(Capture.render(view: "remote-board", snapshot: confirmed, appearance: .light))
+        #expect(Set([none.pixels, before.pixels, after.pixels]).count == 3)
+        #expect(RemoteBoardPanel.capture(confirmed, stale: false).board.outcomes.map(\.status) == [.confirmed])
+    }
 }

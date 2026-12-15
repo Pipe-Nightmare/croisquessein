@@ -70,8 +70,9 @@ public protocol StudioConnecting: Sendable {
 }
 
 public struct StudioClient: StudioConnecting {
-    /// 2 adds the Sessions view (S-102). A peer on another version gets only the identity reply.
-    public static let version = 2
+    /// 2 adds the Sessions view (S-102); 3 adds the Board's recent outcomes (S-101).
+    /// A peer on another version gets only the identity reply.
+    public static let version = 3
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

@@ -58,8 +58,12 @@ import Testing
                                                                        secret: first.secret)), enrollment: first)
         let fields = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
         #expect(Set(fields.keys) == ["name", "version"])
-        // A peer on the previous version, before the Sessions view, gets only the identity reply.
+        // A peer on the previous version gets only the identity reply.
         await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.version - 1) }
+        // A client from before recent outcomes asks for the Board and gets only the version (S-101).
+        let older = try await client.exchange(JSONEncoder().encode(Hello(
+            version: StudioClient.version - 1, client: first.client, secret: first.secret, view: .board)), enrollment: first)
+        #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == identity)
         let changed = Enrollment(address: address, pin: Data(repeating: 1, count: 32),
                                  client: first.client, secret: first.secret)
         await #expect(throws: RemoteFailure.untrusted) { try await client.connect(changed) }
@@ -73,7 +77,7 @@ import Testing
         // Reuse the enrolled TLS endpoint and the same revocation for the Board.
         let board = try await client.board(first)
         #expect(board.host == identity)
-        #expect(board.rows.isEmpty)
+        #expect(board.rows.isEmpty && board.outcomes.isEmpty)
         let local = ServiceClient(connector: InProcessServiceConnector(service: service))
         try await local.send(.setWorkSourceSettings(WorkSourceSettings(queueCommand: "fixture")))
         await service.liveState().settled()

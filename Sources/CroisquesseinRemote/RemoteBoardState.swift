@@ -27,16 +27,41 @@ public struct RemoteBoardState: Codable, Equatable, Sendable {
         }
     }
 
+    /// One recent outcome (S-101): the item, how far its landing has got, and when the Studio
+    /// recorded it. A worker's report stays `reported` until the Studio's own check confirms it.
+    public struct Outcome: Codable, Equatable, Sendable {
+        public enum Status: String, Codable, Sendable {
+            case reported, queued, held, gating, landing, rejected, confirmed
+        }
+
+        public let id: String
+        public let status: Status
+        public let at: Date
+
+        package init(id: String, status: Status, at: Date) {
+            self.id = id
+            self.status = status
+            self.at = at
+        }
+    }
+
+    /// The most outcomes a reply carries.
+    public static let recentLimit = 8
+
     public let host: StudioIdentity
     public let rows: [Row]
+    /// Newest first by the Studio's event time, at most `recentLimit`.
+    public let outcomes: [Outcome]
     public let now: Date?
     public let configured: Bool
     public let readAt: Date?
     public let failedAt: Date?
 
-    package init(host: StudioIdentity, rows: [Row], now: Date?, configured: Bool, readAt: Date?, failedAt: Date?) {
+    package init(host: StudioIdentity, rows: [Row], outcomes: [Outcome] = [], now: Date?, configured: Bool,
+                 readAt: Date?, failedAt: Date?) {
         self.host = host
         self.rows = rows
+        self.outcomes = Array(outcomes.prefix(Self.recentLimit))
         self.now = now
         self.configured = configured
         self.readAt = readAt

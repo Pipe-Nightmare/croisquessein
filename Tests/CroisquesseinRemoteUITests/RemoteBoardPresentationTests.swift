@@ -134,4 +134,77 @@ import Testing
         let image = ImageRenderer(content: view.frame(width: CGFloat(width), height: 820)).cgImage
         #expect(image?.width == width)
     }
+
+    // MARK: - S-101: recent outcomes
+
+    private func outcome(_ id: String, _ status: RemoteBoardState.Outcome.Status, _ seconds: Double)
+        -> RemoteBoardState.Outcome {
+        .init(id: id, status: status, at: now + seconds)
+    }
+
+    private func board(outcomes: [RemoteBoardState.Outcome], rows: [RemoteBoardState.Row] = []) -> RemoteBoardState {
+        .init(host: host, rows: rows, outcomes: outcomes, now: now, configured: true, readAt: now, failedAt: nil)
+    }
+
+    @Test func outcomesReadNewestFirstAndEachStageKeepsItsOwnCardStatus() throws {
+        let older = outcome("S-1", .reported, 10), newer = outcome("S-2", .confirmed, 20)
+        let model = RemoteBoardPresentation(board(outcomes: [older, newer]), selected: nil)
+        #expect(model.recent.map(\.id) == ["S-2", "S-1"])
+        let tie = RemoteBoardPresentation(board(outcomes: [outcome("S-4", .queued, 5), outcome("S-3", .gating, 5)]),
+                                          selected: nil)
+        #expect(tie.recent.map(\.id) == ["S-3", "S-4"])
+        let stages: [(RemoteBoardState.Outcome.Status, BoardStatus)] = [
+            (.reported, .landingUnconfirmed), (.queued, .queued), (.held, .held), (.gating, .gating),
+            (.landing, .landing), (.rejected, .rejected), (.confirmed, .landed)
+        ]
+        for (status, card) in stages { #expect(outcome("S-1", status, 0).boardStatus == card) }
+        let shown = [RemoteBoardState.Outcome.Status.reported, .queued, .gating, .confirmed]
+            .map { outcome("S-1", $0, 0).boardStatus }
+        #expect(Set(shown.map(\.word)).count == 4 && Set(shown.map(\.symbol)).count == 4)
+        // A report never reads as landed until the Studio sends the confirmed stage.
+        #expect(older.boardStatus != .landed && newer.boardStatus == .landed)
+    }
+
+    @Test func emptyAndOverflowingRepliesStayWithinTheRecentLimit() throws {
+        #expect(RemoteBoardPresentation(board([]), selected: nil).recent.isEmpty)
+        let many = (1...(RemoteBoardState.recentLimit + 3)).map { outcome("S-\($0)", .confirmed, Double($0)) }
+        #expect(board(outcomes: many).outcomes.count == RemoteBoardState.recentLimit)
+        // A reply that arrives over the limit is still cut to the newest on the client.
+        var fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(board([]))) as? [String: Any])
+        fields["outcomes"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(many))
+        let wire = try JSONDecoder().decode(RemoteBoardState.self, from: JSONSerialization.data(withJSONObject: fields))
+        #expect(wire.outcomes.count == many.count)
+        let recent = RemoteBoardPresentation(wire, selected: nil).recent
+        #expect(recent.count == RemoteBoardState.recentLimit && recent.first?.id == "S-\(many.count)")
+    }
+
+    @Test(arguments: ["en", "de", "es", "fr", "ja"])
+    func outcomeStrings(_ language: String) throws {
+        let url = try #require(BoardStrings.resources.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        let title = BoardStrings.string("board.recent.title", bundle: bundle)
+        #expect(!title.isEmpty && title != "board.recent.title")
+        for status in [RemoteBoardState.Outcome.Status.reported, .queued, .gating, .confirmed] {
+            let item = outcome("S-7", status, 0)
+            let text = item.accessibilityText(bundle: bundle, locale: Locale(identifier: language))
+            #expect(text.contains("S-7") && text.contains(item.boardStatus.word(bundle: bundle)))
+            #expect(text.contains(item.dateText(locale: Locale(identifier: language))))
+            #expect(!text.contains("%") && !text.contains("board."))
+        }
+    }
+
+    @Test func bothLayoutsDrawRecentOutcomes() {
+        let outcomes = [outcome("S-1", .reported, 10), outcome("S-2", .confirmed, 20)]
+        let recent = PadQueue(board: board(outcomes: outcomes, rows: [row("A")]), updated: now, stale: false,
+                              selected: .constant(nil), changeHost: {}, refresh: {})
+        for width in [390, 834] {
+            let image = ImageRenderer(content: recent.frame(width: CGFloat(width), height: 900)).cgImage
+            #expect(image?.width == width)
+        }
+        // ImageRenderer leaves a scroll view's content undrawn, so the list is measured on its own.
+        #expect(ImageRenderer(content: RecentOutcomes([])).cgImage == nil)
+        let one = ImageRenderer(content: RecentOutcomes([outcomes[0]]).frame(width: 260)).cgImage
+        let two = ImageRenderer(content: RecentOutcomes(outcomes).frame(width: 260)).cgImage
+        #expect((one?.height ?? 0) > 0 && (two?.height ?? 0) > (one?.height ?? 0))
+    }
 }

@@ -157,6 +157,7 @@ struct PadQueue: View {
                             }
                         }
                     }
+                    RecentOutcomes(model.recent)
                     if let message = model.emptyMessage {
                         Label(message, systemImage: "rectangle.split.3x1").font(.headline)
                     } else if compact {
