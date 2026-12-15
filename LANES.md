@@ -1,9 +1,9 @@
 # Croisquessein — Construction lanes
 
-**Start with two independent changes.** [B-06 — clear stale waits on landed cards](docs/issues/B-06.md)
-belongs to INTERFACE. [S-98 — connect the Mac to the Studio](docs/slices/v1.2.0/S-98.md)
-belongs to REMOTE-HOST. The Board fix can run beside the connection work. Hand off the
-Board before the Mac client changes it. If either item has landed, follow its route below.
+**Start with [native remote control](#native-remote-control).** Preserve work in flight
+on the two clients. SAFETY owns [B-07 — SSH agent defaults](docs/issues/B-07.md).
+FOUNDATION can prepare the installed Studio proof alongside client development.
+Keep the six [parked slices](SLICES.md#parked) out of this run.
 
 ## Concurrency
 
@@ -72,6 +72,17 @@ This handoff also covers S-112, S-117 and S-119 if working across cuts.
 | S-100 → S-103 | [REMOTE-ACCOUNTS](docs/lanes/REMOTE-ACCOUNTS.md) | Share the Accounts projection, cards and tests. |
 | S-103 → S-104 | REMOTE-HOST | Take Accounts wiring and tests for pause and resume. Establish action receipts. |
 | S-101 + S-102 + S-104 → S-105 | REMOTE-HOST | Take Sessions wiring and tests for clean stop. Extend the action suite and run the walkthrough. |
+| S-83 + S-92 → S-124 | FOUNDATION | Prove one real Studio job. For SSH pushes wait for B-07. |
+| S-105 → S-125 | REMOTE-HOST | Borrow the Engine and Board projection to start one item through the authenticated connection. |
+| S-125 → S-126 | REMOTE-BOARD | Take both client shells to expose Dispatch and handle a lost reply. |
+| S-126 → S-127 | REMOTE-BOARD | Take the outcome and Sessions projections to follow one execution through landing. |
+| S-124 + S-127 → S-128 | FOUNDATION | Prove dispatch on each installed client. |
+| S-128 + Moon Cola work source → S-129 | REMOTE-HOST | Borrow work-source and landing fixtures. Hand off to Signalbox Control S-112. |
+
+Keep one live operator across S-105, S-124 and S-128. Run fixture development separately.
+S-125 can proceed without the live Studio proof. S-127 borrows FORGE's landing state
+and REMOTE-HOST's receipt path after S-125. Return the client shells after S-127.
+Signalbox Control coordinates the later joint job once the two-Mac route is ready.
 
 **Parallel work.** S-101, S-102 and S-103 have separate wire types, host projections,
 views, resources and tests. S-104 can start as soon as Accounts lands while Board or
