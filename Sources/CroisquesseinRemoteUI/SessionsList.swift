@@ -1,0 +1,150 @@
+import CroisquesseinRemote
+import SwiftUI
+
+/// The Sessions view's content, the same on the Studio's Mac and on a remote client: the title
+/// and running count, then one row per session or the empty state. `actions` gives each row its
+/// Mac controls; a remote list passes none.
+package struct SessionsList: View {
+    let model: SessionsViewModel
+    var compact = false
+    var actions: ((SessionRowModel) -> SessionRowActions)?
+
+    package init(model: SessionsViewModel, compact: Bool = false,
+                 actions: ((SessionRowModel) -> SessionRowActions)? = nil) {
+        self.model = model
+        self.compact = compact
+        self.actions = actions
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: SessionsLayout.sectionGap) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(SessionsStrings.string("sessions.title"))
+                    .typeStyle(.title)
+                    .foregroundStyle(Palette.textPrimary)
+                if !model.rows.isEmpty {
+                    Text(SessionsStrings.runningCount(model.runningCount))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            if model.rows.isEmpty {
+                EmptySessions(text: model.emptyText())
+            } else {
+                VStack(alignment: .leading, spacing: SessionsLayout.rowGap) {
+                    ForEach(model.rows) { row in
+                        SessionRow(row: row, actions: model.showsLocalDetail ? actions?(row) : nil, compact: compact)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The Sessions view's spacing, in points.
+package enum SessionsLayout {
+    package static let margin: CGFloat = 28
+    static let sectionGap: CGFloat = 18
+    static let rowGap: CGFloat = 12
+    static let stripeWidth: CGFloat = 6
+    /// The width of the output tail's panel.
+    static let tailWidth: CGFloat = 400
+    /// The width of the Stop cleanly and Open worktree column.
+    static let actionsWidth: CGFloat = 180
+    /// The least width of each figure (Elapsed, Tokens, Changes).
+    static let figureWidth: CGFloat = 140
+}
+
+private struct EmptySessions: View {
+    let text: (title: String, detail: String)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text.title)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+            Text(text.detail)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A remote client's Sessions pane: the Studio's name, whether the view is fresh or the last one
+/// known, when it was read, then the list. Stale keeps the rows and says so.
+package struct RemoteSessionsPane: View {
+    let sessions: RemoteSessionsState
+    let updated: Date
+    let stale: Bool
+    var compact = false
+
+    package init(sessions: RemoteSessionsState, updated: Date, stale: Bool, compact: Bool = false) {
+        self.sessions = sessions
+        self.updated = updated
+        self.stale = stale
+        self.compact = compact
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: SessionsLayout.sectionGap) {
+            RemoteFreshness(stale: stale, updated: updated, staleText: SessionsStrings.string("sessions.remote.stale"))
+            SessionsList(model: SessionsViewModel(remote: sessions), compact: compact)
+        }
+    }
+}
+
+/// Fresh or stale, as a symbol, a role and words, then the last update.
+package struct RemoteFreshness: View {
+    let stale: Bool
+    let updated: Date
+    let staleText: String
+
+    package init(stale: Bool, updated: Date, staleText: String) {
+        self.stale = stale
+        self.updated = updated
+        self.staleText = staleText
+    }
+
+    package var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { freshness; update }
+            VStack(alignment: .leading, spacing: 6) { freshness; update }
+        }
+    }
+
+    private var freshness: some View {
+        Label(stale ? staleText : RemoteText.fresh.text(), systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+            .font(.headline)
+            .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+    }
+
+    private var update: some View {
+        Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+            .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
+    }
+}
+
+/// The views a remote client offers, in both shells' order.
+package enum StudioPane: String, CaseIterable, Hashable, Sendable {
+    case board, sessions
+
+    package var title: String {
+        switch self {
+        case .board: BoardStrings.string("board.title")
+        case .sessions: SessionsStrings.string("sessions.title")
+        }
+    }
+
+    /// The Mac sidebar's symbols for the same views.
+    package var symbol: String {
+        switch self {
+        case .board: "rectangle.split.3x1"
+        case .sessions: "waveform.path.ecg"
+        }
+    }
+}

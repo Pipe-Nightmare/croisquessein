@@ -1,0 +1,60 @@
+import CroisquesseinRemote
+import CryptoKit
+import Foundation
+
+extension RemoteSessionsState {
+    /// The active sessions only: a finished session leaves the list. The fields are listed one
+    /// by one, so the tail, worktree and anything added to `LiveSession` later stay on the host.
+    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity) {
+        let active = snapshot.sessions.sessions.filter { $0.status != .finished }
+        let rows = Self.rows(active, now: snapshot.now) { text in
+            text.contains("/") || text.contains("\\") || text.contains(where: \.isNewline) ? "…" : text
+        }
+        self.init(host: host, rows: rows, now: snapshot.now)
+    }
+
+    /// One row per session, in the engine's order, with distinct execution identities. Elapsed
+    /// times run to `now`, or without one to the latest recorded moment, so no reader needs a clock.
+    package static func rows(
+        _ sessions: [LiveSession], now: Date?, label: (String) -> String = { $0 }
+    ) -> [Row] {
+        let recorded = sessions.flatMap { [$0.startedAt, $0.endedAt].compactMap { $0 } }
+        let reference = now ?? recorded.max() ?? Date(timeIntervalSince1970: 0)
+        var used = Set<String>()
+        return sessions.enumerated().map { index, session in
+            var execution = Self.execution(session, index: index)
+            while !used.insert(execution).inserted { execution += "·" }
+            return Row(session, execution: execution, now: reference, label: label)
+        }
+    }
+
+    /// Hashes the item, account and start, so a stale row never names a later execution of the
+    /// same item and the reader learns nothing it is not already shown.
+    static func execution(_ session: LiveSession, index: Int) -> String {
+        let start = session.startedAt.map(ISO8601Text.text) ?? "#\(index)"
+        let digest = SHA256.hash(data: Data("\(session.item)\u{0}\(session.provider.rawValue)\u{0}\(start)".utf8))
+        return digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+extension RemoteSessionsState.Row {
+    /// An arrived hand-off names the new account; a failed one parks the item (S-38).
+    package init(_ session: LiveSession, execution: String, now: Date, label: (String) -> String = { $0 }) {
+        let handoff = session.handoff
+        let end = session.status == .running ? now : (session.endedAt ?? now)
+        let provider = handoff?.state == .arrived ? handoff?.to ?? session.provider : session.provider
+        let status: RemoteSessionsState.Status = handoff?.state == .failed
+            ? .parked : RemoteSessionsState.Status(rawValue: session.status.rawValue) ?? .stopped
+        self.init(
+            execution: execution, item: label(session.item),
+            provider: RemoteSessionsState.Account(rawValue: provider.rawValue) ?? .claudeCode,
+            status: status, elapsed: session.startedAt.map { max(0, end.timeIntervalSince($0)) },
+            tokens: session.tokens,
+            diffstat: session.diffstat.map { .init(files: $0.files, insertions: $0.insertions, deletions: $0.deletions) },
+            lease: RemoteSessionsState.Lease(
+                state: RemoteSessionsState.Lease.State(rawValue: session.lease.state.rawValue) ?? .none,
+                kind: session.lease.kind.map(label)),
+            handoffTo: handoff?.state == .travelling
+                ? handoff.flatMap { RemoteSessionsState.Account(rawValue: $0.to.rawValue) } : nil)
+    }
+}

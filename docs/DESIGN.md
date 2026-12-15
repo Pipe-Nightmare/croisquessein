@@ -288,7 +288,8 @@ swift run croisquessein-dev capture --view accounts --state Tests/Fixtures/state
 and the same with `--appearance dark` give the rules capture pair: Claude Code paused, Codex's sheet open at a 70%
 reserve, 90 minutes and 200 turns.
 ## The sessions
-The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/)) draws the snapshot's `SessionsState` alone, one
+The Sessions view ([`Sessions/`](../Sources/CroisquesseinUI/Sessions/), its rows in the portable
+[`SessionRow.swift`](../Sources/CroisquesseinRemoteUI/SessionRow.swift)) draws the snapshot's `SessionsState` alone, one
 row per session in the engine's order, newest first. Each row wears its account's role down its leading edge and on
 its mark, a dot that **breathes** only while the session is running and not waiting for a lease, and keeps still the
 moment it stops, parks, finishes or queues for a lease: a still mark is a true statement. Beside the mark: the item in
@@ -307,6 +308,12 @@ swift run croisquessein-dev capture --view sessions --state Tests/Fixtures/state
 ```
 and the same with `--appearance dark` give the Sessions capture pair and frame strips: S-36 holding the build lease
 and breathing, S-23 waiting for it and still, S-31 parked and S-15 finished.
+
+A remote client (the Mac in remote mode, under Board and Sessions in its header, and the iPad's Sessions tab) draws
+the same rows from the Studio's `RemoteSessionsState`: the active sessions only, with the same marks and figures but
+no output tail, worktree or controls, so it says "Nothing is running on the Studio" when the list empties and
+"Offline · Last known sessions" when the link drops. Below 600 points the iPad stacks each row's states and figures.
+`--view remote-sessions` and `remote-sessions-stale` capture the Mac's remote pane from a state file.
 
 ## The decision log
 The decision log ([`DecisionLog/`](../Sources/CroisquesseinUI/DecisionLog/)) draws the snapshot's `DecisionsState`

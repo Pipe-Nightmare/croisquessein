@@ -38,6 +38,8 @@ public enum ViewCatalog {
         [
             CatalogEntry("remote-board") { RemoteBoardPanel.capture($0, stale: false) },
             CatalogEntry("remote-board-stale") { RemoteBoardPanel.capture($0, stale: true) },
+            CatalogEntry("remote-sessions") { RemoteBoardPanel.capture($0, stale: false, pane: .sessions) },
+            CatalogEntry("remote-sessions-stale") { RemoteBoardPanel.capture($0, stale: true, pane: .sessions) },
             CatalogEntry("remote-host") { _ in HostPanel(preview: true) },
             CatalogEntry("remote-setup") { _ in RemoteScene(model: RemoteMode()) },
             CatalogEntry("remote-connected") { snapshot in

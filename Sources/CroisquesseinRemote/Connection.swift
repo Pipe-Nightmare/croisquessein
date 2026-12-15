@@ -43,7 +43,7 @@ package enum Frame {
 }
 
 package struct Hello: Codable, Sendable {
-    package enum View: String, Codable, Sendable { case board }
+    package enum View: String, Codable, Sendable { case board, sessions }
     package let view: View?
     package init(version: Int, client: UUID, secret: Data, view: View? = nil) {
         self.view = view
@@ -70,7 +70,8 @@ public protocol StudioConnecting: Sendable {
 }
 
 public struct StudioClient: StudioConnecting {
-    public static let version = 1
+    /// 2 adds the Sessions view (S-102). A peer on another version gets only the identity reply.
+    public static let version = 2
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

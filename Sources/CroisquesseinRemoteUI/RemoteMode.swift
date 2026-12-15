@@ -4,7 +4,7 @@ import Observation
 
 package enum RemoteText: String, CaseIterable {
     case details, dependents
-    case fresh, stale, empty, sourceFailed, sourceStale, changeHost
+    case fresh, stale, empty, sourceFailed, sourceStale, changeHost, view
     case title, host, name, address, port, enable, disable, enroll, revoke, code, copy, copied, close
     case remoteNext, localNext, remote, local, connect, update, status, idle, connecting, connected
     case refused, incompatible, unavailable, untrusted, storage, invalidAddress, enabled, disabled, pending, reload
@@ -25,6 +25,8 @@ package final class RemoteMode {
     private let reader: any StudioBoardReading
     private var enrollment: Enrollment?
     package private(set) var board: RemoteBoardState?
+    /// Read beside the Board when the reader also reads sessions, as `StudioClient` does.
+    package private(set) var sessions: RemoteSessionsState?
     package var pollID: UUID? { enrollment?.client }
     private var generation = 0
 
@@ -47,6 +49,7 @@ package final class RemoteMode {
         generation += 1
         enrollment = nil
         board = nil
+        sessions = nil
         host = nil
         updated = nil
         status = .idle
@@ -66,8 +69,10 @@ package final class RemoteMode {
         let request = generation
         do {
             let value = try await reader.board(enrollment)
+            let active = try await (reader as? any StudioSessionsReading)?.sessions(enrollment)
             guard generation == request, !Task.isCancelled else { return }
             board = value
+            sessions = active
             host = value.host.name
             updated = now()
             status = .connected

@@ -53,12 +53,13 @@ import Testing
         #expect(!String(reflecting: first).contains(first.secret.base64EncodedString()))
         let code = try first.code()
         let identity = try await client.connect(Enrollment(code: code))
-        #expect(identity == StudioIdentity(version: 1, name: "Fixture Studio"))
-        let raw = try await client.exchange(JSONEncoder().encode(Hello(version: 1, client: first.client,
+        #expect(identity == StudioIdentity(version: StudioClient.version, name: "Fixture Studio"))
+        let raw = try await client.exchange(JSONEncoder().encode(Hello(version: StudioClient.version, client: first.client,
                                                                        secret: first.secret)), enrollment: first)
         let fields = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
         #expect(Set(fields.keys) == ["name", "version"])
-        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: 2) }
+        // A peer on the previous version, before the Sessions view, gets only the identity reply.
+        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.version - 1) }
         let changed = Enrollment(address: address, pin: Data(repeating: 1, count: 32),
                                  client: first.client, secret: first.secret)
         await #expect(throws: RemoteFailure.untrusted) { try await client.connect(changed) }
@@ -79,8 +80,12 @@ import Testing
         let refreshed = try await client.board(first)
         #expect(refreshed.rows.map(\.id) == ["S-1"])
         #expect(refreshed.rows.first?.title == title)
+        // Sessions reuse the same endpoint, credential and host identity.
+        let sessions = try await client.sessions(first)
+        #expect(sessions.host == identity && sessions.rows.isEmpty)
         let remaining = try await server.administer(.revoke(first.client))
         await #expect(throws: RemoteFailure.refused) { try await client.board(first) }
+        await #expect(throws: RemoteFailure.refused) { try await client.sessions(first) }
         #expect(remaining.clients == [second.client])
         await #expect(throws: RemoteFailure.refused) { try await client.connect(first) }
         #expect(try await client.connect(second) == identity)
