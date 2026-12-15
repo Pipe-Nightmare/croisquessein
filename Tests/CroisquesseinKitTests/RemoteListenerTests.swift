@@ -40,7 +40,7 @@ import Testing
         let service = RunService(folder: folder.url, clock: ManualClock(), home: home.url, processRunner: runner)
         await service.start()
         let server = RemoteListener(service: service, storage: vault)
-        let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+        let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
         let client = StudioClient()
         let initial = try await server.administer(.status)
         #expect(initial.address == nil)
@@ -107,6 +107,57 @@ import Testing
         _ = try await restored.administer(.disable)
         await #expect(throws: RemoteFailure.unavailable) { try await client.connect(second) }
         await service.stop()
+    }
+
+    /// B-17: a fixture that picked a random port another socket held failed as "The listener did
+    /// not become ready" and then `.unavailable`. The listener cannot take a held port, so it
+    /// never reports ready and enrolls no one. A port the kernel picks is one it can take.
+    @Test func aListenerOnAPortAnotherSocketHoldsIsNeverReadyButAFreeOneIs() async throws {
+        let folder = try TemporaryFolder()
+        let service = RunService(folder: folder.url, clock: ManualClock())
+        await service.start()
+        let host = RemoteListener(service: service, storage: MemoryStorage())
+        let held = try HeldPort()
+        defer { held.release() }
+        _ = try await host.administer(.enable(StudioAddress(ip: "127.0.0.1", port: held.port), "Fixture Studio"))
+        for _ in 0..<25 {
+            #expect(try await !host.administer(.status).ready)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        await #expect(throws: RemoteFailure.unavailable) { try await host.administer(.enroll) }
+
+        let free = LoopbackPort.free()
+        #expect(free != held.port)
+        _ = try await host.administer(.enable(StudioAddress(ip: "127.0.0.1", port: free), "Fixture Studio"))
+        try await waitForHost(host)
+        let enrolled = try #require(try await host.administer(.enroll).invitation)
+        #expect(try await StudioClient().connect(enrolled).name == "Fixture Studio")
+        await host.shutdown()
+        await service.stop()
+    }
+
+    /// A loopback port held by a plain bound socket, as any other process or test might hold one.
+    private struct HeldPort {
+        let socket: Int32
+        let port: UInt16
+
+        init() throws {
+            let held = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let bound = withUnsafeMutablePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(held, $0, length) == 0 && getsockname(held, $0, &length) == 0
+                }
+            }
+            try #require(held >= 0 && bound)
+            socket = held
+            port = UInt16(bigEndian: address.sin_port)
+        }
+
+        func release() { close(socket) }
     }
 
     private func waitForHost(_ host: RemoteListener, sourceLocation: SourceLocation = #_sourceLocation) async throws {

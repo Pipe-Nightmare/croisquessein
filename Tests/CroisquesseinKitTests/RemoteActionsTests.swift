@@ -51,22 +51,22 @@ import Testing
         var host = try await Host.make()
         let first = try await host.enroll(), second = try await host.enroll()
         let request = pause(.codex, true)
-        #expect(try await host.client.perform(request, first) == .init(
+        #expect(try await host.perform(request, first) == .init(
             host: host.identity, request: request.id, result: .applied))
         #expect(try await host.paused(.codex))
         // A second delivery on a new connection changes nothing more.
-        #expect(try await host.client.perform(request, first).result == .applied)
+        #expect(try await host.perform(request, first).result == .applied)
         // The Studio resumes locally; replaying the old pause, even after a relaunch, never re-applies it.
         _ = try await host.local.send(.setPaused(.codex, paused: false))
         try await host.restart()
-        #expect(try await host.client.perform(request, first).result == .applied)
+        #expect(try await host.perform(request, first).result == .applied)
         #expect(try await !host.paused(.codex))
         // The same request ID for another action is a conflict and applies nothing.
         let reused = pause(.claudeCode, true, id: request.id)
-        #expect(try await host.client.perform(reused, first).result == .conflict)
+        #expect(try await host.perform(reused, first).result == .conflict)
         #expect(try await !host.paused(.claudeCode))
         // Another client's request IDs are its own.
-        #expect(try await host.client.perform(pause(.claudeCode, true, id: request.id), second).result == .applied)
+        #expect(try await host.perform(pause(.claudeCode, true, id: request.id), second).result == .applied)
         #expect(try await host.paused(.claudeCode))
 
         let records = try await host.store.remoteActionRecords()
@@ -114,11 +114,11 @@ import Testing
         let interrupted = pause(.codex, true)
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(try await host.store.claimRemoteAction(client: enrolled.client, request: interrupted, at: date) == nil)
-        #expect(try await host.client.perform(interrupted, enrolled).result == .pending)
+        #expect(try await host.perform(interrupted, enrolled).result == .pending)
         #expect(try await !host.paused(.codex))
 
         let resume = pause(.claudeCode, false)
-        #expect(try await host.client.perform(resume, enrolled).result == .applied)
+        #expect(try await host.perform(resume, enrolled).result == .applied)
         let records = try await host.store.remoteActionRecords()
         #expect(records.map(\.result) == [nil, .applied])
         #expect(records.first?.claimedAt == date)
@@ -214,21 +214,21 @@ import Testing
         let mine = try await host.enroll(), theirs = try await host.enroll()
         // Nothing runs on this host, so the stop is refused by the engine's own lookup.
         let refused = stop("1a2b3c4d5e6f7a8b")
-        #expect(try await host.client.perform(refused, mine).result == .refused)
+        #expect(try await host.perform(refused, mine).result == .refused)
         // A stop claimed but not yet settled, as while one is under way.
         let underWay = stop("9f8e7d6c5b4a3921")
         #expect(try await host.store.claimRemoteAction(client: mine.client, request: underWay, at: Date()) == nil)
-        _ = try await host.client.perform(pause(.codex, true), mine)
-        _ = try await host.client.perform(stop("1a2b3c4d5e6f7a8b"), theirs)
+        _ = try await host.perform(pause(.codex, true), mine)
+        _ = try await host.perform(stop("1a2b3c4d5e6f7a8b"), theirs)
 
         // Re-reading, as after a lost reply, is a read: it sends no action and changes nothing.
         for _ in 0..<2 {
-            let read = try await host.client.sessions(mine)
+            let read = try await host.sessions(mine)
             #expect(Set(read.stops) == [
                 .init(request: refused.id, execution: "1a2b3c4d5e6f7a8b", result: .refused),
                 .init(request: underWay.id, execution: "9f8e7d6c5b4a3921", result: nil)])
         }
-        #expect(try await host.client.sessions(theirs).stops.map(\.result) == [.refused])
+        #expect(try await host.sessions(theirs).stops.map(\.result) == [.refused])
         #expect(try await host.store.remoteActionRecords().count == 4)
         #expect(AccountLog.remote(refused.action, client: mine.client, request: refused.id, result: .refused)
             == "Session 1a2b3c4d5e6f7a8b stopped from remote client \(mine.client.uuidString.prefix(8))"
@@ -254,7 +254,8 @@ import Testing
             await service.start()
             let vault = MemoryStorage()
             let listener = RemoteListener(service: service, storage: vault)
-            let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+            // The kernel picks a port nothing holds (B-17); a random one could already be taken.
+            let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
             _ = try await listener.administer(.enable(address, "Fixture Studio"))
             try await waitForHost(listener)
             return Host(folder: folder, service: service, store: try Store(folder: folder.url),
@@ -264,6 +265,27 @@ import Testing
 
         func enroll() async throws -> Enrollment {
             try #require(try await listener.administer(.enroll).invitation)
+        }
+
+        func perform(_ request: RemoteActionRequest, _ enrollment: Enrollment) async throws -> RemoteActionReceipt {
+            try await naming("The \(request.action) exchange") { try await client.perform(request, enrollment) }
+        }
+
+        func sessions(_ enrollment: Enrollment) async throws -> RemoteSessionsState {
+            try await naming("The Sessions read") { try await client.sessions(enrollment) }
+        }
+
+        /// A transport failure names its exchange, how long it took and whether the listener was
+        /// still ready, so a lost reply on a slow runner says which of them it was (B-17).
+        private func naming<T>(_ exchange: String, _ body: () async throws -> T) async throws -> T {
+            let started = ContinuousClock.now
+            do {
+                return try await body()
+            } catch {
+                let ready = (try? await listener.administer(.status).ready).map(String.init) ?? "unknown"
+                Issue.record("\(exchange) failed after \(ContinuousClock.now - started): \(error); listener ready: \(ready)")
+                throw error
+            }
         }
 
         func paused(_ provider: Provider) async throws -> Bool {
