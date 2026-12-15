@@ -2,3 +2,4 @@
 # never edit. One line per reservation: ID, UTC time, token, note (tab-separated).
 B-07	2026-12-15T12:28:44Z	gregsMacStudio-89507-3008114031	D-30 ruling: pass SSH_AUTH_SOCK by default
 B-08	2026-12-15T16:49:52Z	gregsMacStudio-97879-709411331	
+B-09	2026-12-15T17:43:13Z	gregsMacStudio-90506-1227214935	
