@@ -284,7 +284,8 @@ public struct Dispatcher: Sendable {
             let number = try await store.leaseCount(item: item.id, repository: item.repository)
             let briefFile = try runFolder.writeBrief(brief, item: item.id, number: number)
             let request = SessionRequest(
-                item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true))
+                item: item.id, prompt: brief, worktree: URL(fileURLWithPath: worktree.path, isDirectory: true),
+                evidence: prepared.evidence)
             let runawaySettings = try await store.runawaySettings()
             let startedAt = clock.now
             let (session, launched) = try await launchSession(

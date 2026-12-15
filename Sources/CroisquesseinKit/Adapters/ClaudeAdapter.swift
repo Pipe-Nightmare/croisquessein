@@ -10,6 +10,7 @@ import Foundation
 /// The child gets only the names `policy` allows from `environment`, and nothing else of
 /// Croisquessein's own, so no token in the app's environment reaches it; the adapter never reads,
 /// copies or stores a provider token. Each path `policy` lists is opened with `--add-dir` (S-25).
+/// A dispatched session runs with `--permission-mode bypassPermissions` (D-63, B-13).
 public struct ClaudeAdapter: AgentAdapter {
     /// What means "out of quota" for Claude Code. Each entry is quoted from a source:
     ///
@@ -78,14 +79,22 @@ public struct ClaudeAdapter: AgentAdapter {
     public var provider: Provider { .claudeCode }
     public var limitPatterns: LimitPatterns { Self.limitPatterns }
 
+    /// The permission mode every dispatched session runs in. Print mode has nobody to approve a
+    /// tool call, so in Claude Code's `default` mode every edit and shell command the user's own
+    /// settings do not allow is refused, and no item can land (B-13). Greg ruled on 2026-12-15 that
+    /// dispatched sessions run in `bypassPermissions`, the mode he runs his own sessions in
+    /// ([D-63](../../../docs/decisions/D-63.md)).
+    public static let permissionMode = "bypassPermissions"
+
     /// The command line after the executable: each path `policy` opens as `--add-dir <path>`, and
-    /// a hand-off bundle's folder the same way, print mode, the stream format, then the prompt with
-    /// the bundle named at its end (S-22).
+    /// a hand-off bundle's folder and the evidence folder the same way, the permission mode, print
+    /// mode, the stream format, then the prompt with the bundle named at its end (S-22, B-13).
     /// The paths come first because `--add-dir` takes every value up to the next option, so a
     /// prompt straight after one would be read as a directory.
     public func arguments(for request: SessionRequest) -> [String] {
-        policy.directoryArguments() + request.handoffDirectoryArguments
+        policy.directoryArguments() + request.handoffDirectoryArguments + request.evidenceDirectoryArguments
             + (request.worker?.arguments ?? [])
+            + ["--permission-mode", Self.permissionMode]
             + ["-p", "--output-format", "stream-json", "--verbose", request.fullPrompt]
     }
 
@@ -100,7 +109,9 @@ public struct ClaudeAdapter: AgentAdapter {
         return AgentSession(item: request.item, process: process, parser: parser, worktree: request.worktree)
     }
 
-    /// The canary's command line: the session's flags with `Canary.question` as the prompt.
+    /// The canary's command line: the session's print-mode flags with `Canary.question` as the
+    /// prompt. It only answers a question in an empty folder, so it keeps the user's own
+    /// permission mode.
     public func canaryArguments() -> [String] {
         ["-p", "--output-format", "stream-json", "--verbose", Canary.question]
     }
