@@ -218,3 +218,6 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 
 <a name="d-61--what-is-the-smallest-croisquessein-worth-using-and-what-waits--resolved"></a>
 - [D-61 · What is the smallest Croisquessein worth using, and what waits? — RESOLVED](docs/decisions/D-61.md)
+
+<a name="d-63--which-permission-mode-do-dispatched-claude-code-sessions-run-in"></a>
+- [D-63 · Which permission mode do dispatched Claude Code sessions run in?](docs/decisions/D-63.md)
