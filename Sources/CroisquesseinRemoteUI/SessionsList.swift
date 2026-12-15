@@ -3,17 +3,23 @@ import SwiftUI
 
 /// The Sessions view's content, the same on the Studio's Mac and on a remote client: the title
 /// and running count, then one row per session or the empty state. `actions` gives each row its
-/// Mac controls; a remote list passes none.
+/// Mac controls; a remote list passes none. A remote list may pass `stop`, each row's Stop cleanly,
+/// and `notices`, the outcomes of this client's stops whose rows have gone (S-105).
 package struct SessionsList: View {
     let model: SessionsViewModel
     var compact = false
     var actions: ((SessionRowModel) -> SessionRowActions)?
+    var stop: (@MainActor (SessionRowModel) -> SessionStopControl)?
+    var notices: [SessionStop] = []
 
     package init(model: SessionsViewModel, compact: Bool = false,
-                 actions: ((SessionRowModel) -> SessionRowActions)? = nil) {
+                 actions: ((SessionRowModel) -> SessionRowActions)? = nil,
+                 stop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, notices: [SessionStop] = []) {
         self.model = model
         self.compact = compact
         self.actions = actions
+        self.stop = stop
+        self.notices = notices
     }
 
     package var body: some View {
@@ -29,12 +35,16 @@ package struct SessionsList: View {
                 }
                 Spacer(minLength: 0)
             }
+            ForEach(notices, id: \.request) { notice in
+                StopNotice(notice: notice)
+            }
             if model.rows.isEmpty {
                 EmptySessions(text: model.emptyText())
             } else {
                 VStack(alignment: .leading, spacing: SessionsLayout.rowGap) {
                     ForEach(model.rows) { row in
-                        SessionRow(row: row, actions: model.showsLocalDetail ? actions?(row) : nil, compact: compact)
+                        SessionRow(row: row, actions: model.showsLocalDetail ? actions?(row) : nil, compact: compact,
+                                   remoteStop: model.isRemote ? stop?(row) : nil)
                     }
                 }
             }
@@ -54,6 +64,29 @@ package enum SessionsLayout {
     static let actionsWidth: CGFloat = 180
     /// The least width of each figure (Elapsed, Tokens, Changes).
     static let figureWidth: CGFloat = 140
+}
+
+/// The outcome of a stop whose row a read no longer lists: "S-902 on Codex", then what happened.
+private struct StopNotice: View {
+    let notice: SessionStop
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(SessionsStrings.stopSubject(item: notice.item, account: notice.account.displayName))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+            StopNote(outcome: notice.outcome, text: SessionsStrings.string(SessionStopControl.noteKey(notice.outcome)))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(notice.account.hue).frame(width: SessionsLayout.stripeWidth)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("session.\(notice.item).stopNotice")
+    }
 }
 
 private struct EmptySessions: View {
@@ -82,18 +115,23 @@ package struct RemoteSessionsPane: View {
     let updated: Date
     let stale: Bool
     var compact = false
+    var stop: (@MainActor (SessionRowModel) -> SessionStopControl)?
+    var notices: [SessionStop] = []
 
-    package init(sessions: RemoteSessionsState, updated: Date, stale: Bool, compact: Bool = false) {
+    package init(sessions: RemoteSessionsState, updated: Date, stale: Bool, compact: Bool = false,
+                 stop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, notices: [SessionStop] = []) {
         self.sessions = sessions
         self.updated = updated
         self.stale = stale
         self.compact = compact
+        self.stop = stop
+        self.notices = notices
     }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: SessionsLayout.sectionGap) {
             RemoteFreshness(stale: stale, updated: updated, staleText: SessionsStrings.string("sessions.remote.stale"))
-            SessionsList(model: SessionsViewModel(remote: sessions), compact: compact)
+            SessionsList(model: SessionsViewModel(remote: sessions), compact: compact, stop: stop, notices: notices)
         }
     }
 }

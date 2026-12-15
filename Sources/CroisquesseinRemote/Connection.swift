@@ -91,9 +91,9 @@ public protocol StudioConnecting: Sendable {
 
 public struct StudioClient: StudioConnecting {
     /// 2 adds the Sessions view (S-102); 3 the Board's recent outcomes (S-101); 4 the Accounts view
-    /// (S-103); 5 account pause and resume (S-104). A peer on another version gets only the
-    /// identity reply.
-    public static let version = 5
+    /// (S-103); 5 account pause and resume (S-104); 6 a clean stop of one session (S-105). A peer
+    /// on another version gets only the identity reply.
+    public static let version = 6
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

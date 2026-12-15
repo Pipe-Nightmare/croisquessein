@@ -146,7 +146,7 @@ public struct SessionRowModel: Identifiable, Equatable, Sendable {
 
 /// The Sessions view's rows, newest first. On the Studio's Mac each row carries its output tail
 /// and worktree, with Stop cleanly and Open worktree beside it; a remote client shows display
-/// fields and counters only, and no controls until remote actions exist.
+/// fields and counters only, with Stop cleanly asked of the Studio (S-105) and no tail or worktree.
 public struct SessionsViewModel: Equatable, Sendable {
     /// How many of the tail's last lines a row shows: short, as SPEC.md's Sessions row asks.
     public static let defaultTailLines = 3
@@ -195,6 +195,18 @@ public enum SessionsStrings {
 
     public static func string(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// "Stop S-902 on Codex cleanly", for VoiceOver on a remote row's Stop cleanly (S-105).
+    public static func stopLabel(item: String, account: String, bundle: Bundle? = nil,
+                                 locale: Locale = .current) -> String {
+        String(format: string("sessions.remote.stop.label", bundle: bundle), locale: locale, item, account)
+    }
+
+    /// "S-902 on Codex": whose stop a notice reports once its row has gone (S-105).
+    public static func stopSubject(item: String, account: String, bundle: Bundle? = nil,
+                                   locale: Locale = .current) -> String {
+        String(format: string("sessions.remote.stop.subject", bundle: bundle), locale: locale, item, account)
     }
 
     /// "2 running", with each locale's plurals.

@@ -937,6 +937,294 @@
         }
       }
     },
+    "sessions.remote.stop.failed" : {
+      "comment" : "Note when the Studio ran its clean stop and it did not finish cleanly.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der saubere Stopp wurde im Studio nicht abgeschlossen. Die Sitzung dort prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The clean stop did not finish on the Studio. Check the session there"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La detención limpia no terminó en el Studio. Revisa la sesión allí"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’arrêt propre ne s’est pas terminé sur le Studio. Vérifiez la session là-bas"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio でクリーン停止が完了しませんでした。Studio でセッションを確認してください"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.label" : {
+      "comment" : "VoiceOver label for a remote row's Stop cleanly button. %1$@ is the item ID, %2$@ the account name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ auf %2$@ sauber stoppen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop %1$@ on %2$@ cleanly"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener %1$@ en %2$@ limpiamente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter proprement %1$@ sur %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ の %1$@ をクリーンに停止"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.offline" : {
+      "comment" : "Note under a disabled remote Stop cleanly while the link is down.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Stoppen dieser Sitzung wieder mit dem Studio verbinden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect to the Studio to stop this session"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a conectar con el Studio para detener esta sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnectez-vous au Studio pour arrêter cette session"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このセッションを停止するには Studio に再接続してください"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.pending" : {
+      "comment" : "Note under a remote Stop cleanly while the Studio has not answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird im Studio gestoppt …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopping on the Studio…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deteniendo en el Studio…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt en cours sur le Studio…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio で停止しています…"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.refused" : {
+      "comment" : "Note when the Studio refused a remote stop and nothing changed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Studio hat diesen Stopp abgelehnt. Nichts wurde geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Studio refused this stop. Nothing changed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Studio rechazó esta detención. No cambió nada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Studio a refusé cet arrêt. Rien n’a changé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio がこの停止を拒否しました。変更はありません"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.stopped" : {
+      "comment" : "Note when the Studio stopped the session cleanly and released its lease.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Studio sauber gestoppt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped cleanly on the Studio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenida limpiamente en el Studio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêtée proprement sur le Studio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio でクリーンに停止しました"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.subject" : {
+      "comment" : "Whose stop a notice reports after its row has gone. %1$@ is the item ID, %2$@ the account name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ auf %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ on %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ en %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sur %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ の %1$@"
+          }
+        }
+      }
+    },
+    "sessions.remote.stop.unknown" : {
+      "comment" : "Note when the Studio's answer to a stop was lost: shown until a fresh read carries its result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Antwort vom Studio. Bleibt sichtbar, bis eine neue Abfrage das Ergebnis liefert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer from the Studio yet. Shown until a fresh read carries its result"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún sin respuesta del Studio. Se muestra hasta que una nueva lectura traiga el resultado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de réponse du Studio. Affiché jusqu’à ce qu’une nouvelle lecture en donne le résultat"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studio からまだ応答がありません。新しい読み込みで結果が届くまで表示します"
+          }
+        }
+      }
+    },
     "sessions.status.finished" : {
       "comment" : "Session status: its CLI exited on its own.",
       "extractionState" : "manual",

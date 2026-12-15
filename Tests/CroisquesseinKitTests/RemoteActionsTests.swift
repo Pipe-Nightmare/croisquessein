@@ -136,6 +136,106 @@ import Testing
         await host.stop()
     }
 
+    // MARK: Clean stop (S-105)
+
+    private func stop(_ execution: String, id: UUID = UUID()) -> RemoteActionRequest {
+        RemoteActionRequest(id: id, action: .stop(execution: execution))
+    }
+
+    /// The bench's running rows as a remote Sessions read names them, by item.
+    private func executions(_ bench: EngineBench, running items: Set<String>) async throws -> [String: String] {
+        for _ in 0..<250 {
+            let snapshot = try await bench.client.snapshot()
+            if Set(snapshot.sessions.running.map(\.item)) == items {
+                let host = StudioIdentity(version: StudioClient.version, name: "Fixture Studio")
+                let rows = RemoteSessionsState(snapshot: snapshot, host: host).rows.filter { $0.status == .running }
+                return Dictionary(uniqueKeysWithValues: rows.map { ($0.item, $0.execution) })
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        Issue.record("The running sessions never became \(items.sorted())")
+        return [:]
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func aRemoteStopEndsThatExecutionOnceThroughTheCleanStopAndNeverItsReplacement() async throws {
+        let bench = try await EngineBench.make(hold: true)
+        defer { try? bench.releaseWorker() }
+        let client = UUID()
+        for (item, account) in [("S-901", Provider.claudeCode), ("S-902", .codex)] {
+            let answer = try await bench.client.work(.drop(item: item, repository: EngineBench.repository,
+                                                           account: account))
+            guard case .started = answer else {
+                Issue.record("Could not start \(item): \(answer)")
+                return
+            }
+        }
+        let first = try await executions(bench, running: ["S-901", "S-902"])
+        let old = try #require(first["S-902"])
+
+        let request = stop(old)
+        #expect(await bench.service.remoteAction(request, client: client) == .applied)
+        // The existing clean stop ran: the session was stopped, captured, and its lease released.
+        #expect(try await bench.store.sessions(item: "S-902").map(\.exit) == [.killed])
+        #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) == nil)
+        // The other session carries on with its lease.
+        #expect(try await bench.client.snapshot().sessions.running.map(\.item) == ["S-901"])
+        #expect(try await bench.store.liveLease(item: "S-901", repository: EngineBench.repository) != nil)
+        // A repeat delivery answers from the record and stops nothing more.
+        #expect(await bench.service.remoteAction(request, client: client) == .applied)
+        #expect(try await bench.store.sessions(item: "S-902").count == 1)
+
+        // A later execution of the same item on the same account has another identity, and the
+        // old one, from a stale row, cannot reach it.
+        bench.clock.advance(by: .seconds(90))
+        let again = try await bench.client.work(.drop(item: "S-902", repository: EngineBench.repository,
+                                                      account: .codex))
+        guard case .started = again else {
+            Issue.record("Could not start the replacement: \(again)")
+            return
+        }
+        let replacement = try #require(try await executions(bench, running: ["S-901", "S-902"])["S-902"])
+        #expect(replacement != old)
+        #expect(await bench.service.remoteAction(stop(old), client: client) == .refused)
+        #expect(try await bench.client.snapshot().sessions.running.count == 2)
+        #expect(try await bench.store.liveLease(item: "S-902", repository: EngineBench.repository) != nil)
+        // An identity nobody was shown changes nothing either.
+        #expect(await bench.service.remoteAction(stop("0000000000000000"), client: client) == .refused)
+
+        let records = try await bench.store.remoteActionRecords()
+        #expect(records.map(\.target) == [old, old, "0000000000000000"])
+        #expect(records.map(\.result) == [.applied, .refused, .refused])
+        try bench.releaseWorker()
+        await bench.service.stop()
+    }
+
+    @Test func aSessionsReadCarriesOnlyTheReadersOwnStopsSoALostReplyIsConfirmedWithoutAReplay() async throws {
+        let host = try await Host.make()
+        let mine = try await host.enroll(), theirs = try await host.enroll()
+        // Nothing runs on this host, so the stop is refused by the engine's own lookup.
+        let refused = stop("1a2b3c4d5e6f7a8b")
+        #expect(try await host.client.perform(refused, mine).result == .refused)
+        // A stop claimed but not yet settled, as while one is under way.
+        let underWay = stop("9f8e7d6c5b4a3921")
+        #expect(try await host.store.claimRemoteAction(client: mine.client, request: underWay, at: Date()) == nil)
+        _ = try await host.client.perform(pause(.codex, true), mine)
+        _ = try await host.client.perform(stop("1a2b3c4d5e6f7a8b"), theirs)
+
+        // Re-reading, as after a lost reply, is a read: it sends no action and changes nothing.
+        for _ in 0..<2 {
+            let read = try await host.client.sessions(mine)
+            #expect(Set(read.stops) == [
+                .init(request: refused.id, execution: "1a2b3c4d5e6f7a8b", result: .refused),
+                .init(request: underWay.id, execution: "9f8e7d6c5b4a3921", result: nil)])
+        }
+        #expect(try await host.client.sessions(theirs).stops.map(\.result) == [.refused])
+        #expect(try await host.store.remoteActionRecords().count == 4)
+        #expect(AccountLog.remote(refused.action, client: mine.client, request: refused.id, result: .refused)
+            == "Session 1a2b3c4d5e6f7a8b stopped from remote client \(mine.client.uuidString.prefix(8))"
+            + " (request \(refused.id.uuidString.prefix(8))): refused")
+        await host.stop()
+    }
+
     /// A service with its store, behind an enabled listener on a loopback port.
     private struct Host {
         let folder: TemporaryFolder
