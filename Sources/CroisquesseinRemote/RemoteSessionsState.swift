@@ -95,18 +95,51 @@ public struct RemoteSessionsState: Codable, Equatable, Sendable {
         }
     }
 
+    /// One Board item dispatch this client asked for and what the Studio recorded for it (S-126).
+    /// A read carries the reader's own recent dispatches, so a start whose reply was lost is
+    /// confirmed by the host's record of that request, never by a row that appeared or vanished.
+    public struct DispatchReceipt: Codable, Equatable, Sendable {
+        public let request: UUID
+        /// Nil while the dispatch is still under way.
+        public let result: RemoteActionReceipt.Result?
+        /// The chosen account and execution, or the reason nothing started; nil while under way.
+        public let dispatch: RemoteDispatchOutcome?
+
+        package init(request: UUID, result: RemoteActionReceipt.Result?, dispatch: RemoteDispatchOutcome? = nil) {
+            self.request = request
+            self.result = result
+            self.dispatch = dispatch
+        }
+    }
+
     public let host: StudioIdentity
     /// Newest first, as the engine lists them.
     public let rows: [Row]
     public let now: Date?
     /// The reading client's own recent stops, newest first; never another client's.
     public let stops: [StopReceipt]
+    /// The reading client's own recent dispatches, newest first; never another client's (S-126).
+    public let dispatches: [DispatchReceipt]
 
-    package init(host: StudioIdentity, rows: [Row], now: Date?, stops: [StopReceipt] = []) {
+    package init(host: StudioIdentity, rows: [Row], now: Date?, stops: [StopReceipt] = [],
+                 dispatches: [DispatchReceipt] = []) {
         self.host = host
         self.rows = rows
         self.now = now
         self.stops = stops
+        self.dispatches = dispatches
+    }
+
+    private enum CodingKeys: String, CodingKey { case host, rows, now, stops, dispatches }
+
+    /// A reply without dispatch records, from a Studio that predates them, reads as none.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        host = try container.decode(StudioIdentity.self, forKey: .host)
+        rows = try container.decode([Row].self, forKey: .rows)
+        now = try container.decodeIfPresent(Date.self, forKey: .now)
+        stops = try container.decode([StopReceipt].self, forKey: .stops)
+        dispatches = try container.decodeIfPresent([DispatchReceipt].self, forKey: .dispatches) ?? []
     }
 }
 

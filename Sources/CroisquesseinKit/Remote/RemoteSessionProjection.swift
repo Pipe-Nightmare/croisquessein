@@ -5,13 +5,14 @@ import Foundation
 extension RemoteSessionsState {
     /// The active sessions only: a finished session leaves the list. The fields are listed one
     /// by one, so the tail, worktree and anything added to `LiveSession` later stay on the host.
-    /// `stops` are the reading client's own (S-105).
-    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity, stops: [StopReceipt] = []) {
+    /// `stops` (S-105) and `dispatches` (S-126) are the reading client's own.
+    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity, stops: [StopReceipt] = [],
+                 dispatches: [DispatchReceipt] = []) {
         let active = snapshot.sessions.sessions.filter { $0.status != .finished }
         let rows = Self.rows(active, now: snapshot.now) { text in
             text.contains("/") || text.contains("\\") || text.contains(where: \.isNewline) ? "…" : text
         }
-        self.init(host: host, rows: rows, now: snapshot.now, stops: stops)
+        self.init(host: host, rows: rows, now: snapshot.now, stops: stops, dispatches: dispatches)
     }
 
     /// One row per session, in the engine's order, with distinct execution identities. Elapsed

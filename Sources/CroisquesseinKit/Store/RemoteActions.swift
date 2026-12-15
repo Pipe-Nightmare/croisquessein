@@ -137,6 +137,18 @@ extension Store {
         }
     }
 
+    /// `client`'s own most recent dispatches, newest first, at most `limit` (S-126): what its
+    /// Sessions read carries so a start whose reply was lost is confirmed from the record.
+    func remoteDispatches(client: UUID, limit: Int = 20) throws -> [RemoteSessionsState.DispatchReceipt] {
+        try remoteActions(
+            #"WHERE client = ? AND action LIKE '{"dispatch":%' ORDER BY claimed_at DESC, rowid DESC LIMIT ?"#,
+            [.text(client.uuidString), .integer(Int64(limit))]
+        ).compactMap { record in
+            guard case .dispatch = record.action else { return nil }
+            return .init(request: record.request, result: record.result, dispatch: record.dispatch)
+        }
+    }
+
     /// Every remote action the host has recorded, oldest first.
     public func remoteActionRecords() throws -> [RemoteActionRecord] {
         try remoteActions("ORDER BY claimed_at, rowid")

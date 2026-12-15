@@ -35,7 +35,8 @@ public struct RemoteScene: View {
             if let board = model.board, let updated = model.updated {
                 RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
                                  stale: model.status == .stale, accountControl: model.control(for:),
-                                 sessionStop: model.stopControl(for:), stopNotices: model.stopNotices) {
+                                 sessionStop: model.stopControl(for:), stopNotices: model.stopNotices,
+                                 dispatches: model.dispatchEntries) {
                     model.disconnect()
                 }
             } else {
@@ -282,13 +283,16 @@ struct RemoteBoardPanel: View {
     /// Each session row's Stop cleanly, and stops whose rows have gone (S-105); nil draws none.
     let sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)?
     let stopNotices: [SessionStop]
+    /// The Board's Dispatch column (S-126): eligible cards and this client's Dispatches. Nil draws
+    /// none, as for a capture of a reader that cannot act. Local Board actions never appear here.
+    let dispatches: [DispatchEntry]?
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
          stale: Bool, pane: StudioPane = .board,
          accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil,
          sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
-         changeHost: @escaping () -> Void) {
+         dispatches: [DispatchEntry]? = nil, changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -298,6 +302,7 @@ struct RemoteBoardPanel: View {
         self.accountControl = accountControl
         self.sessionStop = sessionStop
         self.stopNotices = stopNotices
+        self.dispatches = dispatches
         self.changeHost = changeHost
     }
 
@@ -343,18 +348,31 @@ struct RemoteBoardPanel: View {
                     } else {
                         BoardView(remote: board)
                     }
-                    if !board.outcomes.isEmpty {
-                        RecentOutcomes(board.outcomes)
-                            .frame(width: 250, alignment: .leading)
-                            .padding(20)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .background(Palette.surface)
+                    if dispatches != nil || !board.outcomes.isEmpty {
+                        VStack(alignment: .leading, spacing: 24) {
+                            if let dispatches {
+                                DispatchList(entries: dispatches) { pane = .sessions }
+                            }
+                            if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
+                        }
+                        .frame(width: 250, alignment: .leading)
+                        .padding(20)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .background(Palette.surface)
                     }
                 }
             }
         }
         .frame(minWidth: 860, minHeight: 520)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+
+    /// The Board with its Dispatch column in one state (S-126): S-201 carries `outcome`, S-203 is
+    /// eligible and untouched, and S-202 waits on S-201. Fixture rows, so every pair matches.
+    static func dispatchCapture(_ outcome: BoardDispatch.Outcome?, stale: Bool = false) -> Self {
+        let fixture = DispatchFixture(outcome: outcome)
+        return Self(board: fixture.board, sessions: fixture.sessions, updated: fixture.now, stale: stale,
+                    dispatches: fixture.entries(enabled: !stale), changeHost: {})
     }
 
     private var staleText: String {
@@ -421,5 +439,76 @@ private struct PaneSwitch: View {
         .overlay(Capsule().stroke(Palette.tier2))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(RemoteText.view.text())
+    }
+}
+
+/// The fixture both shells' Dispatch captures draw (S-126).
+struct DispatchFixture {
+    let outcome: BoardDispatch.Outcome?
+    let now = Date(timeIntervalSince1970: 1_797_177_600)
+    let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+
+    var rows: [RemoteBoardState.Row] {
+        [.init(id: "S-201", title: "Dispatch from either native Board", lane: "REMOTE-BOARD", rank: 2, tier: 1,
+               placement: nil, dependencies: [], decisions: [], confirmed: nil, journey: nil,
+               target: String(repeating: "a", count: RemoteDispatchTarget.length)),
+         .init(id: "S-202", title: "Follow a finished execution", lane: "REMOTE-BOARD", rank: 2, tier: 2,
+               placement: nil, dependencies: ["S-201"], decisions: [], confirmed: nil, journey: nil),
+         .init(id: "S-203", title: "Prove dispatch on a device", lane: "REMOTE-BOARD", rank: 2, tier: 2,
+               placement: nil, dependencies: [], decisions: [], confirmed: nil, journey: nil,
+               target: String(repeating: "b", count: RemoteDispatchTarget.length))]
+    }
+
+    var board: RemoteBoardState {
+        RemoteBoardState(host: host, rows: rows, now: now, configured: true, readAt: now, failedAt: nil)
+    }
+
+    var sessions: RemoteSessionsState {
+        guard case .started(let account?, let execution?) = outcome else { return .init(host: host, rows: [], now: now) }
+        return .init(host: host, rows: [.init(execution: execution, item: "S-201", provider: account, status: .running,
+                                              elapsed: 42, tokens: 1_200, diffstat: nil, lease: .none)], now: now)
+    }
+
+    func control(_ row: RemoteBoardState.Row, enabled: Bool) -> DispatchControl {
+        let mine = row.id == "S-201" ? outcome : nil
+        let listed = if case .started(_, _?) = mine { true } else { false }
+        return DispatchControl(enabled: enabled, dispatchable: row.target != nil, outcome: mine,
+                               sessionListed: listed) {}
+    }
+
+    func entries(enabled: Bool) -> [DispatchEntry] {
+        rows.filter { $0.target != nil }.map { DispatchEntry(id: $0.id, title: $0.title, control: control($0, enabled: enabled)) }
+    }
+}
+
+extension DispatchFixture {
+    /// A start on Codex whose session the fixture's Sessions read lists.
+    static let started = BoardDispatch.Outcome.started(account: .codex, execution: "3f9a01c2b7d4e816")
+}
+
+/// The iPad shell's Dispatch in one state (S-126): the queue's cards with S-201 selected, and
+/// its selection sheet with Dispatch and what became of it, at the tablet's width.
+struct PadDispatchCapture: View {
+    let outcome: BoardDispatch.Outcome?
+
+    var body: some View {
+        let fixture = DispatchFixture(outcome: outcome)
+        let row = fixture.rows[0]
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 18) {
+                Label(fixture.host.name, systemImage: "desktopcomputer").font(.headline)
+                Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(fixture.rows, id: \.id) { card in
+                        ItemCard(card: card, emphasis: card.id == row.id ? .focused : .none).frame(width: 246)
+                    }
+                }
+            }
+            .padding(24)
+            Spacer(minLength: 0)
+            PadSelection(row: row, dependents: ["S-202"], dispatch: fixture.control(row, enabled: true), close: nil)
+        }
+        .frame(width: 834).frame(maxHeight: .infinity)
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 }

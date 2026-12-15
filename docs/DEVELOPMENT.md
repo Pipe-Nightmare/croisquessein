@@ -124,7 +124,18 @@ the same row is refused as already started. The receipt names the chosen account
 execution a Sessions read shows, or one safe reason. A repeat answers from the record; a claim
 left unsettled by a crash is settled from the item's lease before another start is tried.
 `swift test --filter RemoteDispatchTests` exercises all of it over loopback with fixture CLIs.
-The client controls are S-126's.
+
+On the clients (S-126), the Mac's remote Board lists every eligible card that carries a target in
+a Dispatch column beside the Board, and the iPad offers Dispatch under the selected card. Both
+use one action model: Dispatch is offered only on a fresh authenticated Board whose source read
+cleanly, a tap sends that row's target once, and further taps while it is pending send nothing.
+A start names the Studio's chosen account and links to its session; a wait or refusal shows the
+Studio's reason. A lost reply shows "No answer" until a Sessions read carries the host's record
+of that request (each Sessions read carries the reader's own recent dispatches); a row that
+appears or vanishes confirms nothing, and nothing is sent again. A later attempt on the same
+item, with a new target, shows no earlier outcome. Trust loss or a host switch clears it all.
+`swift test --filter 'RemoteBoardPresentationTests|RemoteModeTests'` covers the model and both
+shells; `capture --view remote-dispatch-<state>` and `pad-dispatch-<state>` draw each state.
 
 ## Running the app
 
