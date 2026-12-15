@@ -35,6 +35,22 @@ private let traps = "## Traps\n\n- Keep README.md's first heading.\n- `{id}` in 
         #expect(text.hasSuffix("\n\n" + traps))
     }
 
+    /// H-04: a dispatched session took a privacy prompt for a dead drive and pushed a problem entry
+    /// to the user's own configuration repository. The prepared brief keeps its writes in the checkout.
+    @Test func thePreparedBriefKeepsWritesInTheCheckoutAndBlockersInTheOutcome() throws {
+        let checkout = WorktreeRecord(
+            item: item.id, repository: "fixture", path: "fixture/S-14", branch: "croisquessein/S-14",
+            base: "origin/master", baseCommit: "abc", createdAt: noon)
+        let work = PreparedWork(worktree: checkout, head: "abc", owners: [], evidence: Repository.fixture("runs"))
+        let lines = work.instructions(for: item).split(separator: "\n").map(String.init)
+        let writes = try #require(lines.first { $0.hasPrefix("- Writes: ") })
+        #expect(writes.hasPrefix("- Writes: commit only in this checkout; outside it, write only evidence and build output."))
+        #expect(writes.contains("Never edit, commit or push another repository"))
+        #expect(writes.contains("~/.claude/PROBLEMS.md"))
+        #expect(writes.contains("in your final message and outcome instead."))
+        #expect(lines.firstIndex { $0.hasPrefix("- Bounds: ") }.map { $0 + 1 } == lines.firstIndex(of: writes))
+    }
+
     @Test func runFolderNeverWritesThroughAnItemSymlinkOrReplacesPriorEvidence() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
