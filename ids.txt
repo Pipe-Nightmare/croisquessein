@@ -1,0 +1,3 @@
+# Reserved tracker IDs. Written only by ~/.claude/scripts/next-id.sh; never merge,
+# never edit. One line per reservation: ID, UTC time, token, note (tab-separated).
+B-07	2026-12-15T12:28:44Z	gregsMacStudio-89507-3008114031	D-30 ruling: pass SSH_AUTH_SOCK by default
