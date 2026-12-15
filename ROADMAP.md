@@ -52,6 +52,9 @@ and worktrees. The Mac uses the existing native window; the iPad shares the view
 navigation for touch. See [Native remote control](SPEC.md#native-remote-control) for the
 connection, visible state and controls.
 
+This is the MVP ([D-61](DECISIONS.md)): watch, pause and stop from the MacBook or iPad.
+Dispatch stays local to the Studio's own window.
+
 | Feature | Notes | Progress |
 | --- | --- | --- |
 | Private connection to the Studio | F-25; The existing Mac window and a native iPad app open the Studio's Board over an authenticated private connection and show when their last reading is stale. | F-25: 0/3 slices; open: S-98, S-99, S-100; acceptance: not-required |
@@ -63,16 +66,19 @@ connection, visible state and controls.
 [Worker routing and evidence](SPEC.md#worker-routing-and-evidence) defines the planned contract.
 [Lane order](LANES.md#worker-tiers-and-two-stage-dispatch) separates independent work from shared changes.
 
+Twelve of its eighteen slices have landed. The other six are [parked](SLICES.md#parked) until the
+remote MVP is in use ([D-61](DECISIONS.md)); F-28 to F-32 stay open on them and F-33 to F-35 are built.
+
 | Feature | Notes | Progress |
 | --- | --- | --- |
-| Complexity hints and tier badges on the Board | F-28; Read optional queue advice separately from numeric eligibility. Show hint, source and effective tier on Board and Sessions with a Board filter. | F-28: 0/2 slices; open: S-106, S-112; acceptance: not-required |
-| Two-stage progress and escalation state | F-29; Track implement → ready-for-verification → finish for eligible heavy direct pushes. Follow existing tickets, surface failures and link repair evidence. | F-29: 0/3 slices; open: S-113, S-114, S-119; acceptance: not-required |
-| Pre-scout packets and tier overrides | F-30; Inspect narrow read-only evidence packets. Request a starting tier or split from Board or manual dispatch with a logged safety check. | F-30: 0/2 slices; open: S-117, S-118; acceptance: not-required |
-| Tier savings and escalation metrics | F-31; Compare 7-day and 30-day first-pass, repair and finisher rates, launch share and complete costs by skill and model with coverage visible. | F-31: 0/3 slices; open: S-120, S-121, S-122; acceptance: not-required |
-| Prepared worker startup | F-32; Give a worker one filed template with verified source, checkout, ownership and checks. Prove the full journey with fixture tools. | F-32: 0/2 slices; open: S-107, S-123; acceptance: not-required |
-| Model and effort policy | F-33; Apply configurable models, effort, expiring allowances and capability fallback. Keep repairs on default through completion. | F-33: 0/2 slices; open: S-108, S-111; acceptance: not-required |
-| Automatic attempt receipts | F-34; Capture incomplete and completed sessions automatically. Separate parent usage from worker totals and preserve observed identity. | F-34: 0/2 slices; open: S-109, S-110; acceptance: not-required |
-| Checkpoint continuation and failed approaches | F-35; Resume the unfinished stage with the same evidence and stop identical failed approaches. | F-35: 0/2 slices; open: S-115, S-116; acceptance: not-required |
+| Complexity hints and tier badges on the Board | F-28; Read optional queue advice separately from numeric eligibility. Show hint, source and effective tier on Board and Sessions with a Board filter. | F-28: 1/2 slices; parked: S-112; acceptance: not-required |
+| Two-stage progress and escalation state | F-29; Track implement → ready-for-verification → finish for eligible heavy direct pushes. Follow existing tickets, surface failures and link repair evidence. | F-29: 2/3 slices; parked: S-119; acceptance: not-required |
+| Pre-scout packets and tier overrides | F-30; Inspect narrow read-only evidence packets. Request a starting tier or split from Board or manual dispatch with a logged safety check. | F-30: 0/2 slices; parked: S-117, S-118; acceptance: not-required |
+| Tier savings and escalation metrics | F-31; Compare 7-day and 30-day first-pass, repair and finisher rates, launch share and complete costs by skill and model with coverage visible. | F-31: 2/3 slices; parked: S-122; acceptance: not-required |
+| Prepared worker startup | F-32; Give a worker one filed template with verified source, checkout, ownership and checks. Prove the full journey with fixture tools. | F-32: 1/2 slices; parked: S-123; acceptance: not-required |
+| Model and effort policy | F-33; Apply configurable models, effort, expiring allowances and capability fallback. Keep repairs on default through completion. | F-33: 2/2 slices; acceptance: not-required |
+| Automatic attempt receipts | F-34; Capture incomplete and completed sessions automatically. Separate parent usage from worker totals and preserve observed identity. | F-34: 2/2 slices; acceptance: not-required |
+| Checkpoint continuation and failed approaches | F-35; Resume the unfinished stage with the same evidence and stop identical failed approaches. | F-35: 2/2 slices; acceptance: not-required |
 
 ## Unversioned backlog
 

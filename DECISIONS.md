@@ -186,3 +186,6 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 
 <a name="d-60--which-process-posts-macos-notifications--croisquesseinagent-or-croisquessein--unattended-agent-decision"></a>
 - [D-60 · Which process posts macOS notifications — `CroisquesseinAgent` or `Croisquessein`? — UNATTENDED AGENT DECISION](docs/decisions/D-60.md)
+
+<a name="d-61--what-is-the-smallest-croisquessein-worth-using-and-what-waits--resolved"></a>
+- [D-61 · What is the smallest Croisquessein worth using, and what waits? — RESOLVED](docs/decisions/D-61.md)
