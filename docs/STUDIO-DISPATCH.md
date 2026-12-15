@@ -19,11 +19,18 @@ Stop at the first missing prerequisite and record it.
    See [B-09](issues/B-09.md) for why it can return to due on a source with session files.
 5. **Push access.** `ssh -T` to the target forge authenticates from the agent's environment.
 6. **The work source.** Queue command, checkout row for the item's repository, a prompt template
-   for its class, and the landing route the item's repository uses.
+   for its class, and the landing route the item's repository uses. Before [B-11](issues/B-11.md),
+   Settings → Checkouts listed no repository until the app was relaunched after the queue answered.
+
+Every step here can be taken without the screen: `croisquessein-dev agent` sends the installed agent
+the same request the window sends ([H-02](issues/H-02.md),
+[DEVELOPMENT.md](DEVELOPMENT.md#talking-to-the-installed-agent)). `{"state":{}}` reads the settings,
+canaries and checkout rows; `setCheckout` stores a checkout with the same checks as Settings.
 
 ## The run
 
-Board → Dispatch once. Close the window while it works. Reopen it and reconcile: one dispatch,
+Board → Dispatch once, or send the same `work` → `dispatch` request with `croisquessein-dev agent`
+when nobody is at the Studio. Close the window while it works. Reopen it and reconcile: one dispatch,
 one session, account, worktree, branch, receipt and released lease. Fetch `origin` and confirm the
 commit on the target, the merge commit for a squash. The Studio's own confirmed outcome closes it;
 an open request, a report alone or a failed read leaves it open.
@@ -33,3 +40,4 @@ an open request, a report alone or a failed read leaves it open.
 | Date | Build | Route | Item | Outcome |
 |---|---|---|---|---|
 | 2026-12-15 | not installed | — | — | Stopped before launch at step 3: the canary import is absent from the Studio's `~/.claude/CLAUDE.md` |
+| 2026-12-15 | Debug ad-hoc of `3445fd1` (includes B-07) | `croisquessein-dev agent` (H-02), no window | Moon Cola `B-33` | Started on Claude Code, run `run-20261215T185856Z-b7f6…`, branch `croisquessein/B-33`, worktree under the default Worktrees folder. Outcome not yet confirmed |
