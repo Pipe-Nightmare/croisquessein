@@ -143,7 +143,12 @@ The Lane column assigns ownership under [LANES.md](LANES.md); a free lane never 
 The existing Mac app and an iPad client show one Studio's work. The authenticated
 connection comes first, then the live Board and the shared iPad view, then the views and
 controls in [the spec](SPEC.md#native-remote-control). [Lane order](LANES.md#native-remote-control)
-leaves the earlier milestones in place.
+keeps S-101 through S-105 with their existing owners.
+
+[Dispatch from either Board](SPEC.md#dispatch-from-a-client) adds S-124 through S-128
+under [D-62](docs/decisions/D-62.md). Start the installed Studio proof separately.
+Real-device demonstrations use the installed apps outside CI. Keep raw evidence private
+and commit only a redacted summary. A fixture alone cannot close S-124 or S-128.
 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 | --- | --- | --- | --- | --- | --- |

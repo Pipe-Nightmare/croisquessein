@@ -1,7 +1,7 @@
 ---
 roadmap:
-  updated: 2026-12-13
-  milestone: "v1.0.0 — Claude and Codex, unattended"
+  updated: 2026-12-15
+  milestone: "v1.2.0 — Native remote control"
   state: in-progress
   target: null
   blocked_by: []
@@ -52,14 +52,23 @@ and worktrees. The Mac uses the existing native window; the iPad shares the view
 navigation for touch. See [Native remote control](SPEC.md#native-remote-control) for the
 connection, visible state and controls.
 
-This is the MVP ([D-61](DECISIONS.md)): watch, pause and stop from the MacBook or iPad.
-Dispatch stays local to the Studio's own window.
+The [MVP](docs/decisions/D-62.md) lets either device start one eligible Board item.
+The Studio chooses the account and runs the job. Both clients follow the same work to
+a verified landing. Keep S-101 through S-105 in place. In parallel, prove a real
+Studio dispatch ([S-124](docs/slices/v1.2.0/S-124.md)) with the installed service.
+[Lane order](LANES.md#native-remote-control) covers the handoffs through S-128.
+
+After that proof, [Signalbox Control](https://github.com/Pipe-Nightmare/signalbox-control)
+S-112 owns the combined demonstration. Trace one remote dispatch of eligible Moon Cola
+work through tests on both Macs to the same confirmed landing. Keep dispatch usable
+independently of Signalbox and the existing repository landing route unchanged.
 
 | Feature | Notes | Progress |
 | --- | --- | --- |
 | Private connection to the Studio | F-25; The existing Mac window and a native iPad app open the Studio's Board over an authenticated private connection and show when their last reading is stale. | F-25: 0/3 slices; open: S-98, S-99, S-100; acceptance: not-required |
 | Live work on Mac and iPad | F-26; The Board shows recent outcomes; Sessions and Accounts show the Studio's active work and account capacity. | F-26: 0/3 slices; open: S-101, S-102, S-103; acceptance: not-required |
 | Remote pause and clean stop | F-27; Pause or resume new work on an account, and stop one identified session through the Studio's existing clean-stop path. | F-27: 0/2 slices; open: S-104, S-105; acceptance: not-required |
+| Dispatch from Mac and iPad through confirmed landing | F-36; Start one real job from each device. Reconnect to its Studio session and distinguish a worker report from the confirmed result on both clients. | F-36: 0/5 slices; open: S-124, S-125, S-126, S-127, S-128; acceptance: not-required |
 
 ## v1.3.0 — Worker tiers and two-stage dispatch
 

@@ -1,7 +1,7 @@
 # Croisquessein — Specification
 
-Status: planned. Nothing is built yet; [ROADMAP.md](ROADMAP.md) and [SLICES.md](SLICES.md)
-define the construction order. Where this file and any other document disagree, this file wins.
+[ROADMAP.md](ROADMAP.md) and [SLICES.md](SLICES.md)
+record the plan and progress. Where this file and any other document disagree, this file wins.
 
 ## Summary and goals
 
@@ -654,21 +654,38 @@ and refreshes when it returns.
 
 | View | Remote content | Remote action |
 | --- | --- | --- |
-| Board | Ranked queue, statuses and recent outcomes, with confirmed landings distinguished from worker reports | — |
+| Board | Ranked queue, statuses and recent outcomes, with confirmed landings distinguished from worker reports | Dispatch one eligible item |
 | Sessions | Active item, account, elapsed time, tokens, diffstat summary and lease state | Stop cleanly. Opening a worktree in Finder stays on the host. |
 | Accounts | Account usage with source, next reset, cooldown, pause and active worker count | Pause or resume new work on that account |
 
 ### Remote actions
 
-The host accepts only explicit account pause/resume and clean stop operations. The account
+The host accepts only single-item dispatch, account pause/resume and clean stop. The account
 action sets the requested pause state and lets existing work finish. Stop identifies
 one execution, so a stale row cannot stop a replacement session for the same item. The
 Studio applies its existing eligibility and stop logic and reports the result. A
 duplicate delivery cannot apply the action twice. If a reply is lost, the client
 re-reads state and presents an unknown outcome until confirmed, with no automatic replay
 or offline queue. Record the client, action, target and result on the host without
-credentials. Dispatch, unattended run setup, gate and inbox answers, and editing host
-settings remain local.
+credentials. Unattended run setup, gate and inbox answers, account or tier overrides
+and editing host settings remain local.
+
+### Dispatch from a client
+
+Under [D-62](docs/decisions/D-62.md), Dispatch targets one existing Board item.
+The Studio supplies an opaque reference tied to the repository, item and work revision.
+A client sends that reference and a request ID. It cannot supply a prompt, command,
+checkout, account or override. The host authenticates the client and refreshes the
+queue before committing to a start. Reject a failed read, changed or missing target,
+ineligible item or competing claim. Reuse local Dispatch for account choice, rules,
+worktree, lease and execution. A repeat request or simultaneous choice on another
+device must never launch a second worker for the same attempt.
+
+Return a safe wait or refusal reason, or the chosen account and execution identity.
+Both clients can follow that execution to its [outcome](#outcomes) even after the
+session leaves the active list. Lost replies stay unknown until the host supplies
+matching evidence. A worker report, passing tests or a missing row cannot confirm
+landing. A later attempt on the same item must never inherit the earlier result.
 
 ## Integration
 
@@ -715,10 +732,12 @@ Design, the mark, the app icon and the README run alongside from phase 1, not af
    notifications, morning summary, metrics, continuous improvement. Exit: an overnight run on one repository across both
    accounts finishes with every decision logged, every landing confirmed, nothing lost.
 
-**Phase 6 — Native remote control (1.2)** — open the Studio's queue, live sessions and recent
-outcomes in the native Mac and iPad apps; control account pause and clean stop there.
-Exit: both clients read one Studio run, recover after losing the link, and send a
-scoped control the Studio applies while its local app is closed.
+**Phase 6 — Native remote control (1.2)** — dispatch from either native client,
+watch the Studio's queue, live sessions and outcomes, pause or resume accounts and
+stop one session cleanly. Prove a real Studio start first. Then dispatch one real item
+from each installed client with the Studio window closed. Both clients must recover
+after link loss and show the correct confirmed landing for each item. Exercise pause,
+resume and stop on separate disposable work.
 
 ## Open questions
 
