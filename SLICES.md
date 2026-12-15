@@ -149,6 +149,7 @@ keeps S-101 through S-105 with their existing owners.
 under [D-62](docs/decisions/D-62.md). Start the installed Studio proof separately.
 Real-device demonstrations use the installed apps outside CI. Keep raw evidence private
 and commit only a redacted summary. A fixture alone cannot close S-124 or S-128.
+[S-129](docs/slices/v1.2.0/S-129.md) checks the handoff to Signalbox separately.
 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 | --- | --- | --- | --- | --- | --- |

@@ -58,6 +58,9 @@ a verified landing. Keep S-101 through S-105 in place. In parallel, prove a real
 Studio dispatch ([S-124](docs/slices/v1.2.0/S-124.md)) with the installed service.
 [Lane order](LANES.md#native-remote-control) covers the handoffs through S-128.
 
+[Rehearse the Moon Cola handoff](docs/slices/v1.2.0/S-129.md) once the queue exporter
+can supply its current work. A rewritten branch cannot prove landing under
+[D-55](docs/decisions/D-55.md). Use a single eligible code change on a current base.
 After that proof, [Signalbox Control](https://github.com/Pipe-Nightmare/signalbox-control)
 S-112 owns the combined demonstration. Trace one remote dispatch of eligible Moon Cola
 work through tests on both Macs to the same confirmed landing. Keep dispatch usable
@@ -69,6 +72,7 @@ independently of Signalbox and the existing repository landing route unchanged.
 | Live work on Mac and iPad | F-26; The Board shows recent outcomes; Sessions and Accounts show the Studio's active work and account capacity. | F-26: 0/3 slices; open: S-101, S-102, S-103; acceptance: not-required |
 | Remote pause and clean stop | F-27; Pause or resume new work on an account, and stop one identified session through the Studio's existing clean-stop path. | F-27: 0/2 slices; open: S-104, S-105; acceptance: not-required |
 | Dispatch from Mac and iPad through confirmed landing | F-36; Start one real job from each device. Reconnect to its Studio session and distinguish a worker report from the confirmed result on both clients. | F-36: 0/5 slices; open: S-124, S-125, S-126, S-127, S-128; acceptance: not-required |
+| A dispatchable item for the two-Mac test | F-37; Verify the real Board input and rehearse landing on the existing queue route before the joint demonstration. | F-37: 0/1 slices; open: S-129; acceptance: not-required |
 
 ## v1.3.0 — Worker tiers and two-stage dispatch
 

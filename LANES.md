@@ -76,7 +76,8 @@ This handoff also covers S-112, S-117 and S-119 if working across cuts.
 | S-105 → S-125 | REMOTE-HOST | Borrow the Engine and Board projection to start one item through the authenticated connection. |
 | S-125 → S-126 | REMOTE-BOARD | Take both client shells to expose Dispatch and handle a lost reply. |
 | S-126 → S-127 | REMOTE-BOARD | Take the outcome and Sessions projections to follow one execution through landing. |
-| S-124 + S-127 → S-128 | FOUNDATION | Prove dispatch on each installed client and hand off to Signalbox Control S-112. |
+| S-124 + S-127 → S-128 | FOUNDATION | Prove dispatch on each installed client. |
+| S-128 + Moon Cola work source → S-129 | REMOTE-HOST | Borrow work-source and landing fixtures. Hand off to Signalbox Control S-112. |
 
 Keep one live operator across S-105, S-124 and S-128. Run fixture development separately.
 S-125 can proceed without the live Studio proof. S-127 borrows FORGE's landing state
