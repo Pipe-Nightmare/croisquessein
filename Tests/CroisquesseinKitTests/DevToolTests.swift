@@ -108,4 +108,38 @@ private func devTool(_ arguments: [String]) throws -> Run {
         ])
         #expect(unreadable.status == 66)
     }
+
+    /// H-02: `agent` talks only to the installed app's own agent, so it takes no flag that would load, label or
+    /// move one, and it reads its request before it connects.
+    @Test func agentTakesOnlyARequestAndAnOutFileAndNamesTheInstalledAgent() throws {
+        let help = try devTool(["agent", "--help"])
+        #expect(help.status == 0)
+        #expect(help.output.contains(ServiceIdentity.label))
+        let none = try devTool(["agent"])
+        #expect(none.status == 64)
+        #expect(none.error.contains("croisquessein-dev agent: --request is required"))
+        for flag in ["--app", "--label", "--store", "--home", "--boot-out"] {
+            let run = try devTool(["agent", flag, "x", "--request", "/nonexistent/request.json"])
+            #expect(run.status == 64, "\(flag)")
+            #expect(run.error.contains("unexpected argument '\(flag)'"), "\(flag)")
+        }
+        let twice = try devTool(["agent", "--request", "/a.json", "--request", "/b.json"])
+        #expect(twice.status == 64)
+    }
+
+    /// H-02: a request file that cannot be read or is no request never reaches the agent.
+    @Test func agentRefusesAnUnreadableOrUndecodableRequestBeforeConnecting() throws {
+        let unreadable = try devTool(["agent", "--request", "/nonexistent/request.json"])
+        #expect(unreadable.status == 66)
+        #expect(unreadable.error.contains("cannot read /nonexistent/request.json"))
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("croisquessein-agent-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("request.json")
+        try Data(#"{"dispatchEverything":{}}"#.utf8).write(to: file)
+        let undecodable = try devTool(["agent", "--request", file.path])
+        #expect(undecodable.status == 65)
+        #expect(undecodable.error.contains("is not a request"))
+    }
 }

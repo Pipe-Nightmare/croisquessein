@@ -62,80 +62,24 @@ enum ServiceCommand {
             == FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path {
             return fail("--home is your own home directory; give the agent its own", status: 64)
         }
-        let requestFile = absolute(request)
-        let data: Data
-        do { data = try Data(contentsOf: requestFile) } catch {
-            return fail("cannot read \(requestFile.path): \(error.localizedDescription)", status: 66)
-        }
         let decoded: ServiceRequest
-        do { decoded = try ServiceWire.decode(ServiceRequest.self, from: data) } catch {
-            return fail("\(requestFile.path) is not a request: \(error)", status: 65)
+        switch RequestSender.read(absolute(request)) {
+        case .success(let read): decoded = read
+        case .failure(let failure): return fail(failure.message, status: failure.status)
         }
         let launcher = AgentLauncher(label: label, appBundle: absolute(app), storeFolder: storeFolder, home: home)
         let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
         let out = options["--out"].map(absolute)
-        return wait { () async throws -> Int32 in
-            let answer: Data
-            switch decoded {
-            case .snapshot:
-                answer = try encoder.encode(try await client.snapshot())
-            case .work(let action, let requestID):
-                answer = try encoder.encode(try await client.work(action, requestID: requestID))
-            case .inboxAction(let action, let entryID, let requestID):
-                let status = try await client.inboxAction(action, entryID: entryID, requestID: requestID)
-                answer = try encoder.encode(InboxActionAnswer(status: status))
-            case .markImprovementLanded(let fingerprint, let requestID):
-                let marked = try await client.markImprovementLanded(fingerprint: fingerprint, requestID: requestID)
-                answer = try encoder.encode(["marked": marked])
-            case .notifications:
-                answer = try encoder.encode(try await client.notifications())
-            case .markNotificationsPosted(let ids):
-                answer = try encoder.encode(try await client.markNotificationsPosted(ids))
-            default:
-                answer = try encoder.encode(try await client.send(decoded))
-            }
-            await client.disconnect()
-            guard let out else {
-                FileHandle.standardOutput.write(answer + Data("\n".utf8))
-                return 0
-            }
-            try FileManager.default.createDirectory(at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try answer.write(to: out, options: .atomic)
-            print("wrote \(out.path)")
-            return 0
-        }
-    }
-
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
+        return wait { try await RequestSender.send(decoded, through: client, out: out) }
     }
 
     /// Runs `body` on a task and waits for it; a thrown error exits 1 naming it.
     private static func wait(_ body: @escaping @Sendable () async throws -> Int32) -> Int32 {
-        let outcome = Outcome()
-        let done = DispatchSemaphore(value: 0)
-        Task {
-            do { outcome.status = try await body() } catch { outcome.error = "\(error)" }
-            done.signal()
-        }
-        done.wait()
-        if let status = outcome.status { return status }
-        return fail(outcome.error ?? "the agent gave no answer", status: 1)
-    }
-
-    /// The command's result, handed from the task back to the waiting command.
-    private final class Outcome: @unchecked Sendable {
-        var status: Int32?
-        var error: String?
+        RequestSender.wait(body) { fail($0, status: $1) }
     }
 
     private static func absolute(_ path: String) -> URL {
-        let expanded = (path as NSString).expandingTildeInPath
-        if expanded.hasPrefix("/") { return URL(fileURLWithPath: expanded) }
-        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent(expanded).standardizedFileURL
+        RequestSender.absolute(path)
     }
 
     private static func fail(_ message: String, status: Int32) -> Int32 {
