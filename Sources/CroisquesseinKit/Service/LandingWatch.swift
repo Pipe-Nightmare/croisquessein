@@ -151,18 +151,14 @@ public actor LandingWatch {
         from latestOutcomes: [OutcomeAction], mergeQueues: MergeQueueSettings
     ) -> [String: JourneyState]? {
         let configured = Set(mergeQueues.rows.map(\.repository))
-        let issueReasons = Set(QueueStatusIssue.allCases.map(\.description))
         var result: [String: JourneyState] = [:]
         for action in latestOutcomes {
             switch action.step {
             case .followingQueue:
-                if action.reason == "not followed: not on Lockkeeper"
+                if action.reason == notFollowedReason
                     || (action.repository.map { !configured.contains($0) } ?? true) {
                     result[action.item] = .notFollowed
-                } else if issueReasons.contains(action.reason)
-                    || action.reason.hasPrefix("Lockkeeper status does not list ")
-                    || action.reason == "Lockkeeper cannot confirm the recorded landing"
-                    || action.journey == nil {
+                } else if sourceUnavailable(action) {
                     result[action.item] = .unavailable(reason: action.reason)
                 } else if let journey = action.journey {
                     result[action.item] = .followed(
@@ -182,6 +178,19 @@ public actor LandingWatch {
             }
         }
         return result.isEmpty ? nil : result
+    }
+
+    /// The reason a queued item no Lockkeeper status file follows gives: the agent's own landing
+    /// check follows it instead.
+    static let notFollowedReason = "not followed: not on Lockkeeper"
+
+    /// A queued item whose Lockkeeper status could not be read, did not list its branch, or could
+    /// not confirm the landing it recorded: its journey is unknown, never a step toward landing.
+    static func sourceUnavailable(_ action: OutcomeAction) -> Bool {
+        QueueStatusIssue.allCases.contains { $0.description == action.reason }
+            || action.reason.hasPrefix("Lockkeeper status does not list ")
+            || action.reason == "Lockkeeper cannot confirm the recorded landing"
+            || action.journey == nil
     }
 
     private static func gateStartedAt(for journey: QueueJourney, at observedAt: Date) -> TimeInterval? {

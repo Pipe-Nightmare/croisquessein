@@ -304,6 +304,11 @@ public struct OutcomeAction: Codable, Equatable, Sendable, CustomStringConvertib
     public var pullRequest: PullRequestFollow?
     /// Seconds from queue to start for the first required check of a confirmed merge.
     public var runnerWaitSeconds: TimeInterval?
+    /// The execution whose receipt this acts on, as a Sessions read names it (S-127). Every later
+    /// step of the same landing carries it on, so a remote client follows that execution, never a
+    /// later attempt of the item or a same-label item elsewhere. Nil for an action no session of
+    /// this item produced, such as a dependent's park.
+    public var execution: String?
     public var at: Date
 
     public init(
@@ -377,9 +382,10 @@ public struct Outcomes: Sendable {
     /// Acts on `record`'s receipt. `queue` is the ranked queue as last read: it names the item's
     /// dependents (rows waiting on it) and what the item itself waits on. Returns the item's
     /// action first, then one for each dependent a deferral parks; each is stored.
+    /// `execution` tags the item's own action with the execution it came from (S-127).
     @discardableResult
     public func act(
-        on record: SessionRecord, queue: [QueueItem] = [], repository: String? = nil
+        on record: SessionRecord, queue: [QueueItem] = [], repository: String? = nil, execution: String? = nil
     ) async throws -> [OutcomeAction] {
         let item = record.item
         let repository = repository ?? queue.first { $0.id == item }?.repository
@@ -401,7 +407,7 @@ public struct Outcomes: Sendable {
             actions = [OutcomeAction(
                 item: item, outcome: .queued, step: .followingQueue,
                 reason: repository.flatMap { queueLocations[$0] } == nil
-                    ? "not followed: not on Lockkeeper" : "waiting for Lockkeeper status",
+                    ? LandingWatch.notFollowedReason : "waiting for Lockkeeper status",
                 branch: branch, repository: repository, at: now)]
         case .pullRequest?:
             if let number = PullRequestFollow.number(in: reading.detail) {
@@ -442,6 +448,7 @@ public struct Outcomes: Sendable {
             actions = [OutcomeAction(
                 item: item, outcome: reading.outcome, step: .marked, reason: reason, branch: branch, at: now)]
         }
+        actions[0].execution = execution
         return try await store.recordOutcomes(actions)
     }
 
@@ -472,9 +479,11 @@ public struct Outcomes: Sendable {
                       head == worktree.branch else { continue }
                 let check = await LandingCheck(git: git).check(worktree: folder)
                 if check == .confirmed {
-                    actions.append(OutcomeAction(
+                    var closed = OutcomeAction(
                         item: queued.item, outcome: .queued, step: .closed, reason: check.description,
-                        branch: queued.branch, repository: queued.repository, at: now))
+                        branch: queued.branch, repository: queued.repository, at: now)
+                    closed.execution = queued.execution
+                    actions.append(closed)
                 }
             }
         }
@@ -703,6 +712,22 @@ extension Store {
             guard case .text(let text) = row.first else { return nil }
             return try OutcomeAction.decoded(text)
         }
+    }
+
+    /// The latest action taken on the outcome of `execution` of `item` (S-127): only actions that
+    /// execution's own session left, and their later steps, so a later attempt of the item or an
+    /// untagged step never stands in for it. With `repository`, one recorded for another
+    /// repository's item of the same name is not its own either.
+    func latestOutcome(item: String, execution: String, repository: String? = nil) throws -> OutcomeAction? {
+        let place: SQLValue = repository.map(SQLValue.text) ?? .null
+        let rows = try open().query(
+            """
+            SELECT record FROM outcomes WHERE item = ? AND json_extract(record, '$.execution') = ?
+              AND (? IS NULL OR json_extract(record, '$.repository') IS NULL OR json_extract(record, '$.repository') = ?)
+            ORDER BY id DESC LIMIT 1
+            """, [.text(item), .text(execution), place, place])
+        guard case .text(let text) = rows.first?.first else { return nil }
+        return try OutcomeAction.decoded(text)
     }
 
     /// `item`'s latest action: its state now. Nil before its first outcome.

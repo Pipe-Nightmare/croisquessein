@@ -274,6 +274,8 @@ import Testing
             if let board { boards = [.success(board)] }
             if let sessions { reads = [.success(sessions)] }
         }
+        /// The next Board reads fail as a lost link would.
+        func failBoard() { boards = [.failure(.unavailable)] }
         func release() { held?.resume() }
     }
 
@@ -551,5 +553,151 @@ import Testing
             #expect(ImageRenderer(content: queue.frame(width: CGFloat(width), height: 820)).cgImage?.width == width)
         }
     }
-}
 
+    // MARK: - S-127: follow the same execution through landing
+
+    private func followed(_ executions: [(String, RemoteBoardState.Execution.State)], rows: [RemoteBoardState.Row]? = nil)
+        -> RemoteBoardState {
+        .init(host: host, rows: rows ?? [eligible()], executions: executions.map {
+            .init(execution: $0.0, item: "S-201", account: .codex, state: $0.1, at: now)
+        }, now: now, configured: true, readAt: now, failedAt: nil)
+    }
+
+    @Test func bothReadersFollowTheSameExecutionFromRunningThroughReportedToConfirmed() async throws {
+        let card = eligible()
+        let mac = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                              answers: [.success { [host] in Self.started($0, host: host) }])
+        let pad = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())], answers: [])
+        let asker = try await connected(mac), other = try await connected(pad)
+        await mac.then(board: followed([("x201", .running)]), sessions: sessions(["x201"]))
+        await asker.dispatch(card)
+        // Running: the asker links its listed session and follows nothing more yet; the other
+        // client follows the same execution from the Studio's list.
+        await pad.then(board: followed([("x201", .running)]), sessions: sessions(["x201"]))
+        await other.refresh()
+        #expect(asker.dispatchControl(for: card).sessionListed && asker.dispatchControl(for: card).follow == nil)
+        #expect(asker.followNotices.isEmpty && other.followNotices.map(\.execution) == ["x201"])
+        // The session leaves the Sessions read; each Studio state reaches both readers alike.
+        for state in [RemoteBoardState.Execution.State.reported, .landing, .confirmed] {
+            for client in [mac, pad] { await client.then(board: followed([("x201", state)]), sessions: sessions()) }
+            await asker.refresh()
+            await other.refresh()
+            let control = asker.dispatchControl(for: card)
+            #expect(!control.sessionListed && control.follow == state && asker.followNotices.isEmpty)
+            #expect(other.followNotices.map(\.state) == [state] && other.dispatchEntries.allSatisfy { $0.control.follow == nil })
+        }
+        // Nothing was sent again by following it.
+        let asked = await mac.sent.count, otherAsked = await pad.sent.count
+        #expect(asked == 1 && otherAsked == 0)
+    }
+
+    @Test func aClientThatLostItsLinkFollowsTheSameExecutionAfterReconnectingAndNoOtherAttemptLendsItAResult()
+        async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card]))], reads: [.success(sessions())],
+                                 answers: [.success { [host] in Self.started($0, host: host) }])
+        let mode = try await connected(client)
+        await client.then(board: followed([("x201", .running)]), sessions: sessions(["x201"]))
+        await mode.dispatch(card)
+        // The link drops while the worker finishes: the view and the started outcome stay.
+        await client.then(board: nil)
+        await client.failBoard()
+        await mode.refresh()
+        #expect(mode.status == .stale && mode.dispatchControl(for: card).outcome
+            == .started(account: .codex, execution: "x201"))
+        // Back before the Studio confirmed it: still landing, though a later attempt of the item
+        // and another repository's same-label item are confirmed in the same list.
+        await client.then(board: followed([("y201", .confirmed), ("x201", .landing), ("z201", .confirmed)]),
+                          sessions: sessions())
+        await mode.refresh()
+        #expect(mode.status == .connected && mode.dispatchControl(for: card).follow == .landing)
+        #expect(mode.followNotices.map(\.execution) == ["y201", "z201"])
+        // The fixture merge advances: now it, and only it, is confirmed.
+        await client.then(board: followed([("y201", .confirmed), ("x201", .confirmed)]))
+        await mode.refresh()
+        #expect(mode.dispatchControl(for: card).follow == .confirmed)
+        // Evicted from the bounded list, or gone after a host restart: unknown, never confirmed.
+        await client.then(board: followed([]))
+        await mode.refresh()
+        #expect(mode.dispatchControl(for: card).follow == .unknown)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func aDroppedReplyIsResolvedFromItsReceiptAndThenFollowsThatExecution() async throws {
+        let card = eligible()
+        let client = Dispatching(boards: [.success(board([card])), .failure(.unavailable)],
+                                 reads: [.success(sessions())], answers: [.failure(.unavailable)])
+        let mode = try await connected(client)
+        await mode.dispatch(card)
+        let request = try #require(mode.boardDispatches["S-201"]?.request)
+        #expect(mode.boardDispatches["S-201"]?.outcome == .unknown && mode.dispatchControl(for: card).follow == nil)
+        // The Studio's record of this very request names the execution; the Board follows it.
+        await client.then(board: followed([("x201", .gating)], rows: []), sessions: sessions(dispatches: [
+            .init(request: request, result: .applied, dispatch: .init(account: .codex, execution: "x201"))]))
+        await mode.refresh()
+        let entry = try #require(mode.dispatchEntries.first { $0.id == "S-201" })
+        #expect(entry.control.outcome == .started(account: .codex, execution: "x201"))
+        #expect(entry.control.follow == .gating && mode.followNotices.isEmpty)
+        #expect(await client.sent.count == 1)
+    }
+
+    @Test func onlyTheStudiosConfirmationReadsAsLanded() throws {
+        for state in RemoteBoardState.Execution.State.allCases {
+            #expect((state.boardStatus == .landed) == (state == .confirmed), "\(state)")
+        }
+        let words = RemoteBoardState.Execution.State.allCases.map { $0.word() }
+        #expect(Set(words).count == words.count, "\(words)")
+        let symbols = Set(RemoteBoardState.Execution.State.allCases.map(\.symbol))
+        #expect(symbols.count >= 10)
+        // A reply from a Studio before S-127 follows nothing; one from after round-trips.
+        let old = #"{"host":{"version":1,"name":"S"},"rows":[],"outcomes":[],"configured":true}"#
+        #expect(try JSONDecoder().decode(RemoteBoardState.self, from: Data(old.utf8)).executions.isEmpty)
+        let wire = followed([("x201", .confirmed)])
+        #expect(try JSONDecoder().decode(RemoteBoardState.self, from: JSONEncoder().encode(wire)) == wire)
+        // The list is bounded on the wire.
+        let many = followed((0..<12).map { ("x\($0)", .queued) })
+        #expect(many.executions.count == RemoteBoardState.followLimit)
+    }
+
+    @Test(arguments: ["en", "de", "es", "fr", "ja"])
+    func followStatesAndLabelsResolveInEachLocale(_ language: String) throws {
+        let url = try #require(BoardStrings.resources.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        let locale = Locale(identifier: language)
+        let words = RemoteBoardState.Execution.State.allCases.map { $0.word(bundle: bundle) }
+        #expect(Set(words).count == words.count, "\(language): \(words)")
+        for word in words { #expect(!word.isEmpty && !word.contains("remote.") && !word.contains("board.")) }
+        for state in RemoteBoardState.Execution.State.allCases {
+            let text = RemoteBoardState.Execution(execution: "x", item: "S-201", account: .claudeCode, state: state,
+                                                  at: now).accessibilityText(bundle: bundle, locale: locale)
+            #expect(text.contains("S-201") && text.contains("Claude Code") && text.contains(state.word(bundle: bundle)))
+            #expect(!text.contains("%"))
+        }
+        #expect(!RemoteText.followTitle.text(bundle).isEmpty
+            && RemoteText.followTitle.text(bundle) != "remote." + RemoteText.followTitle.rawValue)
+    }
+
+    @Test func eachFollowStateDrawsDifferentlyInBothShells() throws {
+        func pixels<V: View>(_ view: V) throws -> Data {
+            let image = try #require(ImageRenderer(content: view).cgImage)
+            return try #require(image.dataProvider?.data as Data?)
+        }
+        let states = RemoteBoardState.Execution.State.allCases
+        let started = BoardDispatch.Outcome.started(account: .codex, execution: "x201")
+        let column = try states.map { state in
+            try pixels(DispatchList(entries: [.init(id: "S-201", title: "T", control: .init(
+                enabled: true, outcome: started, follow: state) {})]) {}.frame(width: 250, height: 300))
+        }
+        let list = try states.map { state in
+            try pixels(FollowedList(executions: [.init(execution: "x201", item: "S-201", account: .codex,
+                                                       state: state, at: now)]).frame(width: 300, height: 120))
+        }
+        #expect(Set(column).count == states.count && Set(list).count == states.count)
+        #expect(try pixels(FollowedList(executions: []).frame(width: 300, height: 120)) != list[0])
+        for width in [390, 834] {
+            let queue = PadQueue(board: board([eligible()]), updated: now, stale: false, selected: .constant(nil),
+                                 followed: followed([("x201", .landing)]).executions, changeHost: {}, refresh: {})
+            #expect(ImageRenderer(content: queue.frame(width: CGFloat(width), height: 820)).cgImage?.width == width)
+        }
+    }
+}

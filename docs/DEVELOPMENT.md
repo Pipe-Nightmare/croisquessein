@@ -137,6 +137,18 @@ item, with a new target, shows no earlier outcome. Trust loss or a host switch c
 `swift test --filter 'RemoteBoardPresentationTests|RemoteModeTests'` covers the model and both
 shells; `capture --view remote-dispatch-<state>` and `pad-dispatch-<state>` draw each state.
 
+Every Board read also carries the executions the Studio follows for remote Dispatches (S-127), the
+same for every enrolled client: the newest eight starts, each with its account and state. Each
+outcome a session leaves is tagged with that execution's identity, and every later landing step
+keeps the tag, so the state comes only from that execution's own record. A later attempt of the
+item, or a same-label item in another repository, never lends it a result. Only the Studio's own
+check reads as confirmed. A merge still waiting for that check reads as landing, and a rejection,
+stop or unreadable queue never reads as confirmed. With no outcome and no session or lease, the
+state is unknown. Once its session has left the Sessions read, the client that dispatched shows
+the state under its own entry; every other client lists it under "Followed to master". The suites
+`RemoteDispatchTests`, `LandingWatchTests` and `RemoteBoardPresentationTests` cover it, and
+`capture --view remote-follow-<pending|confirmed>` and `pad-follow-<pending|confirmed>` draw it.
+
 ## Running the app
 
 After `./test/run.sh`, open the built app:

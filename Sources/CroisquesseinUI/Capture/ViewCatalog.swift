@@ -54,6 +54,10 @@ public enum ViewCatalog {
             CatalogEntry("pad-dispatch-started") { _ in PadDispatchCapture(outcome: DispatchFixture.started) },
             CatalogEntry("pad-dispatch-refused") { _ in PadDispatchCapture(outcome: .refused(.alreadyStarted)) },
             CatalogEntry("pad-dispatch-unknown") { _ in PadDispatchCapture(outcome: .unknown) },
+            CatalogEntry("remote-follow-pending") { _ in RemoteBoardPanel.followCapture(.landing) },
+            CatalogEntry("remote-follow-confirmed") { _ in RemoteBoardPanel.followCapture(.confirmed) },
+            CatalogEntry("pad-follow-pending") { _ in PadFollowCapture(state: .landing) },
+            CatalogEntry("pad-follow-confirmed") { _ in PadFollowCapture(state: .confirmed) },
             CatalogEntry("remote-host") { _ in HostPanel(preview: true) },
             CatalogEntry("remote-setup") { _ in RemoteScene(model: RemoteMode()) },
             CatalogEntry("remote-connected") { snapshot in

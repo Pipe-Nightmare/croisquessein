@@ -497,6 +497,14 @@ public actor RunService {
         return (try? await store.remoteDispatches(client: client)) ?? []
     }
 
+    /// The executions remote clients dispatched, newest first, with the Studio's evidence for each
+    /// (S-127): the same for every enrolled reader. Empty when the store cannot be read: a read never
+    /// invents an outcome.
+    func followedExecutions() async -> [FollowedExecution] {
+        guard let store, storeStatus == .open else { return [] }
+        return (try? await store.followedExecutions()) ?? []
+    }
+
     /// Decodes a request, applies it and encodes the answer: what a connection carries.
     public func handle(wire request: Data) async -> Data {
         let response: ServiceResponse

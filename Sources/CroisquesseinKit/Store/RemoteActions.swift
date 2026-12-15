@@ -149,8 +149,49 @@ extension Store {
         }
     }
 
+    /// The newest remote dispatches, from every client, that started an execution the Studio
+    /// named, newest first, at most `limit` (S-127), each with the latest outcome recorded for that
+    /// very execution of its item in its repository. A start known only from its lease names no
+    /// execution, so nothing could follow it, and it is left out.
+    func followedExecutions(limit: Int = RemoteBoardState.followLimit) throws -> [FollowedExecution] {
+        try remoteActions(
+            #"WHERE result = 'applied' AND action LIKE '{"dispatch":%' AND item IS NOT NULL "#
+                + "AND json_extract(detail, '$.execution') IS NOT NULL "
+                + "AND json_extract(detail, '$.account') IS NOT NULL "
+                + "ORDER BY claimed_at DESC, rowid DESC LIMIT ?",
+            [.integer(Int64(limit))]
+        ).compactMap { record in
+            guard let item = record.item, let execution = record.dispatch?.execution,
+                  let account = record.dispatch?.account else { return nil }
+            // The first lease of the item since the claim is this start's own, as when an
+            // interrupted claim is settled (S-125); a later attempt's lease is never it.
+            let lease = try record.repository.flatMap {
+                try leases(item: item, repository: $0, since: record.claimedAt).first
+            }
+            return FollowedExecution(
+                execution: execution, item: item, repository: record.repository, account: account,
+                dispatchedAt: record.claimedAt, leaseHeld: lease.map { $0.releasedAt == nil } ?? false,
+                latest: try latestOutcome(item: item, execution: execution, repository: record.repository))
+        }
+    }
+
     /// Every remote action the host has recorded, oldest first.
     public func remoteActionRecords() throws -> [RemoteActionRecord] {
         try remoteActions("ORDER BY claimed_at, rowid")
     }
+}
+
+/// One execution a remote client dispatched and the evidence the Studio holds for it (S-127): the
+/// receipt's execution and account, the item and repository its target resolved to, whether its
+/// lease is held, and the latest outcome recorded for that execution. Never a path, command or output.
+package struct FollowedExecution: Equatable, Sendable {
+    package let execution: String
+    package let item: String
+    package let repository: String?
+    package let account: RemoteSessionsState.Account
+    package let dispatchedAt: Date
+    /// The start's own lease is still held: its session is under way, even before a Sessions read
+    /// lists it.
+    package var leaseHeld = false
+    package let latest: OutcomeAction?
 }

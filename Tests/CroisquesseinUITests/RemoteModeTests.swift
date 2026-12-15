@@ -126,5 +126,23 @@ import Testing
             #expect(Set(drawn).count == drawn.count, "\(shell)")
         }
     }
+
+    // MARK: - S-127: the same execution followed through landing on both shells
+
+    @Test func followCapturesDrawPendingAndConfirmedInLightAndDarkForBothShells() throws {
+        var drawn: [[UInt8]] = []
+        for name in ["remote-follow-pending", "remote-follow-confirmed", "pad-follow-pending", "pad-follow-confirmed"] {
+            for appearance in [CaptureAppearance.light, .dark] {
+                let bitmap = try #require(Capture.render(view: name, snapshot: .empty, appearance: appearance))
+                drawn.append(bitmap.pixels)
+            }
+        }
+        #expect(Set(drawn).count == drawn.count)
+        // The Mac that dispatched S-201 follows its own execution in its entry and S-203's beside it;
+        // the iPad, which dispatched neither, follows both.
+        let fixture = DispatchFixture(outcome: DispatchFixture.started, follow: .confirmed)
+        #expect(fixture.entries(enabled: true).first { $0.id == "S-201" }?.control.follow == .confirmed)
+        #expect(fixture.others.map(\.item) == ["S-203"] && fixture.executions.map(\.item) == ["S-201", "S-203"])
+    }
 }
 
