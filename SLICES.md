@@ -155,6 +155,7 @@ leaves the earlier milestones in place.
 
 [Slice records](docs/slices/v1.3.0/) · [Lane order](LANES.md#worker-tiers-and-two-stage-dispatch)
 · [Contract](SPEC.md#worker-routing-and-evidence). This cut leaves the current milestone unchanged.
+Its six unbuilt slices are [parked](#parked) ([D-61](DECISIONS.md)); the twelve that landed stay here.
 
 Paths in these briefs are relative to `Sources/CroisquesseinKit/` unless rooted at the repository.
 `UI/` means `Sources/CroisquesseinUI/`. Test filenames use `Tests/CroisquesseinKitTests/`
@@ -174,6 +175,16 @@ includes both appearances, en/es/de/fr/ja and applicable plural tests in the pul
 ## Parked
 
 Slices deliberately not being built. Invisible to `/do-slice` and `/work-slices`.
+
+[Parked records](docs/slices/parked/). Parked 2026-12-15 by Greg's MVP ruling ([D-61](DECISIONS.md)): S-112,
+S-117, S-118, S-119, S-122 and S-123, the unbuilt rest of v1.3.0. Each keeps its ID, brief and dependencies; move
+its record back into a version folder to schedule it again.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+<!-- tracker-records: docs/slices/parked/S-*.md rows -->
+
+<!-- tracker-records: docs/slices/parked/S-*.md bodies -->
 
 ## Moved briefs
 
