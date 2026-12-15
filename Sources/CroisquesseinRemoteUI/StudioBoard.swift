@@ -9,17 +9,27 @@ public struct StudioBoard: View {
     @State private var code = ""
     @State private var selected: String?
     @State private var restore = true
+    @State private var pane = StudioPane.board
 
     public init() {}
 
     public var body: some View {
         Group {
             if let board = model.board, let updated = model.updated {
-                PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected) {
-                    selected = nil
-                    model.disconnect()
-                } refresh: {
-                    await model.refresh()
+                TabView(selection: $pane) {
+                    PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected) {
+                        selected = nil
+                        model.disconnect()
+                    } refresh: {
+                        await model.refresh()
+                    }
+                    .tabItem { Label(StudioPane.board.title, systemImage: StudioPane.board.symbol) }
+                    .tag(StudioPane.board)
+                    PadSessions(sessions: model.sessions, updated: updated, stale: model.status == .stale) {
+                        await model.refresh()
+                    }
+                    .tabItem { Label(StudioPane.sessions.title, systemImage: StudioPane.sessions.symbol) }
+                    .tag(StudioPane.sessions)
                 }
             } else {
                 setup
@@ -64,6 +74,33 @@ public struct StudioBoard: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The Studio's sessions on the tablet: the same rows as the Mac's remote mode, stacked below
+/// 600 points. Pull to refresh.
+struct PadSessions: View {
+    let sessions: RemoteSessionsState?
+    let updated: Date
+    let stale: Bool
+    let refresh: () async -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            let compact = proxy.size.width < 600
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let sessions {
+                        Label(sessions.host.name, systemImage: "desktopcomputer").font(.headline)
+                        RemoteSessionsPane(sessions: sessions, updated: updated, stale: stale, compact: compact)
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .refreshable { await refresh() }
+        }
     }
 }
 

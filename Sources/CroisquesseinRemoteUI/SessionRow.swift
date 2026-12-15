@@ -1,25 +1,49 @@
-import CroisquesseinKit
+import CroisquesseinRemote
 import SwiftUI
 
-/// One session: its account's hue down its edge and on its mark, which breathes while the session
-/// is live and working; the item, account, status and lease; elapsed time, tokens and diffstat;
-/// the output tail, monospaced and short; then Stop cleanly and Open worktree.
-struct SessionRow: View {
-    let row: SessionRowModel
+/// What a row on the Studio's Mac can do. A remote row has none of it.
+package struct SessionRowActions {
     /// Whether Stop cleanly can be pressed at all: an engine is behind the window, or a capture.
     let canStop: Bool
     /// True while this row's stop is under way.
     let stopping: Bool
     let stop: () -> Void
     let open: () -> Void
+
+    package init(canStop: Bool, stopping: Bool, stop: @escaping () -> Void, open: @escaping () -> Void) {
+        self.canStop = canStop
+        self.stopping = stopping
+        self.stop = stop
+        self.open = open
+    }
+}
+
+/// One session: its account's hue down its edge and on its mark, which breathes while the session
+/// is live and working; the item, account, status and lease; elapsed time, tokens and diffstat.
+/// On the Studio's Mac the output tail follows, monospaced and short, then Stop cleanly and Open
+/// worktree. A compact row stacks its states and figures for a narrow window.
+package struct SessionRow: View {
+    let row: SessionRowModel
+    /// Nil on a remote client, which draws no tail and no controls.
+    let actions: SessionRowActions?
+    var compact = false
     @Environment(\.motionPhase) private var phase
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 18) {
+    package init(row: SessionRowModel, actions: SessionRowActions?, compact: Bool = false) {
+        self.row = row
+        self.actions = actions
+        self.compact = compact
+    }
+
+    package var body: some View {
+        HStack(alignment: .top, spacing: compact ? 12 : 18) {
             BreathingMark(role: row.hue, breath: Motion.breathe(phase, live: row.breathes))
             VStack(alignment: .leading, spacing: 12) {
-                SessionHeader(row: row)
-                HStack(alignment: .top, spacing: 26) {
+                SessionHeader(row: row, compact: compact)
+                let figures = compact
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 26))
+                figures {
                     Figure(labelKey: "sessions.label.elapsed") {
                         Text(row.elapsedText())
                     }
@@ -39,31 +63,12 @@ struct SessionRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            TailPanel(lines: row.tail)
-            VStack(alignment: .leading, spacing: 8) {
-                Button(action: stop) {
-                    Label {
-                        Text(SessionsStrings.string("sessions.action.stop"))
-                    } icon: {
-                        Image(systemName: "stop.circle")
-                    }
-                }
-                .disabled(!canStop || !row.canStop || stopping)
-                .help(canStop ? "" : SessionsStrings.string("sessions.action.unavailable"))
-                Button(action: open) {
-                    Label {
-                        Text(SessionsStrings.string("sessions.action.open"))
-                    } icon: {
-                        Image(systemName: "folder")
-                    }
-                }
-                .disabled(row.worktree == nil)
-                .help(row.worktree == nil ? SessionsStrings.string("sessions.action.noWorktree") : "")
+            if let actions {
+                TailPanel(lines: row.tail)
+                controls(actions)
             }
-            .buttonStyle(SessionButtonStyle())
-            .frame(width: SessionsLayout.actionsWidth)
         }
-        .padding(Surfaces.padding)
+        .padding(compact ? 14 : Surfaces.padding)
         .padding(.leading, SessionsLayout.stripeWidth)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(alignment: .leading) {
@@ -76,15 +81,45 @@ struct SessionRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("session.\(row.item)")
     }
+
+    private func controls(_ actions: SessionRowActions) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+                Button(action: actions.stop) {
+                    Label {
+                        Text(SessionsStrings.string("sessions.action.stop"))
+                    } icon: {
+                        Image(systemName: "stop.circle")
+                    }
+                }
+                .disabled(!actions.canStop || !row.canStop || actions.stopping)
+                .help(actions.canStop ? "" : SessionsStrings.string("sessions.action.unavailable"))
+                Button(action: actions.open) {
+                    Label {
+                        Text(SessionsStrings.string("sessions.action.open"))
+                    } icon: {
+                        Image(systemName: "folder")
+                    }
+                }
+                .disabled(row.worktree == nil)
+                .help(row.worktree == nil ? SessionsStrings.string("sessions.action.noWorktree") : "")
+            }
+            .buttonStyle(SessionButtonStyle())
+            .frame(width: SessionsLayout.actionsWidth)
+    }
 }
 
 /// A session mark in its account's hue, at one phase of a breath. A still mark has no halo.
-struct BreathingMark: View {
+package struct BreathingMark: View {
     static let diameter: CGFloat = 22
     let role: PaletteRole
     let breath: Motion.Breath
 
-    var body: some View {
+    package init(role: PaletteRole, breath: Motion.Breath) {
+        self.role = role
+        self.breath = breath
+    }
+
+    package var body: some View {
         ZStack {
             Circle()
                 .fill(role)
@@ -102,18 +137,42 @@ struct BreathingMark: View {
 /// The item, its account, its status and its lease, each state a symbol, a role and a word.
 private struct SessionHeader: View {
     let row: SessionRowModel
+    let compact: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(verbatim: row.item)
-                .typeStyle(.title)
-                .foregroundStyle(Palette.textPrimary)
+        if compact {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    item
+                    account
+                }
+                MarkLine(mark: row.status.mark, text: row.status.mark.word)
+                MarkLine(mark: row.lease.mark, text: row.lease.text())
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                item
+                account
+                MarkLine(mark: row.status.mark, text: row.status.mark.word)
+                MarkLine(mark: row.lease.mark, text: row.lease.text())
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var item: some View {
+        Text(verbatim: row.item)
+            .typeStyle(.title)
+            .foregroundStyle(Palette.textPrimary)
+    }
+
+    private var account: some View {
             HStack(spacing: 6) {
                 // S-38: while the item travels, an arrow in the destination's hue leads the words.
-                if let handoff = row.handoff, handoff.state == .travelling {
+                if let destination = row.handoffTo {
                     Image(systemName: "arrow.right.circle.fill")
                         .font(.system(size: TypeScale.body + 2, weight: .semibold))
-                        .foregroundStyle(AccountCardModel.hue(handoff.to))
+                        .foregroundStyle(destination.hue)
                 }
                 Text(row.accountText())
                     .typeStyle(.body)
@@ -122,10 +181,6 @@ private struct SessionHeader: View {
                     .lineLimit(1)
             }
             .accessibilityElement(children: .combine)
-            MarkLine(mark: row.status.mark, text: row.status.mark.word)
-            MarkLine(mark: row.lease.mark, text: row.lease.text())
-            Spacer(minLength: 0)
-        }
     }
 }
 

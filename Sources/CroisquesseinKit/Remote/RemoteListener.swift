@@ -156,12 +156,16 @@ public actor RemoteListener {
                 return
             }
             let identity = StudioIdentity(version: StudioClient.version, name: config.name)
-            if hello.version == StudioClient.version, hello.view == .board {
-                let board = RemoteBoardState(snapshot: await service.snapshot(), host: identity)
+            if hello.version == StudioClient.version, let view = hello.view {
+                let snapshot = await service.snapshot()
+                let reply = switch view {
+                case .board: try JSONEncoder().encode(RemoteBoardState(snapshot: snapshot, host: identity))
+                case .sessions: try JSONEncoder().encode(RemoteSessionsState(snapshot: snapshot, host: identity))
+                }
                 // A revocation or listener replacement can race the service read.
                 guard listener === server, configuration?.clients[hello.client] == config.clients[hello.client]
                 else { return }
-                try await Frame.send(JSONEncoder().encode(board), on: connection)
+                try await Frame.send(reply, on: connection)
             } else {
                 try await Frame.send(JSONEncoder().encode(identity), on: connection)
             }

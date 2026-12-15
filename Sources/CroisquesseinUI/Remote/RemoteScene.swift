@@ -33,7 +33,8 @@ public struct RemoteScene: View {
     public var body: some View {
         Group {
             if let board = model.board, let updated = model.updated {
-                RemoteBoardPanel(board: board, updated: updated, stale: model.status == .stale) {
+                RemoteBoardPanel(board: board, sessions: model.sessions, updated: updated,
+                                 stale: model.status == .stale) {
                     model.disconnect()
                 }
             } else {
@@ -52,7 +53,14 @@ public struct RemoteScene: View {
                 let summary = "Fixture connection " + model.status.rawValue + " " + (model.host ?? "—") + "\n"
                 FileHandle.standardOutput.write(Data(summary.utf8))
                 await model.watch {
-                    let receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)\n"
+                    var receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)\n"
+                    if let sessions = model.sessions {
+                        receipt += "Fixture Sessions rows \(sessions.rows.count)" + sessions.rows.map {
+                            " \($0.item) \($0.provider.rawValue) \($0.status.rawValue) lease \($0.lease.state.rawValue)"
+                                + " \($0.lease.kind ?? "-") tokens \($0.tokens.map(String.init) ?? "-")"
+                                + " files \($0.diffstat.map { String($0.files) } ?? "-")"
+                        }.joined(separator: ";") + "\n"
+                    }
                     FileHandle.standardOutput.write(Data(receipt.utf8))
                 }
                 return
@@ -250,44 +258,108 @@ private struct ConnectionButton: ButtonStyle {
 
 struct RemoteBoardPanel: View {
     let board: RemoteBoardState
+    /// Nil until the Studio has answered a Sessions read.
+    let sessions: RemoteSessionsState?
     let updated: Date
     let stale: Bool
+    @State var pane = StudioPane.board
+    @Environment(\.drawsForCapture) private var drawsForCapture
     let changeHost: () -> Void
 
-    static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool) -> Self {
+    init(board: RemoteBoardState, sessions: RemoteSessionsState?, updated: Date, stale: Bool,
+         pane: StudioPane = .board, changeHost: @escaping () -> Void) {
+        self.board = board
+        self.sessions = sessions
+        self.updated = updated
+        self.stale = stale
+        _pane = State(initialValue: pane)
+        self.changeHost = changeHost
+    }
+
+    /// Both views through the same projections the Studio sends, from one snapshot.
+    static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool, pane: StudioPane = .board) -> Self {
         let host = StudioIdentity(version: StudioClient.version, name: "Studio")
         return Self(board: RemoteBoardState(snapshot: snapshot, host: host),
-                    updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: stale, changeHost: {})
+                    sessions: RemoteSessionsState(snapshot: snapshot, host: host),
+                    updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: stale, pane: pane, changeHost: {})
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 16) {
                 Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold())
-                Label((stale ? RemoteText.stale : .fresh).text(),
+                Label(stale ? (pane == .sessions ? SessionsStrings.string("sessions.remote.stale") : RemoteText.stale.text())
+                            : RemoteText.fresh.text(),
                       systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
                     .font(.headline)
                     .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
                 Spacer()
+                PaneSwitch(pane: $pane)
                 Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
                     .monospacedDigit().foregroundStyle(Palette.textSecondary)
                 Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
             }
             .padding(20).background(Palette.surface)
-            if board.failedAt != nil, let readAt = board.readAt {
-                Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline).padding(.top, 16)
-            }
-            if board.rows.isEmpty, board.failedAt != nil || board.readAt != nil {
-                Label((board.readAt == nil ? RemoteText.sourceFailed : .empty).text(),
-                      systemImage: "rectangle.split.3x1")
-                    .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
+            if pane == .sessions {
+                sessionsPane
             } else {
-                BoardView(remote: board)
+                if board.failedAt != nil, let readAt = board.readAt {
+                    Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.headline).padding(.top, 16)
+                }
+                if board.rows.isEmpty, board.failedAt != nil || board.readAt != nil {
+                    Label((board.readAt == nil ? RemoteText.sourceFailed : .empty).text(),
+                          systemImage: "rectangle.split.3x1")
+                        .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    BoardView(remote: board)
+                }
             }
         }
         .frame(minWidth: 860, minHeight: 520)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+
+    /// The Studio's sessions, display fields only: no output, worktree or controls cross over.
+    @ViewBuilder private var sessionsPane: some View {
+        if let sessions {
+            let list = SessionsList(model: SessionsViewModel(remote: sessions))
+                .padding(SessionsLayout.margin)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            if drawsForCapture {
+                list.frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                ScrollView(.vertical) { list }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Board or Sessions, drawn by SwiftUI so a capture draws it too.
+private struct PaneSwitch: View {
+    @Binding var pane: StudioPane
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(StudioPane.allCases, id: \.self) { choice in
+                Button { pane = choice } label: {
+                    Label(choice.title, systemImage: choice.symbol)
+                        .font(.headline)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .foregroundStyle(Palette.textPrimary)
+                        .background { if choice == pane { Capsule().fill(Palette.raised) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(choice == pane ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .overlay(Capsule().stroke(Palette.tier2))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(RemoteText.view.text())
     }
 }

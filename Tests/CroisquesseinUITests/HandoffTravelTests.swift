@@ -17,6 +17,11 @@ private func localisation(_ locale: String) throws -> Bundle {
     try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
 }
 
+/// The Sessions table lives with the portable presentation (S-102).
+private func sessionsLocalisation(_ locale: String) throws -> Bundle {
+    try #require(SessionsStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
+}
+
 private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }
 
 /// The opaque pixels that are exactly `color`, as their x positions.
@@ -143,7 +148,7 @@ private final class Keys: @unchecked Sendable {
     // MARK: The Sessions row
 
     @Test func theSessionsRowReadsHandingOffDuringTheHandOffAndTheNewAccountAfter() throws {
-        let en = try localisation("en")
+        let en = try sessionsLocalisation("en")
         var state = try snapshot()
         let during = try #require(SessionsViewModel(sessions: state.sessions, now: state.now).row("S-44"))
         #expect(during.accountText(bundle: en, locale: english) == "Handing off to Codex")
@@ -167,7 +172,7 @@ private final class Keys: @unchecked Sendable {
         #expect(row.status == .parked)
         #expect(!row.breathes)
         #expect(!row.canStop)
-        #expect(row.accountText(bundle: try localisation("en"), locale: english) == "Claude Code")
+        #expect(row.accountText(bundle: try sessionsLocalisation("en"), locale: english) == "Claude Code")
     }
 
     // MARK: State
@@ -189,8 +194,8 @@ private final class Keys: @unchecked Sendable {
     // MARK: Strings
 
     @Test func theHandOffStringsCarryAllFiveLocales() throws {
-        for table in ["Sessions", "Accounts"] {
-            let catalog = Repository.url("Sources/CroisquesseinUI/Resources/\(table).xcstrings")
+        for table in ["CroisquesseinRemoteUI/Resources/Sessions", "CroisquesseinUI/Resources/Accounts"] {
+            let catalog = Repository.url("Sources/\(table).xcstrings")
             #expect(try missingValues(in: catalog).isEmpty, "\(table)")
         }
         var state = try snapshot()
@@ -198,7 +203,7 @@ private final class Keys: @unchecked Sendable {
         let row = try #require(SessionsViewModel(sessions: state.sessions).row("S-44"))
         for locale in requiredLocales {
             let bundle = try localisation(locale)
-            let words = row.accountText(bundle: bundle, locale: Locale(identifier: locale))
+            let words = row.accountText(bundle: try sessionsLocalisation(locale), locale: Locale(identifier: locale))
             #expect(words.contains("Codex") && words != "Codex", "\(locale): \(words)")
             let label = travel.accessibilityText(bundle: bundle, locale: Locale(identifier: locale))
             #expect(label.contains("S-44") && label.contains("Claude Code") && label.contains("Codex"), "\(locale): \(label)")

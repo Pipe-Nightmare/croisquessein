@@ -63,6 +63,9 @@ In the Mac's Studio connection settings, enable access at an explicit private ad
 Enter that code once in the secure field and tap Connect. The client saves the authenticated
 enrollment in Keychain. Leave the field empty to reconnect. Never put codes in logs or arguments.
 
+The Sessions tab shows the Studio's active sessions with the same item, account, status, lease
+and counters as the Mac's remote Sessions pane, read beside the Board on each refresh.
+
 Compare the items with the Mac Board. Narrow the iPad window below 600 points for a
 vertical stack of lanes. Tap a card to see its dependencies and the items it unblocks.
 Pull down to refresh. Backgrounding suspends polling and returning refreshes the queue.
@@ -116,7 +119,7 @@ sfltool dumpbtm | grep -A6 croisquessein                                        
 | `Package.swift` | The package `Croisquessein`: everything except the app target |
 | `Sources/CroisquesseinKit` | The engine. Never imports SwiftUI |
 | `App/CroisquesseinPad` | iPad entry point and localized network prompt |
-| `Sources/CroisquesseinRemoteUI` | Shared Board, design, strings and the tablet layout. Depends only on `CroisquesseinRemote` |
+| `Sources/CroisquesseinRemoteUI` | Shared Board and Sessions presentation, design, strings and the tablet layout. Depends only on `CroisquesseinRemote` |
 | `Sources/CroisquesseinUI` | The Mac views, and their string tables in `Resources/<Area>.xcstrings` |
 | `Sources/CroisquesseinTestSupport` | Test doubles and fixture helpers; tests only |
 | `Sources/croisquessein-dev` | The dev tool: `swift run croisquessein-dev <command>` |

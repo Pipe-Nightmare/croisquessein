@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import CroisquesseinTestSupport
 import Darwin
 import Foundation
@@ -14,7 +15,7 @@ private func snapshot(_ url: URL = liveState) throws -> CroisquesseinSnapshot {
 }
 
 private func localisation(_ locale: String) throws -> Bundle {
-    try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
+    try #require(SessionsStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
 }
 
 private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }
@@ -61,10 +62,10 @@ private final class Signals: @unchecked Sendable {
         #expect(row.elapsedText(bundle: en, locale: english) == "48 minutes")
         #expect(row.tokens == 182_340)
         #expect(row.tokensText(bundle: en, locale: english) == "182,340")
-        #expect(row.diffstat == SessionDiffstat(files: 4, insertions: 156, deletions: 12))
+        #expect(row.diffstat == RemoteSessionsState.Diffstat(files: 4, insertions: 156, deletions: 12))
         #expect(row.filesText(bundle: en, locale: english) == "4 files")
         #expect(row.linesText == "+156 \u{2212}12")
-        #expect(row.lease == SessionLease(state: .holding, kind: "build"))
+        #expect(row.lease == RemoteSessionsState.Lease(state: .holding, kind: "build"))
         #expect(row.lease.text(bundle: en, locale: english) == "Holding the build lease")
         #expect(row.worktree?.path == "/Users/example/Worktrees/croisquessein/feat-s-36-decision-log")
         #expect(try model().row("S-23")?.hue == Palette.accountCodex)
@@ -154,11 +155,11 @@ private final class Signals: @unchecked Sendable {
 
     @Test func eachStatusIsASymbolARoleAndAWord() throws {
         let en = try localisation("en")
-        let marks = LiveSession.Status.allCases.map(\.mark)
+        let marks = RemoteSessionsState.Status.allCases.map(\.mark)
         #expect(marks.map { $0.word(bundle: en) } == ["Running", "Stopped", "Parked", "Finished"])
         #expect(Set(marks.map(\.symbol)).count == marks.count)
-        #expect(LiveSession.Status.running.mark.role == StatusRole.running.role)
-        #expect(LiveSession.Status.parked.mark.role == StatusRole.failed.role)
+        #expect(RemoteSessionsState.Status.running.mark.role == StatusRole.running.role)
+        #expect(RemoteSessionsState.Status.parked.mark.role == StatusRole.failed.role)
     }
 
     // MARK: Lease
@@ -173,8 +174,8 @@ private final class Signals: @unchecked Sendable {
 
     @Test func anUnnamedLeaseStillSaysHoldingOrWaiting() throws {
         let en = try localisation("en")
-        #expect(SessionLease(state: .waiting).text(bundle: en, locale: english) == "Waiting for a lease")
-        #expect(SessionLease(state: .holding, kind: "").text(bundle: en, locale: english) == "Holding a lease")
+        #expect(RemoteSessionsState.Lease(state: .waiting).text(bundle: en, locale: english) == "Waiting for a lease")
+        #expect(RemoteSessionsState.Lease(state: .holding, kind: "").text(bundle: en, locale: english) == "Holding a lease")
     }
 
     // MARK: Actions
@@ -286,7 +287,7 @@ private final class Signals: @unchecked Sendable {
     // MARK: Strings
 
     @Test func everySessionsStringHasAllFiveLocales() throws {
-        let catalog = Repository.url("Sources/CroisquesseinUI/Resources/Sessions.xcstrings")
+        let catalog = Repository.url("Sources/CroisquesseinRemoteUI/Resources/Sessions.xcstrings")
         #expect(try missingValues(in: catalog).isEmpty)
         let keys = [
             "sessions.title", "sessions.empty", "sessions.empty.detail", "sessions.status.running",
@@ -295,6 +296,7 @@ private final class Signals: @unchecked Sendable {
             "sessions.elapsed.underMinute", "sessions.unknown", "sessions.changes.none", "sessions.lease.none",
             "sessions.lease.holding.unnamed", "sessions.lease.waiting.unnamed", "sessions.tail.empty",
             "sessions.action.stop", "sessions.action.open", "sessions.action.unavailable", "sessions.action.noWorktree",
+            "sessions.remote.empty", "sessions.remote.empty.detail", "sessions.remote.stale",
         ]
         for locale in requiredLocales {
             let bundle = try localisation(locale)
@@ -302,9 +304,9 @@ private final class Signals: @unchecked Sendable {
                 let value = SessionsStrings.string(key, bundle: bundle)
                 #expect(value != key && !value.isEmpty, "\(locale): \(key)")
             }
-            let words = LiveSession.Status.allCases.map { $0.mark.word(bundle: bundle) }
+            let words = RemoteSessionsState.Status.allCases.map { $0.mark.word(bundle: bundle) }
             #expect(Set(words).count == words.count, "\(locale): \(words)")
-            let waiting = SessionLease(state: .waiting, kind: "build").text(bundle: bundle, locale: Locale(identifier: locale))
+            let waiting = RemoteSessionsState.Lease(state: .waiting, kind: "build").text(bundle: bundle, locale: Locale(identifier: locale))
             #expect(waiting.contains("build"), "\(locale): \(waiting)")
         }
     }
@@ -323,6 +325,79 @@ private final class Signals: @unchecked Sendable {
         ])).rows.first)
         #expect(row.filesText(bundle: bundle, locale: Locale(identifier: locale)) == oneFile)
         #expect(SessionsStrings.runningCount(2, bundle: bundle, locale: Locale(identifier: locale)) == twoRunning)
+    }
+
+    // MARK: Remote
+
+    private func remote(_ state: CroisquesseinSnapshot) -> RemoteSessionsState {
+        RemoteSessionsState(snapshot: state, host: StudioIdentity(version: StudioClient.version, name: "Studio"))
+    }
+
+    @Test func aRemoteRowShowsTheSameSessionWithoutOutputWorktreeOrControls() throws {
+        let state = try snapshot()
+        let local = SessionsViewModel(sessions: state.sessions, now: state.now)
+        let received = try JSONDecoder().decode(RemoteSessionsState.self, from: JSONEncoder().encode(remote(state)))
+        let model = SessionsViewModel(remote: received)
+        let en = try localisation("en")
+        #expect(model.isRemote && !model.showsLocalDetail && local.showsLocalDetail)
+        // Only the finished session stays behind; the running ones and the parked one cross over.
+        #expect(model.rows.map(\.item) == ["S-36", "S-23", "S-31"])
+        #expect(model.runningCount == local.runningCount)
+        for item in ["S-36", "S-23", "S-31"] {
+            let mine = try #require(local.row(item)), theirs = try #require(model.row(item))
+            #expect(theirs.id == mine.id)
+            #expect(theirs.provider == mine.provider && theirs.status == mine.status && theirs.lease == mine.lease)
+            #expect(theirs.elapsedText(bundle: en, locale: english) == mine.elapsedText(bundle: en, locale: english))
+            #expect(theirs.tokensText(bundle: en, locale: english) == mine.tokensText(bundle: en, locale: english))
+            #expect(theirs.filesText(bundle: en, locale: english) == mine.filesText(bundle: en, locale: english))
+            #expect(theirs.linesText == mine.linesText)
+            #expect(theirs.tail.isEmpty && theirs.worktree == nil && !mine.tail.isEmpty && mine.worktree != nil)
+        }
+        let row = try #require(model.row("S-23"))
+        #expect(row.lease.text(bundle: en, locale: english) == "Waiting for the build lease")
+        // Without a worktree, Open worktree has nothing to reveal.
+        let opener = RecordingOpener()
+        SessionsViewModel.openWorktree(row, with: opener)
+        #expect(opener.opened.isEmpty)
+    }
+
+    @Test func emptyAndStaleRemoteStatesHaveTheirOwnWordsInEveryLocale() throws {
+        let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+        let empty = SessionsViewModel(remote: RemoteSessionsState(snapshot: CroisquesseinSnapshot(), host: host))
+        let local = SessionsViewModel(sessions: SessionsState())
+        #expect(empty.rows.isEmpty && empty.runningCount == 0)
+        for locale in requiredLocales {
+            let bundle = try localisation(locale)
+            let remoteText = empty.emptyText(bundle: bundle), localText = local.emptyText(bundle: bundle)
+            #expect(remoteText.title == SessionsStrings.string("sessions.remote.empty", bundle: bundle))
+            #expect(remoteText.detail == SessionsStrings.string("sessions.remote.empty.detail", bundle: bundle))
+            #expect(remoteText.title != localText.title && remoteText.detail != localText.detail, "\(locale)")
+            let stale = SessionsStrings.string("sessions.remote.stale", bundle: bundle)
+            #expect(stale != "sessions.remote.stale" && stale != RemoteText.stale.text(remoteLocalisation(locale)), "\(locale)")
+            #expect(RemoteText.view.text(remoteLocalisation(locale)) != "remote.view", "\(locale)")
+        }
+    }
+
+    private func remoteLocalisation(_ locale: String) -> Bundle? {
+        BoardStrings.resources.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:))
+    }
+
+    @MainActor @Test func theRemoteSessionsCaptureDrawsActiveEmptyAndStaleInBothAppearances() throws {
+        #expect(ViewCatalog.names.contains("remote-sessions") && ViewCatalog.names.contains("remote-sessions-stale"))
+        #expect(!ViewCatalog.mainViews.map(\.name).contains("remote-sessions"))
+        let state = try snapshot()
+        var empty = state
+        empty.sessions = SessionsState()
+        let size = CGSize(width: 1120, height: 680)
+        var frames: [CaptureBitmap] = []
+        for (view, snapshot) in [("remote-sessions", state), ("remote-sessions", empty), ("remote-sessions-stale", state)] {
+            for appearance in [CaptureAppearance.light, .dark] {
+                frames.append(try #require(Capture.render(view: view, snapshot: snapshot, appearance: appearance, size: size)))
+            }
+        }
+        for (index, frame) in frames.enumerated() {
+            #expect(!frames[(index + 1)...].contains(frame), "frame \(index)")
+        }
     }
 
     // MARK: Capture
