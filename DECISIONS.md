@@ -93,7 +93,8 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 - [D-27 · How does S-14 store render state, run its scenario and reach the running app? — UNATTENDED AGENT DECISION](docs/decisions/D-27.md)
 
 <a name="d-29--what-does-s-69s-remote-ci-command-print-what-reads-no-data-and-how-do-its-settings-and-scenario-reach-the-app--unattended-agent-decision"></a>
-- [D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION](docs/decisions/D-29.md)
+<a name="d-29--what-does-s-69s-remote-ci-command-print-what-reads-no-data-and-how-do-its-settings-and-scenario-reach-the-app--unattended-agent-decision--resolved"></a>
+- [D-29 · What does S-69's remote CI command print, what reads "no data", and how do its settings and scenario reach the app? — UNATTENDED AGENT DECISION — RESOLVED](docs/decisions/D-29.md)
 
 <a name="d-30--which-variables-and-paths-does-s-25-allow-each-cli-and-where-are-they-set--unattended-agent-decision"></a>
 <a name="d-30--which-variables-and-paths-does-s-25-allow-each-cli-and-where-are-they-set--unattended-agent-decision--resolved"></a>
