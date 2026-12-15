@@ -342,7 +342,8 @@ public final class RunawaySupervision: Sendable {
             let fired = watch.fired
             let record = try await monitor.capture.capture(
                 item: item, account: adapter.provider, worktree: worktree, baseCommit: baseCommit, events: events,
-                lines: session.transcript?.lines ?? [], exit: adapter.classifyExit(events, stopRequested: watch.stopping),
+                lines: session.transcript?.lines ?? [],
+                exit: RunawaySupervision.exitClass(events, adapter: adapter, stopRequested: watch.stopping, fired: fired),
                 startedAt: startedAt, lease: watch.lease, runaway: fired)
             var parked: ParkedItem?
             if let fired {
@@ -358,6 +359,17 @@ public final class RunawaySupervision: Sendable {
                 record: record, stop: fired, stopReport: report, parked: parked, checks: watch.checks, events: events,
                 rules: watch.rules(noProgress: monitor.settings))
         }
+    }
+
+    /// How the session's exit is recorded. A session a rule stopped is `killed`, whatever the CLI
+    /// printed first: Claude Code in print mode reports a successful turn while a background
+    /// command still runs, and exits 0 when interrupted, which the classifier alone reads as
+    /// `completed` (B-14). Any other end is the adapter's own classification.
+    static func exitClass(
+        _ events: [SessionEvent], adapter: any AgentAdapter, stopRequested: Bool, fired: RunawayStop?
+    ) -> ExitClass {
+        if fired != nil { return .killed }
+        return adapter.classifyExit(events, stopRequested: stopRequested)
     }
 
     /// The content tree and lease from the latest interval check, as read by the live session.
