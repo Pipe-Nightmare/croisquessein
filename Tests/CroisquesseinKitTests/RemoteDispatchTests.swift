@@ -420,9 +420,10 @@ import Testing
             await bench.service.liveState().settled()
             let vault = MemoryStorage()
             let listener = RemoteListener(service: bench.service, storage: vault)
-            // A random port can be one the busy host already uses: then take another.
+            // The kernel picks a port nothing holds (B-17). Another socket can still take it before
+            // the listener binds; then take another.
             for attempt in 1...3 {
-                let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+                let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
                 _ = try await listener.administer(.enable(address, "Fixture Studio"))
                 if try await ready(listener) { break }
                 if attempt == 3 {

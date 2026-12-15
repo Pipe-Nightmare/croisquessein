@@ -90,7 +90,7 @@ import Testing
         let service = RunService(folder: folder.url)
         let host = RemoteListener(service: service, storage: MemoryStorage())
         let submit: RemoteAdministration.Submit = { try await host.administer($0) }
-        let address = StudioAddress(ip: "127.0.0.1", port: .random(in: 49152...65535))
+        let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
         let enabled = try await RemoteAdministration.run(.enable(address, "Fixture Studio"), submit: submit)
         #expect(enabled.ready && enabled.address == address)
         let drop = CodeDrop(file: folder.url.appendingPathComponent(CodeDrop.fileName), requirePrivate: true)
