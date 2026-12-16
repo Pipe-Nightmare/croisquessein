@@ -8,7 +8,7 @@ Keep the six [parked slices](SLICES.md#parked) out of this run.
 ## Concurrency
 
 ```yaml
-lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS]
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS, WORKSPACE]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # disjoint changes may run together
@@ -127,6 +127,12 @@ The item records own dependencies. This is the ownership and handoff plan.
    live metrics work. **S-122** takes LiveState after S-119 and S-121.
    **S-123** follows S-122 and S-93. Use a separate service label, scratch store
    and fake repository per demonstration.
+
+## Workspace redesign
+
+Select [v1.4.0](SLICES.md#v140--workspace-redesign) explicitly for [WORKSPACE](docs/lanes/WORKSPACE.md).
+One worker follows the dependency chain from S-130 to S-163. Read current readiness from the records.
+This leaves the active remote milestone and all existing issue assignments in place.
 
 ## Hub files
 

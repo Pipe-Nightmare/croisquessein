@@ -178,6 +178,18 @@ includes both appearances, en/es/de/fr/ja and applicable plural tests in the pul
 
 <!-- tracker-records: docs/slices/v1.3.0/S-*.md bodies -->
 
+## v1.4.0 — Workspace redesign
+
+[Records](docs/slices/v1.4.0/) · [One WORKSPACE lane](LANES.md#workspace-redesign)
+· [Design, editor inventory and checks](docs/WORKSPACE.md). Start with the sidebar.
+Each successor waits for the previous change to land. Keep the current milestone intact.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+<!-- tracker-records: docs/slices/v1.4.0/S-*.md rows -->
+
+<!-- tracker-records: docs/slices/v1.4.0/S-*.md bodies -->
+
 ## Parked
 
 Slices deliberately not being built. Invisible to `/do-slice` and `/work-slices`.

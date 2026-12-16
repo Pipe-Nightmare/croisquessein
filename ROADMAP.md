@@ -93,6 +93,24 @@ remote MVP is in use ([D-61](DECISIONS.md)); F-28 to F-32 stay open on them and 
 | Automatic attempt receipts | F-34; Capture incomplete and completed sessions automatically. Separate parent usage from worker totals and preserve observed identity. | F-34: 2/2 slices; acceptance: not-required |
 | Checkpoint continuation and failed approaches | F-35; Resume the unfinished stage with the same evidence and stop identical failed approaches. | F-35: 2/2 slices; acceptance: not-required |
 
+## v1.4.0 — Workspace redesign
+
+The [workspace](SPEC.md#workspace-redesign) keeps a piece of work reachable from its first
+question to its confirmed result. Select the [WORKSPACE lane](LANES.md#workspace-redesign)
+independently of the current milestone. The parked worker features stay parked.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| A workspace that remembers its place | F-38; Restore project context, search the ranked list and follow a prerequisite back to the full brief. | F-38: 0/5 slices; acceptance: not-required |
+| Declared lanes and release progress | F-39; Separate work kind, declared ownership and release history. | F-39: 0/2 slices; acceptance: not-required |
+| Durable results and landing evidence | F-40; Reopen outcomes by execution and follow verified landing. | F-40: 0/2 slices; acceptance: not-required |
+| Reviewed dispatch within exact limits | F-41; Review one item or a bounded local scope before starting or scheduling. | F-41: 0/3 slices; acceptance: not-required |
+| Shared requests and human decisions | F-42; Route every intervention once and preserve confirmed answers and linked discussion. | F-42: 0/5 slices; acceptance: not-required |
+| Runs and recorded activity | F-43; Inspect workers, gates, stop choices, historical attempts and read-only replay. | F-43: 0/5 slices; acceptance: not-required |
+| Account readiness and installation controls | F-44; Explain capacity and give each existing editor one home. | F-44: 0/5 slices; acceptance: not-required |
+| Native clients with limited controls | F-45; Use the permitted Studio views and actions on Mac and iPad. | F-45: 0/3 slices; acceptance: not-required |
+| Linked summaries and system shortcuts | F-46; Open underlying records from Metrics, Overview, menu and notifications across accessible layouts. | F-46: 0/4 slices; acceptance: not-required |
+
 ## Unversioned backlog
 
 Antigravity, Kiro and Cursor have no scheduled release or construction slices.
