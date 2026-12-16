@@ -603,6 +603,15 @@ is a new issue or slice ([D-25](DECISIONS.md)).
   each designed rather than inverted.
 - **Its own mark and app icon,** and a README worthy of them.
 
+### Workspace redesign
+
+For v1.4.0 the [native workspace contract](docs/WORKSPACE.md) supersedes the main window
+layout below, including the column Board, newest-first Inbox and permanent idle run toolbar.
+Projects owns the ranked Board and its results. Decisions holds human rulings while Activity
+explains events and routing. Review the exact scope locally before starting work, retain that
+scope across every refresh and stop when exhausted. Source extensions are optional and
+backwards compatible. Keep [remote actions](#remote-actions) unchanged on both clients.
+
 ### Main window
 
 | View | Shows | Actions |
