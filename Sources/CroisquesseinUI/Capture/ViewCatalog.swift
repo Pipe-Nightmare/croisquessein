@@ -49,6 +49,7 @@ public enum ViewCatalog {
             CatalogEntry("remote-dispatch-refused") { _ in RemoteBoardPanel.dispatchCapture(.refused(.alreadyStarted)) },
             CatalogEntry("remote-dispatch-waiting") { _ in RemoteBoardPanel.dispatchCapture(.waiting(.noAccount)) },
             CatalogEntry("remote-dispatch-unknown") { _ in RemoteBoardPanel.dispatchCapture(.unknown) },
+            CatalogEntry("remote-dispatch-long") { _ in RemoteBoardPanel.longDispatchCapture() },
             CatalogEntry("pad-dispatch") { _ in PadDispatchCapture(outcome: nil) },
             CatalogEntry("pad-dispatch-pending") { _ in PadDispatchCapture(outcome: .pending) },
             CatalogEntry("pad-dispatch-started") { _ in PadDispatchCapture(outcome: DispatchFixture.started) },
