@@ -222,3 +222,6 @@ whether their argument was already considered. Rulings are paraphrased, not quot
 <a name="d-63--which-permission-mode-do-dispatched-claude-code-sessions-run-in"></a>
 <a name="d-63--which-permission-mode-do-dispatched-claude-code-sessions-run-in--resolved"></a>
 - [D-63 · Which permission mode do dispatched Claude Code sessions run in? — RESOLVED](docs/decisions/D-63.md)
+
+<a name="d-64--how-should-the-burn-rate-rule-judge-a-working-claude-code-session-which-spends-six-times-the-accounts-normal-rate-as-soon-as-it-works"></a>
+- [D-64 · How should the burn-rate rule judge a working Claude Code session, which spends six times the account's "normal" rate as soon as it works?](docs/decisions/D-64.md)
