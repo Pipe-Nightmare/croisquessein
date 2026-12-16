@@ -499,8 +499,10 @@ private final class Watch: Sendable {
             let elapsed = now.timeIntervalSince(start)
             let changed = content.map { $0 != state.content }
             if let content { state.content = content }
+            // Every check reaches the burn rule, so its start-up mark is set at the first one due.
+            let burned = state.burn?.check(at: now, start: start, tokens: tokens)
             let fired = state.noProgress?.check(at: now, content: content, tokens: tokens, lease: lease)
-                ?? state.burn?.check(at: now, start: start, tokens: tokens)
+                ?? burned
                 ?? agents.flatMap { state.children.check(at: now, agents: $0) }
                 ?? state.ceiling.check(at: now, elapsed: elapsed, leaseWaiting: state.leaseWaiting)
             let check = RunawayCheck(

@@ -619,8 +619,12 @@ rule and lease use, snapshotted, logged and parked in the store's `parked` table
 
 S-24 adds four rules to the same checks, each stopping through the same park path ([D-51](../DECISIONS.md)):
 
-- **Burn rate.** The session's tokens a minute since it started, above three times its account's normal rate (the
-  runaway settings' `burnMultiple`). Normal is the median rate of the account's last 20 completed sessions that ran a
+- **Burn rate.** The session's tokens a minute after its start-up minute, above three times its account's normal
+  rate (the runaway settings' `burnMultiple`). A Claude Code session reads about half a million cached tokens as it
+  starts, so the first check at or after a minute only marks the session's token total and judges nothing; each
+  later check, once a minute has passed since that mark, takes the tokens spent since the mark over the minutes since
+  it ([B-23](issues/B-23.md)). With one-minute checks a session spending fast from its start is stopped at two
+  minutes. Normal is the median rate of the account's last 20 completed sessions that ran a
   minute or more and spent tokens; with fewer than 5 the rule reads `learning: n of 5 completed sessions` and never
   fires.
 - **Child agents.** The agent CLIs below the session's process group, against the account's `maxChildAgents`. A
@@ -640,9 +644,10 @@ swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/runaway-spaw
 swift run croisquessein-dev run --scenario Tests/Fixtures/scenarios/ceiling.json --export <tmp>/out.json
 ```
 
-The exports show `burn rate` at the first check (3100 tokens a minute against a normal 1000), `child agents` at the
-first check (three `claude` children against a maximum of 2), and `maximum length` at the eleventh (11 minutes against
-10). The fake CLIs' `#spawn N` directive starts the children.
+The `runaway-burn` export shows the start-up minute exempt: 3100 tokens in the first minute against a normal 1000,
+and nothing after, stops nothing (B-23); a stop after the start-up is covered by `CeilingRulesTests`. The others show
+`child agents` at the first check (three `claude` children against a maximum of 2), and `maximum length` at the
+eleventh (11 minutes against 10). The fake CLIs' `#spawn N` directive starts the children.
 
 **Doubles.** `Tests/Fixtures/bin/lease-status` prints the fixture file named by its first argument, with the `#exit N`
 and `#stderr TEXT` directives, and appends its arguments to `$HOME/lease-status.log`
