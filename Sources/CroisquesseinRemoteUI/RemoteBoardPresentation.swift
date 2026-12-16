@@ -69,6 +69,60 @@ extension RemoteBoardState.Outcome {
     }
 }
 
+extension RemoteBoardState.Execution.State {
+    /// The card's own status where it has one: only the Studio's confirmation reads as landed.
+    package var boardStatus: BoardStatus? {
+        switch self {
+        case .running: .running
+        case .reported: .landingUnconfirmed
+        case .queued: .queued
+        case .held: .held
+        case .gating: .gating
+        case .landing: .landing
+        case .rejected: .rejected
+        case .parked: .parked
+        case .confirmed: .landed
+        case .stopped, .unavailable, .unknown: nil
+        }
+    }
+
+    package var symbol: String {
+        if let boardStatus { return boardStatus.symbol }
+        return switch self {
+        case .stopped: "stop.circle.fill"
+        case .unavailable: "exclamationmark.triangle.fill"
+        default: "questionmark.circle.fill"
+        }
+    }
+
+    package var role: PaletteRole {
+        if let boardStatus { return boardStatus.role }
+        return switch self {
+        case .stopped: StatusRole.failed.role
+        case .unavailable: StatusRole.attention.role
+        default: Palette.textSecondary
+        }
+    }
+
+    /// The state's word in the reader's language.
+    package func word(bundle: Bundle? = nil) -> String {
+        if let boardStatus { return boardStatus.word(bundle: bundle ?? BoardStrings.resources) }
+        return switch self {
+        case .stopped: RemoteText.followStopped.text(bundle)
+        case .unavailable: RemoteText.followUnavailable.text(bundle)
+        default: RemoteText.followUnknown.text(bundle)
+        }
+    }
+}
+
+extension RemoteBoardState.Execution {
+    /// "S-201 on Codex: Landed" in the reader's language.
+    package func accessibilityText(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: RemoteText.followEntry.text(bundle), locale: locale, item, account.displayName,
+               state.word(bundle: bundle))
+    }
+}
+
 extension [RemoteBoardState.Outcome] {
     /// Newest first; at one time, by item id. At most the reply's own limit.
     package var newestFirst: [RemoteBoardState.Outcome] {

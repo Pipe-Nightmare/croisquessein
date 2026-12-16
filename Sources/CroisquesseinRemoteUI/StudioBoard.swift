@@ -19,7 +19,7 @@ public struct StudioBoard: View {
                 TabView(selection: $pane) {
                     PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected,
                              dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
-                             showSession: { pane = .sessions }) {
+                             followed: model.followNotices, showSession: { pane = .sessions }) {
                         selected = nil
                         model.disconnect()
                     } refresh: {
@@ -165,6 +165,8 @@ struct PadQueue: View {
     /// This client's Dispatches that carry an outcome, so one whose card is not selected or has
     /// left the Board still says what happened.
     var notices: [DispatchEntry] = []
+    /// The executions the Studio follows for other Dispatches, from any client (S-127).
+    var followed: [RemoteBoardState.Execution] = []
     var showSession: () -> Void = {}
     let changeHost: () -> Void
     let refresh: () async -> Void
@@ -214,6 +216,9 @@ struct PadQueue: View {
                             Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
                             ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
                         }.surface(.surface)
+                    }
+                    if !followed.isEmpty {
+                        FollowedList(executions: followed).surface(.surface)
                     }
                     if let message = model.emptyMessage {
                         Label(message, systemImage: "rectangle.split.3x1").font(.headline)

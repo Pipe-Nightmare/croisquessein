@@ -119,7 +119,7 @@ import Testing
     @Test func onlyConfirmedLandingClearsHeldRecordsAndRemovesTheirWorktrees() async throws {
         let setup = try await Setup.make()
         defer { try? FileManager.default.removeItem(at: setup.repo.folder) }
-        let one = try await setup.hold("S-1", files: ["ISSUES.md"])
+        let one = try await setup.hold("S-1", files: ["ISSUES.md"], execution: "e1")
         let two = try await setup.hold("S-2", files: ["DECISIONS.md"])
         let combined = try #require(try await setup.batch.run(atMilestone: true).first)
         let checkout = URL(fileURLWithPath: combined.worktree)
@@ -138,6 +138,26 @@ import Testing
         #expect(try await setup.store.heldLandingItems().isEmpty)
         #expect([one.path, two.path, checkout.path].allSatisfy { !FileManager.default.fileExists(atPath: $0) })
         #expect(try await setup.store.latestOutcome(item: one.item)?.step == .closed)
+        // S-127: the combined landing confirms the held execution's own result, and no other's.
+        #expect(try await setup.store.latestOutcome(item: one.item, execution: "e1")?.step == .closed)
+        #expect(try await setup.store.latestOutcome(item: two.item)?.execution == nil)
+    }
+
+    @Test func anOutcomeTagsOnlyTheItemsOwnActionWithItsExecution() async throws {
+        let setup = try await Setup.make()
+        defer { try? FileManager.default.removeItem(at: setup.repo.folder) }
+        func row(_ id: String, waits: [String] = []) -> QueueItem {
+            QueueItem(id: id, title: id, repository: "example/alpha", itemClass: .slice, version: "v1.0.0", lane: "L",
+                      tier: .tier(1), waitsOnItems: waits, landing: "origin/master", brief: "SLICES.md", skill: "do-slice")
+        }
+        let session = SessionRecord(
+            item: "S-1", account: .codex, startedAt: setup.clock.now, endedAt: setup.clock.now, exit: .completed,
+            receipt: "Outcome: deferred to D-01", worktree: setup.repo.clone.path)
+        let actions = try await setup.outcomes.act(on: session, queue: [row("S-1"), row("S-2", waits: ["S-1"])],
+                                                   execution: "e1")
+        // The deferral parks its dependent too, but only the item's own step came from that execution.
+        #expect(actions.map(\.item) == ["S-1", "S-2"] && actions.map(\.execution) == ["e1", nil])
+        #expect(try await setup.store.latestOutcome(item: "S-2", execution: "e1") == nil)
     }
 
     @Test func theFixtureExportsCombinedCommitsConflictIsolationAndConfirmation() async throws {
@@ -226,7 +246,7 @@ private struct Setup {
         Outcomes(store: store, git: repo.git, clock: clock, settings: OutcomeSettings())
     }
 
-    func hold(_ item: String, files: [String]) async throws -> WorktreeRecord {
+    func hold(_ item: String, files: [String], execution: String? = nil) async throws -> WorktreeRecord {
         let worktree = try await batch.manager.worktree(for: item, in: repo.clone)
         let folder = URL(fileURLWithPath: worktree.path)
         for file in files {
@@ -235,7 +255,7 @@ private struct Setup {
         let session = SessionRecord(
             item: item, account: .codex, startedAt: clock.now, endedAt: clock.now, exit: .completed,
             receipt: "Outcome: held", worktree: folder.path)
-        #expect(try await outcomes.act(on: session).first?.step == .held)
+        #expect(try await outcomes.act(on: session, execution: execution).first?.step == .held)
         return worktree
     }
 

@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import Foundation
 
 /// What `ItemWorker` did with one dispatched item: where it ran, its sessions, and the step taken.
@@ -131,6 +132,9 @@ public struct ItemWorker: Sendable {
         var session = dispatched.session
         var adapter = dispatcher.adapters[dispatched.account]
         var startedAt = dispatchedAt
+        // The identity a Sessions read and a remote dispatch give this execution (S-125): every
+        // outcome it leaves carries it, through hand-offs and finishing, so a client follows it (S-127).
+        let execution = RemoteSessionsState.execution(item: item.id, provider: dispatched.account, startedAt: dispatchedAt)
         var worked = WorkedItem(
             accounts: [dispatched.account], sessions: [], resumes: [], outcomes: [], step: "", reason: "")
         while let current = adapter {
@@ -170,10 +174,11 @@ public struct ItemWorker: Sendable {
                 case .couldNotCheck: .landingUnconfirmed
                 case nil: .parked
                 }
-                let action = OutcomeAction(
+                var action = OutcomeAction(
                     item: item.id, outcome: step == .closed ? .landed : .failed, step: step,
                     reason: check?.description ?? "finisher stopped before verified delivery",
                     branch: dispatched.worktree.branch, repository: item.repository, at: clock.now)
+                action.execution = execution
                 staged = try await store.recordOutcomes([action])
             } else if dispatched.plan != nil && worked.sessions.count == 1
                         && record.exit == .completed && StagePlan.Transition(record.receipt) == .ready {
@@ -203,9 +208,11 @@ public struct ItemWorker: Sendable {
                         continue
                     }
                 } catch {
-                    staged = try await store.recordOutcomes([OutcomeAction(
+                    var refused = OutcomeAction(
                         item: item.id, outcome: nil, step: .parked, reason: "finish refused: \(error)",
-                        branch: dispatched.worktree.branch, repository: item.repository, at: clock.now)])
+                        branch: dispatched.worktree.branch, repository: item.repository, at: clock.now)
+                    refused.execution = execution
+                    staged = try await store.recordOutcomes([refused])
                 }
             } else if let limit = LimitError(provider: current.provider, at: clock.now, exit: record.exit, events: outcome.events) {
                 await dispatcher.ledger.recordLimit(limit)
@@ -274,7 +281,7 @@ public struct ItemWorker: Sendable {
                 actions = try await Outcomes(
                     store: store, git: git, clock: clock, settings: try await store.outcomeSettings(),
                     queueLocations: queueLocations
-                ).act(on: record, queue: queue, repository: item.repository)
+                ).act(on: record, queue: queue, repository: item.repository, execution: execution)
             }
             worked.outcomes += actions.map(\.description)
             // One outcome decision per step taken, the item's own first, then its dependents'.

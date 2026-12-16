@@ -174,7 +174,8 @@ public actor RemoteListener {
             } else if hello.version == StudioClient.version, let view = hello.view {
                 let snapshot = await service.snapshot()
                 let reply = switch view {
-                case .board: try JSONEncoder().encode(RemoteBoardState(snapshot: snapshot, host: identity))
+                case .board: try JSONEncoder().encode(RemoteBoardState(
+                    snapshot: snapshot, host: identity, followed: await service.followedExecutions()))
                 case .sessions: try JSONEncoder().encode(RemoteSessionsState(
                     snapshot: snapshot, host: identity, stops: await service.remoteStops(client: hello.client),
                     dispatches: await service.remoteDispatches(client: hello.client)))

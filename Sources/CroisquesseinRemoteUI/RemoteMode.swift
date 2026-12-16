@@ -22,6 +22,9 @@ package enum RemoteText: String, CaseIterable {
     case reasonProtectedTarget = "dispatch.reason.protectedTarget", reasonNoAccount = "dispatch.reason.noAccount"
     case reasonRemoteCISaturated = "dispatch.reason.remoteCISaturated"
     case reasonNotConfigured = "dispatch.reason.notConfigured", reasonInterrupted = "dispatch.reason.interrupted"
+    // S-127: a dispatched execution followed through landing.
+    case followTitle = "follow.title", followEntry = "follow.entry", followStopped = "follow.stopped"
+    case followUnavailable = "follow.unavailable", followUnknown = "follow.unknown"
     package func text(_ bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: "remote." + rawValue, value: nil, table: "Remote")
     }
@@ -288,9 +291,27 @@ package final class RemoteMode {
     package func dispatchControl(for row: RemoteBoardState.Row) -> DispatchControl {
         let outcome = dispatchShown(for: row)
         return DispatchControl(enabled: canDispatch, dispatchable: row.status == .eligible && row.target != nil,
-                               outcome: outcome, sessionListed: listed(outcome)) { [weak self] in
+                               outcome: outcome, sessionListed: listed(outcome), follow: follow(outcome)) { [weak self] in
             Task { await self?.dispatch(row) }
         }
+    }
+
+    /// Where a start this client sent stands once its session has left the Sessions read (S-127):
+    /// the Studio's state for that very execution, or unknown when the Board no longer follows it.
+    /// Nil before a start, or while its session is listed and linked.
+    private func follow(_ outcome: BoardDispatch.Outcome?) -> RemoteBoardState.Execution.State? {
+        guard case .started(_, let execution?) = outcome, !listed(outcome) else { return nil }
+        return board?.executions.first { $0.execution == execution }?.state ?? .unknown
+    }
+
+    /// Every execution the Studio follows for a remote client, newest dispatch first (S-127), but
+    /// those this client's own Dispatch entries already follow: the same list on every client.
+    package var followNotices: [RemoteBoardState.Execution] {
+        let own = Set(dispatchEntries.compactMap { entry -> String? in
+            guard case .started(_, let execution?) = entry.control.outcome else { return nil }
+            return execution
+        })
+        return (board?.executions.prefix(RemoteBoardState.followLimit) ?? []).filter { !own.contains($0.execution) }
     }
 
     /// Every eligible card in the Board's order, each with its Dispatch, then this client's
@@ -305,7 +326,7 @@ package final class RemoteMode {
             .map { record in
                 DispatchEntry(id: record.item, title: record.title, control: DispatchControl(
                     enabled: canDispatch, dispatchable: false, outcome: record.outcome,
-                    sessionListed: self.listed(record.outcome)) {})
+                    sessionListed: self.listed(record.outcome), follow: self.follow(record.outcome)) {})
             }
         return shown + gone
     }

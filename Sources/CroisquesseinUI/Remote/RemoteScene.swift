@@ -36,7 +36,7 @@ public struct RemoteScene: View {
                 RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
                                  stale: model.status == .stale, accountControl: model.control(for:),
                                  sessionStop: model.stopControl(for:), stopNotices: model.stopNotices,
-                                 dispatches: model.dispatchEntries) {
+                                 dispatches: model.dispatchEntries, followed: model.followNotices) {
                     model.disconnect()
                 }
             } else {
@@ -286,13 +286,16 @@ struct RemoteBoardPanel: View {
     /// The Board's Dispatch column (S-126): eligible cards and this client's Dispatches. Nil draws
     /// none, as for a capture of a reader that cannot act. Local Board actions never appear here.
     let dispatches: [DispatchEntry]?
+    /// The executions the Studio follows for other Dispatches, from any client (S-127).
+    let followed: [RemoteBoardState.Execution]
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
          stale: Bool, pane: StudioPane = .board,
          accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil,
          sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
-         dispatches: [DispatchEntry]? = nil, changeHost: @escaping () -> Void) {
+         dispatches: [DispatchEntry]? = nil, followed: [RemoteBoardState.Execution] = [],
+         changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -303,6 +306,7 @@ struct RemoteBoardPanel: View {
         self.sessionStop = sessionStop
         self.stopNotices = stopNotices
         self.dispatches = dispatches
+        self.followed = followed
         self.changeHost = changeHost
     }
 
@@ -348,10 +352,12 @@ struct RemoteBoardPanel: View {
                     } else {
                         BoardView(remote: board)
                     }
-                    if dispatches != nil || !board.outcomes.isEmpty {
+                    if dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
                         VStack(alignment: .leading, spacing: 24) {
                             if let dispatches {
-                                DispatchList(entries: dispatches) { pane = .sessions }
+                                DispatchList(entries: dispatches, followed: followed) { pane = .sessions }
+                            } else {
+                                FollowedList(executions: followed)
                             }
                             if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
                         }
@@ -373,6 +379,14 @@ struct RemoteBoardPanel: View {
         let fixture = DispatchFixture(outcome: outcome)
         return Self(board: fixture.board, sessions: fixture.sessions, updated: fixture.now, stale: stale,
                     dispatches: fixture.entries(enabled: !stale), changeHost: {})
+    }
+
+    /// The Mac that dispatched S-201, once its session has gone (S-127): its own entry says where
+    /// that execution stands, and S-203, which another client dispatched, is followed beside it.
+    static func followCapture(_ state: RemoteBoardState.Execution.State) -> Self {
+        let fixture = DispatchFixture(outcome: DispatchFixture.started, follow: state)
+        return Self(board: fixture.board, sessions: fixture.sessions, updated: fixture.now, stale: false,
+                    dispatches: fixture.entries(enabled: true), followed: fixture.others, changeHost: {})
     }
 
     private var staleText: String {
@@ -442,16 +456,20 @@ private struct PaneSwitch: View {
     }
 }
 
-/// The fixture both shells' Dispatch captures draw (S-126).
+/// The fixture both shells' Dispatch captures draw (S-126). With `follow`, S-201's session has
+/// gone and the Studio follows its execution in that state, beside S-203's from another client (S-127).
 struct DispatchFixture {
     let outcome: BoardDispatch.Outcome?
+    var follow: RemoteBoardState.Execution.State? = nil
     let now = Date(timeIntervalSince1970: 1_797_177_600)
     let host = StudioIdentity(version: StudioClient.version, name: "Studio")
 
     var rows: [RemoteBoardState.Row] {
-        [.init(id: "S-201", title: "Dispatch from either native Board", lane: "REMOTE-BOARD", rank: 2, tier: 1,
-               placement: nil, dependencies: [], decisions: [], confirmed: nil, journey: nil,
-               target: String(repeating: "a", count: RemoteDispatchTarget.length)),
+        let landed = follow == .confirmed
+        return [.init(id: "S-201", title: "Dispatch from either native Board", lane: "REMOTE-BOARD", rank: 2, tier: 1,
+               placement: nil, dependencies: [], decisions: [], confirmed: landed ? true : nil,
+               journey: follow == .landing ? "landing" : nil,
+               target: follow == nil ? String(repeating: "a", count: RemoteDispatchTarget.length) : nil),
          .init(id: "S-202", title: "Follow a finished execution", lane: "REMOTE-BOARD", rank: 2, tier: 2,
                placement: nil, dependencies: ["S-201"], decisions: [], confirmed: nil, journey: nil),
          .init(id: "S-203", title: "Prove dispatch on a device", lane: "REMOTE-BOARD", rank: 2, tier: 2,
@@ -459,31 +477,70 @@ struct DispatchFixture {
                target: String(repeating: "b", count: RemoteDispatchTarget.length))]
     }
 
+    /// The executions the Studio follows: S-201's from this client, then S-203's from another.
+    var executions: [RemoteBoardState.Execution] {
+        guard let follow, case .started(let account?, let execution?) = outcome else { return [] }
+        return [.init(execution: execution, item: "S-201", account: account, state: follow, at: now),
+                .init(execution: "9c0e7d215a4b3f68", item: "S-203", account: .claudeCode,
+                      state: follow == .confirmed ? .queued : .running, at: now - 60)]
+    }
+
+    /// What the client that dispatched S-201 follows beside its own entry: every other execution.
+    var others: [RemoteBoardState.Execution] { Array(executions.dropFirst()) }
+
     var board: RemoteBoardState {
-        RemoteBoardState(host: host, rows: rows, now: now, configured: true, readAt: now, failedAt: nil)
+        RemoteBoardState(host: host, rows: rows, executions: executions, now: now, configured: true, readAt: now,
+                         failedAt: nil)
     }
 
     var sessions: RemoteSessionsState {
-        guard case .started(let account?, let execution?) = outcome else { return .init(host: host, rows: [], now: now) }
+        guard follow == nil, case .started(let account?, let execution?) = outcome else {
+            return .init(host: host, rows: [], now: now)
+        }
         return .init(host: host, rows: [.init(execution: execution, item: "S-201", provider: account, status: .running,
                                               elapsed: 42, tokens: 1_200, diffstat: nil, lease: .none)], now: now)
     }
 
     func control(_ row: RemoteBoardState.Row, enabled: Bool) -> DispatchControl {
         let mine = row.id == "S-201" ? outcome : nil
-        let listed = if case .started(_, _?) = mine { true } else { false }
+        let started = if case .started(_, _?) = mine { true } else { false }
         return DispatchControl(enabled: enabled, dispatchable: row.target != nil, outcome: mine,
-                               sessionListed: listed) {}
+                               sessionListed: started && follow == nil, follow: started ? follow : nil) {}
     }
 
     func entries(enabled: Bool) -> [DispatchEntry] {
-        rows.filter { $0.target != nil }.map { DispatchEntry(id: $0.id, title: $0.title, control: control($0, enabled: enabled)) }
+        rows.filter { $0.target != nil || ($0.id == "S-201" && outcome != nil) }
+            .map { DispatchEntry(id: $0.id, title: $0.title, control: control($0, enabled: enabled)) }
     }
 }
 
 extension DispatchFixture {
     /// A start on Codex whose session the fixture's Sessions read lists.
     static let started = BoardDispatch.Outcome.started(account: .codex, execution: "3f9a01c2b7d4e816")
+}
+
+/// The iPad as the client that did not dispatch S-201 (S-127): its queue's cards and the executions
+/// the Studio follows for every client, S-201's first, in the state given.
+struct PadFollowCapture: View {
+    let state: RemoteBoardState.Execution.State
+
+    var body: some View {
+        let fixture = DispatchFixture(outcome: DispatchFixture.started, follow: state)
+        VStack(alignment: .leading, spacing: 18) {
+            Label(fixture.host.name, systemImage: "desktopcomputer").font(.headline)
+            Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(fixture.rows, id: \.id) { card in
+                    ItemCard(card: card, emphasis: .none).frame(width: 246)
+                }
+            }
+            FollowedList(executions: fixture.executions).surface(.surface)
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        .frame(width: 834).frame(maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
 }
 
 /// The iPad shell's Dispatch in one state (S-126): the queue's cards with S-201 selected, and

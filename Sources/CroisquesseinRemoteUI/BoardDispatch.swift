@@ -97,14 +97,18 @@ package struct DispatchControl {
     package let outcome: BoardDispatch.Outcome?
     /// The started session is in the latest Sessions read, so the shell can link to it.
     package let sessionListed: Bool
+    /// Once the started session has gone, where the Studio says that execution stands (S-127).
+    package let follow: RemoteBoardState.Execution.State?
     package let act: @MainActor () -> Void
 
     package init(enabled: Bool, dispatchable: Bool = true, outcome: BoardDispatch.Outcome?,
-                 sessionListed: Bool = false, act: @escaping @MainActor () -> Void) {
+                 sessionListed: Bool = false, follow: RemoteBoardState.Execution.State? = nil,
+                 act: @escaping @MainActor () -> Void) {
         self.enabled = enabled
         self.dispatchable = dispatchable
         self.outcome = outcome
         self.sessionListed = sessionListed
+        self.follow = follow
         self.act = act
     }
 
@@ -206,6 +210,10 @@ package struct DispatchItem: View {
             if let text = entry.control.noteText() {
                 DispatchNote(outcome: entry.control.outcome, text: text)
             }
+            if let follow = entry.control.follow {
+                FollowLine(state: follow)
+                    .accessibilityIdentifier("dispatch.\(entry.id).follow")
+            }
             if entry.control.sessionListed {
                 Button(action: showSession) {
                     Label(RemoteText.showSession.text(), systemImage: SessionsLink.symbol)
@@ -260,13 +268,17 @@ struct DispatchNote: View {
     }
 }
 
-/// The Mac panel's Dispatch column: every eligible card and every Dispatch this client sent.
+/// The Mac panel's Dispatch column: every eligible card and every Dispatch this client sent, then
+/// the executions the Studio follows for other Dispatches (S-127).
 package struct DispatchList: View {
     let entries: [DispatchEntry]
+    let followed: [RemoteBoardState.Execution]
     let showSession: () -> Void
 
-    package init(entries: [DispatchEntry], showSession: @escaping () -> Void) {
+    package init(entries: [DispatchEntry], followed: [RemoteBoardState.Execution] = [],
+                 showSession: @escaping () -> Void) {
         self.entries = entries
+        self.followed = followed
         self.showSession = showSession
     }
 
@@ -285,8 +297,67 @@ package struct DispatchList: View {
             ForEach(entries) { entry in
                 DispatchItem(entry: entry, showSession: showSession)
             }
+            FollowedList(executions: followed)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dispatch.list")
+    }
+}
+
+/// A followed execution's state (S-127): its symbol in its role, then its word.
+package struct FollowLine: View {
+    let state: RemoteBoardState.Execution.State
+
+    package init(state: RemoteBoardState.Execution.State) {
+        self.state = state
+    }
+
+    package var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: state.symbol)
+                .font(.system(size: TypeScale.body + 1, weight: .semibold))
+                .foregroundStyle(state.role)
+            Text(state.word())
+                .typeStyle(.body)
+                .fontWeight(state == .confirmed ? .bold : .regular)
+                .foregroundStyle(Palette.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The executions the Studio follows for every enrolled client (S-127), newest dispatch first:
+/// each item, the account it ran on and where its landing stands. Nothing shows while there are none.
+package struct FollowedList: View {
+    let executions: [RemoteBoardState.Execution]
+
+    package init(executions: [RemoteBoardState.Execution]) {
+        self.executions = executions
+    }
+
+    package var body: some View {
+        if !executions.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(RemoteText.followTitle.text())
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(executions, id: \.execution) { execution in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: execution.item + " · " + execution.account.displayName)
+                            .typeStyle(.body)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                        FollowLine(state: execution.state)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surface(.raised, padding: 12)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(execution.accessibilityText())
+                    .accessibilityIdentifier("follow." + execution.execution)
+                }
+            }
+        }
     }
 }

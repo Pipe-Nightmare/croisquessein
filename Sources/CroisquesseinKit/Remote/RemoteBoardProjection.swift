@@ -5,7 +5,8 @@ import Foundation
 extension RemoteBoardState {
     /// Only the card labels and status inputs are public. In particular, a failed
     /// command contributes its time, never its stderr or invocation.
-    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity) {
+    /// `followed` is the Studio's evidence for each remote dispatch it follows (S-127).
+    package init(snapshot: CroisquesseinSnapshot, host: StudioIdentity, followed: [FollowedExecution] = []) {
         let queue = snapshot.queue
         func label(_ text: String) -> String {
             text.contains("/") || text.contains("\\") || text.contains(where: \.isNewline) ? "…" : text
@@ -40,9 +41,19 @@ extension RemoteBoardState {
                   let status = Outcome.Status(landing: queue.landing(item), journey: journeys[item]) else { return nil }
             return Outcome(id: identifiers[item] ?? label(item), status: status, at: at)
         }.sorted { ($0.at, $1.id) > ($1.at, $0.id) }
+        // Followed executions (S-127): a session still listed under the execution's own identity,
+        // else the latest outcome that execution left, else nothing to say.
+        let active = snapshot.sessions.sessions.filter { $0.status != .finished }
+        let live = Dictionary(zip(RemoteSessionsState.executions(active), active.map(\.status))) { first, _ in first }
+        let executions = followed.map { evidence in
+            Execution(execution: evidence.execution, item: identifiers[evidence.item] ?? label(evidence.item),
+                      account: evidence.account, state: Execution.State(
+                          session: live[evidence.execution], leaseHeld: evidence.leaseHeld, latest: evidence.latest),
+                      at: evidence.latest?.at ?? evidence.dispatchedAt)
+        }
         let read = queue.queueRead
-        self.init(host: host, rows: rows, outcomes: recent, now: snapshot.now, configured: read.isSet,
-                  readAt: read.readAt, failedAt: read.failure?.at)
+        self.init(host: host, rows: rows, outcomes: recent, executions: executions, now: snapshot.now,
+                  configured: read.isSet, readAt: read.readAt, failedAt: read.failure?.at)
     }
 
     /// The Mac reuses BoardViewModel's precedence and dependency rules. A
@@ -112,6 +123,48 @@ extension RemoteBoardState.Outcome.Status {
         case nil:
             guard landing != nil else { return nil }
             self = .reported
+        }
+    }
+}
+
+extension RemoteBoardState.Execution.State {
+    /// The execution's own latest outcome first: only the Studio's check is `confirmed`, and a
+    /// merge pending that check, a rejection, a stop or an unreadable queue never reads as it.
+    /// Before any outcome, its listed session, or else its own lease still held, says it runs;
+    /// with none of them, it is unknown.
+    init(session: LiveSession.Status?, leaseHeld: Bool = false, latest: OutcomeAction?) {
+        guard let latest else {
+            switch session {
+            case .running?: self = .running
+            case .stopped?, .parked?: self = .stopped
+            case .finished?, nil: self = leaseHeld ? .running : .unknown
+            }
+            return
+        }
+        switch latest.step {
+        case .closed: self = .confirmed
+        case .landingUnconfirmed: self = .reported
+        case .awaitingMerge: self = latest.pullRequest?.status?.state == .merged ? .landing : .queued
+        case .followingQueue:
+            if latest.reason == LandingWatch.notFollowedReason {
+                self = .queued
+            } else if LandingWatch.sourceUnavailable(latest) {
+                self = .unavailable
+            } else {
+                switch latest.journey?.state {
+                case .submitted?, .queued?, .batched?: self = .queued
+                case .held?: self = .held
+                case .gating?: self = .gating
+                case .landing?, .landed?: self = .landing
+                case .rejected?, .conflict?: self = .rejected
+                case .needsIntervention?, .withdrawn?: self = .parked
+                case .unknown?, nil: self = .unavailable
+                }
+            }
+        case .repair: self = .rejected
+        case .held, .heldForAcceptance, .waitingOnBlocker: self = .held
+        case .failedLanding, .landingRefused, .marked, .requeued: self = .parked
+        case .parked: self = latest.outcome == nil && latest.exit != nil ? .stopped : .parked
         }
     }
 }

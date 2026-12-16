@@ -376,6 +376,153 @@ import Testing
 
     /// EngineBench's service with fake CLIs held running, a queue file the test rewrites, and an
     /// enabled listener on a loopback port.
+    // MARK: S-127: follow the same execution through landing
+
+    @Test(.timeLimit(.minutes(2)))
+    func bothReadersFollowTheDispatchedExecutionToItsOwnConfirmedLandingAndNothingElseLendsItOne() async throws {
+        var studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), iPad = try await studio.enroll()
+        let started = try await studio.dispatch(try await studio.target("S-902", mac), mac)
+        let execution = try #require(started.execution)
+        let account = try #require(started.account)
+        _ = try await studio.session(execution, reader: iPad)
+        // Running: both enrolled readers follow the same execution, under the dispatch's identity.
+        let running = try await studio.client.board(mac).executions
+        #expect(running.map(\.execution) == [execution] && running.map(\.item) == ["S-902"])
+        #expect(running.map(\.state) == [.running] && running.map(\.account) == [account])
+        #expect(try await studio.client.board(iPad).executions == running)
+        // The worker finishes and its session leaves the Sessions read: the outcome it left is that
+        // execution's own (the fixture reports built), and both readers say the same.
+        try studio.bench.releaseWorker()
+        let held = try await studio.followed(execution, reader: iPad) { $0 != .running }
+        let listed = try await studio.client.sessions(iPad).rows
+        #expect(held == .held && listed.isEmpty)
+        let macFollows = try await studio.client.board(mac).executions
+        #expect(try await studio.client.board(iPad).executions == macFollows)
+        let store = studio.bench.store
+        #expect(try await store.latestOutcome(item: "S-902", execution: execution)?.step == .heldForAcceptance)
+        // A later attempt, a same-label item in another repository, and an untagged step all land:
+        // none of them lends this execution a confirmed result.
+        let now = studio.bench.clock.now
+        var later = OutcomeAction(item: "S-902", outcome: .landed, step: .closed, reason: "a later attempt",
+                                  repository: EngineBench.repository, at: now)
+        later.execution = "0123456789abcdef"
+        var elsewhere = OutcomeAction(item: "S-902", outcome: .landed, step: .closed, reason: "the same label elsewhere",
+                                      repository: "example/beta", at: now)
+        elsewhere.execution = execution
+        let untagged = OutcomeAction(item: "S-902", outcome: .landed, step: .closed, reason: "an untagged step",
+                                     repository: EngineBench.repository, at: now)
+        try await store.recordOutcomes([later, elsewhere, untagged])
+        for reader in [mac, iPad] {
+            #expect(try await studio.client.board(reader).executions.map(\.state) == [.held])
+        }
+        // The Studio confirms this execution's own landing: both readers show it confirmed.
+        var confirmed = OutcomeAction(item: "S-902", outcome: .landed, step: .closed, reason: "found on master",
+                                      repository: EngineBench.repository, at: now + 5)
+        confirmed.execution = execution
+        try await store.recordOutcomes([confirmed])
+        for reader in [mac, iPad] {
+            let followed = try await studio.client.board(reader).executions
+            #expect(followed.map(\.state) == [.confirmed] && followed.map(\.at) == [now + 5])
+        }
+        // Reconnecting after completion keeps it: a new listener, and the store read afresh as a
+        // restarted host reads it.
+        try await studio.restartListener()
+        #expect(try await studio.client.board(iPad).executions.map(\.state) == [.confirmed])
+        let reopened = try Store(folder: studio.bench.repo.folder.appendingPathComponent("store"))
+        #expect(try await reopened.followedExecutions().map(\.latest?.reason) == ["found on master"])
+        await reopened.close()
+        // The reply carries labels and states only: no reason, path or credential.
+        let reply = String(decoding: try JSONEncoder().encode(try await studio.client.board(mac)), as: UTF8.self)
+        for text in ["found on master", "a later attempt", studio.bench.repo.folder.path, mac.secret.base64EncodedString()] {
+            #expect(!reply.contains(text))
+        }
+        await studio.stop()
+    }
+
+    @Test func theFollowedListKeepsTheNewestStartsFromEveryClientAndLeavesOutWhatItCannotFollow() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("s127-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try Store(folder: folder)
+        let mac = UUID(), iPad = UUID()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func dispatch(_ index: Int, client: UUID, result: RemoteActionReceipt.Result = .applied,
+                      outcome: RemoteDispatchOutcome?) async throws {
+            let request = RemoteActionRequest(action: .dispatch(target: String(repeating: "c", count: 32)))
+            _ = try await store.claimRemoteAction(client: client, request: request, at: start + Double(index))
+            try await store.bindRemoteDispatch(client: client, request: request.id, item: "S-\(index)",
+                                               repository: EngineBench.repository)
+            try await store.settleRemoteAction(client: client, request: request.id, result: result, dispatch: outcome)
+        }
+        for index in 0..<10 {
+            try await dispatch(index, client: index.isMultiple(of: 2) ? mac : iPad,
+                               outcome: .init(account: .codex, execution: "e\(index)"))
+        }
+        // A start known only from its lease, a refusal and a stop name no execution to follow.
+        try await dispatch(10, client: mac, outcome: .init(account: .codex, execution: nil))
+        try await dispatch(11, client: mac, result: .refused, outcome: .init(reason: .noAccount))
+        _ = try await store.claimRemoteAction(client: mac, request: .init(action: .stop(execution: "e9")),
+                                              at: start + 12)
+        let followed = try await store.followedExecutions()
+        #expect(followed.map(\.execution) == (2..<10).reversed().map { "e\($0)" })
+        #expect(followed.allSatisfy { $0.latest == nil && !$0.leaseHeld && $0.repository == EngineBench.repository })
+        // Evicted from the list, an execution is simply not followed: a reader shows it unknown.
+        let board = RemoteBoardState(snapshot: CroisquesseinSnapshot(), host: .init(version: 1, name: "S"),
+                                     followed: followed)
+        #expect(board.executions.count == RemoteBoardState.followLimit && !board.executions.contains { $0.execution == "e1" })
+        #expect(board.executions.allSatisfy { $0.state == .unknown })
+        await store.close()
+    }
+
+    @Test func onlyTheStudiosOwnCheckOfTheExecutionReadsAsConfirmed() throws {
+        typealias State = RemoteBoardState.Execution.State
+        let at = Date(timeIntervalSince1970: 0)
+        func action(_ step: OutcomeAction.Step, outcome: Outcome? = .landed, exit: String? = nil, reason: String = "",
+                    journey: QueueJourney.State? = nil, merged: Bool? = nil) -> OutcomeAction {
+            var action = OutcomeAction(item: "S-1", outcome: outcome, exit: exit, step: step, reason: reason,
+                                       journey: journey.map { QueueJourney(state: $0) }, at: at)
+            if let merged {
+                var follow = PullRequestFollow(number: 12, worktree: "", nextPollAt: at)
+                follow.status = PullRequestStatus(state: merged ? .merged : .open, autoMerge: true, mergeState: .clean)
+                action.pullRequest = follow
+            }
+            return action
+        }
+        let cases: [(OutcomeAction, State)] = [
+            (action(.closed), .confirmed),
+            (action(.landingUnconfirmed), .reported),
+            (action(.awaitingMerge, merged: false), .queued),
+            (action(.awaitingMerge, merged: true), .landing),
+            (action(.followingQueue, reason: LandingWatch.notFollowedReason), .queued),
+            (action(.followingQueue, reason: QueueStatusIssue.expired.description, journey: .gating), .unavailable),
+            (action(.followingQueue, reason: "Lockkeeper status does not list x"), .unavailable),
+            (action(.followingQueue, reason: "Lockkeeper reports gating", journey: .gating), .gating),
+            (action(.followingQueue, reason: "Lockkeeper reports landed", journey: .landed), .landing),
+            (action(.followingQueue, reason: "Lockkeeper reports held", journey: .held), .held),
+            (action(.followingQueue, reason: "Lockkeeper reports queued", journey: .batched), .queued),
+            (action(.followingQueue, reason: "Lockkeeper reports conflict", journey: .conflict), .rejected),
+            (action(.followingQueue, reason: "Lockkeeper reports withdrawn", journey: .withdrawn), .parked),
+            (action(.repair), .rejected),
+            (action(.heldForAcceptance, outcome: .built), .held),
+            (action(.waitingOnBlocker, outcome: .blocked), .held),
+            (action(.failedLanding), .parked),
+            (action(.landingRefused), .parked),
+            (action(.marked, outcome: .failed), .parked),
+            (action(.parked, outcome: .deferred), .parked),
+            (action(.parked, outcome: nil, exit: "stopped"), .stopped),
+        ]
+        for (action, expected) in cases {
+            // The outcome wins over a session still listed or a lease still held.
+            #expect(State(session: .running, leaseHeld: true, latest: action) == expected, "\(action)")
+        }
+        #expect(cases.filter { $0.1 == .confirmed }.map(\.0.step) == [.closed])
+        #expect(State(session: .running, latest: nil) == .running)
+        #expect(State(session: .stopped, latest: nil) == .stopped && State(session: .parked, latest: nil) == .stopped)
+        #expect(State(session: nil, leaseHeld: true, latest: nil) == .running)
+        #expect(State(session: nil, latest: nil) == .unknown)
+    }
+
     private struct Studio {
         let bench: EngineBench
         let queue: URL
@@ -454,6 +601,21 @@ import Testing
             let receipt = try await client.perform(RemoteActionRequest(action: .dispatch(target: target)), enrollment)
             #expect(receipt.result == (receipt.dispatch?.reason == nil ? .applied : .refused))
             return try #require(receipt.dispatch)
+        }
+
+        /// The state `reader`'s Board follows `execution` in, once `until` holds for it (S-127).
+        func followed(
+            _ execution: String, reader: Enrollment, until: (RemoteBoardState.Execution.State) -> Bool
+        ) async throws -> RemoteBoardState.Execution.State {
+            for _ in 0..<250 {
+                if let state = try await client.board(reader).executions.first(where: { $0.execution == execution })?.state,
+                   until(state) {
+                    return state
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            Issue.record("The Board never moved execution \(execution) on")
+            throw RemoteFailure.unavailable
         }
 
         /// The row `reader`'s Sessions read shows for `execution`, once the session has begun.

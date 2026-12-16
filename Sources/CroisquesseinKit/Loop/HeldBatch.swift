@@ -177,10 +177,14 @@ public struct HeldBatch: Sendable {
                record.path == member.worktree, record.branch == member.branch {
                 _ = try await manager.removeIfLanded(member.item, in: repository, landed: true)
             }
-            if try await store.latestOutcome(item: member.item)?.step != .closed {
-                try await store.recordOutcomes([OutcomeAction(
+            let latest = try await store.latestOutcome(item: member.item)
+            if latest?.step != .closed {
+                var closed = OutcomeAction(
                     item: member.item, outcome: .landed, step: .closed,
-                    reason: "confirmed through held landing item \(item.id)", branch: member.branch, at: manager.clock.now)])
+                    reason: "confirmed through held landing item \(item.id)", branch: member.branch, at: manager.clock.now)
+                // The held execution's own landing (S-127).
+                closed.execution = latest?.execution
+                try await store.recordOutcomes([closed])
             }
             try await store.clearHeldBatchMember(member)
         }

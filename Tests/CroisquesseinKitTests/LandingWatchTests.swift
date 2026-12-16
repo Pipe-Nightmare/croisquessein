@@ -1,3 +1,4 @@
+import CroisquesseinRemote
 import CroisquesseinTestSupport
 import Foundation
 import Testing
@@ -166,6 +167,84 @@ import Testing
                 try await Task.sleep(for: .milliseconds(20))
             }
         }
+    }
+
+    // MARK: - S-127: a remote dispatch's execution followed through its own landing
+
+    /// Records a remote start of `execution` of `item`, as S-125 settles one.
+    private static func dispatched(_ item: String, repository: String, execution: String, bench: WatchBench) async throws {
+        let client = UUID()
+        let request = RemoteActionRequest(action: .dispatch(target: String(repeating: "c", count: RemoteDispatchTarget.length)))
+        _ = try await bench.store.claimRemoteAction(client: client, request: request, at: bench.clock.now)
+        try await bench.store.bindRemoteDispatch(client: client, request: request.id, item: item, repository: repository)
+        try await bench.store.settleRemoteAction(client: client, request: request.id, result: .applied,
+                                                 dispatch: .init(account: .codex, execution: execution))
+    }
+
+    /// What every enrolled reader's Board says of each followed execution, by item.
+    private static func followed(_ bench: WatchBench) async throws -> [String: RemoteBoardState.Execution.State] {
+        let board = RemoteBoardState(snapshot: try await bench.client.snapshot(), host: .init(version: 1, name: "S"),
+                                     followed: await bench.service.followedExecutions())
+        return Dictionary(uniqueKeysWithValues: board.executions.map { ($0.item, $0.state) })
+    }
+
+    @Test func aFollowedExecutionStaysShortOfConfirmedUntilTheStudiosOwnCheckFindsItOnMaster() async throws {
+        let bench = try await WatchBench.make(start: false)
+        let pr = try await bench.makeWorktree(item: "S-901", commitFile: "pr.txt")
+        let mq = try await bench.makeWorktree(item: "S-902", commitFile: "mq.txt")
+        let unlisted = try await bench.makeWorktree(item: "S-903", commitFile: "un.txt")
+        // The forge first says merged with a commit not on origin/master, then names the real one.
+        let mergeCommit = try await bench.publishSquash(for: "S-901")
+        let merged = try Self.forgeFixture("merged")
+        try bench.writePRResponses(number: 12, worktree: pr.url, responses: [
+            merged.replacingOccurrences(of: "__MERGE_COMMIT__", with: String(repeating: "d", count: 40)),
+            merged.replacingOccurrences(of: "__MERGE_COMMIT__", with: mergeCommit),
+        ])
+        // Lockkeeper lists S-902 gating and does not list S-903 at all.
+        try bench.writeLockkeeper(scenario: "gating", branch: mq.record.branch)
+        var follow = OutcomeAction(
+            item: "S-901", outcome: .pullRequest, step: .awaitingMerge, reason: "waiting for pull request #12",
+            branch: pr.record.branch, repository: WatchBench.prRepo,
+            pullRequest: PullRequestFollow(number: 12, worktree: pr.record.path, nextPollAt: bench.clock.now),
+            at: bench.clock.now)
+        follow.execution = "e901"
+        var queued = [mq, unlisted].map { worktree in
+            OutcomeAction(item: worktree.record.item, outcome: .queued, step: .followingQueue,
+                          reason: "waiting for Lockkeeper status", branch: worktree.record.branch,
+                          repository: WatchBench.queueRepo, at: bench.clock.now)
+        }
+        queued[0].execution = "e902"
+        queued[1].execution = "e903"
+        _ = try await bench.store.recordOutcomes([follow] + queued)
+        for (item, repository) in [("S-901", WatchBench.prRepo), ("S-902", WatchBench.queueRepo), ("S-903", WatchBench.queueRepo)] {
+            try await Self.dispatched(item, repository: repository, execution: "e" + item.dropFirst(2), bench: bench)
+        }
+        await bench.service.start()
+        await bench.service.landingWatch()?.settled()
+
+        // Merged on the forge but not yet found on master, gating, and an unreadable source: none confirmed.
+        #expect(try await Self.followed(bench) == ["S-901": .landing, "S-902": .gating, "S-903": .unavailable])
+
+        // The queue rejects S-902: a repair item holds it, and it reads rejected.
+        try bench.writeLockkeeper(scenario: "rejected", branch: mq.record.branch)
+        await bench.clock.waitForSleepers(2)
+        bench.clock.advance(by: LandingWatch.queuePollInterval)
+        try await bench.waitUntil { try await bench.store.latestOutcome(item: "S-902")?.step == .repair }
+        await bench.service.landingWatch()?.settled()
+        #expect(try await Self.followed(bench)["S-902"] == .rejected)
+
+        // The forge's next answer names a commit the Studio finds on master: confirmed, and the
+        // confirmation is that execution's own.
+        await bench.clock.waitForSleepers(2)
+        bench.clock.advance(by: PullRequestFollower.pollInterval - LandingWatch.queuePollInterval)
+        try await bench.waitUntil { try await bench.store.latestOutcome(item: "S-901")?.step == .closed }
+        await bench.service.landingWatch()?.settled()
+        #expect(try await Self.followed(bench)["S-901"] == .confirmed)
+        #expect(try await bench.store.latestOutcome(item: "S-901", execution: "e901")?.step == .closed)
+        #expect(try await bench.store.latestOutcome(item: "S-902", execution: "e902")?.repair != nil)
+
+        await bench.service.stop()
+        await bench.store.close()
     }
 
     @Test func aQueueObservationNeverStartsADirectGate() async throws {
