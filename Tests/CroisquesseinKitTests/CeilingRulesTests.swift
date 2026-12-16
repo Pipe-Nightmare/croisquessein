@@ -96,16 +96,28 @@ private struct Driven {
 /// Reads `supervision`'s progress and, once the session's first message is in, moves the clock to
 /// each check in turn while the check falls within `seconds` of the start, as the scenario runner
 /// does. Returns when the session ends or the next check falls beyond `seconds`.
-private func drive(_ supervision: RunawaySupervision, clock: ManualClock, for seconds: TimeInterval) async -> Driven {
+///
+/// With `releasing`, the fake CLI's `#worker-gate` in that worktree is released after the first
+/// check, and the clock waits for the session's next message, so its tokens arrive after the
+/// start-up minute.
+private func drive(
+    _ supervision: RunawaySupervision, clock: ManualClock, for seconds: TimeInterval, releasing worktree: URL? = nil
+) async -> Driven {
     let end = clock.now.addingTimeInterval(seconds)
     var driven = Driven()
     var sawMessage = false
     var pending: Date?
+    var release = worktree?.appendingPathComponent(".fixture-worker-release")
     for await progress in supervision.progress {
         switch progress {
         case .message: sawMessage = true
         case .waiting(let until): pending = until
-        case .check: break
+        case .check:
+            if let file = release {
+                FileManager.default.createFile(atPath: file.path, contents: nil)
+                release = nil
+                sawMessage = false
+            }
         case .fired(let stop): driven.fired = stop
         case .ended: driven.ended = true
         }
@@ -162,37 +174,101 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
                 "killed, sub-minute and token-less sessions do not count")
     }
 
-    @Test func aRateAboveThreeTimesNormalFiresAndOneBelowDoesNot() {
+    @Test func aRateAboveThreeTimesNormalAfterTheStartUpMinuteFiresAndOneBelowDoesNot() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        let rule = BurnRateRule(baseline: .normal(tokensPerMinute: 1000, sessions: 5))
-        let stop = rule.check(at: start + 60, start: start, tokens: 3100)
+        func rule() -> BurnRateRule { BurnRateRule(baseline: .normal(tokensPerMinute: 1000, sessions: 5)) }
+        var above = rule()
+        #expect(above.check(at: start + 30, start: start, tokens: 1_000_000) == nil, "nothing is judged in the start-up")
+        #expect(above.check(at: start + 60, start: start, tokens: 1_000_000) == nil, "the start-up's end sets the mark")
+        #expect(above.mark == BurnRateRule.Mark(at: start + 60, tokens: 1_000_000))
+        #expect(above.check(at: start + 90, start: start, tokens: 1_100_000) == nil, "not before a minute since the mark")
+        let stop = above.check(at: start + 120, start: start, tokens: 1_003_100)
         #expect(stop?.rule == "burn rate")
-        #expect(stop?.detail == "3100 tokens a minute, 3.1 times the account's normal 1000, more than the 3 times allowed")
-        #expect(rule.check(at: start + 60, start: start, tokens: 2900) == nil)
-        #expect(rule.check(at: start + 30, start: start, tokens: 1_000_000) == nil, "not before a minute has run")
-        #expect(rule.status == "normal 1000 tokens a minute over 5 sessions; stops above 3000")
+        #expect(stop?.detail == "3100 tokens a minute after the start-up minute, 3.1 times the account's normal 1000, "
+            + "more than the 3 times allowed")
+        var below = rule()
+        _ = below.check(at: start + 60, start: start, tokens: 1_000_000)
+        #expect(below.check(at: start + 120, start: start, tokens: 1_002_900) == nil)
+        #expect(below.status == "normal 1000 tokens a minute over 5 sessions; stops above 3000")
     }
 
-    @Test func aSessionAt3Point1TimesItsAccountsNormalRateIsStoppedAndParked() async throws {
+    /// B-23: Studio decision 19 parked H-07 at 562765 tokens a minute against a normal 127014, the
+    /// cached context every Claude Code session reads as it starts.
+    @Test func aStartUpMinuteOf526kTokensThenANormalRateIsNotStopped() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var rule = BurnRateRule(baseline: .normal(tokensPerMinute: 127_014, sessions: 20))
+        #expect(BurnRateRule.rate(at: start + 60, start: start, tokens: 526_000)! > 127_014 * 3,
+                "the whole-session average alone is past the limit")
+        var tokens = 526_000
+        for minute in 1...10 {
+            #expect(rule.check(at: start + Double(minute) * 60, start: start, tokens: tokens) == nil, "minute \(minute)")
+            tokens += 127_014
+        }
+    }
+
+    @Test func aSustainedRateAboveThreeTimesNormalAfterTheStartUpMinuteIsStoppedAMinuteLater() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var rule = BurnRateRule(baseline: .normal(tokensPerMinute: 127_014, sessions: 20))
+        #expect(rule.check(at: start + 60, start: start, tokens: 526_000) == nil)
+        let stop = rule.check(at: start + 120, start: start, tokens: 526_000 + 400_000)
+        #expect(stop?.rule == "burn rate")
+        #expect(stop?.at == start + 120)
+    }
+
+    @Test func theThresholdIsStillMoreThanThreeTimesTheMedianNormalRate() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(BurnRateRule.defaultMultiple == 3)
+        #expect(BurnRateRule.startUp == 60)
+        var exactly = BurnRateRule(baseline: .normal(tokensPerMinute: 1000, sessions: 5))
+        _ = exactly.check(at: start + 60, start: start, tokens: 0)
+        #expect(exactly.check(at: start + 120, start: start, tokens: 3000) == nil, "three times is allowed")
+        #expect(exactly.check(at: start + 180, start: start, tokens: 6001) != nil, "more than three times is not")
+        var learning = BurnRateRule(baseline: .learning(sessions: 4))
+        _ = learning.check(at: start + 60, start: start, tokens: 0)
+        #expect(learning.check(at: start + 120, start: start, tokens: 10_000_000) == nil)
+    }
+
+    @Test func aSessionAt3Point1TimesItsAccountsNormalRateAfterItsStartUpIsStoppedAndParked() async throws {
         let bench = try await Bench.make()
         try await bench.history(5)
-        let supervision = try bench.supervise(try bench.stream([initLine, spend(3100), "#hang"]), monitor: bench.monitor())
-        let driven = await drive(supervision, clock: bench.clock, for: 600)
+        let supervision = try bench.supervise(
+            try bench.stream([initLine, spend(100), "#worker-gate", spend(3200, id: "m-2"), "#hang"]),
+            monitor: bench.monitor())
+        let driven = await drive(supervision, clock: bench.clock, for: 600, releasing: bench.worktree)
         let outcome = try await supervision.outcome()
 
         #expect(driven.fired?.rule == "burn rate")
-        #expect(outcome.stop?.at == outcome.record.startedAt + 60)
-        #expect(outcome.checks.first?.tokensPerMinute == 3100)
+        #expect(outcome.stop?.at == outcome.record.startedAt + 120)
+        #expect(outcome.stop?.detail.hasPrefix("3200 tokens a minute after the start-up minute, 3.2 times") == true)
+        #expect(outcome.checks.map(\.tokens) == [100, 3300])
         #expect(outcome.record.runaway?.rule == "burn rate")
         #expect(outcome.record.exit == .killed)
         #expect(try await bench.store.parkedItems(item: "S-24").map(\.reason) == ["burn rate"])
     }
 
-    @Test func aSessionAt2Point9TimesItsAccountsNormalRateKeepsRunning() async throws {
+    /// B-23: the start-up minute alone, at 526 times normal, stops nothing.
+    @Test func aSessionWhoseStartUpMinuteSpendsHalfAMillionTokensKeepsRunning() async throws {
         let bench = try await Bench.make()
         try await bench.history(5)
-        let supervision = try bench.supervise(try bench.stream([initLine, spend(2900), "#hang"]), monitor: bench.monitor())
+        let supervision = try bench.supervise(
+            try bench.stream([initLine, spend(526_000), "#hang"]), monitor: bench.monitor())
         let driven = await drive(supervision, clock: bench.clock, for: 300)
+        #expect(driven.fired == nil)
+        #expect(!driven.ended)
+        await supervision.stop()
+        let outcome = try await supervision.outcome()
+        #expect(outcome.stop == nil)
+        #expect(outcome.checks.first?.tokensPerMinute == 526_000)
+        #expect(try await bench.store.parkedItems().isEmpty)
+    }
+
+    @Test func aSessionAt2Point9TimesItsAccountsNormalRateAfterItsStartUpKeepsRunning() async throws {
+        let bench = try await Bench.make()
+        try await bench.history(5)
+        let supervision = try bench.supervise(
+            try bench.stream([initLine, spend(100), "#worker-gate", spend(2900, id: "m-2"), "#hang"]),
+            monitor: bench.monitor())
+        let driven = await drive(supervision, clock: bench.clock, for: 300, releasing: bench.worktree)
         #expect(driven.fired == nil)
         #expect(!driven.ended)
         await supervision.stop()
@@ -344,11 +420,14 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
 
     // MARK: - Scenarios
 
-    @Test func theRunawayBurnScenarioStopsOnTheBurnRule() async throws {
+    /// B-23: the scenario spends 3100 tokens in its first minute and nothing after, so the start-up
+    /// exemption keeps it running; the stop after the start-up is the supervision tests' above.
+    @Test func theRunawayBurnScenarioDoesNotStopOnItsStartUpMinute() async throws {
         let export = try await ScenarioRunner().run(scenarioAt: Repository.fixture("scenarios/runaway-burn.json"))
         let runaway = try #require(export.runaways?.first)
-        #expect(runaway.stopped?.rule == "burn rate")
-        #expect(runaway.parked.map(\.reason) == ["burn rate"])
+        #expect(runaway.stopped == nil)
+        #expect(runaway.parked.isEmpty)
+        #expect(runaway.checks.first?.tokensPerMinute == 3100)
         #expect(runaway.rules?.first { $0.rule == "burn rate" }?.status
             == "normal 1000 tokens a minute over 5 sessions; stops above 3000")
     }
