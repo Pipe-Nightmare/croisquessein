@@ -1,6 +1,7 @@
 import CroisquesseinRemote
 import Foundation
 import Observation
+import os
 
 package enum RemoteText: String, CaseIterable {
     case details, dependents
@@ -255,20 +256,28 @@ package final class RemoteMode {
     /// host's record of this request; nothing is sent again on its own, and a later attempt on the
     /// same item (another target) starts with no outcome of its own.
     package func dispatch(_ row: RemoteBoardState.Row) async {
-        guard canDispatch, let enrollment, let actor = reader as? any StudioActing,
-              let fresh = board?.rows.first(where: { $0.id == row.id }), fresh == row, row.status == .eligible,
-              dispatchShown(for: row)?.allowsAnother ?? true, boardDispatches[row.id]?.outcome.isSettled ?? true,
-              let target = row.target, let request = RemoteActionRequest.dispatch(row) else { return }
+        if let reason = dispatchDeclined(row) {
+            Self.log.notice("dispatch \(row.id, privacy: .public) not sent: \(reason.rawValue, privacy: .public)")
+            return
+        }
+        guard let enrollment, let actor = reader as? any StudioActing, let target = row.target,
+              let request = RemoteActionRequest.dispatch(row) else { return }
         // Settled Dispatches of items no longer on the Board have been seen; keep the list short.
         let onBoard = Set(board?.rows.map(\.id) ?? [])
         boardDispatches = boardDispatches.filter { onBoard.contains($0.key) || !$0.value.outcome.isSettled }
         boardDispatches[row.id] = BoardDispatch(item: row.id, title: row.title, target: target,
                                                 request: request.id, outcome: .pending)
+        Self.log.notice("dispatch \(row.id, privacy: .public) sent as \(request.id.uuidString, privacy: .public)")
         do {
             let receipt = try await actor.perform(request, enrollment)
+            Self.log.notice("""
+                dispatch \(row.id, privacy: .public) answered \(receipt.result.rawValue, privacy: .public) \
+                \(receipt.dispatch?.reason?.rawValue ?? "-", privacy: .public)
+                """)
             guard current(request.id, item: row.id, enrollment) else { return }
             boardDispatches[row.id]?.outcome = BoardDispatch.Outcome(receipt.result, receipt.dispatch) ?? .unknown
         } catch {
+            Self.log.notice("dispatch \(row.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             guard current(request.id, item: row.id, enrollment) else { return }
             guard error as? RemoteFailure == .unavailable else {
                 disconnect()
@@ -282,6 +291,31 @@ package final class RemoteMode {
         await refresh()
     }
 
+    /// Why a Dispatch of `row` would send nothing now (B-20), or nil when it would send. The client
+    /// logs it, so a tap that changes nothing on screen still says on the device why.
+    package enum DispatchDeclined: String, Sendable {
+        case notConnected, noSessionsRead, readOnly, noBoard, sourceUnread, sourceFailed
+        case notOnBoard, rowChanged, notEligible, openOutcome, noTarget
+    }
+
+    package func dispatchDeclined(_ row: RemoteBoardState.Row) -> DispatchDeclined? {
+        guard status == .connected, enrollment != nil else { return .notConnected }
+        guard sessions != nil else { return .noSessionsRead }
+        guard reader is any StudioActing else { return .readOnly }
+        guard let board else { return .noBoard }
+        guard board.readAt != nil else { return .sourceUnread }
+        guard board.failedAt == nil else { return .sourceFailed }
+        guard let fresh = board.rows.first(where: { $0.id == row.id }) else { return .notOnBoard }
+        guard fresh == row else { return .rowChanged }
+        guard row.status == .eligible else { return .notEligible }
+        guard dispatchShown(for: row)?.allowsAnother ?? true, boardDispatches[row.id]?.outcome.isSettled ?? true
+        else { return .openOutcome }
+        guard row.target != nil else { return .noTarget }
+        return nil
+    }
+
+    private static let log = Logger(subsystem: "com.pipe-nightmare.croisquessein", category: "remote-dispatch")
+
     /// The outcome `row`'s control shows: its own attempt's, or one still open for the item.
     private func dispatchShown(for row: RemoteBoardState.Row) -> BoardDispatch.Outcome? {
         boardDispatches[row.id].flatMap { $0.covers(row) ? $0.outcome : nil }
@@ -292,6 +326,7 @@ package final class RemoteMode {
         let outcome = dispatchShown(for: row)
         return DispatchControl(enabled: canDispatch, dispatchable: row.status == .eligible && row.target != nil,
                                outcome: outcome, sessionListed: listed(outcome), follow: follow(outcome)) { [weak self] in
+            Self.log.notice("dispatch \(row.id, privacy: .public) tapped")
             Task { await self?.dispatch(row) }
         }
     }

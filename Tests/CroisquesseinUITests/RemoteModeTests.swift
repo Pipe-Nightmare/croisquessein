@@ -198,4 +198,106 @@ import Testing
         let short = try #require(Capture.render(view: "remote-dispatch", snapshot: .empty, appearance: .light))
         #expect(light.pixels != dark.pixels && light.pixels != short.pixels)
     }
+
+    // MARK: - B-20: a click on a Dispatch in the window sends one request, or says why not
+
+    private static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+    /// The MacBook's window with a hundred dispatchable entries, the column scrolled deep: a click
+    /// on an entry's Dispatch in the real view tree sends one request for that entry and shows its
+    /// outcome, as a tap on the MacBook should have.
+    @Test func aClickOnAScrolledDispatchInTheWindowSendsOneRequest() async throws {
+        let fixture = DispatchFixture.long(count: 100)
+        let studio = Studio(board: fixture.board)
+        let mode = RemoteMode(storage: MemoryStorage(), client: studio, reader: studio,
+                              pause: { throw CancellationError() })
+        await mode.connect(code: try Enrollment(address: StudioAddress(ip: "127.0.0.1", port: 7482),
+                                                pin: Data(repeating: 1, count: 32), client: UUID(),
+                                                secret: Data(repeating: 2, count: 32)).code())
+        await mode.refresh()
+        let size = CGSize(width: 900, height: 562)
+        let host = NSHostingView(rootView: RemoteScene(model: mode))
+        let shell = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled],
+                             backing: .buffered, defer: false)
+        shell.isReleasedWhenClosed = false
+        defer { shell.close() }
+        shell.contentView = host
+        shell.setContentSize(size)
+        // A window that is not ordered in takes no clicks; it need not be key or in an active app.
+        shell.orderFront(nil)
+        func settle() {
+            for _ in 0..<3 {
+                shell.layoutIfNeeded()
+                host.layoutSubtreeIfNeeded()
+                shell.displayIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        settle()
+        func scrollers(_ view: NSView) -> [NSScrollView] {
+            ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollers)
+        }
+        let column = try #require(scrollers(host).first { scroller in
+            let frame = scroller.convert(scroller.bounds, to: host)
+            return frame.maxX >= size.width - 1 && frame.width < 400
+        })
+        let document = try #require(column.documentView)
+        column.contentView.scroll(to: NSPoint(x: 0, y: 5_000))
+        column.reflectScrolledClipView(column.contentView)
+        settle()
+        // Click down the column's Dispatch buttons, as a person would, until one sends.
+        let visible = column.contentView.documentVisibleRect
+        var y = visible.minY + 5
+        while await studio.sent.isEmpty, y < visible.maxY - 5 {
+            let point = document.convert(NSPoint(x: 74, y: document.isFlipped ? y : document.bounds.height - y), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                shell.sendEvent(try #require(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: shell.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            for _ in 0..<4 {
+                Self.spin(0.01)
+                await Task.yield()
+            }
+            y += 10
+        }
+        let sent = await studio.sent
+        #expect(sent.count == 1)
+        // The click reached an entry below the window's first screen, and its outcome is shown.
+        let shown = mode.dispatchEntries.filter { $0.control.outcome != nil }
+        #expect(shown.count == 1)
+        let entry = try #require(shown.first)
+        #expect(!["S-201", "S-203"].contains(entry.id))
+        #expect(entry.control.outcome == .waiting(.noAccount))
+        #expect(sent.map(\.action) == [.dispatch(target: try #require(fixture.board.rows.first { $0.id == entry.id }?.target))])
+    }
+
+    /// A Dispatch that cannot be sent names why, which the client logs, rather than doing nothing.
+    @Test func aDispatchThatCannotBeSentSaysWhy() async throws {
+        let fixture = DispatchFixture(outcome: nil)
+        let studio = Studio(board: fixture.board)
+        let mode = RemoteMode(storage: MemoryStorage(), client: studio, reader: studio,
+                              pause: { throw CancellationError() })
+        let card = try #require(fixture.board.rows.first)
+        #expect(mode.dispatchDeclined(card) == .notConnected)
+        await mode.connect(code: try Enrollment(address: StudioAddress(ip: "127.0.0.1", port: 7482),
+                                                pin: Data(repeating: 1, count: 32), client: UUID(),
+                                                secret: Data(repeating: 2, count: 32)).code())
+        await mode.refresh()
+        #expect(mode.dispatchDeclined(card) == nil)
+        let older = RemoteBoardState.Row(id: card.id, title: "An older title", lane: card.lane, rank: card.rank,
+                                         tier: card.tier, placement: nil, dependencies: [], decisions: [],
+                                         confirmed: nil, journey: nil, target: card.target)
+        #expect(mode.dispatchDeclined(older) == .rowChanged)
+        let waiting = try #require(fixture.board.rows.first { $0.id == "S-202" })
+        #expect(mode.dispatchDeclined(waiting) == .notEligible)
+        await mode.dispatch(older)
+        #expect(await studio.sent.isEmpty)
+        await mode.dispatch(card)
+        let sent = await studio.sent
+        #expect(mode.dispatchDeclined(card) == nil) // a wait may be sent again
+        #expect(sent.count == 1)
+        mode.disconnect()
+        #expect(mode.dispatchDeclined(card) == .notConnected)
+    }
 }
