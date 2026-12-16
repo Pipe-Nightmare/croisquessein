@@ -16,3 +16,4 @@ B-16	2026-12-15T22:13:24Z	gregsMacStudio-75808-278933417	S-124 worker: dispatche
 H-04	2026-12-15T22:25:14Z	gregsMacStudio-26586-868012300	
 B-17	2026-12-15T22:45:55Z	gregsMacStudio-84502-3070424760	
 B-18	2026-12-16T00:18:05Z	gregsMacStudio-5439-1524230592	
+B-19	2026-12-16T00:39:34Z	gregsMacStudio-83820-1711919648	B-18 worker: Mac remote pane switch wraps at 900 pt
