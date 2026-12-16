@@ -20,3 +20,4 @@ B-19	2026-12-16T00:39:34Z	gregsMacStudio-83820-1711919648	B-18 worker: Mac remot
 B-20	2026-12-16T09:48:29Z	gregsMacStudio-57721-979710947	B40-DISPATCH: remote Dispatch tap sends nothing and says nothing
 B-21	2026-12-16T12:54:04Z	gregsMacStudio-85251-2828827534	canary rotation and 30-minute floor refuse every dispatch as noAccount
 B-22	2026-12-16T12:59:26Z	gregsMacStudio-55102-1133126372	remote client is told noAccount for a canary wait; needs protocol 8
+B-23	2026-12-16T23:04:53Z	gregsMacStudio-7002-351213450	burn-rate start-up exemption
