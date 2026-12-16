@@ -1,5 +1,6 @@
 import CroisquesseinKit
 import CroisquesseinRemote
+import AppKit
 import Foundation
 import SwiftUI
 import Testing
@@ -144,5 +145,57 @@ import Testing
         #expect(fixture.entries(enabled: true).first { $0.id == "S-201" }?.control.follow == .confirmed)
         #expect(fixture.others.map(\.item) == ["S-203"] && fixture.executions.map(\.item) == ["S-201", "S-203"])
     }
-}
 
+    // MARK: - B-18: a Dispatch column longer than the window scrolls inside it
+
+    /// The MacBook's window, 900 × 562, with a hundred eligible cards: the panel keeps to the window,
+    /// so its header stays in view, and the Dispatch column scrolls on its own down to its last entry.
+    @Test func aLongDispatchColumnScrollsInsideTheWindowAndKeepsTheHeader() throws {
+        let window = CGSize(width: 900, height: 562)
+        let panel = RemoteBoardPanel.longDispatchCapture(count: 100)
+        #expect(panel.dispatches?.count == 100)
+        let host = NSHostingView(rootView: panel)
+        let shell = NSWindow(contentRect: CGRect(origin: .zero, size: window), styleMask: [.titled],
+                             backing: .buffered, defer: false)
+        shell.isReleasedWhenClosed = false
+        defer { shell.close() }
+        shell.contentView = host
+        shell.setContentSize(window)
+        for _ in 0..<3 {
+            shell.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            shell.displayIfNeeded()
+        }
+        func scrollers(_ view: NSView) -> [NSScrollView] {
+            ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollers)
+        }
+        // Without its own scroller the column grew to thousands of points and the window centred the
+        // overflow, pushing the header out of view. Now the column's scroller sits at the window's
+        // right edge, inside the window, from just below the header down to the window's bottom.
+        let column = try #require(scrollers(host).first { scroller in
+            let frame = scroller.convert(scroller.bounds, to: host)
+            return frame.maxX >= window.width - 1 && frame.width < 400
+        })
+        let frame = column.convert(column.bounds, to: host)
+        #expect(host.bounds.contains(frame), "\(frame) in \(host.bounds)")
+        let header = host.isFlipped ? frame.minY : host.bounds.maxY - frame.maxY
+        #expect(header > 40 && header < 160, "\(header) points left for the header")
+        let visible = column.contentView.bounds.height
+        let document = try #require(column.documentView)
+        let content = document.frame.height
+        #expect(visible > 300 && visible <= window.height)
+        #expect(content > visible * 5, "\(content) points of entries in \(visible)")
+        // Its last entry can be reached: scrolled to the end, the clip shows the document's bottom.
+        column.contentView.scroll(to: NSPoint(x: 0, y: content - visible))
+        column.reflectScrolledClipView(column.contentView)
+        #expect(abs(column.contentView.documentVisibleRect.maxY - content) < 1)
+        #expect(abs(column.contentView.documentVisibleRect.minY - (content - visible)) < 1)
+    }
+
+    @Test func theLongDispatchCaptureDrawsInLightAndDark() throws {
+        let light = try #require(Capture.render(view: "remote-dispatch-long", snapshot: .empty, appearance: .light))
+        let dark = try #require(Capture.render(view: "remote-dispatch-long", snapshot: .empty, appearance: .dark))
+        let short = try #require(Capture.render(view: "remote-dispatch", snapshot: .empty, appearance: .light))
+        #expect(light.pixels != dark.pixels && light.pixels != short.pixels)
+    }
+}

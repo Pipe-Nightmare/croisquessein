@@ -353,20 +353,12 @@ struct RemoteBoardPanel: View {
                         BoardView(remote: board)
                     }
                     if dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
-                        VStack(alignment: .leading, spacing: 24) {
-                            if let dispatches {
-                                DispatchList(entries: dispatches, followed: followed) { pane = .sessions }
-                            } else {
-                                FollowedList(executions: followed)
-                            }
-                            if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
-                        }
-                        .frame(width: 250, alignment: .leading)
-                        .padding(20)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .background(Palette.surface)
+                        dispatchColumn
                     }
                 }
+                // The Board pane keeps to the window's height, so the header above it stays in view (B-18).
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
             }
         }
         .frame(minWidth: 860, minHeight: 520)
@@ -387,6 +379,39 @@ struct RemoteBoardPanel: View {
         let fixture = DispatchFixture(outcome: DispatchFixture.started, follow: state)
         return Self(board: fixture.board, sessions: fixture.sessions, updated: fixture.now, stale: false,
                     dispatches: fixture.entries(enabled: true), followed: fixture.others, changeHost: {})
+    }
+
+    /// The Dispatch column: its entries, the followed executions and recent outcomes. A long Board
+    /// offers a hundred Dispatches, so in the window the column scrolls on its own, beside the Board
+    /// (B-18); a capture draws its top, as the window first shows it.
+    @ViewBuilder private var dispatchColumn: some View {
+        let column = VStack(alignment: .leading, spacing: 24) {
+            if let dispatches {
+                DispatchList(entries: dispatches, followed: followed) { pane = .sessions }
+            } else {
+                FollowedList(executions: followed)
+            }
+            if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
+        }
+        .frame(width: 250, alignment: .leading)
+        .padding(20)
+        Group {
+            if drawsForCapture {
+                column.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+            } else {
+                ScrollView(.vertical) { column }
+                    .accessibilityIdentifier("dispatch.column")
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Palette.surface)
+    }
+
+    /// The Board with a Dispatch column longer than the window (B-18): `count` eligible cards.
+    static func longDispatchCapture(count: Int = 100) -> Self {
+        let fixture = DispatchFixture.long(count: count)
+        return Self(board: fixture.board, sessions: fixture.sessions, updated: fixture.now, stale: false,
+                    dispatches: fixture.entries(enabled: true), changeHost: {})
     }
 
     private var staleText: String {
@@ -461,6 +486,8 @@ private struct PaneSwitch: View {
 struct DispatchFixture {
     let outcome: BoardDispatch.Outcome?
     var follow: RemoteBoardState.Execution.State? = nil
+    /// Extra eligible cards after S-203, for a Board longer than the window (B-18).
+    var extra = 0
     let now = Date(timeIntervalSince1970: 1_797_177_600)
     let host = StudioIdentity(version: StudioClient.version, name: "Studio")
 
@@ -475,6 +502,16 @@ struct DispatchFixture {
          .init(id: "S-203", title: "Prove dispatch on a device", lane: "REMOTE-BOARD", rank: 2, tier: 2,
                placement: nil, dependencies: [], decisions: [], confirmed: nil, journey: nil,
                target: String(repeating: "b", count: RemoteDispatchTarget.length))]
+            + (0..<extra).map { index in
+                .init(id: "S-\(301 + index)", title: "Eligible card \(index + 1)", lane: "REMOTE-MAC", rank: 3,
+                      tier: 3, placement: nil, dependencies: [], decisions: [], confirmed: nil, journey: nil,
+                      target: String(repeating: "c", count: RemoteDispatchTarget.length))
+            }
+    }
+
+    /// The fixture with `count` eligible cards in all, so its Dispatch column outgrows the window (B-18).
+    static func long(count: Int) -> Self {
+        Self(outcome: nil, extra: max(0, count - 2))
     }
 
     /// The executions the Studio follows: S-201's from this client, then S-203's from another.
