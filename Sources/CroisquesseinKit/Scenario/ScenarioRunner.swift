@@ -284,12 +284,23 @@ public struct Scenario: Codable, Equatable, Sendable {
     }
 
     /// One completed session from before the scenario (S-24): its tokens and minutes.
+    /// A completed session that spent `tokens` evenly over `minutes`, checked once a minute, so its
+    /// working rate (B-25) is `tokens / minutes`.
     public struct HistorySession: Codable, Equatable, Sendable {
         public var tokens: Int
         public var minutes: Double
         public init(tokens: Int, minutes: Double) {
             self.tokens = tokens
             self.minutes = minutes
+        }
+
+        /// Its token total at each whole minute from `start`.
+        func tokenChecks(from start: Date) -> [TokenCheck] {
+            let whole = Int(minutes.rounded(.down))
+            guard whole > 0 else { return [] }
+            return (1...whole).map { minute in
+                TokenCheck(at: start.addingTimeInterval(Double(minute) * 60), tokens: Int(Double(tokens) * Double(minute) / minutes))
+            }
         }
     }
 
@@ -1450,10 +1461,12 @@ public struct ScenarioRunner: Sendable {
             if try await store.sessions(of: adapter.provider, endedAfter: .distantPast).isEmpty {
                 for (index, past) in (runaway.history ?? []).enumerated() {
                     let ended = scenario.start.addingTimeInterval(-3600 * Double(index + 1))
+                    let started = ended.addingTimeInterval(-past.minutes * 60)
                     _ = try await store.recordSession(SessionRecord(
                         item: "history-\(index + 1)", account: adapter.provider,
-                        startedAt: ended.addingTimeInterval(-past.minutes * 60), endedAt: ended, exit: .completed,
-                        worktree: worktree.path, tokens: TokenCounts(input: past.tokens)))
+                        startedAt: started, endedAt: ended, exit: .completed,
+                        worktree: worktree.path, tokens: TokenCounts(input: past.tokens),
+                        tokenChecks: past.tokenChecks(from: started)))
                 }
             }
             if let lease = runaway.lease, let bin = scenario.bin {

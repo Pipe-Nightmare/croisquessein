@@ -468,7 +468,9 @@ No model writes a checkpoint, hand-off note or progress file.
   changed for 15 minutes while tokens are being spent *and* no build lease or UI gate is held or
   awaited (lease waits can rightly last hours); when the same tool call repeats more than five
   times in a row; when tokens per minute exceed three times the account's normal rate, the
-  session's start-up minute not counted ([B-23](docs/issues/B-23.md)); when the
+  session's start-up minute not counted ([B-23](docs/issues/B-23.md)) and normal being how fast
+  past sessions spent while working, not their whole-session average ([B-25](docs/issues/B-25.md),
+  [D-64](docs/decisions/D-64.md)); when the
   CLI spawns more child agents than allowed; or when the session passes its maximum length. A
   stopped session is snapshotted, logged with the rule that fired, and parked, never requeued.
 - **Clean stop.** `stop()` asks the CLI to end its turn, interrupts after a grace period, stops

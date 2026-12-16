@@ -39,13 +39,18 @@ private struct Bench {
         return url
     }
 
-    /// `count` completed Claude Code sessions before now, each spending `tokens` in `minutes`.
-    func history(_ count: Int, tokens: Int = 10_000, minutes: Double = 10) async throws {
+    /// `count` completed Claude Code sessions before now, each spending `tokens` evenly over `minutes`
+    /// whole minutes, with a check at each, so each one's working rate is `tokens / minutes`.
+    func history(_ count: Int, tokens: Int = 10_000, minutes: Int = 10) async throws {
         for index in 0..<count {
             let ended = clock.now.addingTimeInterval(-3600 * Double(index + 1))
+            let started = ended.addingTimeInterval(-Double(minutes) * 60)
             _ = try await store.recordSession(SessionRecord(
-                item: "S-\(900 + index)", account: .claudeCode, startedAt: ended.addingTimeInterval(-minutes * 60),
-                endedAt: ended, exit: .completed, worktree: worktree.path, tokens: TokenCounts(input: tokens)))
+                item: "S-\(900 + index)", account: .claudeCode, startedAt: started,
+                endedAt: ended, exit: .completed, worktree: worktree.path, tokens: TokenCounts(input: tokens),
+                tokenChecks: (1...minutes).map {
+                    TokenCheck(at: started.addingTimeInterval(Double($0) * 60), tokens: tokens * $0 / minutes)
+                }))
         }
     }
 
@@ -132,6 +137,35 @@ private func drive(
     return driven
 }
 
+/// A completed session checked once a minute: `startUp` tokens in its first minute, then `minutes`,
+/// each minute's spend in turn, 0 for a minute it sat waiting.
+private func checkedSession(
+    startUp: Int, minutes: [Int], start: Date = Date(timeIntervalSince1970: 1_800_000_000),
+    exit: ExitClass = .completed
+) -> SessionRecord {
+    var total = startUp
+    var checks = [TokenCheck(at: start + 60, tokens: total)]
+    for (index, spent) in minutes.enumerated() {
+        total += spent
+        checks.append(TokenCheck(at: start + Double(index + 2) * 60, tokens: total))
+    }
+    return SessionRecord(
+        item: "S-1", account: .claudeCode, startedAt: start, endedAt: start + Double(minutes.count + 1) * 60 + 30,
+        exit: exit, worktree: "/w", tokens: TokenCounts(cacheRead: total), tokenChecks: checks)
+}
+
+/// Five completed sessions shaped like the Studio's B-33 runs (2026-12-15): a start-up minute, a
+/// few working minutes at 450k to 750k tokens, and a quarter of an hour mostly waiting on a build.
+/// Their whole-session averages are near the Studio's old normal of 127014; their working rates
+/// are 450k to 750k.
+private let workingHistory: [SessionRecord] = [
+    checkedSession(startUp: 900_000, minutes: [450_000] + Array(repeating: 0, count: 12) + [450_000]),
+    checkedSession(startUp: 900_000, minutes: [550_000] + Array(repeating: 0, count: 12) + [550_000]),
+    checkedSession(startUp: 900_000, minutes: Array(repeating: 0, count: 12) + [600_000, 600_000]),
+    checkedSession(startUp: 900_000, minutes: [650_000] + Array(repeating: 0, count: 13)),
+    checkedSession(startUp: 900_000, minutes: Array(repeating: 0, count: 13) + [750_000]),
+]
+
 private let initLine = #"{"type":"system","subtype":"init","session_id":"t-24","model":"claude-fixture-1"}"#
 
 /// An assistant message spending `input` input tokens.
@@ -157,21 +191,64 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
 @Suite struct CeilingRulesTests {
     // MARK: - Burn rate
 
-    @Test func theNormalRateIsTheMedianOfRecentCompletedSessions() {
-        let start = Date(timeIntervalSince1970: 1_800_000_000)
-        func session(_ tokens: Int, minutes: Double, exit: ExitClass = .completed) -> SessionRecord {
-            SessionRecord(
-                item: "S-1", account: .claudeCode, startedAt: start, endedAt: start + minutes * 60, exit: exit,
-                worktree: "/w", tokens: TokenCounts(input: tokens))
+    @Test func theNormalRateIsTheMedianWorkingRateOfRecentCompletedSessions() {
+        func session(_ perMinute: Int, exit: ExitClass = .completed) -> SessionRecord {
+            checkedSession(startUp: 50_000, minutes: Array(repeating: perMinute, count: 9), exit: exit)
         }
+        var unchecked = session(1000)
+        unchecked.tokenChecks = nil
         let records = [
-            session(9000, minutes: 10), session(10_000, minutes: 10), session(99_000, minutes: 10, exit: .killed),
-            session(500, minutes: 0.5), session(11_000, minutes: 10), session(20_000, minutes: 20),
-            session(0, minutes: 10), session(5000, minutes: 5),
+            session(900), session(1000), session(99_000, exit: .killed), checkedSession(startUp: 500, minutes: []),
+            session(1100), unchecked, session(2000), session(0), session(500),
         ]
         #expect(BurnRateRule.baseline(from: records) == .normal(tokensPerMinute: 1000, sessions: 5))
-        #expect(BurnRateRule.baseline(from: Array(records.prefix(5))) == .learning(sessions: 3),
-                "killed, sub-minute and token-less sessions do not count")
+        #expect(BurnRateRule.baseline(from: Array(records.prefix(6))) == .learning(sessions: 3),
+                "killed, start-up-only and unchecked sessions do not count")
+    }
+
+    /// B-25: a working rate counts only the minutes a session spent in, after its start-up minute.
+    @Test func idleMinutesAndTheStartUpMinuteDoNotDragTheWorkingRateDown() {
+        let busy = checkedSession(startUp: 900_000, minutes: [600_000, 600_000])
+        let waiting = checkedSession(startUp: 900_000, minutes: [600_000] + Array(repeating: 0, count: 12) + [600_000])
+        #expect(BurnRateRule.workingRate(of: busy) == 600_000)
+        #expect(BurnRateRule.workingRate(of: waiting) == 600_000, "twelve idle minutes change nothing")
+        #expect(BurnRateRule.workingRate(of: checkedSession(startUp: 900_000, minutes: [0, 0])) == nil,
+                "a session that never worked past its start-up has no working rate")
+        #expect(waiting.tokens.total / Int(waiting.duration / 60) < 200_000,
+                "its whole-session average, the old measure, is under a third of its working rate")
+        var history = Array(repeating: busy, count: 5)
+        #expect(BurnRateRule.baseline(from: history) == .normal(tokensPerMinute: 600_000, sessions: 5))
+        history += Array(repeating: waiting, count: 5)
+        #expect(BurnRateRule.baseline(from: history) == .normal(tokensPerMinute: 600_000, sessions: 10))
+    }
+
+    /// B-25 (D-64, Greg's ruling of 2026-12-16): Moon Cola H-06 was stopped at two minutes at 818080
+    /// tokens a minute after its start-up, 6.4 times a normal 127014 made of whole sessions that mostly
+    /// waited on builds. Against the working rate of sessions like it, it keeps running.
+    @Test func aWorkingSessionAtH06sMeasuredRateKeepsRunningAgainstAWorkingBaseline() {
+        let baseline = BurnRateRule.baseline(from: workingHistory)
+        #expect(baseline == .normal(tokensPerMinute: 600_000, sessions: 5))
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var rule = BurnRateRule(baseline: baseline)
+        #expect(rule.multiple == 3)
+        var tokens = 925_617
+        for minute in 1...8 {
+            #expect(rule.check(at: start + Double(minute) * 60, start: start, tokens: tokens) == nil, "minute \(minute)")
+            tokens += 818_080
+        }
+    }
+
+    @Test func aSessionAboveThreeTimesTheWorkingBaselineIsStopped() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var rule = BurnRateRule(baseline: BurnRateRule.baseline(from: workingHistory))
+        #expect(rule.check(at: start + 60, start: start, tokens: 925_617) == nil)
+        let stop = rule.check(at: start + 120, start: start, tokens: 925_617 + 1_800_001)
+        #expect(stop?.rule == "burn rate")
+        #expect(stop?.detail == "1800001 tokens a minute after the start-up minute, 3.0 times the account's normal "
+            + "working rate 600000, more than the 3 times allowed")
+        var atThree = BurnRateRule(baseline: BurnRateRule.baseline(from: workingHistory))
+        _ = atThree.check(at: start + 60, start: start, tokens: 925_617)
+        #expect(atThree.check(at: start + 120, start: start, tokens: 925_617 + 1_800_000) == nil, "exactly 3x is allowed")
     }
 
     @Test func aRateAboveThreeTimesNormalAfterTheStartUpMinuteFiresAndOneBelowDoesNot() {
@@ -184,12 +261,12 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
         #expect(above.check(at: start + 90, start: start, tokens: 1_100_000) == nil, "not before a minute since the mark")
         let stop = above.check(at: start + 120, start: start, tokens: 1_003_100)
         #expect(stop?.rule == "burn rate")
-        #expect(stop?.detail == "3100 tokens a minute after the start-up minute, 3.1 times the account's normal 1000, "
+        #expect(stop?.detail == "3100 tokens a minute after the start-up minute, 3.1 times the account's normal working rate 1000, "
             + "more than the 3 times allowed")
         var below = rule()
         _ = below.check(at: start + 60, start: start, tokens: 1_000_000)
         #expect(below.check(at: start + 120, start: start, tokens: 1_002_900) == nil)
-        #expect(below.status == "normal 1000 tokens a minute over 5 sessions; stops above 3000")
+        #expect(below.status == "normal 1000 tokens a working minute over 5 sessions; stops above 3000")
     }
 
     /// B-23: Studio decision 19 parked H-07 at 562765 tokens a minute against a normal 127014, the
@@ -275,6 +352,8 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
         let outcome = try await supervision.outcome()
         #expect(outcome.stop == nil)
         #expect(outcome.checks.count == 5)
+        #expect(outcome.record.tokenChecks == outcome.checks.map { TokenCheck(at: $0.at, tokens: $0.tokens) },
+                "the record keeps each check's token total, so the next baseline can learn its working rate")
         #expect(try await bench.store.parkedItems().isEmpty)
     }
 
@@ -288,7 +367,7 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
         await supervision.stop()
         let outcome = try await supervision.outcome()
         #expect(outcome.stop == nil)
-        #expect(status("burn rate", in: outcome) == "learning: 4 of 5 completed sessions")
+        #expect(status("burn rate", in: outcome) == "learning: 4 of 5 completed sessions with working minutes")
         #expect(outcome.checks.first?.tokensPerMinute == 1_000_000)
     }
 
@@ -400,7 +479,7 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
         #expect(status("child agents", in: outcome) == "not set")
         #expect(status("maximum length", in: outcome) == "not set")
         #expect(status("maximum turns", in: outcome) == "not set")
-        #expect(status("burn rate", in: outcome) == "learning: 0 of 5 completed sessions")
+        #expect(status("burn rate", in: outcome) == "learning: 0 of 5 completed sessions with working minutes")
     }
 
     @Test func limitsAndTheBurnMultipleRoundTripThroughTheStore() async throws {
@@ -429,7 +508,7 @@ private func status(_ rule: String, in outcome: RunawayOutcome) -> String? {
         #expect(runaway.parked.isEmpty)
         #expect(runaway.checks.first?.tokensPerMinute == 3100)
         #expect(runaway.rules?.first { $0.rule == "burn rate" }?.status
-            == "normal 1000 tokens a minute over 5 sessions; stops above 3000")
+            == "normal 1000 tokens a working minute over 5 sessions; stops above 3000")
     }
 
     @Test func theRunawaySpawnScenarioStopsOnTheChildAgentRule() async throws {

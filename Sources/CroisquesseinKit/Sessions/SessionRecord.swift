@@ -15,6 +15,17 @@ public struct CapturedOutput: Codable, Equatable, Sendable {
     }
 }
 
+/// A session's token total at one runaway check (B-25): what its working rate is measured from.
+public struct TokenCheck: Codable, Equatable, Sendable {
+    public var at: Date
+    public var tokens: Int
+
+    public init(at: Date, tokens: Int) {
+        self.at = at
+        self.tokens = tokens
+    }
+}
+
 /// Everything a session left, captured when its CLI exited (SPEC.md, Execution → Capture on exit).
 /// The store keeps one per session and its run folder holds the same values as plain files
 /// (`RunFolder`), so a crashed run can be resumed by hand. Nothing here is written by a model:
@@ -70,6 +81,9 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     /// while nothing records them ([D-58](../../../DECISIONS.md)).
     public var leaseHeldSeconds: Double?
     public var leaseWaitedSeconds: Double?
+    /// The session's token total at each runaway check, oldest first (B-25), from which the burn-rate
+    /// rule learns its working rate. Nil for a session no check reached or captured before they were kept.
+    public var tokenChecks: [TokenCheck]?
 
     public init(
         item: String, account: Provider, session: String? = nil, startedAt: Date, endedAt: Date, exit: ExitClass,
@@ -77,7 +91,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         tail: [String] = [], lastOutput: CapturedOutput? = nil, tokens: TokenCounts = .zero,
         configCommit: SourceCommit? = nil, folder: String? = nil, lease: LeaseRecord? = nil,
         runaway: RunawayStop? = nil, toolCalls: Int? = nil, leaseHeldSeconds: Double? = nil,
-        leaseWaitedSeconds: Double? = nil, refusedPush: RefusedPush? = nil
+        leaseWaitedSeconds: Double? = nil, refusedPush: RefusedPush? = nil, tokenChecks: [TokenCheck]? = nil
     ) {
         self.item = item
         self.account = account
@@ -101,6 +115,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         self.toolCalls = toolCalls
         self.leaseHeldSeconds = leaseHeldSeconds
         self.leaseWaitedSeconds = leaseWaitedSeconds
+        self.tokenChecks = tokenChecks
     }
 
     /// Seconds from start to exit on the injected clock.
@@ -109,7 +124,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case item, account, session, startedAt, endedAt, duration, exit, receipt, traps, worktree, baseCommit
         case diffstat, tail, lastOutput, tokens, attemptUsage, configCommit, folder, lease, runaway, toolCalls, leaseHeldSeconds, snapshot, checkpointHead
-        case leaseWaitedSeconds, refusedPush
+        case leaseWaitedSeconds, refusedPush, tokenChecks
     }
 
     /// Encodes `duration` too, so `session.json` shows it; decoding works it out again.
@@ -141,6 +156,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         try container.encodeIfPresent(toolCalls, forKey: .toolCalls)
         try container.encodeIfPresent(leaseHeldSeconds, forKey: .leaseHeldSeconds)
         try container.encodeIfPresent(leaseWaitedSeconds, forKey: .leaseWaitedSeconds)
+        try container.encodeIfPresent(tokenChecks, forKey: .tokenChecks)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -170,6 +186,7 @@ public struct SessionRecord: Codable, Equatable, Sendable {
         toolCalls = try container.decodeIfPresent(Int.self, forKey: .toolCalls)
         leaseHeldSeconds = try container.decodeIfPresent(Double.self, forKey: .leaseHeldSeconds)
         leaseWaitedSeconds = try container.decodeIfPresent(Double.self, forKey: .leaseWaitedSeconds)
+        tokenChecks = try container.decodeIfPresent([TokenCheck].self, forKey: .tokenChecks)
     }
 
     /// The record as `session.json` and the store hold it: pretty, sorted keys, ISO 8601 times.

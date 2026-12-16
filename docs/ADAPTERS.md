@@ -624,9 +624,12 @@ S-24 adds four rules to the same checks, each stopping through the same park pat
   starts, so the first check at or after a minute only marks the session's token total and judges nothing; each
   later check, once a minute has passed since that mark, takes the tokens spent since the mark over the minutes since
   it ([B-23](issues/B-23.md)). With one-minute checks a session spending fast from its start is stopped at two
-  minutes. Normal is the median rate of the account's last 20 completed sessions that ran a
-  minute or more and spent tokens; with fewer than 5 the rule reads `learning: n of 5 completed sessions` and never
-  fires.
+  minutes. Normal is the median working rate of the account's last 20 completed sessions that ran a minute or more,
+  spent tokens and have one ([B-25](issues/B-25.md), [D-64](decisions/D-64.md)). A session record keeps its token
+  total at each check (`tokenChecks`); its working rate is the tokens spent between checks over only the intervals
+  that begin at or after its start-up mark and in which it spent tokens, so minutes spent waiting on a build do not
+  dilute it. A record from before checks were kept has no working rate. With fewer than 5 such sessions the rule
+  reads `learning: n of 5 completed sessions with working minutes` and never fires.
 - **Child agents.** The agent CLIs below the session's process group, against the account's `maxChildAgents`. A
   descendant is any process in the group, or any process whose parent is one; it is an agent when its first or second
   argument's last path component is `claude` or `codex`. They are read with `/bin/ps -axww -o pid=,ppid=,pgid=,args=`
