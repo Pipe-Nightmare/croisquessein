@@ -157,10 +157,11 @@ private struct ConfigServiceBench {
         _ = try await client.send(.setConfigSettings(ConfigSettings(sourceFolder: source.path)))
     }
 
-    func edit(_ message: String) async throws {
-        let rules = source.appendingPathComponent("AGENTS.md")
-        try Data(message.utf8).write(to: rules)
-        await events.emit([rules.path])
+    func edit(_ message: String, in relative: String = "AGENTS.md") async throws {
+        let file = source.appendingPathComponent(relative)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(message.utf8).write(to: file)
+        await events.emit([file.path])
     }
 }
 
@@ -216,6 +217,7 @@ extension RunServiceTests {
         #expect(bench.canaryRequests.isEmpty)
         bench.clock.advance(by: .seconds(pipeline.settleTime))
         await pipeline.settled()
+        let firstCanaries = bench.clock.now
         #expect(bench.canaryRequests.count == 2)
         #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.configured, .configured])
 
@@ -227,6 +229,42 @@ extension RunServiceTests {
         #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.due, .due])
         let rules = try String(contentsOf: bench.home.appendingPathComponent(".codex/AGENTS.md"), encoding: .utf8)
         #expect(rules.contains("Second settled rule"))
+
+        // B-21: nothing asked again after the floor, so both tools stayed due, and refused every
+        // dispatch, until some later render. Now each due canary runs when its floor ends.
+        let floor = firstCanaries.addingTimeInterval(Canary.interval)
+        bench.clock.advance(to: floor.addingTimeInterval(-1))
+        await Task.yield()
+        #expect(bench.canaryRequests.count == 2)
+        bench.clock.advance(to: floor)
+        for provider in Provider.allCases { await bench.service.heldCanaryFinished(provider) }
+        #expect(bench.canaryRequests.count == 4)
+        #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.configured, .configured])
+        await bench.service.stop()
+    }
+
+    /// B-21: a memory note or a skill is not rules, so its edit keeps the proven canary and the tools
+    /// keep taking work.
+    @Test(.timeLimit(.minutes(1))) func aSettledEditOutsideTheRulesRunsNoCanaryAndLeavesBothToolsConfigured() async throws {
+        let bench = try ConfigServiceBench()
+        try await bench.start()
+        let pipeline = try #require(await bench.service.configPipeline())
+        try await bench.edit("A settled rule")
+        await pipeline.settled()
+        bench.clock.advance(by: .seconds(pipeline.settleTime))
+        await pipeline.settled()
+        #expect(bench.canaryRequests.count == 2)
+
+        for relative in ["projects/memory/notes.md", "skills/check-links/SKILL.md"] {
+            try await bench.edit("An edit outside the rules", in: relative)
+            await pipeline.settled()
+            bench.clock.advance(by: .seconds(pipeline.settleTime))
+            await pipeline.settled()
+        }
+        #expect(await pipeline.renders.count == 3)
+        #expect(bench.canaryRequests.count == 2)
+        #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.configured, .configured])
+        for provider in Provider.allCases { #expect(!(await bench.service.heldCanaryWaiting(provider))) }
         await bench.service.stop()
     }
 }

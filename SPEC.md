@@ -156,7 +156,10 @@ Project rules committed in each repository are not rendered.
 1. A file watcher on the source waits for changes to settle (default 60 seconds).
 2. Each adapter writes its files atomically (write to temp, rename).
 3. The canary value is rotated, and each tool's canary runs before its next dispatch, at most
-   once per tool per 30 minutes: rules change often and each canary costs tokens.
+   once per tool per 30 minutes: rules change often and each canary costs tokens. A canary that
+   the 30 minutes hold runs as soon as they end. A watched change that leaves the rules each tool
+   loads unchanged (Claude Code's `CLAUDE.md` and what it imports; Codex's shared rules and
+   override) keeps the value their canaries already proved, so nothing becomes due.
 4. A tool that fails is marked **unconfigured**: it gets no work, and the menu bar warns until
    it passes.
 5. A session records the source commit it launched on. Claude Code reads rules in place, so it

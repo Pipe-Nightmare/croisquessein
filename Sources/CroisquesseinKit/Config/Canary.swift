@@ -136,10 +136,13 @@ public struct CanaryRecord: Equatable, Sendable {
     public var last: CanaryResult?
     /// The latest render's result for this tool's target, or nil before the first.
     public var target: TargetState?
+    /// The digest of the rules the tool loaded when `expected` was drawn (B-21), or nil when no
+    /// render has recorded one.
+    public var rulesDigest: String?
 
     public init(
         provider: Provider, expected: CanaryValue? = nil, renderedAt: Date? = nil, due: Bool = true,
-        last: CanaryResult? = nil, target: TargetState? = nil
+        last: CanaryResult? = nil, target: TargetState? = nil, rulesDigest: String? = nil
     ) {
         self.provider = provider
         self.expected = expected
@@ -147,6 +150,15 @@ public struct CanaryRecord: Equatable, Sendable {
         self.due = due
         self.last = last
         self.target = target
+        self.rulesDigest = rulesDigest
+    }
+
+    /// Whether a render whose rules digest is `digest` may keep this tool's value (B-21): the
+    /// value was drawn for the same rules, its target was written, and its canary has not failed.
+    /// A pass then still proves the tool loads these rules; a canary still due stays due.
+    public func keeps(_ digest: String?) -> Bool {
+        guard let digest, expected != nil, rulesDigest == digest else { return false }
+        return target?.written == true && status != .unconfigured
     }
 
     /// A target the latest render could not write makes the tool unconfigured, and so does a
@@ -283,7 +295,10 @@ extension Store {
     /// `provider`'s canary row; a tool with none reads due, with nothing rendered.
     public func canaryRecord(_ provider: Provider) throws -> CanaryRecord {
         var record = try open().query(
-            "SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason FROM canaries WHERE provider = ?",
+            """
+            SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason, rules_digest
+            FROM canaries WHERE provider = ?
+            """,
             [.text(provider.rawValue)]
         ).first.flatMap(Self.canary) ?? CanaryRecord(provider: provider)
         record.target = try targetRenders()[provider]?.target
@@ -293,7 +308,7 @@ extension Store {
     /// Every tool with a canary or render row, in `Provider.allCases` order, and the latest render.
     public func configState() throws -> ConfigState {
         let rows = try open().query(
-            "SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason FROM canaries"
+            "SELECT provider, expected, rendered_at, due, ran_at, asked, answer, passed, reason, rules_digest FROM canaries"
         ).compactMap(Self.canary)
         let renders = try targetRenders()
         let tools = Provider.allCases.compactMap { provider -> ToolConfig? in
@@ -355,13 +370,19 @@ extension Store {
         return renders
     }
 
-    func recordCanaryRender(_ value: CanaryValue, for provider: Provider, at date: Date) throws {
+    /// Records a new value in `provider`'s generated files, drawn for rules whose digest is
+    /// `rulesDigest` (B-21): its canary is due.
+    func recordCanaryRender(_ value: CanaryValue, for provider: Provider, at date: Date, rulesDigest: String? = nil) throws {
         try open().query(
             """
-            INSERT INTO canaries (provider, expected, rendered_at, due) VALUES (?, ?, ?, 1)
-            ON CONFLICT (provider) DO UPDATE SET expected = excluded.expected, rendered_at = excluded.rendered_at, due = 1
+            INSERT INTO canaries (provider, expected, rendered_at, due, rules_digest) VALUES (?, ?, ?, 1, ?)
+            ON CONFLICT (provider) DO UPDATE SET expected = excluded.expected, rendered_at = excluded.rendered_at, due = 1,
+                rules_digest = excluded.rules_digest
             """,
-            [.text(provider.rawValue), .text(value.value), .integer(Self.seconds(date))])
+            [
+                .text(provider.rawValue), .text(value.value), .integer(Self.seconds(date)),
+                rulesDigest.map { .text($0) } ?? .null,
+            ])
     }
 
     /// Stores a finished canary. It clears `due` only if no render has changed the value since
@@ -386,7 +407,7 @@ extension Store {
     }
 
     private static func canary(_ row: [SQLValue]) -> CanaryRecord? {
-        guard row.count == 9, case .text(let name) = row[0], let provider = Provider(rawValue: name),
+        guard row.count == 10, case .text(let name) = row[0], let provider = Provider(rawValue: name),
               case .integer(let due) = row[3] else { return nil }
         func text(_ index: Int) -> String? {
             if case .text(let value) = row[index] { return value }
@@ -401,6 +422,7 @@ extension Store {
             last = CanaryResult(ranAt: ranAt, asked: asked, answer: text(6), passed: passed != 0, reason: text(8))
         }
         return CanaryRecord(
-            provider: provider, expected: text(1).map(CanaryValue.init), renderedAt: date(2), due: due != 0, last: last)
+            provider: provider, expected: text(1).map(CanaryValue.init), renderedAt: date(2), due: due != 0, last: last,
+            rulesDigest: text(9))
     }
 }

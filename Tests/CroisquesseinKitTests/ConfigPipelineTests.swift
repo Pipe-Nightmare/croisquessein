@@ -75,6 +75,32 @@ private final class Bench: @unchecked Sendable {
         }
     }
 
+    /// A canary against `value` passed for both tools, now.
+    func pass(_ value: CanaryValue) async throws {
+        for provider in Provider.allCases {
+            try await store.recordCanaryResult(
+                CanaryResult(ranAt: clock.now, asked: value.value, answer: value.value, passed: true, reason: nil),
+                for: provider)
+        }
+    }
+
+    func write(_ text: String, to relative: String) throws {
+        let url = source.appendingPathComponent(relative)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    /// Appends a line to `relative` in the source and lets the watcher's render settle.
+    func settledEdit(_ relative: String, _ pipeline: ConfigPipeline) async throws {
+        let url = source.appendingPathComponent(relative)
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try write(old + "An edit at \(clock.now.timeIntervalSince1970).\n", to: relative)
+        await events.emit([url.path])
+        await pipeline.settled()
+        clock.advance(by: .seconds(pipeline.settleTime))
+        await pipeline.settled()
+    }
+
     func contents(_ relative: String) -> String {
         (try? String(contentsOf: home.appendingPathComponent(relative), encoding: .utf8)) ?? ""
     }
@@ -211,6 +237,92 @@ private final class Bench: @unchecked Sendable {
         #expect(second.canary != first.canary)
         #expect(try await bench.store.canaryRecord(.codex).expected == second.canary)
         #expect(bench.contents(".codex/AGENTS.md").contains(second.canary.value))
+    }
+
+    /// B-21: every commit or memory note in the source re-rendered and rotated the canary, so each
+    /// one made a tool due and held its work until a canary could run again.
+    @Test func aSettledEditOutsideTheRulesKeepsTheProvenCanaryAndARulesEditRotatesIt() async throws {
+        let bench = try Bench()
+        let pipeline = bench.pipeline()
+        let first = try #require(await pipeline.render())
+        try await bench.pass(first.canary)
+        try await pipeline.start()
+
+        try await bench.settledEdit("projects/memory/notes.md", pipeline)
+        try await bench.settledEdit("skills/check-links/SKILL.md", pipeline)
+        let kept = await pipeline.renders
+        #expect(kept.count == 3)
+        #expect(kept.allSatisfy { $0.canary == first.canary })
+        #expect(try await bench.store.configState().tools.map(\.status) == [.configured, .configured])
+        #expect(bench.contents(".claude/croisquessein-canary.md").contains(first.canary.value))
+        #expect(bench.contents(".codex/AGENTS.md").contains(first.canary.value))
+
+        try await bench.settledEdit("AGENTS.md", pipeline)
+        let rotated = try #require(await pipeline.renders.last)
+        #expect(rotated.canary != first.canary)
+        #expect(try await bench.store.configState().tools.map(\.status) == [.due, .due])
+        #expect(bench.contents(".claude/croisquessein-canary.md").contains(rotated.canary.value))
+        #expect(bench.contents(".codex/AGENTS.md").contains(rotated.canary.value))
+        await pipeline.stop()
+    }
+
+    @Test func anEditToAFileClaudeCodeImportsTwoLevelsDownRotatesTheCanary() async throws {
+        let bench = try Bench()
+        try bench.write("@AGENTS.md\n@more/claude-only.md\n@~/.claude/croisquessein-canary.md\n", to: "CLAUDE.md")
+        try bench.write("Claude-only rule.\n@deeper.md\n", to: "more/claude-only.md")
+        try bench.write("A deeper rule.\n", to: "more/deeper.md")
+        let pipeline = bench.pipeline()
+        let first = try #require(await pipeline.render())
+        try await bench.pass(first.canary)
+        try await pipeline.start()
+
+        try await bench.settledEdit("more/unimported.md", pipeline)
+        #expect(await pipeline.renders.last?.canary == first.canary)
+        try await bench.settledEdit("more/deeper.md", pipeline)
+        let rotated = try #require(await pipeline.renders.last)
+        #expect(rotated.canary != first.canary)
+        #expect(try await bench.store.configState().tools.map(\.status) == [.due, .due])
+        await pipeline.stop()
+    }
+
+    @Test func aSettledRenderDrawsANewValueAfterAFailedCanaryAndKeepsADueOne() async throws {
+        let bench = try Bench()
+        let pipeline = bench.pipeline()
+        let first = try #require(await pipeline.render())
+        try await pipeline.start()
+        // Due and not yet run: the same rules keep the same value, still due.
+        try await bench.settledEdit("projects/memory/notes.md", pipeline)
+        #expect(await pipeline.renders.last?.canary == first.canary)
+        #expect(try await bench.store.configState().tools.map(\.status) == [.due, .due])
+
+        try await bench.store.recordCanaryResult(
+            CanaryResult(ranAt: bench.clock.now, asked: first.canary.value, answer: "no", passed: false, reason: "wrong"),
+            for: .claudeCode)
+        try await bench.settledEdit("projects/memory/notes.md", pipeline)
+        let rotated = try #require(await pipeline.renders.last)
+        #expect(rotated.canary != first.canary)
+        #expect(try await bench.store.canaryRecord(.codex).expected == rotated.canary)
+        await pipeline.stop()
+    }
+
+    @Test func aValueDrawnBeforeRulesDigestsIsRedrawnOnceWhenThePipelineStarts() async throws {
+        let bench = try Bench()
+        let pipeline = bench.pipeline()
+        _ = try #require(await pipeline.render())
+        // As a store from before B-21 holds it: a passed value and no rules digest.
+        let old = CanaryValue("cq-0123456789abcdef01234567")
+        try await bench.configure(with: old)
+        #expect(try await bench.store.canaryRecord(.claudeCode).rulesDigest == nil)
+
+        await pipeline.renderIfUndigested()
+        let redrawn = try #require(await pipeline.renders.last)
+        #expect(await pipeline.renders.count == 2)
+        #expect(redrawn.canary != old)
+        for provider in Provider.allCases {
+            #expect(try await bench.store.canaryRecord(provider).rulesDigest != nil)
+        }
+        await pipeline.renderIfUndigested()
+        #expect(await pipeline.renders.count == 2)
     }
 
     @Test func overlappingRendersKeepBothTargetsAndRecordsOnTheSameCanary() async throws {
