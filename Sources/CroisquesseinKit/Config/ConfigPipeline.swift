@@ -44,7 +44,9 @@ public struct ConfigRender: Equatable, Sendable {
 
 /// Push on change (SPEC.md, "Push on change"): watch the source, wait until it settles, render
 /// every target, rotate the canary for the tools whose target was written so each one's canary
-/// is due before its next item, and record the source commit with the render.
+/// is due before its next item, and record the source commit with the render. A settled render
+/// that leaves the rules every written tool loads unchanged keeps their proven value (B-21):
+/// the watcher sees every edit in the source, and most are not rules.
 ///
 /// The settle time restarts with every relevant change, so two edits 20 seconds apart give one
 /// render a settle time after the second. A change during a render gives one more render a
@@ -158,7 +160,7 @@ public actor ConfigPipeline {
                 continue
             }
             lastChange = nil
-            if await render() != nil, lastError == nil, !Task.isCancelled {
+            if await render(keepingUnchangedRules: true) != nil, lastError == nil, !Task.isCancelled {
                 await didSettleRender?()
             }
         }
@@ -167,9 +169,14 @@ public actor ConfigPipeline {
     }
 
     /// Renders every target now, rotates the canary for the tools whose target was written, and
-    /// records the render. Nil when no source is set. S-15's Re-render calls this directly.
+    /// records the render. Nil when no source is set. S-15's Re-render calls this directly, and
+    /// always draws a new value.
+    ///
+    /// With `keepingUnchangedRules`, the value every written tool's canary was last drawn for is
+    /// kept when each one's rules digest still matches it and its canary has not failed (B-21):
+    /// nothing becomes due. Any other render draws a new value for both tools, as before.
     @discardableResult
-    public func render() async -> ConfigRender? {
+    public func render(keepingUnchangedRules: Bool = false) async -> ConfigRender? {
         guard let source = settings.source() else { return nil }
         // The watcher and manual requests share the same target files and canary records.
         if rendering {
@@ -187,14 +194,21 @@ public actor ConfigPipeline {
         }
         let renderedAt = clock.now
         let commit = await commits.commit(of: source.folder)
-        let canary = newCanary()
         let header = commit?.description
-        let reports: [Provider: RenderReport] = [
-            .claudeCode: await ClaudeRenderTarget(settings: settings, home: home)
-                .render(source: source, canary: canary, commit: header),
-            .codex: CodexRenderTarget(settings: settings, home: home)
-                .render(source: source, canary: canary, commit: header),
+        let digests: [Provider: String?] = [
+            .claudeCode: RulesDigest.claude(source: source, target: settings.claudeTarget(home: home)),
+            .codex: RulesDigest.codex(source: source, target: settings.codexTarget(home: home)),
         ]
+        let records = keepingUnchangedRules ? await currentRecords() : [:]
+        let kept = Self.keptValue(records, digests: digests)
+        var canary = kept ?? newCanary()
+        var reports = await renderTargets(source: source, canary: canary, commit: header)
+        if let kept, !Self.keeps(kept, records, digests: digests, written: reports) {
+            // A tool written now whose value was not proven for these rules: rotate both, as before.
+            canary = newCanary()
+            reports = await renderTargets(source: source, canary: canary, commit: header)
+        }
+        let keptValue = canary == kept
         var targets: [Provider: TargetState] = [:]
         for provider in Provider.allCases {
             guard let report = reports[provider] else { continue }
@@ -209,7 +223,10 @@ public actor ConfigPipeline {
             for provider in Provider.allCases {
                 guard let target = targets[provider] else { continue }
                 try await store.recordTargetRender(target, source: source.folder.path, for: provider)
-                if target.written { try await store.recordCanaryRender(canary, for: provider, at: renderedAt) }
+                if target.written, !keptValue {
+                    try await store.recordCanaryRender(
+                        canary, for: provider, at: renderedAt, rulesDigest: digests[provider] ?? nil)
+                }
             }
             lastError = nil
         } catch {
@@ -217,6 +234,62 @@ public actor ConfigPipeline {
         }
         renders.append(result)
         return result
+    }
+
+    /// Renders once when a written tool's value carries no rules digest, as every value drawn
+    /// before B-21 does. Without one no render can keep the value, so the first unrelated edit
+    /// would draw a new one and hold the tool's canary behind its 30-minute floor; this draws it
+    /// when the pipeline starts instead. Does nothing once every written tool has a digest.
+    public func renderIfUndigested() async {
+        for provider in Provider.allCases {
+            guard let record = try? await store.canaryRecord(provider), record.expected != nil,
+                  record.target?.written == true, record.rulesDigest == nil else { continue }
+            await render(keepingUnchangedRules: true)
+            return
+        }
+    }
+
+    private func renderTargets(source: ConfigSource, canary: CanaryValue, commit: String?) async -> [Provider: RenderReport] {
+        [
+            .claudeCode: await ClaudeRenderTarget(settings: settings, home: home)
+                .render(source: source, canary: canary, commit: commit),
+            .codex: CodexRenderTarget(settings: settings, home: home)
+                .render(source: source, canary: canary, commit: commit),
+        ]
+    }
+
+    /// Each tool's stored canary row; a row the store cannot give is left out, so nothing is kept
+    /// on its account.
+    private func currentRecords() async -> [Provider: CanaryRecord] {
+        var records: [Provider: CanaryRecord] = [:]
+        for provider in Provider.allCases {
+            records[provider] = try? await store.canaryRecord(provider)
+        }
+        return records
+    }
+
+    /// The one value every tool that may keep its value carries, or nil when none may or two
+    /// carry different values (B-21).
+    static func keptValue(_ records: [Provider: CanaryRecord], digests: [Provider: String?]) -> CanaryValue? {
+        let keeping = Provider.allCases.compactMap { provider -> CanaryValue? in
+            guard let record = records[provider], record.keeps(digests[provider] ?? nil) else { return nil }
+            return record.expected
+        }
+        guard let value = keeping.first, keeping.allSatisfy({ $0 == value }) else { return nil }
+        return value
+    }
+
+    /// True when every tool this render wrote may keep `value`: its record carries it and was drawn
+    /// for the rules it loads now.
+    static func keeps(
+        _ value: CanaryValue, _ records: [Provider: CanaryRecord], digests: [Provider: String?],
+        written reports: [Provider: RenderReport]
+    ) -> Bool {
+        reports.allSatisfy { provider, report in
+            guard report.configured else { return true }
+            guard let record = records[provider] else { return false }
+            return record.expected == value && record.keeps(digests[provider] ?? nil)
+        }
     }
 
     /// Why a tool's target was not written: the first path refused or failed, or the import the

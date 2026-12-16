@@ -23,6 +23,8 @@ public actor RunService {
     private let home: URL
     private let processRunner: any ProcessRunner
     private var canaryRuns: [Provider: Task<CanaryCheck, any Error>] = [:]
+    /// Each due canary the 30-minute floor held, waiting for its floor (B-21).
+    private var heldCanaries: [Provider: Task<Void, Never>] = [:]
     private var pipeline: ConfigPipeline?
     private let live: LiveState
     private let checkouts: CheckoutValidator
@@ -165,6 +167,9 @@ public actor RunService {
         await starting?.value
         beating?.cancel()
         beating = nil
+        let held = heldCanaries.values
+        held.forEach { $0.cancel() }
+        for task in held { await task.value }
         async let finishingRun: Void? = runHost?.finish()
         async let finishingManual: Void? = workEngine?.finish()
         _ = await (finishingRun, finishingManual)
@@ -535,6 +540,8 @@ public actor RunService {
         // Even if a folder cannot be watched, a manual render can report the source's state.
         pipeline = next
         try? await next.start()
+        await next.renderIfUndigested()
+        await scheduleHeldCanaries()
     }
 
     private func runCanariesAfterRender() async {
@@ -544,7 +551,54 @@ public actor RunService {
         } catch {
             storeStatus = .failed(String(describing: error))
         }
+        await scheduleHeldCanaries()
         if storeStatus == .open { await improvements?.refresh() }
+    }
+
+    /// Gives each due canary a run when its 30-minute floor ends (B-21). A settled render makes a
+    /// tool due and runs its canary at once, unless the tool's last canary started under 30 minutes
+    /// ago; nothing else asked again, so the tool took no work until some later render fell after
+    /// the floor. Now it waits for the floor and no longer. A due canary with no floor ahead runs
+    /// at once, as after a restart. Only with a config source set.
+    private func scheduleHeldCanaries() async {
+        guard !stopping, pipeline != nil, let store, storeStatus == .open else { return }
+        for provider in Provider.allCases where heldCanaries[provider] == nil {
+            guard let record = try? await store.canaryRecord(provider), record.due, record.expected != nil,
+                  record.target?.written != false else { continue }
+            let floor = record.last.map { $0.ranAt.addingTimeInterval(Canary.interval) } ?? clock.now
+            let clock = clock
+            heldCanaries[provider] = Task { [weak self] in
+                do { try await clock.sleep(until: floor) } catch { return }
+                await self?.runHeldCanary(provider)
+            }
+        }
+    }
+
+    private func runHeldCanary(_ provider: Provider) async {
+        var check: CanaryCheck?
+        if !stopping, let store, storeStatus == .open {
+            do {
+                if try await store.canaryRecord(provider).due {
+                    check = try await runCanary(provider, store: store)
+                    check.map { AccountLog.log(AccountLog.canary(provider, $0)) }
+                }
+            } catch {
+                storeStatus = .failed(String(describing: error))
+            }
+        }
+        heldCanaries[provider] = nil
+        // Another canary started meanwhile, so the floor moved: wait for that one's.
+        if case .reused = check { await scheduleHeldCanaries() }
+    }
+
+    /// For tests: whether `provider` has a held canary waiting for its floor.
+    package func heldCanaryWaiting(_ provider: Provider) -> Bool {
+        heldCanaries[provider] != nil
+    }
+
+    /// For tests: returns once `provider`'s held canary, if any, has run.
+    package func heldCanaryFinished(_ provider: Provider) async {
+        await heldCanaries[provider]?.value
     }
 
     private func runCanaries(store: Store, dueOnly: Bool) async throws {
