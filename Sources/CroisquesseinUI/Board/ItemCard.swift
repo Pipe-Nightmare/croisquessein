@@ -135,6 +135,13 @@ struct ItemInspector: View {
     /// Whether the window can act at all: off after a failed refresh.
     var writesEnabled = true
     var work: (() -> Void)?
+    /// S-134: what the item waits on and unblocks, its next step, account readiness and actions.
+    var trace: ItemTraceModel?
+    /// S-134: the row a trace left and Back to it, while the inspector shows a followed item.
+    var traceBack: (number: String, action: () -> Void)?
+    var traceHandlers = ItemTraceHandlers()
+    /// Every repository in the queue, to name a linked row's project where numbers clash.
+    var projects: [String] = []
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     var body: some View {
@@ -164,6 +171,16 @@ struct ItemInspector: View {
                 .buttonStyle(.plain)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+                // Command-[ goes back along a trace first, when there is one.
+                .keyboardShortcut(traceBack == nil ? KeyboardShortcut("[", modifiers: .command) : nil)
+            }
+            if let traceBack {
+                Button(action: traceBack.action) {
+                    Label(WorkspaceStrings.traceBack(traceBack.number), systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
                 .keyboardShortcut("[", modifiers: .command)
             }
             header
@@ -173,12 +190,18 @@ struct ItemInspector: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             readLine
+            if let trace {
+                ItemTraceCallout(trace: trace, projects: projects, handlers: traceHandlers)
+            }
             metadata(WorkspaceStrings.metadata(model).filter { !$0.isRouting })
             section("workspace.inspector.brief") { briefBody }
             section("workspace.inspector.doneWhen") { criteriaBody }
             section("workspace.inspector.files") { filesBody }
             section("workspace.inspector.source") { sourceBody }
-            if !model.waits.isEmpty {
+            if let trace {
+                ItemTraceLists(trace: trace, projects: projects, handlers: traceHandlers)
+                ItemTraceActions(actions: trace.actions, handlers: traceHandlers)
+            } else if !model.waits.isEmpty {
                 section("workspace.inspector.waits") {
                     Text(verbatim: model.waits.joined(separator: ", "))
                         .typeStyle(.body)
@@ -212,7 +235,8 @@ struct ItemInspector: View {
                 }
                 .buttonStyle(InspectorActionStyle())
                 .fixedSize()
-                .disabled(!(model.canWork && writesEnabled && (work != nil || drawsForCapture)))
+                .disabled(!(model.canWork && !(trace?.actions.parked ?? false) && writesEnabled
+                            && (work != nil || drawsForCapture)))
             }
         }
     }

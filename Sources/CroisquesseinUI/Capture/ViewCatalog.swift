@@ -153,6 +153,21 @@ public enum ViewCatalog {
             CatalogEntry("workspace-133-empty") { workspace133($0, selection: "alpha/S-134") },
             CatalogEntry("workspace-133-stale") { workspace133(.staleQueue($0), selection: "alpha/B-41") },
             CatalogEntry("workspace-133-none") { workspace133($0, selection: nil) },
+            // S-134: a blocked row's waits, unlocks and next step; the prerequisite it waits on,
+            // followed from outside the project's lane filter, with Back to the row it left; an
+            // owed ruling; a ready row no account can start now; a row parked by hand; a cycle; a
+            // prerequisite the queue does not hold.
+            CatalogEntry("workspace-134") { workspace133($0, selection: "alpha/S-140") },
+            CatalogEntry("workspace-134-traced") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(filters: ["lane=WORKSPACE"], selection: "alpha/S-140"), project: "example/alpha"))
+                    .environment(\.captureTrace, "alpha/S-139")
+            },
+            CatalogEntry("workspace-134-ruling") { workspace133($0, selection: "alpha/S-141") },
+            CatalogEntry("workspace-134-ready") { workspace133($0, selection: "beta/B-26") },
+            CatalogEntry("workspace-134-parked") { workspace133($0, selection: "alpha/H-8") },
+            CatalogEntry("workspace-134-cycle") { workspace133($0, selection: "beta/S-20") },
+            CatalogEntry("workspace-134-missing") { workspace133($0, selection: "beta/S-22") },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
