@@ -141,6 +141,18 @@ public enum ViewCatalog {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
                     ProjectPlace(filters: ["lane=WORKSPACE"], search: "B-26")))
             },
+            // S-133: one selection opens the whole item beside the list: a long issue's prose,
+            // criteria, files and source; a legacy row with only a locator; a row naming only a
+            // skill; dropped detail; an empty source; the same issue after a failed read; nothing
+            // selected. Capture `workspace-133` at 700 points wide for the narrow layout.
+            CatalogEntry("workspace-133") { workspace133($0, selection: "alpha/B-41") },
+            CatalogEntry("workspace-133-legacy") { workspace133($0, selection: "alpha/H-7") },
+            CatalogEntry("workspace-133-skill") { workspace133($0, selection: "beta/H-3") },
+            CatalogEntry("workspace-133-mismatched") { workspace133($0, selection: "beta/B-9") },
+            CatalogEntry("workspace-133-malformed") { workspace133($0, selection: "beta/S-21") },
+            CatalogEntry("workspace-133-empty") { workspace133($0, selection: "alpha/S-134") },
+            CatalogEntry("workspace-133-stale") { workspace133(.staleQueue($0), selection: "alpha/B-41") },
+            CatalogEntry("workspace-133-none") { workspace133($0, selection: nil) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -161,6 +173,12 @@ public enum ViewCatalog {
             CatalogEntry("runcontrol") { RunControl.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
+    }
+
+    /// A `workspace-133` capture: all projects with `selection` open in the inspector.
+    private static func workspace133(_ snapshot: CroisquesseinSnapshot, selection: String?) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(ProjectPlace(selection: selection)))
     }
 
     /// Every `--view` name, in catalog order.
@@ -238,5 +256,19 @@ extension WorkspaceMemory {
     static func capture132(_ place: ProjectPlace, project: String? = nil) -> WorkspaceMemory {
         WorkspaceMemory(view: Navigation.projects, project: project,
                         places: [project ?? WorkspaceMemory.allProjects: place])
+    }
+}
+
+extension CroisquesseinSnapshot {
+    /// `self` after its queue command failed five minutes after the last good read, which it keeps:
+    /// the `workspace-133-stale` capture.
+    static func staleQueue(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        let now = state.now ?? Date(timeIntervalSince1970: 0)
+        state.queue.queueRead = CommandRead(
+            isSet: true, readAt: now.addingTimeInterval(-300),
+            failure: CommandFailure(at: now, problem: .exited(
+                2, stderr: "queue: cannot read origin/master: fatal: unable to access the remote")))
+        return state
     }
 }

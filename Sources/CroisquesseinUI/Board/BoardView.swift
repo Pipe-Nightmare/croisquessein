@@ -386,6 +386,9 @@ public enum ProjectName {
 ///
 /// S-131: a picker opens one project or all of them and a pin keeps the project below Projects in
 /// the sidebar. The list returns to the project's selected row and top row, by queue key.
+///
+/// S-133: the selected row's whole item opens in an inspector beside the list, near 1.38 to 1 with
+/// a 17-point gutter; below 270 points of inspector it replaces the list, with Back to list.
 public struct ProjectsView: View {
     private let snapshot: CroisquesseinSnapshot
     private let ledger: LedgerState
@@ -394,6 +397,9 @@ public struct ProjectsView: View {
     @State private var restoring = true
     @State private var pageIndex = 0
     @State private var pageSize = 8
+    /// In the narrow layout, whether the user went back from the inspector to the list (S-133).
+    @State private var showsList = false
+    @State private var showsItemReview = false
     @FocusState private var searchFocused: Bool
     @Environment(\.navigation) private var navigation
     @Environment(\.captureMemory) private var captureMemory
@@ -446,28 +452,21 @@ public struct ProjectsView: View {
             } else {
                 findBar(model)
                 GeometryReader { proxy in
-                    let size = Self.pageSize(for: proxy.size.height)
-                    let page = model.page(drawsForCapture ? (capturePage ?? 0) : pageIndex, size: size)
-                    VStack(alignment: .leading, spacing: 0) {
-                        if model.shown.isEmpty {
-                            noMatches
-                        } else if drawsForCapture {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(page.rows) { row in
-                                    ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
-                                               selected: row.id == (captureFocus ?? place.selection))
-                                }
-                            }
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
-                            Spacer(minLength: 0)
-                        } else {
-                            list(model, page: page)
+                    let inspector = ItemInspectorModel(
+                        snapshot: snapshot, item: drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item)
+                    if let widths = Self.inspectorSplit(for: proxy.size.width) {
+                        HStack(alignment: .top, spacing: Self.inspectorGutter) {
+                            listColumn(model)
+                                .frame(width: widths.list)
+                            inspectorColumn(inspector, back: nil)
+                                .frame(width: widths.detail)
                         }
-                        footer(model, page: page)
+                    } else if let inspector, !showsList {
+                        // Too narrow for both: the detail replaces the list, with a way back to it.
+                        inspectorColumn(inspector, back: { showsList = true })
+                    } else {
+                        listColumn(model)
                     }
-                    .onAppear { pageSize = size }
-                    .onChange(of: size) { pageSize = size }
                 }
             }
         }
@@ -487,6 +486,69 @@ public struct ProjectsView: View {
             pageIndex = model.pageIndex(of: navigation?.item, size: pageSize) ?? 0
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
+        .onChange(of: navigation?.item) { showsList = false }
+    }
+
+    // MARK: List and inspector (S-133)
+
+    /// The gap between the list and the inspector.
+    static let inspectorGutter: CGFloat = 17
+    /// The list's width to the inspector's.
+    static let inspectorRatio: CGFloat = 1.38
+    /// The narrowest the inspector may be beside the list.
+    static let minimumInspector: CGFloat = 270
+
+    /// The list's and the inspector's widths side by side in `width` points, near 1.38 to 1 with a
+    /// 17-point gutter, or nil when the inspector would be narrower than 270 points.
+    static func inspectorSplit(for width: CGFloat) -> (list: CGFloat, detail: CGFloat)? {
+        let detail = ((width - inspectorGutter) / (inspectorRatio + 1)).rounded(.down)
+        guard detail >= minimumInspector else { return nil }
+        return (width - inspectorGutter - detail, detail)
+    }
+
+    /// The ranked rows, page by page, with the pager below.
+    private func listColumn(_ model: ProjectsListModel) -> some View {
+        GeometryReader { proxy in
+            let size = Self.pageSize(for: proxy.size.height)
+            let page = model.page(drawsForCapture ? (capturePage ?? 0) : pageIndex, size: size)
+            VStack(alignment: .leading, spacing: 0) {
+                if model.shown.isEmpty {
+                    noMatches
+                } else if drawsForCapture {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(page.rows) { row in
+                            ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
+                                       selected: row.id == (captureFocus ?? place.selection))
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+                    Spacer(minLength: 0)
+                } else {
+                    list(model, page: page)
+                }
+                footer(model, page: page)
+            }
+            .onAppear { pageSize = size }
+            .onChange(of: size) { pageSize = size }
+        }
+    }
+
+    /// The selected row's full item, or a line saying how to open one. Work this item leads to the
+    /// same run review as Work project.
+    @ViewBuilder private func inspectorColumn(_ inspector: ItemInspectorModel?, back: (() -> Void)?) -> some View {
+        if let inspector {
+            ItemInspector(model: inspector, back: back, writesEnabled: status?.writesEnabled ?? true,
+                          work: runControl == nil ? nil : { showsItemReview = true })
+                .popover(isPresented: $showsItemReview) {
+                    if let runControl {
+                        RunControl(model: runControl, ledger: ledger)
+                            .padding(14)
+                    }
+                }
+        } else {
+            ItemInspectorPlaceholder()
+        }
     }
 
     private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
@@ -622,6 +684,24 @@ public struct ProjectsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 10) {
                     controls(model)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .center, spacing: 10) {
+                    outcome(model)
+                    Spacer(minLength: 0)
+                }
+            }
+            // A narrow window (S-133): the search and sort, then the filters, then the outcome.
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    searchField
+                    sortChip(model.query.sort)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .center, spacing: 10) {
+                    ForEach(WorkFilters.Dimension.allCases, id: \.self) { dimension in
+                        filterChip(model, dimension)
+                    }
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .center, spacing: 10) {
@@ -798,8 +878,28 @@ public struct ProjectsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The service's next dispatch, then the page's range and its previous and next actions.
+    /// The service's next dispatch, then the page's range and its previous and next actions. Beside
+    /// the inspector (S-133) the actions keep only their symbols where their words do not fit.
     private func footer(_ model: ProjectsListModel, page: WorkPage) -> some View {
+        ViewThatFits(in: .horizontal) {
+            footerLine(model, page: page, compact: false)
+            footerLine(model, page: page, compact: true)
+        }
+        .frame(height: Self.footerHeight)
+    }
+
+    /// A pager action's face: its symbol and words, or only the symbol where space is short. The
+    /// words stay its accessible name either way.
+    @ViewBuilder private func pageLabel(_ key: String, symbol: String, compact: Bool) -> some View {
+        if compact {
+            Label(WorkspaceStrings.text(key), systemImage: symbol)
+                .labelStyle(.iconOnly)
+        } else {
+            Label(WorkspaceStrings.text(key), systemImage: symbol)
+        }
+    }
+
+    private func footerLine(_ model: ProjectsListModel, page: WorkPage, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             if let next = model.next {
                 Label(WorkspaceStrings.next(next, project: model.project == nil
@@ -808,6 +908,7 @@ public struct ProjectsView: View {
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: !compact, vertical: false)
             }
             Spacer(minLength: 12)
             if page.total > 0 {
@@ -819,22 +920,22 @@ public struct ProjectsView: View {
                 Button {
                     pageIndex = page.index - 1
                 } label: {
-                    Label(WorkspaceStrings.text("workspace.page.previous"), systemImage: "chevron.left")
+                    pageLabel("workspace.page.previous", symbol: "chevron.left", compact: compact)
                 }
                 .buttonStyle(WorkspaceQuietStyle())
                 .disabled(!page.hasPrevious)
                 Button {
                     pageIndex = page.index + 1
                 } label: {
-                    Label(WorkspaceStrings.text("workspace.page.next"), systemImage: "chevron.right")
+                    pageLabel("workspace.page.next", symbol: "chevron.right", compact: compact)
                 }
                 .buttonStyle(WorkspaceQuietStyle())
                 .disabled(!page.hasNext)
             }
         }
-        .frame(height: Self.footerHeight)
     }
 }
+
 
 /// A filter's or the sort's face: its words, a symbol where it has one, tinted while it narrows or
 /// reorders the list. Drawn without an AppKit backing view so captures show it.

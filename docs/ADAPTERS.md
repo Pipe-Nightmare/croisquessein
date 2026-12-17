@@ -918,7 +918,8 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `ownedPaths` | no | Paths the item may change; absent means none |
 | `landing` | yes | Where and how it lands, compared as text (`origin/master`, `merge-queue`) |
 | `placement` | no | `first` (a broken master, a change to the gate or landing tools) or `lastAlone` (timing work) |
-| `brief`, `skill` | one of them | The brief the worker opens, and the skill it runs |
+| `brief`, `skill` | one of them | The brief the worker opens, and the skill it runs. `brief` is a locator: Croisquessein shows it as the source and never reads it as prose |
+| `detail` | no | The item's full brief at `sourceRevision` (S-133): `revision` (required, equal to the row's `sourceRevision`), `brief` (prose), `doneWhen` (a list of criteria) and `source` (a URL or repository path). Absent or `null` supplies nothing |
 
 - **Routing advice.** In these four fields, omitted, null and `-` mean absent. A missing
   worker tier gives no suggestion. Malformed advice or a conflict (`fast` with `standard`,
@@ -927,6 +928,17 @@ The work-source adapter runs a command the user sets that prints one repository'
   Replay retains these warnings. A suggestion alone never authorizes a fast launch.
   Each fresh read replaces all advice, including for returning IDs. See
   [routing.json](../Tests/Fixtures/queues/routing.json).
+- **Full item detail** (S-133). Projects' inspector shows `detail.brief`, `detail.doneWhen`,
+  `ownedPaths` and `detail.source` (else the `brief` locator) beside the uncut title, status and
+  routing advice. The detail is bound to its revision: one whose `revision` differs from the row's
+  `sourceRevision`, or a row with no valid `sourceRevision`, is dropped as `mismatchedDetail`. One
+  that is not an object, has a field of the wrong type, a blank criterion or no full `revision`
+  is dropped as `malformedDetail`. Either way the row is kept, the snapshot names the reason in
+  `detailWarning`, and no text stands in for it. Blank `brief` and `source` read as absent; a
+  detail with neither prose nor criteria is an empty source, shown as such, never as stale. After
+  a failed read the last good detail stays, with the read's age, and Work this item is off.
+  Producers that send no `detail` keep working unchanged. See
+  [workspace-133.json](../Tests/Fixtures/state/workspace-133.json).
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Project-local numbers** (S-131). Format 1 still requires unique `id`s, so a wrapper merging
