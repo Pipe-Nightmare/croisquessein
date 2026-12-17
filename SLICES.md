@@ -182,7 +182,8 @@ includes both appearances, en/es/de/fr/ja and applicable plural tests in the pul
 
 [Records](docs/slices/v1.4.0/) · [One WORKSPACE lane](LANES.md#workspace-redesign)
 · [Design, editor inventory and checks](docs/WORKSPACE.md). Start with the sidebar.
-Each successor waits for the previous change to land. Keep the current milestone intact.
+Each successor waits for the previous change to land, except within the
+[Sessions pilot](docs/lanes/WORKSPACE.md#sessions-pilot). Keep the current milestone intact.
 
 | ID | Slice | Done when | Depends on | Landed | Lane |
 | --- | --- | --- | --- | --- | --- |

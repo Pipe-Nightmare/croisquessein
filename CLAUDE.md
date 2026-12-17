@@ -63,7 +63,10 @@ merges only a pull request whose CI `test` check has passed (D-18 in
 only owned paths on a branch in the worktree, fetch, rebase onto `origin/master`, and push the
 branch. Open one pull request per slice or issue against `master`, titled as a Conventional Commit
 ending in its ID (for example `feat(loop): fill the queue from the work-source commands (S-31)`),
-listing the checks run.
+listing the checks run. The sole exception to one slice per branch and pull request is the
+[Sessions pilot](docs/lanes/WORKSPACE.md#sessions-pilot) for S-147 and S-148. Check the conditions
+there before assigning either slice. See [scoped coverage](docs/WORKSPACE.md#scoped-coverage)
+for the local comparison helper.
 
 No review is required, so merge it yourself: `gh pr merge <n> --squash --auto` hands it to GitHub,
 which squash-merges once the check passes. Never bypass the protection, and never edit the primary

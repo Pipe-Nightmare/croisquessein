@@ -95,12 +95,47 @@ jobs:
           restore-keys: |
             swift-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'Package.resolved', 'App/**/*.pbxproj') }}-
             swift-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-
+      # Separate iPad trial. Keep the package and Mac cache warm even when the
+      # simulator SDK changes. Each restore step reports transfer size and time.
+      - name: Identify simulator SDK
+        id: pad
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-build-version)
+          echo "prefix=pad-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.hash }}-$sdk-${{ hashFiles('Package.swift', 'Package.resolved', 'App/**/*.pbxproj', 'App/**/*.xcscheme') }}-" >> "$GITHUB_OUTPUT"
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - name: Restore iPad simulator build cache
+        id: pad-cache
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/dd-pad
+            !build/dd-pad/Index.noindex
+            !build/dd-pad/Logs
+          key: ${{ steps.pad.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.pad.outputs.prefix }}
       - name: Test
         id: test
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
-        run: ./test/run.sh
+        env:
+          PAD_RESTORED: ${{ steps.pad-cache.outputs.cache-matched-key != '' }}
+          RESTORE_START: ${{ steps.pad.outputs.started }}
+        run: |
+          restore=$(( $(date +%s) - RESTORE_START ))
+          python3 -B test/test_workspace_coverage.py
+          set -o pipefail
+          ./test/run.sh | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            case "$line" in
+              "== iPad simulator build") start=$(date +%s) ;;
+              "built build/dd-pad/"*)
+                build=$(( $(date +%s) - start ))
+                echo "iPad cache restored $PAD_RESTORED. Restore ${restore}s + build and link checks ${build}s = $((restore + build))s." >> "$GITHUB_STEP_SUMMARY" ;;
+            esac
+          done
       - name: Save Swift build cache
-        if: ${{ !cancelled() && steps.test.outcome != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+        if: ${{ success() && steps.test.outcome == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -109,3 +144,13 @@ jobs:
             !build/dd/Index.noindex
             !build/dd/Logs
           key: ${{ steps.swift-cache.outputs.cache-primary-key }}
+
+      - name: Save iPad simulator build cache
+        if: ${{ success() && steps.test.outcome == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/dd-pad
+            !build/dd-pad/Index.noindex
+            !build/dd-pad/Logs
+          key: ${{ steps.pad-cache.outputs.cache-primary-key }}
