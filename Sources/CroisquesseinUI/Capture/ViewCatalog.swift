@@ -78,8 +78,23 @@ public enum ViewCatalog {
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
             CatalogEntry("specimen") { _ in Specimen() },
             CatalogEntry("motion") { _ in MotionSpecimen() },
-            CatalogEntry("board", placement: .sidebar(title: { BoardStrings.string("board.title") },
-                                                      symbol: "rectangle.split.3x1")) { BoardView(snapshot: $0) },
+            CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
+                                                         symbol: "folder")) { ProjectsView(snapshot: $0) },
+            // The column board keeps its capture name; its items now open in Projects (S-130).
+            CatalogEntry("board") { BoardView(snapshot: $0) },
+            CatalogEntry("workspace-130") { MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle) },
+            CatalogEntry("workspace-130-scheduled") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .scheduled)
+            },
+            CatalogEntry("workspace-130-running") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .running)
+            },
+            CatalogEntry("workspace-130-sessions") {
+                MainWindow.workspaceCapture($0, selection: Navigation.sessions, run: .scheduled)
+            },
+            CatalogEntry("workspace-130-failed") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, failed: true)
+            },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -116,4 +131,43 @@ public enum ViewCatalog {
             if case .sidebar = $0.placement { true } else { false }
         }
     }
+
+    /// Each sidebar group's destinations, in order (S-130). A destination keeps its current name
+    /// until the slice that gives it its final one lands; one no group names goes under Management.
+    static let groupOrder: [SidebarGroup: [String]] = [
+        .workspace: [Navigation.projects, Navigation.sessions],
+        .attention: ["inbox", "decisions"],
+        .management: ["accounts", "metrics", "config"],
+    ]
+
+    /// The sidebar: each group that has destinations, with them in the group's order.
+    public static var sidebarSections: [SidebarSection] {
+        let views = mainViews
+        return SidebarGroup.allCases.compactMap { group in
+            let named = groupOrder[group] ?? []
+            let listed = named.compactMap { name in views.first { $0.name == name } }
+            let rest = group == .management
+                ? views.filter { view in !groupOrder.values.contains { $0.contains(view.name) } }
+                : []
+            let entries = listed + rest
+            return entries.isEmpty ? nil : SidebarSection(group: group, entries: entries)
+        }
+    }
+}
+
+/// A heading in the main window's sidebar (S-130).
+public enum SidebarGroup: String, CaseIterable, Sendable {
+    case workspace, attention, management
+
+    public func title(bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text("workspace.group.\(rawValue)", bundle: bundle)
+    }
+}
+
+/// One sidebar group and its destinations.
+public struct SidebarSection: Identifiable {
+    public let group: SidebarGroup
+    public let entries: [CatalogEntry]
+
+    public var id: SidebarGroup { group }
 }

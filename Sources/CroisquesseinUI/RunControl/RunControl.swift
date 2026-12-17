@@ -187,6 +187,99 @@ public struct RunControl: View {
     }
 }
 
+/// The toolbar's only run content (S-130): while a run is active or scheduled, a status that opens
+/// Sessions and the control that stops or cancels it. Idle, it draws nothing, so the toolbar stays
+/// clear; idle run setup lives behind Projects' Work project action.
+public struct RunIndicator: View {
+    /// What the indicator shows, or nil while idle.
+    public enum Kind: Equatable {
+        case running(stopping: Bool)
+        case scheduled(RunReset)
+
+        /// A schedule waiting wins over a finished run; a run counts only while it is running.
+        @MainActor public init?(_ model: RunControlModel) {
+            if let pending = model.pending {
+                self = .scheduled(pending.reset)
+            } else if let run = model.active, run.running {
+                self = .running(stopping: run.stopping)
+            } else {
+                return nil
+            }
+        }
+    }
+
+    private let model: RunControlModel
+    private let openSessions: () -> Void
+
+    public init(model: RunControlModel, openSessions: @escaping () -> Void) {
+        self.model = model
+        self.openSessions = openSessions
+    }
+
+    /// Opens Sessions in `navigation`, where the run's workers and their stop controls are.
+    public static func open(in navigation: Navigation?) {
+        navigation?.show(Navigation.sessions)
+    }
+
+    public var body: some View {
+        if let kind = Kind(model) {
+            HStack(spacing: 8) {
+                Button(action: openSessions) {
+                    Label(WorkspaceStrings.run(kind), systemImage: Self.symbol(kind))
+                        .foregroundStyle(Self.role(kind))
+                }
+                .buttonStyle(RunControlButtonStyle())
+                .accessibilityLabel(WorkspaceStrings.openSessions(WorkspaceStrings.run(kind)))
+                switch kind {
+                case .scheduled:
+                    Button(RunControl.Strings.text("runControl.cancelShort")) { Task { await model.cancel() } }
+                        .buttonStyle(RunControlButtonStyle())
+                        .accessibilityLabel(RunControl.Strings.text("runControl.cancel"))
+                        .disabled(model.busy)
+                case .running(let stopping):
+                    Button(RunControl.Strings.text(stopping ? "runControl.stopping" : "runControl.stop")) {
+                        Task { await model.stop() }
+                    }
+                    .buttonStyle(RunControlButtonStyle())
+                    .disabled(stopping || model.busy)
+                    Button(RunControl.Strings.text("runControl.stopNow")) { Task { await model.stop(now: true) } }
+                        .buttonStyle(RunControlButtonStyle())
+                        .disabled(model.busy)
+                }
+            }
+            .controlSize(.small)
+            .fixedSize()
+        }
+    }
+
+    static func symbol(_ kind: Kind) -> String {
+        switch kind {
+        case .running: StatusRole.running.symbol
+        case .scheduled: "calendar.badge.clock"
+        }
+    }
+
+    static func role(_ kind: Kind) -> PaletteRole {
+        switch kind {
+        case .running: StatusRole.running.role
+        case .scheduled: StatusRole.waiting.role
+        }
+    }
+}
+
+private struct RunControlModelKey: EnvironmentKey {
+    static let defaultValue: RunControlModel? = nil
+}
+
+extension EnvironmentValues {
+    /// The window's run control, which Projects' Work project action opens. Nil in captures and
+    /// tests without a service, where the action shows but cannot start anything.
+    public var runControlModel: RunControlModel? {
+        get { self[RunControlModelKey.self] }
+        set { self[RunControlModelKey.self] = newValue }
+    }
+}
+
 /// Draws the controls without an AppKit backing view, including in ImageRenderer.
 private struct RunControlButtonStyle: ButtonStyle {
     var prominent = false

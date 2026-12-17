@@ -2,6 +2,7 @@ import AppKit
 import CroisquesseinKit
 import Observation
 import SwiftUI
+import SystemConfiguration
 
 /// The app's live snapshot (S-77), shared by the window and the menu bar. The app asks for it
 /// every `interval`, including when only the menu bar is visible.
@@ -14,63 +15,80 @@ public final class MainWindowModel {
     public private(set) var snapshot = CroisquesseinSnapshot.empty
     /// Why the last request failed, or nil once the service answers.
     public private(set) var unavailable: String?
+    /// When the service last answered (S-130). A failed request keeps it, so the window can say
+    /// how old what it shows is.
+    public private(set) var lastRefresh: Date?
+    /// The Mac whose service this window reads, which the workspace header names.
+    public let host: String
     private(set) var sessionActionFailure: String?
     private(set) var checkpointActionFailure: String?
-    private var hasSnapshot = false
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let clock: any CroisquesseinClock
     @ObservationIgnored private weak var runControl: RunControlModel?
 
     public init(
-        client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil
+        client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
+        host: String = MainWindowModel.localHost()
     ) {
         self.client = client
         self.clock = clock
         self.runControl = runControl
+        self.host = host
     }
 
-    /// Asks the service for the snapshot once. A failure keeps the last snapshot and says why.
+    /// This Mac's name as Sharing settings give it, read without a network lookup.
+    public nonisolated static func localHost() -> String {
+        (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? ProcessInfo.processInfo.hostName
+    }
+
+    /// Asks the service for the snapshot once. A failure keeps the last snapshot and the time it
+    /// arrived, says why, and turns every write off until the service answers again.
     public func reload() async {
         do {
             snapshot = try await client.snapshot()
             runControl?.observe(snapshot.hostedRun)
-            hasSnapshot = true
+            lastRefresh = clock.now
             unavailable = nil
         } catch {
             unavailable = String(describing: error)
         }
     }
 
+    /// The host, the last good refresh and whether the window may change anything.
+    public var status: WorkspaceStatus {
+        WorkspaceStatus(host: host, lastRefresh: lastRefresh, failure: unavailable)
+    }
+
     var accountActions: ServiceAccountActions? {
-        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        guard status.writesEnabled, snapshot.accounts.store == .open else { return nil }
         return ServiceAccountActions(client: client) { [weak self] in await self?.reload() }
     }
 
     var configActions: ServiceConfigActions? {
-        guard hasSnapshot, unavailable == nil else { return nil }
+        guard status.writesEnabled else { return nil }
         return ServiceConfigActions(client: client) { [weak self] in await self?.reload() }
     }
 
     var workActions: ServiceWorkActions? {
-        guard hasSnapshot, unavailable == nil else { return nil }
+        guard status.writesEnabled else { return nil }
         return ServiceWorkActions(client: client) { [weak self] in await self?.reload() }
     }
 
     var sessionActions: ServiceSessionActions? {
-        guard hasSnapshot, unavailable == nil else { return nil }
+        guard status.writesEnabled else { return nil }
         return ServiceSessionActions(client: client) { [weak self] failure in
             await self?.completedSessionAction(failure: failure)
         }
     }
 
     var inboxActions: ServiceInboxActions? {
-        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        guard status.writesEnabled, snapshot.accounts.store == .open else { return nil }
         return ServiceInboxActions(client: client) { [weak self] in await self?.reload() }
     }
 
     var metricsActions: ServiceMetricsActions? {
-        guard hasSnapshot, unavailable == nil, snapshot.accounts.store == .open else { return nil }
+        guard status.writesEnabled, snapshot.accounts.store == .open else { return nil }
         return ServiceMetricsActions(client: client) { [weak self] in await self?.reload() }
     }
 
@@ -96,11 +114,41 @@ public final class MainWindowModel {
     }
 }
 
-/// The main window: a split view whose sidebar lists the catalog's main views and whose detail
-/// shows the chosen one, or the empty window's line while there is none. The selection is the
-/// window's `Navigation` (S-36), which its views read to jump from one to another. Given a model,
-/// it draws the service's live snapshot (S-77), with a line above the detail while the service
-/// cannot be reached.
+/// What follows the user between destinations (S-130): the host the window reads and its last
+/// good refresh. Writes are off until the first answer and after any failed one.
+public struct WorkspaceStatus: Equatable, Sendable {
+    public var host: String
+    public var lastRefresh: Date?
+    /// Why the last refresh failed, or nil when it succeeded.
+    public var failure: String?
+
+    public init(host: String, lastRefresh: Date?, failure: String? = nil) {
+        self.host = host
+        self.lastRefresh = lastRefresh
+        self.failure = failure
+    }
+
+    public var writesEnabled: Bool { lastRefresh != nil && failure == nil }
+}
+
+private struct WorkspaceStatusKey: EnvironmentKey {
+    static let defaultValue: WorkspaceStatus? = nil
+}
+
+extension EnvironmentValues {
+    /// The window's workspace status. Nil outside a window or a workspace capture.
+    public var workspaceStatus: WorkspaceStatus? {
+        get { self[WorkspaceStatusKey.self] }
+        set { self[WorkspaceStatusKey.self] = newValue }
+    }
+}
+
+/// The main window: a split view whose sidebar lists the catalog's main views in their workspace
+/// groups and whose detail shows the chosen one, or the empty window's line while there is none.
+/// The selection is the window's `Navigation` (S-36), which its views read to jump from one to
+/// another. Given a model, it draws the service's live snapshot (S-77) under a header naming the
+/// host and the last good refresh (S-130), with a line above the detail while the service cannot
+/// be reached. The toolbar shows a run only while one is active or scheduled.
 public struct MainWindow: View {
     private let fixed: CroisquesseinSnapshot
     private let model: MainWindowModel?
@@ -108,7 +156,7 @@ public struct MainWindow: View {
     @State private var navigation: Navigation
 
     /// The sidebar column's width, shared with the capture body so both draw the same window.
-    static let sidebarWidth: CGFloat = 220
+    static let sidebarWidth: CGFloat = 173
 
     /// A window that draws `snapshot` and never changes.
     public init(snapshot: CroisquesseinSnapshot = .empty, navigation: Navigation = Navigation()) {
@@ -130,16 +178,33 @@ public struct MainWindow: View {
 
     public var snapshot: CroisquesseinSnapshot { model?.snapshot ?? fixed }
 
+    /// The header's status: the model's, or for a fixed snapshot this Mac at the snapshot's moment.
+    public var status: WorkspaceStatus {
+        model?.status ?? WorkspaceStatus(host: MainWindowModel.localHost(), lastRefresh: fixed.now)
+    }
+
+    /// Whether the toolbar shows anything: only a run that is active or scheduled.
+    static func showsRun(_ runControl: RunControlModel?) -> Bool {
+        runControl.flatMap(RunIndicator.Kind.init) != nil
+    }
+
     public var body: some View {
         NavigationSplitView {
-            List(ViewCatalog.mainViews, selection: sidebarSelection) { entry in
-                SidebarRow(entry: entry)
+            List(selection: sidebarSelection) {
+                ForEach(ViewCatalog.sidebarSections) { section in
+                    Section(section.group.title()) {
+                        ForEach(section.entries) { entry in
+                            SidebarRow(entry: entry)
+                        }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(Self.sidebarWidth)
         } detail: {
             VStack(spacing: 0) {
+                WorkspaceHeader(status: status)
                 if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
-                if navigation.view == "sessions", let reason = model?.sessionActionFailure {
+                if navigation.view == Navigation.sessions, let reason = model?.sessionActionFailure {
                     Text(reason)
                         .typeStyle(.body)
                         .padding(8)
@@ -149,13 +214,15 @@ public struct MainWindow: View {
             }
         }
         .toolbar {
-            if let runControl {
+            if let runControl, Self.showsRun(runControl) {
                 ToolbarItem {
-                    RunControl(model: runControl, ledger: snapshot.ledger)
+                    RunIndicator(model: runControl) { RunIndicator.open(in: navigation) }
                 }
             }
         }
         .environment(\.navigation, navigation)
+        .environment(\.workspaceStatus, status)
+        .environment(\.runControlModel, runControl)
         .environment(\.accountActions, model?.accountActions)
         .environment(\.configActions, model?.configActions)
         .environment(\.dispatchActions, model?.workActions)
@@ -192,31 +259,51 @@ public struct MainWindow: View {
     }
 
     private var sidebarSelection: Binding<String?> {
-        Binding(get: { navigation.view }, set: { selection in
-            guard selection != navigation.view else { return }
-            navigation.view = selection
-            navigation.item = nil
-        })
+        Binding(get: { navigation.destination }, set: { navigation.destination = $0 })
     }
 
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its
-    /// list blank, since both are backed by AppKit.
+    /// list blank, since both are backed by AppKit. With a status it draws the workspace header,
+    /// and with a run control the toolbar's run indicator, as the window does.
     public struct CaptureBody: View {
         public let snapshot: CroisquesseinSnapshot
         public let selection: String?
+        let status: WorkspaceStatus?
+        let runControl: RunControlModel?
 
         public init(snapshot: CroisquesseinSnapshot, selection: String? = nil) {
+            self.init(snapshot: snapshot, selection: selection, status: nil, runControl: nil)
+        }
+
+        init(snapshot: CroisquesseinSnapshot, selection: String?, status: WorkspaceStatus?, runControl: RunControlModel?) {
             self.snapshot = snapshot
             self.selection = selection
+            self.status = status
+            self.runControl = runControl
         }
 
         public var body: some View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(ViewCatalog.mainViews) { entry in
-                        SidebarRow(entry: entry)
+                    ForEach(ViewCatalog.sidebarSections) { section in
+                        Text(section.group.title())
+                            .typeStyle(.detail)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Palette.textSecondary)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
+                            .padding(.top, 10)
+                        ForEach(section.entries) { entry in
+                            SidebarRow(entry: entry)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background {
+                                    if entry.name == selection {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.accentColor.opacity(0.18))
+                                            .padding(.horizontal, 4)
+                                    }
+                                }
+                        }
                     }
                 }
                 .padding(.top, 12)
@@ -231,10 +318,172 @@ public struct MainWindow: View {
                     .fill(Color(nsColor: .separatorColor))
                     .frame(width: 1)
 
-                Detail(snapshot: snapshot, selection: selection)
-                    .background(Color(nsColor: .windowBackgroundColor))
+                VStack(spacing: 0) {
+                    if let status {
+                        HStack {
+                            Spacer(minLength: 0)
+                            if let runControl, MainWindow.showsRun(runControl) {
+                                RunIndicator(model: runControl) {}
+                            }
+                        }
+                        .frame(height: 28)
+                        .padding(.horizontal, 21)
+                        .padding(.vertical, 6)
+                        .background(Palette.ground)
+                        WorkspaceHeader(status: status)
+                        if let reason = status.failure { ServiceUnavailableLine(reason: reason) }
+                    }
+                    Detail(snapshot: snapshot, selection: selection)
+                }
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.workspaceStatus, status)
             }
         }
+    }
+
+    /// The fixture states a workspace capture draws (S-130).
+    enum CaptureRun { case idle, scheduled, running }
+
+    /// A workspace capture: `selection` open, with only the run `run` names left in the state, and
+    /// a failed refresh three minutes after the last good one when `failed`. The host is fixed, so
+    /// a capture never names the machine that drew it.
+    static func workspaceCapture(
+        _ snapshot: CroisquesseinSnapshot, selection: String, run: CaptureRun, failed: Bool = false
+    ) -> some View {
+        var state = snapshot
+        switch run {
+        case .idle:
+            state.runControl?.pending = nil
+            state.hostedRun = nil
+        case .scheduled:
+            state.hostedRun = nil
+        case .running:
+            state.runControl?.pending = nil
+        }
+        let now = state.now ?? Date(timeIntervalSince1970: 0)
+        let status = failed
+            ? WorkspaceStatus(host: "Studio", lastRefresh: now.addingTimeInterval(-180),
+                              failure: "the connection to the background service was interrupted")
+            : WorkspaceStatus(host: "Studio", lastRefresh: now)
+        let runControl = RunControlModel(capture: state.runControl ?? .init(), now: state.now, run: state.hostedRun)
+        return CaptureBody(snapshot: state, selection: selection, status: status, runControl: runControl)
+    }
+}
+
+/// The host and the last good refresh above every destination (S-130), and, after a failed
+/// refresh, that changes are off. Symbol and words for each, never colour alone.
+struct WorkspaceHeader: View {
+    let status: WorkspaceStatus
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Label {
+                    Text(verbatim: status.host)
+                } icon: {
+                    Image(systemName: "desktopcomputer")
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(WorkspaceStrings.host(status.host))
+                Label {
+                    Text(WorkspaceStrings.lastRefresh(status.lastRefresh))
+                } icon: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                if status.failure != nil {
+                    Label {
+                        Text(WorkspaceStrings.text("workspace.refresh.failed"))
+                            .foregroundStyle(Palette.textPrimary)
+                    } icon: {
+                        Image(systemName: StatusRole.attention.symbol)
+                            .foregroundStyle(StatusRole.attention.role)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .typeStyle(.detail)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, 21)
+            .padding(.vertical, 8)
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
+        }
+        .background(Palette.ground)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Strings in the `Workspace` table, `Resources/Workspace.xcstrings` (S-130).
+public enum WorkspaceStrings {
+    public static let table = "Workspace"
+    public static let keys = [
+        "workspace.group.workspace", "workspace.group.attention", "workspace.group.management",
+        "workspace.projects", "workspace.count.items", "workspace.count.ready", "workspace.count.waiting",
+        "workspace.workProject", "workspace.host", "workspace.refresh.last", "workspace.refresh.never",
+        "workspace.refresh.failed", "workspace.run.running", "workspace.run.stopping", "workspace.run.scheduled",
+        "workspace.run.open", "workspace.row", "workspace.list",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// "No items", "1 item", "5 items", with each locale's zero and plural forms.
+    public static func items(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.count.items", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None ready", "2 ready".
+    public static func ready(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.count.ready", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None waiting", "2 waiting".
+    public static func waiting(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.count.waiting", bundle: bundle), locale: locale, count)
+    }
+
+    /// The host's spoken name: "Host: Studio".
+    public static func host(_ name: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.host", bundle: bundle), name)
+    }
+
+    /// "Last good refresh 09:30", or "Not refreshed yet".
+    public static func lastRefresh(
+        _ date: Date?, bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        guard let date else { return text("workspace.refresh.never", bundle: bundle) }
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
+        return String(format: text("workspace.refresh.last", bundle: bundle), locale: locale, time)
+    }
+
+    /// The run indicator's words: "Running", "Stopping" or "Scheduled 17 Dec, 14:00".
+    public static func run(
+        _ kind: RunIndicator.Kind, bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        switch kind {
+        case .running(let stopping):
+            return text(stopping ? "workspace.run.stopping" : "workspace.run.running", bundle: bundle)
+        case .scheduled(let reset):
+            let style = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).hour().minute()
+            return String(format: text("workspace.run.scheduled", bundle: bundle), locale: locale, reset.at.formatted(style))
+        }
+    }
+
+    /// The indicator's spoken name: "Running. Open Sessions".
+    public static func openSessions(_ status: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.run.open", bundle: bundle), status)
+    }
+
+    /// A ranked row's spoken name: "Rank 2: Open a project from the sidebar. S-130, WORKSPACE, Ready".
+    /// `boardBundle` holds the status words, in the shared `Board` table.
+    public static func row(
+        _ row: ProjectsListModel.Row, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let state = boardBundle.map { row.status.word(bundle: $0) } ?? row.status.word
+        return String(format: text("workspace.row", bundle: bundle), locale: locale, row.rank, row.title, row.id, row.lane, state)
     }
 }
 
