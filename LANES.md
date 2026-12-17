@@ -26,7 +26,8 @@ never_together: two items driving the real pointer or a real CLI, or two owners 
    [unversioned backlog](ROADMAP.md#unversioned-backlog) have no turn here.
 2. Before each claim, check open issues, pull requests, branches and worktrees.
    Compare **Owns**, tests, fixtures, resources and any file moves against live changes,
-   including work in another version. One branch per item and one worker per lane.
+   including work in another version. One worker per lane. Use one branch per item except
+   for the [Sessions pilot](docs/lanes/WORKSPACE.md#sessions-pilot) within one assignment.
    Confirm the claim as in [Contributing](CONTRIBUTING.md). Leave occupied items
    with their owner. Agree any transfer in the item's issue.
 3. Run disjoint changes together. Arrows below mean the earlier change lands first.
