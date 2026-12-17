@@ -35,13 +35,18 @@ public struct QueueState: Codable, Equatable, Sendable {
     public var lanes: [DeclaredLane]?
     /// Lane entries the last good read could not use, with why (S-135).
     public var refusedLanes: [Refusal]
+    /// The release records the queue command sends (S-136), in its order, or nil when it sends
+    /// none. They carry the history the open queue cannot: landed and parked slices.
+    public var releases: [ReleaseRecord]?
+    /// Release entries the last good read could not use, with why (S-136).
+    public var refusedReleases: [Refusal]
 
     public init(
         items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
         decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead(),
         currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = [],
         landings: [ItemLanding] = [], maintainerRows: [GateRow] = [], lanes: [DeclaredLane]? = nil,
-        refusedLanes: [Refusal] = []
+        refusedLanes: [Refusal] = [], releases: [ReleaseRecord]? = nil, refusedReleases: [Refusal] = []
     ) {
         self.items = items
         self.refusedItems = refusedItems
@@ -56,6 +61,8 @@ public struct QueueState: Codable, Equatable, Sendable {
         self.maintainerRows = maintainerRows
         self.lanes = lanes
         self.refusedLanes = refusedLanes
+        self.releases = releases
+        self.refusedReleases = refusedReleases
     }
 
     /// The landing reported for `item`, or nil when none is.
@@ -71,6 +78,7 @@ public struct QueueState: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
         case currentVersion, order, departures, landings, maintainerRows, lanes, refusedLanes
+        case releases, refusedReleases
     }
 
     /// Every part is optional, so a hand-written state file names only what it shows.
@@ -89,6 +97,185 @@ public struct QueueState: Codable, Equatable, Sendable {
         maintainerRows = try container.decodeIfPresent([GateRow].self, forKey: .maintainerRows) ?? []
         lanes = try container.decodeIfPresent([DeclaredLane].self, forKey: .lanes)
         refusedLanes = try container.decodeIfPresent([Refusal].self, forKey: .refusedLanes) ?? []
+        releases = try container.decodeIfPresent([ReleaseRecord].self, forKey: .releases)
+        refusedReleases = try container.decodeIfPresent([Refusal].self, forKey: .refusedReleases) ?? []
+    }
+}
+
+/// One release of one repository as the work source records it (S-136,
+/// `docs/ADAPTERS.md#work-source`): its slices with their recorded state and the features they
+/// build. The open queue only holds work still to do; this is what says what already landed and
+/// what is parked, so a release with nothing ready still shows its progress.
+public struct ReleaseRecord: Codable, Equatable, Sendable {
+    /// Where the release stands in its repository's roadmap.
+    public enum State: String, Codable, Sendable, CaseIterable {
+        case current, upcoming, parked
+    }
+
+    /// Whether the source vouches that `slices` is the release's whole history.
+    public enum History: String, Codable, Sendable {
+        case complete, partial
+    }
+
+    public var repository: String
+    /// The release's version, compared as text with each row's `version`.
+    public var version: String
+    /// Where the release stands, or nil when the source does not say.
+    public var state: State?
+    /// What the source claims for its slice list; absent reads as partial.
+    public var history: History
+    public var features: [FeatureRecord]
+    /// Each slice once, in the source's order.
+    public var slices: [SliceRecord]
+    /// Slice and feature entries, or feature references, that could not be used. Any makes the
+    /// history partial whatever the source claims.
+    public var dropped: Int
+
+    public init(
+        repository: String, version: String, state: State? = nil, history: History = .partial,
+        features: [FeatureRecord] = [], slices: [SliceRecord] = [], dropped: Int = 0
+    ) {
+        self.repository = repository
+        self.version = version
+        self.state = state
+        self.history = history
+        self.features = features
+        self.slices = slices
+        self.dropped = dropped
+    }
+
+    /// The history Croisquessein can vouch for: complete only when the source says so and every
+    /// entry it sent was usable.
+    public var vouchedHistory: History { history == .complete && dropped == 0 ? .complete : .partial }
+
+    private enum CodingKeys: String, CodingKey {
+        case repository, version, state, history, features, slices, dropped
+    }
+
+    /// The repository and version are required text, not blank, and a `state` must be one this
+    /// build knows. A slice or feature entry that cannot be used is dropped and counted, never
+    /// fatal; so is a repeated slice and a feature's reference to a slice the release does not list.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func required(_ key: CodingKeys) throws -> String {
+            let text = try container.decode(String.self, forKey: key).trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: container, debugDescription: "is blank")
+            }
+            return text
+        }
+        repository = try required(.repository)
+        version = try required(.version)
+        state = try container.decodeIfPresent(State.self, forKey: .state)
+        // An unknown claim is not a claim of completeness.
+        history = (try? container.decodeIfPresent(History.self, forKey: .history)) ?? .partial
+        var dropped = try container.decodeIfPresent(Int.self, forKey: .dropped) ?? 0
+        var slices: [SliceRecord] = []
+        var seen: Set<String> = []
+        for slot in try container.decodeIfPresent([Lenient<SliceRecord>].self, forKey: .slices) ?? [] {
+            if let slice = slot.value, seen.insert(slice.id).inserted { slices.append(slice) } else { dropped += 1 }
+        }
+        var features: [FeatureRecord] = []
+        for slot in try container.decodeIfPresent([Lenient<FeatureRecord>].self, forKey: .features) ?? [] {
+            guard var feature = slot.value else {
+                dropped += 1
+                continue
+            }
+            let known = feature.slices.filter(seen.contains)
+            dropped += feature.slices.count - known.count
+            feature.slices = known
+            features.append(feature)
+        }
+        self.slices = slices
+        self.features = features
+        self.dropped = dropped
+    }
+}
+
+/// One slice in a release record (S-136), by the stable queue key its row carries while open.
+public struct SliceRecord: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case landed, open, parked
+    }
+
+    /// The queue key: the row's `id` while the slice is in the queue.
+    public var id: String
+    /// The project's own number, shown in place of `id`, or nil.
+    public var displayID: String?
+    public var title: String?
+    public var state: State
+
+    public init(id: String, displayID: String? = nil, title: String? = nil, state: State) {
+        self.id = id
+        self.displayID = displayID
+        self.title = title
+        self.state = state
+    }
+
+    /// What the slice shows: the project's own number, else its key.
+    public var shownID: String { displayID ?? id }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayID, title, state
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id).trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: container, debugDescription: "is blank")
+        }
+        displayID = container.optionalText(.displayID)
+        title = container.optionalText(.title)
+        state = try container.decode(State.self, forKey: .state)
+    }
+}
+
+/// One feature in a release record (S-136): the slices that build it, by queue key. A slice may
+/// build several features; the release counts it once.
+public struct FeatureRecord: Codable, Equatable, Sendable {
+    public var id: String
+    public var title: String?
+    public var slices: [String]
+
+    public init(id: String, title: String? = nil, slices: [String] = []) {
+        self.id = id
+        self.title = title
+        self.slices = slices
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, slices
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id).trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty else {
+            throw DecodingError.dataCorruptedError(forKey: .id, in: container, debugDescription: "is blank")
+        }
+        title = container.optionalText(.title)
+        var seen: Set<String> = []
+        slices = try (container.decodeIfPresent([String].self, forKey: .slices) ?? [])
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+/// A list entry read on its own: nil when it cannot be used, so one bad entry costs only itself.
+struct Lenient<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Value(from: decoder)
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Optional text: absent, null, blank or not text reads as nil.
+    func optionalText(_ key: Key) -> String? {
+        let text = (try? decodeIfPresent(String.self, forKey: key))??.trimmingCharacters(in: .whitespaces)
+        return text?.isEmpty == false ? text : nil
     }
 }
 

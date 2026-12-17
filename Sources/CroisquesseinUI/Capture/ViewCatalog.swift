@@ -193,6 +193,30 @@ public enum ViewCatalog {
             CatalogEntry("workspace-135-stale") {
                 workspace135(.staleQueue($0), ProjectPlace(tab: .lanes, selection: "alpha/B-26"))
             },
+            // S-136: Roadmap in all projects; one project's current, upcoming, parked and unversioned
+            // groups; the current release opened with nothing ready; the parked release opened; a
+            // project whose source sends no release records; a kind filter; stale counts.
+            CatalogEntry("workspace-136") { workspace136($0, ProjectPlace(tab: .roadmap, selection: "beta/B-26")) },
+            CatalogEntry("workspace-136-project") {
+                workspace136($0, ProjectPlace(tab: .roadmap, selection: "alpha/S-150"), project: "example/alpha")
+            },
+            CatalogEntry("workspace-136-current") {
+                workspace136($0, ProjectPlace(tab: .roadmap, selection: "alpha/S-139"), project: "example/alpha",
+                             release: ReleaseKey(repository: "example/alpha", version: "v1.4.0"))
+            },
+            CatalogEntry("workspace-136-parked") {
+                workspace136($0, ProjectPlace(tab: .roadmap, selection: nil), project: "example/alpha",
+                             release: ReleaseKey(repository: "example/alpha", version: "v2.0.0"))
+            },
+            CatalogEntry("workspace-136-legacy") {
+                workspace136($0, ProjectPlace(tab: .roadmap, selection: "beta/B-26"), project: "example/beta")
+            },
+            CatalogEntry("workspace-136-filtered") {
+                workspace136($0, ProjectPlace(tab: .roadmap, filters: ["kind=2"], selection: "alpha/S-150"), project: "example/alpha")
+            },
+            CatalogEntry("workspace-136-stale") {
+                workspace136(.staleQueue($0), ProjectPlace(tab: .roadmap, selection: "alpha/S-150"), project: "example/alpha")
+            },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -228,6 +252,15 @@ public enum ViewCatalog {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
                                     memory: .capture132(place, project: project))
             .environment(\.captureLane, lane)
+    }
+
+    /// A `workspace-136` capture: Projects at `place`, with `release` opened from the Roadmap tab.
+    private static func workspace136(
+        _ snapshot: CroisquesseinSnapshot, _ place: ProjectPlace, project: String? = nil, release: ReleaseKey? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(place, project: project))
+            .environment(\.captureRelease, release)
     }
 
     /// Every `--view` name, in catalog order.

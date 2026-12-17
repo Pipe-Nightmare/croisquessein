@@ -115,6 +115,10 @@ public struct QueueReading: Equatable, Sendable {
     public var lanes: [DeclaredLane]?
     /// Lane entries refused, with why; the rest are kept.
     public var refusedLanes: [Refusal] = []
+    /// The release records the command sends (S-136), or nil when it sends no `releases`.
+    public var releases: [ReleaseRecord]?
+    /// Release entries refused, with why; the rest are kept.
+    public var refusedReleases: [Refusal] = []
 }
 
 /// The work-source adapter: runs the queue command and reads its JSON (`docs/ADAPTERS.md#work-source`).
@@ -141,6 +145,7 @@ public struct WorkSourceAdapter: Sendable {
             let items: [RowSlot<QueueItem>]
             let maintainerRows: [GateRow]?
             let lanes: LaneList?
+            let releases: ReleaseList?
         }
         return decodeDocument(Document.self, from: output, format: \.format).map { document in
             let (items, refused) = RowSlot.split(document.items)
@@ -148,7 +153,8 @@ public struct WorkSourceAdapter: Sendable {
             return QueueReading(
                 items: QueueItem.ranked(items), refused: refused, currentVersion: current?.isEmpty == false ? current : nil,
                 maintainerRows: document.maintainerRows ?? [], lanes: document.lanes?.lanes,
-                refusedLanes: document.lanes?.refused ?? [])
+                refusedLanes: document.lanes?.refused ?? [], releases: document.releases?.releases,
+                refusedReleases: document.releases?.refused ?? [])
         }
     }
 }
@@ -203,6 +209,59 @@ struct LaneList: Decodable, Sendable {
             }
         }
         self.lanes = lanes
+        self.refused = refused
+    }
+}
+
+/// The optional `releases` list (S-136), read like `lanes`: an entry that cannot be used is
+/// refused with why and the rest kept, a repeated repository and version is refused, and a
+/// `releases` that is not a list records nothing. No release entry ever costs a row.
+struct ReleaseList: Decodable, Sendable {
+    /// The usable records, in the command's order; nil when `releases` is not a list.
+    let releases: [ReleaseRecord]?
+    let refused: [Refusal]
+
+    private struct Slot: Decodable {
+        let result: Result<ReleaseRecord, Refusal>
+
+        init(from decoder: any Decoder) throws {
+            let index = decoder.codingPath.last?.intValue ?? 0
+            do {
+                result = .success(try ReleaseRecord(from: decoder))
+            } catch let error as DecodingError {
+                let version = (try? decoder.container(keyedBy: VersionKey.self)).flatMap { try? $0.decode(String.self, forKey: .version) }
+                result = .failure(Refusal(index: index, id: version, reason: RowSlot<QueueItem>.reason(error, below: decoder.codingPath.count)))
+            }
+        }
+    }
+
+    private enum VersionKey: String, CodingKey { case version }
+
+    init(from decoder: any Decoder) throws {
+        let slots: [Slot?]
+        do {
+            slots = try decoder.singleValueContainer().decode([Slot?].self)
+        } catch {
+            releases = nil
+            refused = [Refusal(index: 0, id: nil, reason: "'releases' is not a list")]
+            return
+        }
+        var releases: [ReleaseRecord] = []
+        var refused: [Refusal] = []
+        var seen: Set<[String]> = []
+        for (index, slot) in slots.enumerated() {
+            switch slot?.result {
+            case nil:
+                refused.append(Refusal(index: index, id: nil, reason: "is null, expected a release"))
+            case .failure(let refusal)?:
+                refused.append(refusal)
+            case .success(let release)? where !seen.insert([release.repository, release.version]).inserted:
+                refused.append(Refusal(index: index, id: release.version, reason: "repeats an earlier release in \(release.repository)"))
+            case .success(let release)?:
+                releases.append(release)
+            }
+        }
+        self.releases = releases
         self.refused = refused
     }
 }
@@ -327,6 +386,8 @@ public actor WorkSource {
             state.maintainerRows = []
             state.lanes = nil
             state.refusedLanes = []
+            state.releases = nil
+            state.refusedReleases = []
             state.currentVersion = nil
             state.order = nil
             state.queueRead = CommandRead(isSet: Self.isSet(settings.queueCommand))
@@ -358,6 +419,8 @@ public actor WorkSource {
                 state.maintainerRows = reading.maintainerRows
                 state.lanes = reading.lanes
                 state.refusedLanes = reading.refusedLanes
+                state.releases = reading.releases
+                state.refusedReleases = reading.refusedReleases
                 state.queueRead = CommandRead(isSet: true, readAt: clock.now)
             case .failure(let problem):
                 state.queueRead.failure = CommandFailure(at: clock.now, problem: problem)
