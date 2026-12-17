@@ -25,8 +25,14 @@ already passed. In order:
    system copies string catalogs without compiling them, so under it the localisation tests
    fail with every string showing its key. Before Swift 6.4, pass the flag yourself when
    running a suite by hand.
-3. **App build**: `xcodebuild` of the `Croisquessein` scheme with ad-hoc signing
-   (`CODE_SIGN_IDENTITY=-`), into `build/dd` (git ignores `build/`).
+3. **App build**: `xcodebuild` of the `Croisquessein` scheme into `build/dd` (git ignores
+   `build/`). When `security find-identity -v -p codesigning` lists an Apple Development
+   identity, the app and its agent are signed with it (`CODE_SIGN_IDENTITY="Apple Development"`
+   and `DEVELOPMENT_TEAM` read from that certificate), so every build keeps the same designated
+   requirement and macOS remembers the file and keychain access it granted the last one
+   ([B-28](issues/B-28.md)). Without one, as on CI, it signs ad-hoc (`CODE_SIGN_IDENTITY=-`).
+   `CROISQUESSEIN_SIGNING=adhoc` forces ad-hoc; `CROISQUESSEIN_TEAM=<team>` picks one team when
+   the keychain holds several. The script prints the choice on its `signing:` line.
 4. **Bundle check**: `test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app`.
    The built `Info.plist` names the icon, and the compiled `Assets.car` (read with
    `assetutil --info`) holds it at every size macOS 14 needs, in dark, and the menu bar

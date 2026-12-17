@@ -58,17 +58,43 @@ fi
 SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=4 heavy_step "${swift_test[@]}"
 
 echo "== app build"
+# B-28: an ad-hoc signature changes with every build, so macOS treats each build as a new app
+# and asks again for file and keychain access. When the keychain holds a valid Apple
+# Development identity, sign the Mac app and agent with it: the team comes from that
+# certificate, so the designated requirement stays the same from build to build. Otherwise,
+# as on CI, sign ad-hoc. CROISQUESSEIN_SIGNING=adhoc forces ad-hoc; CROISQUESSEIN_TEAM picks
+# one team when the keychain holds several.
+signing_team() {
+  local name pem
+  while IFS= read -r name; do
+    pem=$(security find-certificate -c "$name" -p 2>/dev/null) || continue
+    openssl x509 -noout -subject <<<"$pem" 2>/dev/null |
+      sed -nE 's/.*OU ?= ?([A-Z0-9]{10}).*/\1/p'
+  done < <(security find-identity -v -p codesigning 2>/dev/null |
+    sed -nE 's/.*"(Apple Development: [^"]+)".*/\1/p') |
+    { if [[ -n "${CROISQUESSEIN_TEAM:-}" ]]; then grep -xF "$CROISQUESSEIN_TEAM"; else cat; fi; } |
+    head -n 1
+}
+signing=(CODE_SIGN_IDENTITY=-)
+if [[ "${CROISQUESSEIN_SIGNING:-auto}" != adhoc ]] && command -v security >/dev/null; then
+  team=$(signing_team || true)
+  if [[ -n "$team" ]]; then
+    signing=("CODE_SIGN_IDENTITY=Apple Development" "DEVELOPMENT_TEAM=$team")
+  fi
+fi
+echo "signing: ${signing[*]}"
 heavy_step xcodebuild -quiet \
   -project App/Croisquessein.xcodeproj -scheme Croisquessein -configuration Debug \
   -destination platform=macOS -derivedDataPath build/dd \
-  CODE_SIGN_IDENTITY=- build
+  "${signing[@]}" build
 echo "built build/dd/Build/Products/Debug/Croisquessein.app"
 echo "== bundle check"
 python3 test/check_brand.py --app build/dd/Build/Products/Debug/Croisquessein.app
 
 echo "== agent bundle check"
 # S-10: the background agent and its launchd property list ride inside the app, and the
-# list's BundleProgram names the bundled executable. Ad-hoc signed, so this holds on CI too.
+# list's BundleProgram names the bundled executable. The strict signature check holds for both
+# the team-signed local build and the ad-hoc one on CI (B-28).
 app=build/dd/Build/Products/Debug/Croisquessein.app
 agent_list="$app/Contents/Library/LaunchAgents/com.pipe-nightmare.croisquessein.agent.plist"
 plutil -lint "$agent_list"
