@@ -90,6 +90,23 @@ public struct OrderDecision: Codable, Equatable, Sendable {
         skipped.first { $0.id == id }
     }
 
+    /// The order narrowed to `scope` (S-140): only the rows of `items` it contains stay eligible
+    /// or skipped, in the same order, and `next` is the first of them. Nil leaves the order whole;
+    /// a row `items` does not hold is outside any scope. Version cuts are the whole queue's.
+    public func within(_ scope: RunScope?, items: [QueueItem]) -> OrderDecision {
+        guard let scope else { return self }
+        var rows: [String: QueueItem] = [:]
+        for item in items where rows[item.id] == nil { rows[item.id] = item }
+        let inside = { (id: String) in rows[id].map(scope.contains) ?? false }
+        var narrowed = self
+        narrowed.eligible = eligible.filter(inside)
+        narrowed.skipped = skipped.filter { inside($0.id) }
+        narrowed.next = narrowed.eligible.first.map { id in
+            NextItem(id: id, runsAlone: rows[id]?.placement == .lastAlone)
+        }
+        return narrowed
+    }
+
     private enum CodingKeys: String, CodingKey {
         case next, eligible, skipped, newCutOwed
     }

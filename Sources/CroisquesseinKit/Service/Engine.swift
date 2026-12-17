@@ -334,7 +334,7 @@ actor Engine {
         return UnattendedRun(
             dispatcher: dispatcher, git: git, bound: request.bound, runner: runner, home: home,
             mode: request.mode, liveSessions: live.sessions, landingWatch: landingWatch,
-            onSessionCaptured: onSessionCaptured, onItemClosed: onItemClosed)
+            onSessionCaptured: onSessionCaptured, onItemClosed: onItemClosed, scope: request.scope)
     }
 
     func bestAccount(in queue: QueueState, using ledger: Ledger) async -> Provider? {

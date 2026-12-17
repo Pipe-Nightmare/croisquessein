@@ -100,6 +100,9 @@ public actor UnattendedRun {
     public let git: Git
     public let bound: RunBound
     public let mode: RunMode
+    /// The work this run may take (S-140): every boundary narrows the order to it, so an exhausted
+    /// selection stops the run instead of widening to other ready work. Nil takes the whole queue.
+    public let scope: RunScope?
     private let runner: any ProcessRunner
     private let home: URL
     /// Waits until a time: the clock's `sleep(until:)` unless a test gives its own.
@@ -137,6 +140,8 @@ public actor UnattendedRun {
     private var terminalReviewed = false
     /// Rows Dispatch refused this run: not offered again until the next run.
     private var passedOver: Set<String> = []
+    /// Ready rows outside the selection at the last boundary, which the run leaves alone (S-140).
+    private var readyOutside = 0
     private var remoteCIRechecks: [String: Date] = [:]
     /// Escalations in a row and failed landings so far (S-43).
     private var conditions = StopConditions()
@@ -153,8 +158,9 @@ public actor UnattendedRun {
         watch: (@Sendable (RunawaySupervision) async -> Void)? = nil, mode: RunMode = .unattended,
         liveSessions: LiveSessions? = nil, landingWatch: LandingWatch? = nil,
         onSessionCaptured: (@Sendable () async -> Void)? = nil,
-        onItemClosed: (@Sendable () async -> Void)? = nil
+        onItemClosed: (@Sendable () async -> Void)? = nil, scope: RunScope? = nil
     ) {
+        self.scope = scope
         self.watch = watch
         self.liveSessions = liveSessions
         self.landingWatch = landingWatch
@@ -250,6 +256,9 @@ public actor UnattendedRun {
             await landingWatch?.attach(run: run, decisionLog: log) { [weak self] in
                 await self?.wakeFromLanding()
             }
+            if let scope {
+                try runFolder.append(RunLedgerEntry(at: clock.now, item: nil, step: "selected", reason: scope.description))
+            }
             begun = true
         }
         let source = dispatcher.workSource
@@ -261,7 +270,10 @@ public actor UnattendedRun {
             queue = await source?.itemBoundary() ?? QueueState()
             try await store.observeImprovementBoundary(queue)
         }
-        let order = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+        // Every claim this boundary makes comes from the selection's rows alone (S-140).
+        let whole = queue.order ?? Order.decide(queue.items, currentVersion: queue.currentVersion)
+        let order = whole.within(scope, items: queue.items)
+        readyOutside = whole.eligible.count - order.eligible.count
         if needsGate {
             let plan = try await candidates(in: queue, order: order)
             let acceptance = try await awaitingAcceptance(in: queue)
@@ -383,7 +395,7 @@ public actor UnattendedRun {
 
     private func nextWorker(in rows: [QueueItem], settings: WorkerPoolSettings) throws -> QueueItem? {
         for row in rows {
-            guard let reason = pool.waitReason(for: row, settings: settings) else { return row }
+            guard let reason = pool.waitReason(for: row, settings: settings, scope: scope) else { return row }
             // Legacy queues with no path claims ran serially and had no worker wait entries.
             if !CollisionTest.hasPaths(row), !pool.active.contains(where: { CollisionTest.hasPaths($0.dispatch.item) }) {
                 continue
@@ -598,7 +610,15 @@ public actor UnattendedRun {
         }
         if waiting.isEmpty {
             let why = queue.queueRead.failure.map { "; the queue command failed: \($0)" } ?? ""
-            terminal = proposal(.nothingEligible, "nothing eligible: no row of the queue is left to take" + why)
+            if let scope {
+                // The selection is exhausted: the run stops rather than take the work outside it.
+                let outside = readyOutside == 0 ? "" : "; \(readyOutside) ready "
+                    + (readyOutside == 1 ? "row" : "rows") + " outside it left alone"
+                terminal = proposal(.nothingEligible, "nothing eligible in the selected work (\(scope)): "
+                    + "no row of it is left to take" + outside + why)
+            } else {
+                terminal = proposal(.nothingEligible, "nothing eligible: no row of the queue is left to take" + why)
+            }
         } else {
             terminal = proposal(.nothingEligible, "nothing eligible after 12 hours of rechecks: \(rows)")
         }
@@ -704,8 +724,13 @@ public actor UnattendedRun {
     /// A rejected branch needs a repair dispatch (S-97). Failed outcomes, failed landings and
     /// items requeued from the inbox also go again. An item still following the queue stays there.
     static func retries(_ action: OutcomeAction) -> Bool {
-        action.step == .repair || action.step == .failedLanding || action.step == .requeued
-            || (action.step == .marked && action.outcome == .failed)
+        retries(step: action.step, outcome: action.outcome)
+    }
+
+    /// The same rule for a step and outcome as a result reports them, so a review (S-140) passes
+    /// over exactly the settled rows a run passes over.
+    public static func retries(step: OutcomeAction.Step, outcome: Outcome?) -> Bool {
+        step == .repair || step == .failedLanding || step == .requeued || (step == .marked && outcome == .failed)
     }
 
     /// Persists the result with the worker's start number, even if a later worker finished first.

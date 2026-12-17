@@ -32,14 +32,18 @@ public struct RunControlState: Codable, Equatable, Sendable {
     }
 }
 
-/// A start uses the mode and bound agreed when the control was pressed.
+/// A start uses the mode and bound agreed when the control was pressed, and the selection its
+/// review showed (S-140), which every claim of the run keeps to. A request with no selection, as
+/// older clients and stored schedules send, takes the whole queue.
 public struct RunRequest: Codable, Equatable, Sendable {
     public let mode: RunMode
     public let bound: RunBound
+    public let scope: RunScope?
 
-    public init(mode: RunMode, bound: RunBound) {
+    public init(mode: RunMode, bound: RunBound, scope: RunScope? = nil) {
         self.mode = mode
         self.bound = bound
+        self.scope = scope
     }
 }
 

@@ -430,6 +430,53 @@ public struct ProjectsView: View {
         ledger = snapshot.ledger
     }
 
+    /// The work a run started here may take (S-140): the open project, narrowed to the opened lane
+    /// or release, and to the lane, version and kind filters. Search, the state filter and sort only
+    /// change what the list shows, so they never narrow or widen it. All projects select nothing.
+    public static func runScope(
+        project: String?, filters: WorkFilters, lane: LaneKey? = nil, release: ReleaseKey? = nil
+    ) -> RunScope? {
+        guard let project else { return nil }
+        return RunScope(
+            repository: project, version: (release?.repository == project ? release?.version : nil) ?? filters.version,
+            lane: (lane?.repository == project ? lane?.lane : nil) ?? filters.lane, workType: filters.kind)
+    }
+
+    /// The rows the window knows a selected run would not take: one a session is running, one whose
+    /// latest result the run does not retry (parked, or settled otherwise) and one the board shows
+    /// in its landing.
+    public static func unavailable(in snapshot: CroisquesseinSnapshot) -> [String: RunReview.Unavailable] {
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let latest = Dictionary((snapshot.results?.results ?? []).sorted { $0.endedAt < $1.endedAt }
+            .map { ("\($0.repository ?? "")\u{0}\($0.item)", $0) }, uniquingKeysWith: { _, last in last })
+        let running = Set(snapshot.sessions.running.map(\.item))
+        var rows: [String: RunReview.Unavailable] = [:]
+        for item in snapshot.queue.items {
+            if running.contains(item.id) {
+                rows[item.id] = .running
+            } else if let result = latest["\(item.repository)\u{0}\(item.id)"] ?? latest["\u{0}\(item.id)"],
+                      let step = result.step, !UnattendedRun.retries(step: step, outcome: result.reported) {
+                rows[item.id] = step == .parked ? .parked : .settled
+            } else {
+                switch board.card(item.id)?.status {
+                case .running: rows[item.id] = .running
+                case .parked: rows[item.id] = .parked
+                case .built, .landingUnconfirmed, .landed, .queued, .held, .gating, .landing: rows[item.id] = .settled
+                case .eligible, .waitingOnItem, .waitingOnDecision, .rejected, nil: break
+                }
+            }
+        }
+        return rows
+    }
+
+    /// The header action's words: Work lane, Work release, Work selection or Work project.
+    static func workLabel(_ scope: RunScope?) -> String {
+        guard let scope, scope.narrows else { return "workspace.workProject" }
+        if scope.version == nil, scope.workType == nil { return "workspace.workLane" }
+        if scope.lane == nil, scope.workType == nil { return "workspace.workRelease" }
+        return "workspace.workSelection"
+    }
+
     /// Whether Work project can open run setup: never once a refresh has failed, and in the window
     /// only with a run control behind it.
     static func canWorkProject(status: WorkspaceStatus?, hasRunControl: Bool, capture: Bool) -> Bool {
@@ -990,19 +1037,44 @@ public struct ProjectsView: View {
             if let project = model.project {
                 pinButton(project)
             }
+            let scope = Self.runScope(
+                project: model.project, filters: model.query.filters,
+                lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
             Button {
                 showsRunSetup.toggle()
             } label: {
-                Label(WorkspaceStrings.text("workspace.workProject"), systemImage: "play.fill")
+                Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
             }
             .buttonStyle(WorkspaceActionStyle())
             .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
             .popover(isPresented: $showsRunSetup) {
                 if let runControl {
-                    RunControl(model: runControl, ledger: ledger)
-                        .padding(14)
+                    runSetup(runControl, scope: scope, projects: model.projects)
                 }
             }
+            .onChange(of: showsRunSetup) { _, shown in
+                if !shown { runControl?.dismissReview() }
+            }
+        }
+    }
+
+    /// Run setup: the run control, and for a selection its review before anything starts (S-140).
+    @ViewBuilder private func runSetup(_ runControl: RunControlModel, scope: RunScope?, projects: [String]) -> some View {
+        if let review = runControl.review {
+            RunScopeReviewView(
+                model: RunScopeReviewModel(review: review, mode: runControl.reviewMode, bound: runControl.bound,
+                                           projects: projects),
+                start: {
+                    await runControl.startReviewed()
+                    if runControl.problem == nil { showsRunSetup = false }
+                },
+                cancel: { runControl.dismissReview() }, canStart: runControl.canStartReviewed,
+                problem: runControl.problem)
+        } else {
+            RunControl(model: runControl, ledger: ledger, reviewSelection: scope.map { scope in
+                { Task { await runControl.review(scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot)) } }
+            })
+            .padding(14)
         }
     }
 
