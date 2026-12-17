@@ -108,8 +108,11 @@ struct AccountDropTarget: ViewModifier {
     /// The snapshot's queue, where a dropped id is looked up.
     let items: [QueueItem]
     @Environment(\.dispatchActions) private var actions
+    /// S-139: with the board's actions behind the window, a drop opens the review instead.
+    @Environment(\.boardActions) private var boardActions
     @State private var targeted = false
     @State private var refusal: DropRefusal?
+    @State private var review: DispatchReviewRequest?
 
     func body(content: Content) -> some View {
         content
@@ -120,8 +123,15 @@ struct AccountDropTarget: ViewModifier {
                 }
             }
             .dropDestination(for: String.self) { payloads, _ in
-                guard let actions, let item = ItemDrag.item(from: payloads, in: items) else { return false }
+                guard actions != nil || boardActions != nil,
+                      let item = ItemDrag.item(from: payloads, in: items) else { return false }
                 let account = account
+                if boardActions != nil {
+                    // A drop names the account; nothing starts until the review is confirmed.
+                    review = DispatchReviewRequest(item: item.id, repository: item.repository, account: account)
+                    return true
+                }
+                guard let actions else { return false }
                 Task { @MainActor in
                     let outcome = await actions.drop(item, on: account)
                     refusal = outcome.reasons.isEmpty
@@ -129,8 +139,9 @@ struct AccountDropTarget: ViewModifier {
                 }
                 return true
             } isTargeted: { inside in
-                targeted = inside && actions != nil
+                targeted = inside && (actions != nil || boardActions != nil)
             }
+            .dispatchReview($review, projects: Array(Set(items.map(\.repository))).sorted())
             .popover(item: $refusal) { current in
                 DropRefusalView(refusal: current) {
                     guard let actions else { return }

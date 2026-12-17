@@ -26,14 +26,30 @@ struct ServiceWorkActions: DispatchActions, BoardActions {
         line(await perform(.setParked(item: id, parked: parked)))
     }
 
-    private func perform(_ action: WorkAction) async -> WorkAnswer {
+    func review(_ id: String, repository: String, account: Provider?) async -> ReviewOutcome {
+        // A review starts nothing, so the window has nothing to refresh after it.
+        switch await perform(.review(item: id, repository: repository, account: account), refreshing: false) {
+        case .reviewed(let preview): .reviewed(preview)
+        case .refused(let reasons): .refused(reasons)
+        case let other: .failed(outcome(other).lines.joined(separator: "\n"))
+        }
+    }
+
+    func confirm(_ review: DispatchPreview, overridingRemoteCI: Bool) async -> DropOutcome {
+        let target = review.target
+        return outcome(await perform(.confirm(
+            item: target.item, repository: target.repository, account: review.choice.account, review: review.review,
+            overridingRemoteCI: overridingRemoteCI)))
+    }
+
+    private func perform(_ action: WorkAction, refreshing: Bool = true) async -> WorkAnswer {
         let answer: WorkAnswer
         do {
             answer = try await client.work(action)
         } catch {
             answer = .failed(String(describing: error))
         }
-        await refresh()
+        if refreshing { await refresh() }
         return answer
     }
 
@@ -45,6 +61,7 @@ struct ServiceWorkActions: DispatchActions, BoardActions {
         case .remoteCIOverrideRequired(let reason): .remoteCIOverrideRequired(reason)
         case .failed(let reason): .failed(reason)
         case .changed(let decision): .failed(decision.line)
+        case .reviewed: .failed("a review started nothing")
         }
     }
 
