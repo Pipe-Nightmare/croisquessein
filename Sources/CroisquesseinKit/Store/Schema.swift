@@ -36,6 +36,7 @@ public enum Schema {
         M029RemoteActions.migration, // S-104
         M030RemoteDispatch.migration, // S-125
         M031CanaryRulesDigest.migration, // B-21
+        M032AnsweredQuestions.migration, // S-144
     ]
 
     /// The version a fully migrated file is at.

@@ -256,8 +256,39 @@ struct InboxRow: View {
                     if running { ProgressView().controlSize(.small) }
                 }
             } else {
-                Button(InboxStrings.string("inbox.answer")) { editing = true }
-                    .buttonStyle(InboxButtonStyle(prominent: true))
+                answerButtons
+            }
+        }
+    }
+
+    /// How a question is answered (S-144): each option the source offers, the recommendation
+    /// first, then a written answer. Choosing an option puts its ruling in the editor to send.
+    @ViewBuilder private var answerButtons: some View {
+        let choices = question?.choices ?? []
+        if choices.isEmpty {
+            Button(InboxStrings.string("inbox.answer")) { editing = true }
+                .buttonStyle(InboxButtonStyle(prominent: true))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(choices) { option in
+                    let recommended = option.id == question?.recommendation?.id
+                    Button {
+                        ruling = QuestionModel.ruling(choosing: option)
+                        editing = true
+                        error = nil
+                    } label: {
+                        Label(QuestionStrings.choose(option), systemImage: recommended ? "star.fill" : "circle")
+                    }
+                    .buttonStyle(InboxButtonStyle(prominent: recommended))
+                }
+                Button {
+                    ruling = ""
+                    editing = true
+                    error = nil
+                } label: {
+                    Label(QuestionStrings.text("workspace.answer.write"), systemImage: "square.and.pencil")
+                }
+                .buttonStyle(InboxButtonStyle())
             }
         }
     }
@@ -533,24 +564,40 @@ struct QuestionPanel: View {
 
 /// Decisions (S-143): the questions the Inbox holds, and no routing choices, grouped by project.
 /// Choosing one shows the same record the Inbox draws, with its options, its blocked items and the
-/// written answer; with nothing chosen it returns to the question last opened from the Inbox.
+/// written answer; with nothing chosen it returns to the question last opened from the Inbox. Since
+/// S-144 an Answered list keeps each ruling its project confirmed, with the work it resumes.
 public struct DecisionsView: View {
     private let model: DecisionsViewModel
     private let inbox: InboxViewModel
     private let actionStatus: [String: InboxActionStatus]
+    private let captureDraft: String?
+    @State private var answeredChosen = false
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
     @Environment(\.drawsForCapture) private var drawsForCapture
 
     public init(snapshot: CroisquesseinSnapshot) {
+        self.init(snapshot: snapshot, captureDraft: nil)
+    }
+
+    /// Decisions with `captureDraft` in the open question's editor, on the Answered list when
+    /// `answered`: states a capture draws without a person typing or tapping.
+    init(snapshot: CroisquesseinSnapshot, captureDraft: String?, answered: Bool = false) {
         model = DecisionsViewModel(snapshot: snapshot)
         inbox = InboxViewModel(snapshot: snapshot)
         actionStatus = snapshot.inbox.actionStatus
+        self.captureDraft = captureDraft
+        _answeredChosen = State(initialValue: answered)
     }
 
     /// The question shown: the one chosen, else the one last opened.
     private var selected: QuestionModel? {
         model.selected(item: navigation?.item, request: navigation?.request)
+    }
+
+    /// Whether the answered list shows: chosen here, or an answer is open.
+    private var showsAnswered: Bool {
+        model.showsAnswered(item: navigation?.item) || answeredChosen
     }
 
     public var body: some View {
@@ -562,9 +609,18 @@ public struct DecisionsView: View {
                 Text(QuestionStrings.open(model.count))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
+                Text(QuestionStrings.answeredCount(model.answered.count))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
             }
-            .padding(22)
-            if model.questions.isEmpty {
+            .padding(.horizontal, 22)
+            .padding(.top, 22)
+            tabs
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+            if showsAnswered {
+                answeredPage
+            } else if model.questions.isEmpty {
                 Label(QuestionStrings.text("workspace.decisions.empty"), systemImage: "checkmark.bubble")
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
@@ -584,6 +640,27 @@ public struct DecisionsView: View {
         .background(Palette.ground)
     }
 
+    /// Open and Answered, each a button that says which is showing in words and by its trait.
+    private var tabs: some View {
+        HStack(spacing: 8) {
+            tab("workspace.decisions.tab.open", symbol: "questionmark.bubble", chosen: !showsAnswered) {
+                answeredChosen = false
+                if model.showsAnswered(item: navigation?.item) { navigation?.show(Navigation.questions) }
+            }
+            tab("workspace.decisions.tab.answered", symbol: "checkmark.bubble", chosen: showsAnswered) {
+                answeredChosen = true
+            }
+        }
+    }
+
+    private func tab(_ key: String, symbol: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(QuestionStrings.text(key), systemImage: symbol)
+        }
+        .buttonStyle(InboxButtonStyle(prominent: chosen))
+        .accessibilityAddTraits(chosen ? [.isSelected] : [])
+    }
+
     @ViewBuilder private func scrolling(_ content: some View) -> some View {
         if drawsForCapture { content } else { ScrollView { content } }
     }
@@ -591,12 +668,7 @@ public struct DecisionsView: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(model.projects, id: \.project) { group in
-                Text(verbatim: group.project)
-                    .typeStyle(.detail)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textSecondary)
-                    .padding(.top, 6)
-                    .accessibilityAddTraits(.isHeader)
+                projectHeader(group.project)
                 ForEach(group.questions) { question in
                     Button {
                         navigation?.open(question: question.id)
@@ -610,12 +682,21 @@ public struct DecisionsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func projectHeader(_ project: String) -> some View {
+        Text(verbatim: project)
+            .typeStyle(.detail)
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.textSecondary)
+            .padding(.top, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder private var detail: some View {
         if let question = selected {
             let entry = question.entry
             InboxRow(
                 entry: entry, needsAttention: inbox.needsAttention(entry), status: actionStatus[entry.id],
-                showActions: drawsForCapture || act != nil, act: act, captureDraft: nil,
+                showActions: drawsForCapture || act != nil, act: act, captureDraft: captureDraft,
                 offered: Set(inbox.actions(entry)), showsChanges: inbox.showsChanges(entry),
                 target: inbox.target(entry), open: nil, question: question)
                 .id(entry.id)
@@ -624,6 +705,177 @@ public struct DecisionsView: View {
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: Answered (S-144)
+
+    @ViewBuilder private var answeredPage: some View {
+        if model.answered.isEmpty {
+            Label(QuestionStrings.text("workspace.decisions.answered.empty"), systemImage: "checkmark.bubble")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 22)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                scrolling(answeredList).frame(width: 300)
+                scrolling(answeredDetail).frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 22)
+        }
+    }
+
+    private var openAnswer: AnsweredQuestion? { model.answer(navigation?.item) }
+
+    private var answeredList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(model.answeredProjects, id: \.project) { group in
+                projectHeader(group.project)
+                ForEach(group.answers) { answer in
+                    Button {
+                        navigation?.show(Navigation.questions, item: answer.id)
+                    } label: {
+                        AnsweredListRow(answer: answer, selected: answer.id == openAnswer?.id)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var answeredDetail: some View {
+        if let answer = openAnswer {
+            AnsweredPanel(answer: answer)
+        } else {
+            Label(QuestionStrings.text("workspace.decisions.answered.choose"), systemImage: "hand.point.left")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// One confirmed answer in Decisions' Answered list (S-144): the decision, its ruling and when its
+/// project confirmed it.
+private struct AnsweredListRow: View {
+    let answer: AnsweredQuestion
+    let selected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: answer.decision).typeStyle(.body).fontWeight(.semibold)
+                Text(verbatim: answer.entry.title ?? answer.entry.reason)
+                    .typeStyle(.body)
+                    .lineLimit(2)
+            }
+            Label {
+                Text(verbatim: answer.ruling).lineLimit(2)
+            } icon: {
+                Image(systemName: StatusRole.landed.symbol)
+            }
+            .typeStyle(.detail)
+            .foregroundStyle(StatusRole.landed.role)
+            Text(QuestionStrings.confirmed(answer))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(selected ? Palette.raised : Palette.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(QuestionStrings.answeredSpoken(answer))
+        .accessibilityValue(QuestionStrings.confirmed(answer))
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : [.isButton])
+    }
+}
+
+/// A confirmed answer, reopened after its request has gone (S-144): the question as it was asked,
+/// the ruling sent and the option it chose, when its project confirmed it, and the work that
+/// resumes, each item a link to its row.
+struct AnsweredPanel: View {
+    let answer: AnsweredQuestion
+    @Environment(\.navigation) private var navigation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: answer.decision)
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
+                if let title = answer.entry.title ?? answer.question?.title {
+                    Text(verbatim: title).typeStyle(.body)
+                }
+                Text(verbatim: answer.project)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            Label(QuestionStrings.confirmed(answer), systemImage: StatusRole.landed.symbol)
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(StatusRole.landed.role)
+            if let context = answer.question?.context {
+                block(QuestionStrings.text("workspace.question.context")) {
+                    Text(verbatim: context).typeStyle(.body).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            block(QuestionStrings.text("workspace.answered.ruling")) {
+                Text(verbatim: answer.ruling)
+                    .typeStyle(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let chosen = answer.chosen {
+                    Label(QuestionStrings.chose(chosen, recommended: answer.choseRecommendation),
+                          systemImage: answer.choseRecommendation ? "star.fill" : "checkmark.circle")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                } else {
+                    Label(QuestionStrings.text("workspace.answered.written"), systemImage: "text.cursor")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+            block(QuestionStrings.resumes(answer.resumes.count)) {
+                ForEach(answer.resumes, id: \.self) { item in
+                    Button {
+                        navigation?.reveal(item, in: answer.project)
+                    } label: {
+                        Label(item, systemImage: "arrow.right.circle")
+                            .typeStyle(.detail)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityLabel(QuestionStrings.openItem(item))
+                }
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
         }
     }
 }

@@ -1065,8 +1065,8 @@ Inbox and Decisions, and never parses trackers to fill it in.
 The other options are the alternatives, in the source's order. A dropped part leaves the decision and the rest of
 its question in place; the snapshot names why in `questionWarning`, the question shows that line, and nothing
 stands in for the missing part. A decision listed more than once is one question: its first listing's question, with
-every item any listing cites (S-142). Choosing an option is answered through the decision tool with S-144. See
-[workspace-143.json](../Tests/Fixtures/state/workspace-143.json).
+every item any listing cites (S-142). Choosing an option sends its `title` as the ruling through the decision tool
+(S-144), the same way as a written answer. See [workspace-143.json](../Tests/Fixtures/state/workspace-143.json).
 
 **Doubles.** `Tests/Fixtures/bin/queue` and `Tests/Fixtures/bin/decisions` print the fixture file named by their
 first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#work-source-commands): `mixed.json`
@@ -1088,6 +1088,14 @@ read that omits the answered entry. While it waits, it refuses another submissio
 An explicit nonzero exit leaves the entry and shows standard error so the person can correct it.
 A timed-out or interrupted tool leaves the result unconfirmed until the decisions source settles it.
 Croisquessein never edits the tracker itself. The configured tool owns any repository changes.
+
+Only a fresh decisions read taken after the submission that no longer lists the request confirms it
+(S-144). That read moves just that repository's request to **Decisions → Answered**, kept in the store
+apart from the live list: the question as it was asked, the ruling sent, the option whose title it
+matches (or a written answer), when the read was taken, and the items that cited it, which resume.
+A refusal, a lost reply, an older or failed read, or a read with a row it could not parse confirms
+nothing. A second tap while a ruling is being sent sends nothing more. See
+[workspace-144.json](../Tests/Fixtures/state/workspace-144.json).
 
 `Tests/Fixtures/bin/decision-resolve` records the actual arguments outside the fixture repository.
 Run `croisquessein-dev run --scenario Tests/Fixtures/scenarios/inbox-answer.json --export <file>`

@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "now": "2026-12-17T10:00:00Z",
+  "queue": {
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:30:00Z"
+    },
+    "decisions": [
+      {
+        "id": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-141",
+          "alpha/S-143"
+        ],
+        "context": "Unattended runs write a receipt for every attempt. The store grows by about 40 MB a week, and replay reads receipts older than a month only for audits.",
+        "options": [
+          {
+            "id": "keep-90",
+            "title": "Keep 90 days",
+            "detail": "Replay can audit a whole quarter. About 520 MB on disk."
+          },
+          {
+            "id": "keep-30",
+            "title": "Keep 30 days",
+            "detail": "Covers every milestone review. About 170 MB on disk."
+          },
+          {
+            "id": "keep-all",
+            "title": "Keep everything"
+          }
+        ],
+        "recommended": "keep-30",
+        "rationale": "Every milestone review in the last six months read receipts under three weeks old."
+      },
+      {
+        "id": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-143",
+          "alpha/S-144"
+        ]
+      },
+      {
+        "id": "D-71",
+        "title": "Which account takes review work first",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-146"
+        ],
+        "options": [
+          {
+            "id": "codex",
+            "title": "Codex first",
+            "detail": "Cheaper per review in the last 30 days."
+          },
+          {
+            "id": "claude",
+            "title": "Claude Code first",
+            "detail": "Fewer reviews sent back in the last 30 days."
+          }
+        ]
+      },
+      {
+        "id": "D-04",
+        "title": "Which licence does beta take?",
+        "repository": "example/beta",
+        "citedBy": [
+          "beta/B-26"
+        ]
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:30:00Z"
+    }
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:10:00Z",
+        "reason": "Three slices need a ruling on how long unattended runs keep their receipts.",
+        "lastOutput": "Retention suite passed. The default awaits D-70.",
+        "snapshotDiff": "RetentionTests.swift | 12 ++++++++++++",
+        "blockedItems": 3
+      },
+      {
+        "id": "decision:example/alpha:D-71",
+        "kind": "deferredDecision",
+        "subject": "D-71",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:30:00Z",
+        "reason": "Which account takes review work first",
+        "blockedItems": 1
+      },
+      {
+        "id": "decision:example/beta:D-04",
+        "kind": "deferredDecision",
+        "subject": "D-04",
+        "repository": "example/beta",
+        "at": "2026-12-17T09:30:00Z",
+        "reason": "Which licence does beta take?",
+        "blockedItems": 1
+      },
+      {
+        "id": "item:alpha/S-41",
+        "kind": "built",
+        "subject": "alpha/S-41",
+        "title": "Results preview",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:20:00Z",
+        "reason": "The worker finished the preview and is waiting for acceptance.",
+        "blockedItems": 1
+      },
+      {
+        "id": "item:alpha/S-23",
+        "kind": "runawayStop",
+        "subject": "alpha/S-23",
+        "title": "Session watchdog",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:05:00Z",
+        "reason": "repetition · The same tool call ran five times without advancing."
+      }
+    ],
+    "answered": [
+      {
+        "entry": {
+          "id": "decision:example/alpha:D-69",
+          "kind": "deferredDecision",
+          "subject": "D-69",
+          "title": "Which runs may start overnight",
+          "repository": "example/alpha",
+          "at": "2026-12-17T07:40:00Z",
+          "reason": "Two slices wait on the overnight start window.",
+          "blockedItems": 2
+        },
+        "question": {
+          "id": "D-69",
+          "title": "Which runs may start overnight",
+          "repository": "example/alpha",
+          "citedBy": [
+            "alpha/S-138",
+            "alpha/S-139"
+          ],
+          "context": "Overnight runs share the Studio with the nightly backup between 01:00 and 02:00.",
+          "options": [
+            {
+              "id": "after-backup",
+              "title": "Start after the backup",
+              "detail": "Runs begin at 02:00."
+            },
+            {
+              "id": "any-time",
+              "title": "Start at any time"
+            }
+          ],
+          "recommended": "after-backup",
+          "rationale": "Two runs last week slowed the backup by forty minutes."
+        },
+        "ruling": "Start after the backup",
+        "choice": "after-backup",
+        "resumes": [
+          "alpha/S-138",
+          "alpha/S-139"
+        ],
+        "answeredAt": "2026-12-17T08:05:00Z",
+        "confirmedAt": "2026-12-17T08:20:00Z"
+      },
+      {
+        "entry": {
+          "id": "decision:example/beta:D-03",
+          "kind": "deferredDecision",
+          "subject": "D-03",
+          "repository": "example/beta",
+          "at": "2026-12-16T16:00:00Z",
+          "reason": "Which locale beta ships first",
+          "blockedItems": 1
+        },
+        "question": {
+          "id": "D-03",
+          "title": "Which locale beta ships first",
+          "repository": "example/beta",
+          "citedBy": [
+            "beta/B-24"
+          ]
+        },
+        "ruling": "Ship English first; add Japanese in the next version once the glossary is reviewed.",
+        "resumes": [
+          "beta/B-24"
+        ],
+        "answeredAt": "2026-12-16T17:30:00Z",
+        "confirmedAt": "2026-12-16T18:00:00Z"
+      }
+    ]
+  },
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-17T08:00:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/S-140",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "Codex: cheapest eligible in the cost order"
+      },
+      {
+        "at": "2026-12-17T08:30:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/S-141",
+        "repository": "example/alpha",
+        "kind": "outcome",
+        "reason": "deferred on D-70"
+      },
+      {
+        "at": "2026-12-17T09:10:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "beta/B-26",
+        "repository": "example/beta",
+        "kind": "tier change",
+        "reason": "tier changed by hand from tier 3 to tier 2"
+      }
+    ]
+  }
+}

@@ -112,14 +112,17 @@ public struct InboxActions: Sendable {
             }
             let invocation = try tool.invocation(
                 template: settings.decisionToolCommand, repository: repository, decision: entry.subject, ruling: ruling)
-            try await inbox.store.beginInboxAnswer(entry, at: clock.now)
+            // The question and the ruling are kept with the claim (S-144), so the answer outlives the
+            // request once its source confirms it, across restarts.
+            let record = try await inbox.store.beginInboxAnswer(
+                entry, ruling: ruling, question: queue.owedDecision(for: entry.id), at: clock.now)
             switch await tool.run(invocation) {
             case .success:
-                try await inbox.store.finishInboxAnswer(entry, at: clock.now)
+                try await inbox.store.finishInboxAnswer(record, at: clock.now)
                 return .waitingForDecisionSource
             case .failure(let problem):
                 let failure = CommandFailure(at: clock.now, problem: problem)
-                try await inbox.store.failInboxAnswer(entry, failure: failure)
+                try await inbox.store.failInboxAnswer(record, failure: failure)
                 throw InboxActionError.command(failure)
             }
         case .acceptCandidate, .dropCandidate:
@@ -139,6 +142,12 @@ private struct InboxAnswerRecord: Codable {
     let entry: InboxItem
     var phase: Phase
     var at: Date
+    /// The ruling sent (S-144). Nil in a claim made before S-144, which confirms without a record.
+    var ruling: String?
+    /// The question as the source asked it when answered (S-144), or nil without a description.
+    var question: OwedDecision?
+    /// When the person sent the ruling (S-144); `at` moves on with each phase.
+    var answeredAt: Date?
 
     enum Phase: Codable {
         case starting, submitted, confirmed, uncertain(String)
@@ -153,16 +162,23 @@ private struct InboxAnswerRecord: Codable {
 }
 
 extension Store {
-    fileprivate func beginInboxAnswer(_ entry: InboxItem, at: Date) throws {
-        let record = InboxAnswerRecord(entry: entry, phase: .starting, at: at)
+    fileprivate func beginInboxAnswer(
+        _ entry: InboxItem, ruling: String, question: OwedDecision?, at: Date
+    ) throws -> InboxAnswerRecord {
+        let record = InboxAnswerRecord(
+            entry: entry, phase: .starting, at: at, ruling: ruling, question: question, answeredAt: at)
         let inserted = try open().query(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING RETURNING key",
             [.text(record.key), .text(try record.text())])
         guard !inserted.isEmpty else { throw InboxActionError.alreadySubmitted }
+        return record
     }
 
-    fileprivate func finishInboxAnswer(_ entry: InboxItem, at: Date) throws {
-        let record = InboxAnswerRecord(entry: entry, phase: .submitted, at: at)
+    fileprivate func finishInboxAnswer(_ started: InboxAnswerRecord, at: Date) throws {
+        var record = started
+        record.phase = .submitted
+        record.at = at
+        let entry = record.entry
         try inboxTransaction {
             try setSetting(record.text(), for: record.key)
             try recordDecision(Decision(
@@ -171,8 +187,11 @@ extension Store {
         }
     }
 
-    fileprivate func failInboxAnswer(_ entry: InboxItem, failure: CommandFailure) throws {
-        let record = InboxAnswerRecord(entry: entry, phase: .uncertain(failure.description), at: failure.at)
+    fileprivate func failInboxAnswer(_ started: InboxAnswerRecord, failure: CommandFailure) throws {
+        var record = started
+        record.phase = .uncertain(failure.description)
+        record.at = failure.at
+        let entry = record.entry
         try inboxTransaction {
             switch failure.problem {
             case .couldNotStart, .exited: try setSetting(nil, for: record.key)
@@ -204,7 +223,14 @@ extension Store {
             }
             if confirmed {
                 record.phase = .confirmed
-                try setSetting(record.text(), for: record.key)
+                try inboxTransaction {
+                    try setSetting(record.text(), for: record.key)
+                    if let ruling = record.ruling, let readAt = queue.decisionsRead.readAt {
+                        try recordAnswered(AnsweredQuestion(
+                            entry: record.entry, question: record.question, ruling: ruling,
+                            answeredAt: record.answeredAt ?? record.at, confirmedAt: readAt))
+                    }
+                }
                 continue
             }
             switch record.phase {
@@ -221,8 +247,33 @@ extension Store {
             }
             if omitted { entries.append(record.entry) }
         }
-        return InboxState(entries: entries, actionStatus: actionStatus)
+        return InboxState(entries: entries, actionStatus: actionStatus, answered: try answeredQuestions())
     }
+
+    /// Keeps a confirmed answer (S-144). Confirming the same answer again changes nothing.
+    private func recordAnswered(_ answered: AnsweredQuestion) throws {
+        let text = String(decoding: try JSONEncoder().encode(answered), as: UTF8.self)
+        try open().query("""
+            INSERT INTO answered_questions (entry, answered_at, confirmed_at, record) VALUES (?, ?, ?, ?)
+            ON CONFLICT (entry, answered_at) DO NOTHING
+            """, [.text(answered.entry.id), .integer(Int64(answered.answeredAt.timeIntervalSince1970)),
+                  .integer(Int64(answered.confirmedAt.timeIntervalSince1970)), .text(text)])
+    }
+
+    /// The confirmed answers (S-144), the most recently confirmed first, at most
+    /// `answeredLimit` of them. A record this build cannot read is left out, never fatal.
+    func answeredQuestions() throws -> [AnsweredQuestion] {
+        let rows = try open().query(
+            "SELECT record FROM answered_questions ORDER BY confirmed_at DESC, entry LIMIT ?",
+            [.integer(Int64(Self.answeredLimit))])
+        return rows.compactMap { row in
+            guard case .text(let text) = row.first else { return nil }
+            return try? JSONDecoder().decode(AnsweredQuestion.self, from: Data(text.utf8))
+        }
+    }
+
+    /// How many confirmed answers the snapshot carries (S-144).
+    static let answeredLimit = 200
 
     fileprivate func applyInboxAction(_ action: InboxAction, to row: QueueItem, at: Date) throws {
         try inboxTransaction {
