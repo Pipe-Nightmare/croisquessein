@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "alpha/B-26",
+        "displayID": "B-26",
+        "title": "A runaway-parked item whose session committed cannot be dispatched again",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "The harbour chart forgets its zoom after a refresh",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 3,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-131",
+        "displayID": "S-131",
+        "title": "Pin projects and return in place",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-131",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-132",
+        "displayID": "S-132",
+        "title": "Find work without changing priority",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "waitsOnItems": [
+          "alpha/S-131"
+        ],
+        "brief": "SLICES.md#s-132",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-12",
+        "displayID": "S-12",
+        "title": "Tide tables refresh before the morning summary is written",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "FORECAST",
+        "tier": 1,
+        "landing": "origin/master",
+        "waitsOnDecisions": [
+          "D-9"
+        ],
+        "brief": "SLICES.md#s-12",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-133",
+        "displayID": "S-133",
+        "title": "Read a whole brief beside the queue",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "waitsOnItems": [
+          "alpha/S-132"
+        ],
+        "brief": "SLICES.md#s-133",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-15",
+        "displayID": "S-15",
+        "title": "Offline charts keep the last good tiles",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-15",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-140",
+        "displayID": "S-140",
+        "title": "Group the queue by lane",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "LANES",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-140",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/F-38",
+        "displayID": "F-38",
+        "title": "A workspace that remembers its place",
+        "repository": "example/alpha",
+        "class": 3,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-feature"
+      },
+      {
+        "id": "beta/S-16",
+        "displayID": "S-16",
+        "title": "Harbour notices open from the chart",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "waitsOnItems": [
+          "beta/S-15"
+        ],
+        "brief": "SLICES.md#s-16",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/H-12",
+        "displayID": "H-12",
+        "title": "Prune stale worktrees after landing",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "v1.4.0",
+        "lane": "CHORES",
+        "tier": 1,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "H-7",
+        "title": "Older row with no project number keeps its key",
+        "repository": "example/beta",
+        "class": 5,
+        "version": "v1.4.0",
+        "lane": "CHORES",
+        "tier": 1,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:29:30Z"
+    },
+    "currentVersion": "v1.4.0",
+    "order": {
+      "next": {
+        "id": "alpha/B-26",
+        "runsAlone": false
+      },
+      "eligible": [
+        "alpha/B-26",
+        "beta/B-26",
+        "alpha/S-131",
+        "beta/S-15",
+        "alpha/F-38",
+        "alpha/H-12",
+        "H-7"
+      ],
+      "skipped": []
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "codex",
+        "nextReset": "2026-12-17T14:00:00Z"
+      }
+    ]
+  }
+}

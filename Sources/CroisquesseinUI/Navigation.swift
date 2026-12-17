@@ -169,6 +169,50 @@ public final class Navigation {
         }
     }
 
+    // MARK: Find and filter (S-132)
+
+    /// The open project's search, filters and sort, which it keeps as part of its place.
+    public var query: WorkQuery { WorkQuery(place: place) }
+
+    /// The open project's search text: every word must appear in a row's title, number, queue key
+    /// or project. Searching never changes dispatch order.
+    public var search: String {
+        get { place.search ?? "" }
+        set { updatePlace { $0.search = newValue.isEmpty ? nil : newValue } }
+    }
+
+    /// Sets one of the open project's filters, nil for any, leaving the others alone.
+    public func filter(_ dimension: WorkFilters.Dimension, _ value: String?) {
+        updatePlace { place in
+            var filters = WorkFilters(names: place.filters)
+            filters.set(dimension, to: value)
+            place.filters = filters.names
+        }
+    }
+
+    /// The open project's sort. Display only: ranks and dispatch order stay as the service has them.
+    public var sort: WorkSort {
+        get { WorkSort(name: place.sort) }
+        set { updatePlace { $0.sort = newValue.name } }
+    }
+
+    /// Clears the search and every filter in one action, keeping the project, sort and selection.
+    public func clearSearchAndFilters() {
+        updatePlace {
+            $0.search = nil
+            $0.filters = []
+        }
+    }
+
+    /// Bumped by `find()`: Projects puts the cursor in its search field each time it changes.
+    public private(set) var findRequests = 0
+
+    /// Command-F: opens Projects in place, if it is not open, and asks for its search field.
+    public func find() {
+        if view != Self.projects { show(Self.projects) }
+        findRequests += 1
+    }
+
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
         var next = memory
         change(&next)
@@ -187,25 +231,30 @@ public enum ProjectTab: String, Codable, Sendable, CaseIterable {
 /// Where the user was in one project (S-131), by queue key, never by position.
 public struct ProjectPlace: Codable, Equatable, Sendable {
     public var tab: ProjectTab
-    /// The work-kind and lane filters that were on, by name.
+    /// The lane, version, state and work-kind filters that were on, as `dimension=value` names
+    /// (S-132's `WorkFilters`).
     public var filters: [String]
-    /// The list's sort, by name; nil for dispatch order. Sorting never changes dispatch order.
+    /// The list's sort, by name (`title`, `-title` reversed); nil for dispatch order. Sorting never
+    /// changes dispatch order.
     public var sort: String?
     /// The selected row's queue key.
     public var selection: String?
     /// The queue key of the top visible row, kept as a key so a refresh that reorders the queue
     /// returns to the same row rather than the same offset.
     public var scrollAnchor: String?
+    /// The search text (S-132); nil for none. Memory written before S-132 reads as none.
+    public var search: String?
 
     public init(
         tab: ProjectTab = .queue, filters: [String] = [], sort: String? = nil, selection: String? = nil,
-        scrollAnchor: String? = nil
+        scrollAnchor: String? = nil, search: String? = nil
     ) {
         self.tab = tab
         self.filters = filters
         self.sort = sort
         self.selection = selection
         self.scrollAnchor = scrollAnchor
+        self.search = search
     }
 }
 
@@ -315,6 +364,10 @@ private struct CaptureMemoryKey: EnvironmentKey {
     static let defaultValue: WorkspaceMemory? = nil
 }
 
+private struct CapturePageKey: EnvironmentKey {
+    static let defaultValue: Int? = nil
+}
+
 extension EnvironmentValues {
     /// The window's navigation model. Nil (the default) outside a window, in a capture or a test,
     /// where choosing an entry jumps nowhere.
@@ -327,5 +380,11 @@ extension EnvironmentValues {
     public var captureMemory: WorkspaceMemory? {
         get { self[CaptureMemoryKey.self] }
         set { self[CaptureMemoryKey.self] = newValue }
+    }
+
+    /// The page of Projects' list a capture draws (S-132), from 0; nil for the first.
+    public var capturePage: Int? {
+        get { self[CapturePageKey.self] }
+        set { self[CapturePageKey.self] = newValue }
     }
 }
