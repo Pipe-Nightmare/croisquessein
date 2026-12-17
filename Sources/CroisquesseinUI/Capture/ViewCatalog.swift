@@ -244,6 +244,26 @@ public enum ViewCatalog {
             CatalogEntry("workspace-137-withdrawn") { workspace137($0, selection: result137(12)) },
             CatalogEntry("workspace-137-stopped") { workspace137($0, selection: result137(13)) },
             CatalogEntry("workspace-137-unknown") { workspace137($0, selection: result137(14)) },
+            // S-138: an item's landing page, followed from queued (gating) to rejected to repaired,
+            // a pull request awaiting its maintainer beside a verified merge, a held change in its
+            // combined landing and the project's held groups, then each pending, refused and
+            // failed verification apart.
+            CatalogEntry("workspace-138") { workspace138($0, selection: "alpha/S-160") },
+            CatalogEntry("workspace-138-rejected") { workspace138($0, selection: "alpha/S-161") },
+            CatalogEntry("workspace-138-repaired") { workspace138($0, selection: "alpha/S-162") },
+            CatalogEntry("workspace-138-pull-request") { workspace138($0, selection: "alpha/S-163") },
+            CatalogEntry("workspace-138-merged") { workspace138($0, selection: "alpha/S-164") },
+            CatalogEntry("workspace-138-held") { workspace138($0, selection: "alpha/S-165") },
+            CatalogEntry("workspace-138-held-results") {
+                workspace138($0, results: true, selection: result138(8), project: "example/alpha")
+            },
+            CatalogEntry("workspace-138-unconfirmed") { workspace138($0, selection: "alpha/S-168") },
+            CatalogEntry("workspace-138-unrelated") { workspace138($0, selection: "alpha/S-169") },
+            CatalogEntry("workspace-138-refused") { workspace138($0, selection: "alpha/S-170") },
+            CatalogEntry("workspace-138-failed") { workspace138($0, selection: "alpha/S-171") },
+            CatalogEntry("workspace-138-not-followed") { workspace138($0, selection: "alpha/S-172") },
+            CatalogEntry("workspace-138-unavailable") { workspace138($0, selection: "alpha/S-173") },
+            CatalogEntry("workspace-138-reported") { workspace138($0, selection: "alpha/S-174") },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -298,6 +318,21 @@ public enum ViewCatalog {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
                                     memory: .capture132(ProjectPlace(selection: selection, results: results ? true : nil),
                                                         project: project))
+    }
+
+    /// A `workspace-138` capture: Projects at all projects, or `project`, with `selection` open in
+    /// the inspector, on the queue or with the Results filter on.
+    private static func workspace138(
+        _ snapshot: CroisquesseinSnapshot, results: Bool = false, selection: String?, project: String? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(ProjectPlace(selection: selection, results: results ? true : nil),
+                                                        project: project))
+    }
+
+    /// The selection key of the `workspace-138` fixture's attempt `number`.
+    static func result138(_ number: Int) -> String {
+        Navigation.resultKey(String(format: "00000000-0000-4000-8000-%012d", 100 + number))
     }
 
     /// The selection key of the `workspace-137` fixture's attempt `number`.

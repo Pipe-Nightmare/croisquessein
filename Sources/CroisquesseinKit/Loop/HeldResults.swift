@@ -219,3 +219,31 @@ extension Store {
         try latestOutcome(item: item)?.step == .closed
     }
 }
+
+// MARK: - Combined submission (S-138)
+
+extension HeldLandingItem {
+    /// Whether this landing carries `item`'s held change, on `branch` when one is given.
+    public func carries(item: String, branch: String? = nil) -> Bool {
+        members.contains { $0.item == item && (branch == nil || $0.branch == branch) }
+    }
+}
+
+extension HeldResults {
+    /// How `HeldBatch` words a member's confirmed combined landing, before the landing item's id.
+    public static let combinedReasonPrefix = "confirmed through held landing item "
+
+    /// The combined landing item a confirmed held member's reason names, or nil.
+    public static func combined(in reason: String) -> String? {
+        guard reason.hasPrefix(combinedReasonPrefix) else { return nil }
+        let id = reason.dropFirst(combinedReasonPrefix.count).trimmingCharacters(in: .whitespaces)
+        return id.isEmpty ? nil : id
+    }
+
+    /// The combined landing that carries `item`'s held change, from the store's landing items,
+    /// preferring the combined one over a lone conflict retry.
+    public static func submission(for item: String, branch: String?, in items: [HeldLandingItem]) -> HeldLandingItem? {
+        let carrying = items.filter { $0.carries(item: item, branch: branch) }
+        return carrying.first(where: \.isCombined) ?? carrying.first
+    }
+}

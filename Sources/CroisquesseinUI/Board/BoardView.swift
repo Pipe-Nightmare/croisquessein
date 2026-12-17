@@ -568,9 +568,18 @@ public struct ProjectsView: View {
     /// search applied. The selected result stays selected whatever the queue holds.
     private func resultsColumn(_ model: ProjectsListModel) -> some View {
         let results = ProjectResultsModel(snapshot: snapshot, project: memory.project, search: place.search)
-        return ResultsList(model: results, selection: Self.selection(in: navigation, shown: Set(results.rows.map(\.id))),
-                           selected: drawsForCapture ? (captureFocus ?? place.selection) : nil,
-                           projects: model.projects)
+        let held = HeldLandingGroups(snapshot: snapshot, project: memory.project)
+        let navigation = navigation
+        return VStack(alignment: .leading, spacing: 12) {
+            // S-138: held tracker changes awaiting their combined landing, by project and milestone.
+            if !held.groups.isEmpty {
+                HeldGroupsCallout(model: held, projects: model.projects,
+                                  openResult: drawsForCapture ? nil : { navigation?.open(result: $0, project: navigation?.project) })
+            }
+            ResultsList(model: results, selection: Self.selection(in: navigation, shown: Set(results.rows.map(\.id))),
+                        selected: drawsForCapture ? (captureFocus ?? place.selection) : nil,
+                        projects: model.projects)
+        }
     }
 
     /// The Results filter's chip: on, the list holds the project's results; off, its queue.
@@ -886,7 +895,11 @@ public struct ProjectsView: View {
             openAccounts: { navigation?.show("accounts") },
             perform: boardActions.flatMap { actions in
                 trace.map { trace in { action in await trace.actions.perform(action, with: actions) } }
-            })
+            },
+            landing: LandingHandlers(
+                openResult: { navigation?.open(result: $0, project: navigation?.project) },
+                openInbox: { navigation?.show("inbox") },
+                showResults: { navigation?.showsResults = true }))
     }
 
     private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
@@ -1569,6 +1582,8 @@ public struct ItemTraceModel: Equatable, Sendable {
     /// account can, or when the item is not ready.
     public let noAccount: [AccountBlock]?
     public let actions: ItemActionsModel
+    /// S-138: the item's way to master once its worker reported one, and what the evidence says.
+    public let landing: LandingDetailModel?
 
     /// The trace of `id` in `snapshot`, or nil when the queue does not hold it.
     /// - Parameter writesEnabled: false after a failed refresh, or without anything to send
@@ -1613,6 +1628,7 @@ public struct ItemTraceModel: Equatable, Sendable {
             noAccount = nil
         }
         actions = ItemActionsModel(item: item, decisions: snapshot.decisions, enabled: writesEnabled)
+        landing = LandingDetailModel(snapshot: snapshot, item: item.id, repository: item.repository)
     }
 
     /// Follows the first open wait from `item` until a decision, a ready or busy row, a row the
@@ -1812,15 +1828,25 @@ struct ItemTraceHandlers {
     var openAccounts: (() -> Void)?
     /// Sends an action for the open row and gives back what the service answered.
     var perform: ((ItemActionsModel.Action) async -> String?)?
+    /// S-138: the landing page's links.
+    var landing = LandingHandlers()
 }
 
-/// Below the title: a waiting item's next step, or why no account can start a ready one now.
+/// Below the title: the item's landing once its worker reported one (S-138), then a waiting
+/// item's next step, or why no account can start a ready one now.
 struct ItemTraceCallout: View {
     let trace: ItemTraceModel
     let projects: [String]
     let handlers: ItemTraceHandlers
 
     var body: some View {
+        if let landing = trace.landing {
+            LandingCallout(model: landing, handlers: handlers.landing)
+        }
+        next
+    }
+
+    @ViewBuilder private var next: some View {
         if let step = trace.nextStep {
             callout(symbol: "arrow.turn.down.right", title: WorkspaceStrings.text("workspace.trace.next"),
                     lines: [WorkspaceStrings.nextStep(step, among: projects)]) {
