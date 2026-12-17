@@ -97,13 +97,20 @@ def cached(directory, inputs, paths, reuse, measure):
         return result, False
 
 
+def lease(commit):
+    if os.access(LEASE, os.X_OK):
+        return [LEASE, "--reason", "coverage", "--label", "workspace " + commit[:10], "--"]
+    if LEASE.exists() or DRIVE.is_dir():
+        raise ValueError("maintainer build lease unavailable")
+    return []
+
+
 def measure(commit, suites, env, log, worktrees):
     # Both sides start clean, including SwiftPM's profile directory. No profile salvage.
     tree = Path(tempfile.mkdtemp(prefix="workspace-cov-", dir=worktrees)).resolve()
     subprocess.run(["git", "worktree", "add", "-q", "--detach", tree, commit], check=True)
     try:
-        prefix = ([LEASE, "--reason", "coverage", "--label", "workspace " + commit[:10], "--"]
-                  if os.access(LEASE, os.X_OK) else [])
+        prefix = lease(commit)
         pattern = r"(^|[./])(" + "|".join(suites) + r")([./]|$)"
         with log.open("w") as stream:
             subprocess.run([*prefix, *FLAGS, "--filter", pattern], cwd=tree, env=env,
@@ -112,6 +119,8 @@ def measure(commit, suites, env, log, worktrees):
         report, = (tree / ".build").glob("**/codecov/Croisquessein.json")
         return tests, extract(json.loads(report.read_text()), tree)
     finally:
+        if output("git", "-C", tree, "rev-parse", "HEAD") != commit:
+            raise ValueError(f"worktree moved, preserved {tree}")
         subprocess.run(["git", "worktree", "remove", tree], check=True)
 
 
@@ -130,8 +139,8 @@ def main():
                      for rev in (args.base, args.head)]
     if output("git", "status", "--porcelain"):
         parser.error("commit the candidate first")
-    if not os.access(LEASE, os.X_OK) and LEASE.exists():
-        parser.error("build lease is not executable")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", before, after]).returncode:
+        parser.error("rebase onto the requested base first")
     touched = output("git", "diff", "--no-renames", "--name-only", before, after,
                      "--", "Sources/**/*.swift").splitlines()
     if not touched:

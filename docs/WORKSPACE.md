@@ -180,7 +180,7 @@ observations because a rendered bitmap cannot establish their behaviour.
 
 ### Scoped coverage
 
-On a clean committed candidate, fetch and rebase onto the intended base. Pick the
+Commit the candidate including tracker updates. Fetch and rebase onto the intended base. Pick the
 existing Swift Testing suites exercising each touched area, including borrowed files.
 For example, for an Inbox change that adds Workspace143Tests, start with
 
