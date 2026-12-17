@@ -1,7 +1,9 @@
 import Foundation
 
 /// Follows pull requests (S-67, S-68) and Lockkeeper merge queues (S-94) on a timer in the
-/// background agent, whether or not a run is going (S-92).
+/// background agent, whether or not a run is going (S-92). A reported landing the remote could not
+/// confirm stays pending and is checked again on the queue's cadence until matching evidence
+/// appears (S-138): a failed fetch or an unrelated merge never closes it.
 ///
 /// `LandingWatch` is the sole caller of `PullRequestFollower` and `Outcomes.followQueue()` inside
 /// the running agent, so an active run and the background timer never act on one landing twice.
@@ -37,6 +39,8 @@ public actor LandingWatch {
     private var inFlightQueue: Task<Void, Never>?
     private var attachedRun: AttachedRun?
     private var runUpdates: [OutcomeAction] = []
+    /// Each re-checked item's distance from the remote, from its latest check (S-138).
+    private var distances: [String: Int] = [:]
 
     init(
         store: Store, git: Git, runner: any ProcessRunner, clock: any CroisquesseinClock,
@@ -133,6 +137,11 @@ public actor LandingWatch {
         }.min()
     }
 
+    /// Commits each re-checked item's branch holds that `origin/master` lacks, by item (S-138).
+    public func branchDistances() -> [String: Int] {
+        distances
+    }
+
     // MARK: - Snapshot projections
 
     /// Confirmed and reported landings from each item's latest outcome, for `QueueState.landings`.
@@ -153,31 +162,104 @@ public actor LandingWatch {
         let configured = Set(mergeQueues.rows.map(\.repository))
         var result: [String: JourneyState] = [:]
         for action in latestOutcomes {
-            switch action.step {
-            case .followingQueue:
-                if action.reason == notFollowedReason
-                    || (action.repository.map { !configured.contains($0) } ?? true) {
-                    result[action.item] = .notFollowed
-                } else if sourceUnavailable(action) {
-                    result[action.item] = .unavailable(reason: action.reason)
-                } else if let journey = action.journey {
-                    result[action.item] = .followed(
-                        journey: journey, gateStartedAt: gateStartedAt(for: journey, at: action.at))
-                }
-            case .repair:
-                if let journey = action.journey {
-                    result[action.item] = .followed(
-                        journey: journey, failingTests: action.repair?.failingTests ?? [])
-                }
-            case .parked, .closed:
-                if let journey = action.journey {
-                    result[action.item] = .followed(journey: journey)
-                }
-            default:
-                break
+            if let journey = journey(for: action, configured: configured) {
+                result[action.item] = journey
             }
         }
         return result.isEmpty ? nil : result
+    }
+
+    /// One latest outcome's merge queue journey, or nil when it says nothing of a queue.
+    static func journey(for action: OutcomeAction, configured: Set<String>) -> JourneyState? {
+        switch action.step {
+        case .followingQueue:
+            if action.reason == notFollowedReason || (action.repository.map { !configured.contains($0) } ?? true) {
+                return .notFollowed
+            } else if sourceUnavailable(action) {
+                return .unavailable(reason: action.reason)
+            } else if let journey = action.journey {
+                return .followed(journey: journey, gateStartedAt: gateStartedAt(for: journey, at: action.at))
+            }
+            return nil
+        case .repair:
+            return action.journey.map { .followed(journey: $0, failingTests: action.repair?.failingTests ?? []) }
+        case .parked, .closed:
+            return action.journey.map { .followed(journey: $0) }
+        default:
+            return nil
+        }
+    }
+
+    /// Every item on its way to master and what the evidence says of it, for
+    /// `CroisquesseinSnapshot.landing` (S-138): one follow per item from its latest outcome, with
+    /// its repair item, the held landing that carries it and its branch's last distance.
+    static func follows(
+        from latestOutcomes: [OutcomeAction], mergeQueues: MergeQueueSettings, heldItems: [HeldLandingItem] = [],
+        updateLimit: Int? = nil, distances: [String: Int] = [:]
+    ) -> LandingState {
+        let configured = Set(mergeQueues.rows.map(\.repository))
+        let follows = latestOutcomes.compactMap { action -> LandingFollow? in
+            guard let evidence = evidence(for: action) else { return nil }
+            let combined = HeldResults.combined(in: action.reason)
+                ?? (action.step == .held
+                    ? HeldResults.submission(for: action.item, branch: action.branch, in: heldItems)?.id : nil)
+            let route: LandingFollow.Route
+            switch action.outcome {
+            case .queued?: route = .mergeQueue
+            case .pullRequest?: route = .pullRequest
+            case .held?: route = .held
+            default: route = combined == nil ? .direct : .held
+            }
+            let pullRequest = action.pullRequest.map { follow in
+                LandingFollow.PullRequest(
+                    number: follow.number, state: follow.status?.state, autoMerge: follow.status?.autoMerge,
+                    mergeState: follow.status?.mergeState,
+                    checks: (follow.status?.checks ?? []).map {
+                        LandingFollow.Check(name: $0.name, state: $0.state, required: $0.required, log: $0.logURL)
+                    },
+                    updates: follow.updatesAttempted, updateLimit: updateLimit, needsMerge: follow.needsAutoMerge)
+            }
+            let log = action.repair.flatMap { $0.log.isEmpty ? nil : $0.log }
+            var observed = route == .mergeQueue || action.journey != nil
+                ? Self.journey(for: action, configured: configured) : nil
+            // Waiting for the first status read is not a status that failed: no journey yet.
+            if evidence == .awaiting, case .unavailable? = observed { observed = nil }
+            return LandingFollow(
+                item: action.item, repository: action.repository, execution: action.execution, branch: action.branch,
+                reported: action.outcome, route: route, evidence: evidence, reason: action.reason, checkedAt: action.at,
+                journey: observed,
+                ahead: distances[action.item] ?? (action.step == .closed ? 0 : nil), log: log,
+                repair: action.repair?.id, repairedAt: action.repair?.createdAt, pullRequest: pullRequest,
+                combined: combined)
+        }
+        return LandingState(follows: follows)
+    }
+
+    /// What the evidence says of a latest outcome on its way to master, or nil for one that is
+    /// not: only a matched check confirms, and a worker's report alone is awaiting evidence.
+    static func evidence(for action: OutcomeAction) -> LandingFollow.Evidence? {
+        switch action.step {
+        case .closed:
+            return action.outcome == .landed || action.outcome == .queued || action.outcome == .pullRequest
+                || action.outcome == .held ? .confirmed : nil
+        case .landingUnconfirmed: return .unconfirmed
+        case .landingRefused: return .refused
+        case .failedLanding: return .failed
+        case .repair: return .failed
+        case .held: return .awaiting
+        case .followingQueue:
+            // A status that could not be read, or that cannot vouch for the branch, is a check
+            // that ran and failed; waiting for the first read is not.
+            let reason = action.reason
+            let failed = QueueStatusIssue.allCases.contains { $0.description == reason }
+                || reason.hasPrefix("Lockkeeper status does not list ")
+                || reason == "Lockkeeper cannot confirm the recorded landing"
+            return failed ? .unconfirmed : .awaiting
+        case .awaitingMerge:
+            return action.pullRequest?.status?.state == .merged ? .unconfirmed : .awaiting
+        default:
+            return nil
+        }
     }
 
     /// The reason a queued item no Lockkeeper status file follows gives: the agent's own landing
@@ -205,12 +287,14 @@ public actor LandingWatch {
         let now = clock.now
         let pendingPRs: [OutcomeAction]
         let followingQueue: [OutcomeAction]
+        let unconfirmed: [OutcomeAction]
         let outcomeSettings: OutcomeSettings
         let mergeQueueSettings: MergeQueueSettings
         do {
             let latest = try await store.latestOutcomes()
             pendingPRs = latest.filter { $0.step == .awaitingMerge }
             followingQueue = latest.filter { $0.step == .followingQueue }
+            unconfirmed = latest.filter { $0.step == .landingUnconfirmed }
             outcomeSettings = try await store.outcomeSettings()
             mergeQueueSettings = try await store.mergeQueueSettings()
         } catch {
@@ -254,7 +338,7 @@ public actor LandingWatch {
             }
         }
 
-        if followingQueue.isEmpty {
+        if followingQueue.isEmpty && unconfirmed.isEmpty {
             nextQueuePollAt = nil
         } else if inFlightQueue == nil {
             if let dueAt = nextQueuePollAt, dueAt > now {
@@ -263,17 +347,27 @@ public actor LandingWatch {
                 let locations = mergeQueueSettings.locations(home: home)
                 let outcomes = Outcomes(
                     store: store, git: git, clock: clock, settings: outcomeSettings, queueLocations: locations)
+                let store = store
+                let git = git
                 inFlightQueue = Task { [weak self] in
-                    let updates: [OutcomeAction]
+                    var updates: [OutcomeAction] = []
+                    var checked: [String: LandingCheckResult] = [:]
                     do {
-                        updates = try await outcomes.followQueue()
+                        if !followingQueue.isEmpty {
+                            updates = try await outcomes.followQueue()
+                        }
+                        if !unconfirmed.isEmpty {
+                            let rechecked = try await Self.recheck(
+                                unconfirmed, store: store, git: git, locations: locations, at: now)
+                            updates += rechecked.actions
+                            checked = rechecked.checks
+                        }
                     } catch is CancellationError {
                         updates = []
                     } catch {
                         NSLog("Croisquessein LandingWatch queue follow failed: %@", String(describing: error))
-                        updates = []
                     }
-                    await self?.finishedQueue(updates: updates)
+                    await self?.finishedQueue(updates: updates, distances: checked)
                 }
             }
         }
@@ -291,12 +385,16 @@ public actor LandingWatch {
         await pollAndSchedule()
     }
 
-    private func finishedQueue(updates: [OutcomeAction]) async {
+    private func finishedQueue(updates: [OutcomeAction], distances checked: [String: LandingCheckResult] = [:]) async {
         guard !stopping else {
             inFlightQueue = nil
             return
         }
-        let stillFollowing = (try? await store.latestOutcomes().contains { $0.step == .followingQueue }) ?? false
+        // A check that could not count leaves the distance unknown, never the last count.
+        for (item, check) in checked { distances[item] = check.ahead }
+        let stillFollowing = (try? await store.latestOutcomes().contains {
+            $0.step == .followingQueue || $0.step == .landingUnconfirmed
+        }) ?? false
         nextQueuePollAt = stillFollowing ? clock.now.addingTimeInterval(Self.queuePollInterval.timeInterval) : nil
         await handleUpdates(updates)
         inFlightQueue = nil
@@ -366,6 +464,68 @@ public actor LandingWatch {
         } catch {
             NSLog("Croisquessein LandingWatch could not sweep closed worktrees: %@", String(describing: error))
         }
+    }
+
+    // MARK: - Unconfirmed landings (S-138)
+
+    /// Checks each reported landing the remote could not confirm again, and closes only one whose
+    /// evidence now matches: the item's branch listed as landed by its Lockkeeper status, or every
+    /// commit on its worktree's `HEAD` on `origin/master` after a fetch. A failed fetch, an
+    /// unreadable status or a remote that moved on without the branch leaves it unconfirmed, with
+    /// the new reason recorded only when it changed. Returns the stored actions and each remote
+    /// check by item, which gives the branch's distance.
+    static func recheck(
+        _ unconfirmed: [OutcomeAction], store: Store, git: Git, locations: [String: QueueStatusLocation], at now: Date
+    ) async throws -> (actions: [OutcomeAction], checks: [String: LandingCheckResult]) {
+        guard !unconfirmed.isEmpty else { return ([], [:]) }
+        let worktrees = try await store.worktrees().filter { $0.removedAt == nil }
+        var observations: [String: Result<QueueObservation, QueueObservation.ReadError>] = [:]
+        var actions: [OutcomeAction] = []
+        var checks: [String: LandingCheckResult] = [:]
+        for previous in unconfirmed {
+            try Task.checkCancellation()
+            var next = previous
+            next.at = now
+            if let repository = previous.repository, let location = locations[repository] {
+                let reading = observations[repository] ?? Result { () throws(QueueObservation.ReadError) in
+                    try QueueObservation.read(location, at: now)
+                }
+                observations[repository] = reading
+                switch reading {
+                case .failure(let error):
+                    next.reason = error.description
+                case .success(let observation):
+                    let branch = WorktreeManager.branch(for: previous.item)
+                    if let entry = observation.items.first(where: { $0.branch == branch }) {
+                        if entry.confirmsLanding {
+                            next.step = .closed
+                            next.reason = "Lockkeeper says landed"
+                            next.journey = observation.journey(for: entry)
+                        } else {
+                            next.reason = entry.state == .landed
+                                ? "Lockkeeper cannot confirm the recorded landing" : "Lockkeeper says \(entry.state.rawValue)"
+                        }
+                    } else {
+                        next.reason = "Lockkeeper status does not list \(branch)"
+                    }
+                }
+            } else {
+                let candidates = worktrees.filter {
+                    $0.item == previous.item && (previous.branch == nil || $0.branch == previous.branch)
+                }
+                guard candidates.count == 1, let worktree = candidates.first else { continue }
+                let folder = URL(fileURLWithPath: worktree.path, isDirectory: true)
+                guard let head = try? await git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: folder).first,
+                      head == worktree.branch else { continue }
+                let check = await LandingCheck(git: git).check(worktree: folder)
+                checks[previous.item] = check
+                next.reason = check.description
+                if check.matches { next.step = .closed }
+            }
+            guard next.step != previous.step || next.reason != previous.reason else { continue }
+            actions.append(next)
+        }
+        return (try await store.recordOutcomes(actions, replacing: unconfirmed), checks)
     }
 
     private func rescheduleTimer(for deadline: Date?) {

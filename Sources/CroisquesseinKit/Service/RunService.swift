@@ -642,6 +642,7 @@ public actor RunService {
         var journeys: [String: JourneyState]?
         var outcomeTimes: [String: Date]?
         var results: ResultHistory?
+        var landing: LandingState?
         if let store, storeStatus == .open {
             do {
                 decisions = DecisionsState(try await store.decisions())
@@ -650,6 +651,12 @@ public actor RunService {
                 journeys = LandingWatch.journeys(
                     from: latest, mergeQueues: state.mergeQueues?.settings ?? MergeQueueSettings())
                 outcomeTimes = Dictionary(latest.map { ($0.item, $0.at) }, uniquingKeysWith: max)
+                // S-138: each item's way to master, from the same latest outcomes.
+                landing = LandingWatch.follows(
+                    from: latest, mergeQueues: state.mergeQueues?.settings ?? MergeQueueSettings(),
+                    heldItems: (try? await store.heldLandingItems()) ?? [],
+                    updateLimit: try? await store.outcomeSettings().pullRequestUpdateLimit,
+                    distances: await workEngine?.landingWatch.branchDistances() ?? [:])
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
@@ -682,6 +689,7 @@ public actor RunService {
         if let humanAnswers, storeStatus == .open {
             snapshot.queue = await humanAnswers.applyingParks(to: snapshot.queue)
         }
+        snapshot.landing = storeStatus == .open ? landing : nil
         if let workEngine, storeStatus == .open, let ledger = await live.dispatchContext.1 {
             snapshot.ledger.bestAccount = await workEngine.bestAccount(in: snapshot.queue, using: ledger)
         }

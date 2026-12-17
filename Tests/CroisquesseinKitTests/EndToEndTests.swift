@@ -108,7 +108,7 @@ import Testing
         #expect(fields == [
             "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions",
             "rules", "metrics", "improvements", "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys",
-            "outcomeTimes", "results",
+            "outcomeTimes", "results", "landing",
         ])
         #expect(state.version == CroisquesseinSnapshot.currentVersion)
         #expect(state.now == now)
@@ -135,5 +135,9 @@ import Testing
         #expect(state.results?.failure == nil)
         #expect(results.map(\.item).sorted() == ["S-901", "S-901", "S-902", "S-903"])
         #expect(results.filter { $0.exit == "completed" }.allSatisfy { $0.reported == .landed })
+        // Each pushed landing is followed to master and confirmed by the remote's check (S-138).
+        let follows = state.landing?.follows ?? []
+        #expect(follows.map(\.item) == ["S-901", "S-902", "S-903"])
+        #expect(follows.allSatisfy { $0.route == .direct && $0.evidence == .confirmed && $0.ahead == 0 })
     }
 }

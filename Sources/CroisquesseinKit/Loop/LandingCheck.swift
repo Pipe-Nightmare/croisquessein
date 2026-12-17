@@ -52,3 +52,19 @@ public struct LandingCheck: Sendable {
         return ahead == 0 ? .confirmed : .notOnRemote(ahead: ahead)
     }
 }
+
+extension LandingCheckResult {
+    /// The branch's distance from the remote: commits `HEAD` holds that the target lacks, 0 once
+    /// confirmed, nil when the check could not count them (S-138).
+    public var ahead: Int? {
+        switch self {
+        case .confirmed: 0
+        case .notOnRemote(let ahead): ahead
+        case .couldNotCheck: nil
+        }
+    }
+
+    /// Only a count of 0 matches a landing. A failed fetch, or a remote that moved on without the
+    /// branch (an unrelated merge), never does (S-138).
+    public var matches: Bool { self == .confirmed }
+}

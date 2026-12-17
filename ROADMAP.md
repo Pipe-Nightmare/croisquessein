@@ -103,7 +103,7 @@ independently of the current milestone. The parked worker features stay parked.
 | --- | --- | --- |
 | A workspace that remembers its place | F-38; Restore project context, search the ranked list and follow a prerequisite back to the full brief. | F-38: 0/5 slices; acceptance: not-required |
 | Declared lanes and release progress | F-39; Separate work kind, declared ownership and release history. | F-39: 0/2 slices; acceptance: not-required |
-| Durable results and landing evidence | F-40; Reopen outcomes by execution and follow verified landing. | F-40: 0/2 slices; acceptance: not-required |
+| ~~Durable results and landing evidence~~ | F-40; Reopen outcomes by execution and follow verified landing. | F-40: 2/2 slices; acceptance: not-required |
 | Reviewed dispatch within exact limits | F-41; Review one item or a bounded local scope before starting or scheduling. | F-41: 0/3 slices; acceptance: not-required |
 | Shared requests and human decisions | F-42; Route every intervention once and preserve confirmed answers and linked discussion. | F-42: 0/5 slices; acceptance: not-required |
 | Runs and recorded activity | F-43; Inspect workers, gates, stop choices, historical attempts and read-only replay. | F-43: 0/5 slices; acceptance: not-required |

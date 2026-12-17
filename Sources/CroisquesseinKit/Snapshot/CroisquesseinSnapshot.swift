@@ -52,6 +52,9 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
     /// Every stored attempt and what came of it (S-137), read from the store so a result outlives
     /// its queue row and a relaunch. Absent: nil, which views read as history unavailable.
     public var results: ResultHistory?
+    /// Each item on its way to master and what the evidence says of it (S-138). Absent: nil, which
+    /// views read as nothing followed.
+    public var landing: LandingState?
 
     public init(
         version: Int = CroisquesseinSnapshot.currentVersion, accounts: AccountsState = AccountsState(),
@@ -61,7 +64,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         runCheckpoint: RunCheckpoint? = nil, inbox: InboxState = InboxState(), runControl: RunControlState? = nil,
         journeys: [String: JourneyState]? = nil, improvements: ImprovementState? = nil, hostedRun: HostedRunState? = nil,
-        outcomeTimes: [String: Date]? = nil, results: ResultHistory? = nil
+        outcomeTimes: [String: Date]? = nil, results: ResultHistory? = nil, landing: LandingState? = nil
     ) {
         self.version = version
         self.accounts = accounts
@@ -82,6 +85,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         self.improvements = improvements
         self.outcomeTimes = outcomeTimes
         self.results = results
+        self.landing = landing
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -104,6 +108,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         case improvements
         case outcomeTimes
         case results
+        case landing
     }
 
     /// `version` is required; every other part is optional, so older state files still decode.
@@ -132,6 +137,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
             try ISO8601Text.date($0, key: CodingKeys.outcomeTimes, in: container)
         }
         results = try container.decodeIfPresent(ResultHistory.self, forKey: .results)
+        landing = try container.decodeIfPresent(LandingState.self, forKey: .landing)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -155,6 +161,7 @@ public struct CroisquesseinSnapshot: Codable, Equatable, Sendable {
         try container.encodeIfPresent(improvements, forKey: .improvements)
         try container.encodeIfPresent(outcomeTimes?.mapValues(ISO8601Text.text), forKey: .outcomeTimes)
         try container.encodeIfPresent(results, forKey: .results)
+        try container.encodeIfPresent(landing, forKey: .landing)
     }
 
     /// The state before any work source is set: nothing to show yet.

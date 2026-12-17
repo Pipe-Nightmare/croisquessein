@@ -1,0 +1,787 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-160",
+        "displayID": "S-160",
+        "title": "Follow a queued change to master",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-160.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-161",
+        "displayID": "S-161",
+        "title": "Show a rejection beside its failing tests",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-161.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-162",
+        "displayID": "S-162",
+        "title": "Repair a rejected batch and land it again",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-162.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-163",
+        "displayID": "S-163",
+        "title": "Open a pull request's checks and merge action",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-163.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-164",
+        "displayID": "S-164",
+        "title": "Confirm a merged pull request on the remote",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-164.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-165",
+        "displayID": "S-165",
+        "title": "Record a blocker found while slicing",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-165.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-166",
+        "displayID": "S-166",
+        "title": "Mark a lane owner in the tracker",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-166.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-167",
+        "displayID": "S-167",
+        "title": "Park a slice for the next milestone",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-167.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-168",
+        "displayID": "S-168",
+        "title": "Keep a landing pending after a failed fetch",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-168.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-169",
+        "displayID": "S-169",
+        "title": "Keep a landing pending after an unrelated merge",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-169.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-170",
+        "displayID": "S-170",
+        "title": "Refuse a landing stacked on unbuilt work",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-170.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-171",
+        "displayID": "S-171",
+        "title": "Fail a landing the remote does not hold",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-171.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-172",
+        "displayID": "S-172",
+        "title": "Confirm a branch outside Lockkeeper",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-172.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-173",
+        "displayID": "S-173",
+        "title": "Say when the queue status cannot be read",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-173.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-174",
+        "displayID": "S-174",
+        "title": "Wait for evidence after a worker's report",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-174.md",
+        "skill": "do-slice"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "landings": [
+      {
+        "item": "alpha/S-164",
+        "state": "confirmed"
+      },
+      {
+        "item": "alpha/S-162",
+        "state": "confirmed"
+      },
+      {
+        "item": "alpha/S-168",
+        "state": "reported"
+      },
+      {
+        "item": "alpha/S-169",
+        "state": "reported"
+      },
+      {
+        "item": "alpha/S-170",
+        "state": "reported"
+      }
+    ]
+  },
+  "journeys": {
+    "alpha/S-160": {
+      "followed": {
+        "journey": {
+          "state": "gating",
+          "position": 2,
+          "batch": "b-12",
+          "tier": "1",
+          "stage": "integration",
+          "elapsedSeconds": 720
+        },
+        "failingTests": [],
+        "gateStartedAt": 1797499080
+      }
+    },
+    "alpha/S-161": {
+      "followed": {
+        "journey": {
+          "state": "rejected",
+          "batch": "b-11"
+        },
+        "failingTests": [
+          "RemoteTests/testLostReply",
+          "StoreTests/testMigration"
+        ]
+      }
+    },
+    "alpha/S-172": {
+      "notFollowed": {}
+    },
+    "alpha/S-173": {
+      "unavailable": {
+        "reason": "Lockkeeper status file has expired"
+      }
+    }
+  },
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000101",
+        "repository": "example/alpha",
+        "item": "alpha/S-160",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:00:00Z",
+        "endedAt": "2026-12-17T07:40:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "following the merge queue",
+        "reason": "Lockkeeper reports gating",
+        "journey": "gating",
+        "evidence": "S-160/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000102",
+        "repository": "example/alpha",
+        "item": "alpha/S-161",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:05:00Z",
+        "endedAt": "2026-12-17T07:50:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "repair",
+        "reason": "Lockkeeper reports rejected (RemoteTests/testLostReply, StoreTests/testMigration); repair item repair-alpha/S-161-1",
+        "journey": "rejected",
+        "evidence": "S-161/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000103",
+        "repository": "example/alpha",
+        "item": "alpha/S-161",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 2,
+        "startedAt": "2026-12-17T08:45:00Z",
+        "endedAt": "2026-12-17T09:10:00Z",
+        "exit": "limit reached",
+        "evidence": "S-161/session-2/session.jsonl",
+        "missing": [
+          "outcome"
+        ]
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000104",
+        "repository": "example/alpha",
+        "item": "alpha/S-162",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T06:30:00Z",
+        "endedAt": "2026-12-17T07:10:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "repair",
+        "reason": "Lockkeeper reports rejected (UITests/testCapture); repair item repair-alpha/S-162-1",
+        "journey": "rejected",
+        "evidence": "S-162/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000105",
+        "repository": "example/alpha",
+        "item": "alpha/S-162",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 2,
+        "startedAt": "2026-12-17T07:30:00Z",
+        "endedAt": "2026-12-17T08:05:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "closed",
+        "reason": "Lockkeeper says landed",
+        "journey": "landed",
+        "evidence": "S-162/session-2/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000106",
+        "repository": "example/alpha",
+        "item": "alpha/S-163",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:10:00Z",
+        "endedAt": "2026-12-17T07:55:00Z",
+        "exit": "completed",
+        "reported": "pull request",
+        "step": "awaiting merge",
+        "reason": "pull request #212 open; auto-merge is not set",
+        "pullRequest": 212,
+        "evidence": "S-163/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000107",
+        "repository": "example/alpha",
+        "item": "alpha/S-164",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T06:40:00Z",
+        "endedAt": "2026-12-17T07:25:00Z",
+        "exit": "completed",
+        "reported": "pull request",
+        "step": "closed",
+        "reason": "pull request #208 merged and its merge commit is on origin/master; runner wait 42 s",
+        "pullRequest": 208,
+        "evidence": "S-164/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000108",
+        "repository": "example/alpha",
+        "item": "alpha/S-165",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:50:00Z",
+        "endedAt": "2026-12-17T08:20:00Z",
+        "exit": "completed",
+        "reported": "held",
+        "step": "held",
+        "reason": "only tracker files change (docs/slices/v1.4.0/S-165.md); 1 commit on croisquessein/alpha/S-165 kept for one combined landing",
+        "evidence": "S-165/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000109",
+        "repository": "example/alpha",
+        "item": "alpha/S-166",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:00:00Z",
+        "endedAt": "2026-12-17T08:25:00Z",
+        "exit": "completed",
+        "reported": "held",
+        "step": "held",
+        "reason": "only tracker files change (LANES.md); 1 commit on croisquessein/alpha/S-166 kept for one combined landing",
+        "evidence": "S-166/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000110",
+        "repository": "example/alpha",
+        "item": "alpha/S-167",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:30:00Z",
+        "endedAt": "2026-12-17T08:50:00Z",
+        "exit": "completed",
+        "reported": "held",
+        "step": "held",
+        "reason": "only tracker files change (SLICES.md); 1 commit on croisquessein/alpha/S-167 kept for one combined landing",
+        "evidence": "S-167/session-1/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000111",
+        "repository": "example/alpha",
+        "item": "held-batch-7f3a",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:55:00Z",
+        "endedAt": "2026-12-17T09:15:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "following the merge queue",
+        "reason": "Lockkeeper reports batched",
+        "journey": "batched",
+        "evidence": "held-batch-7f3a/session-1/session.jsonl"
+      }
+    ]
+  },
+  "landing": {
+    "follows": [
+      {
+        "item": "alpha/S-160",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000101",
+        "branch": "croisquessein/alpha/S-160",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "awaiting",
+        "reason": "Lockkeeper reports gating",
+        "checkedAt": "2026-12-17T09:29:30Z",
+        "ahead": 2,
+        "journey": {
+          "followed": {
+            "journey": {
+              "state": "gating",
+              "position": 2,
+              "batch": "b-12",
+              "tier": "1",
+              "stage": "integration",
+              "elapsedSeconds": 720
+            },
+            "failingTests": [],
+            "gateStartedAt": 1797499080
+          }
+        }
+      },
+      {
+        "item": "alpha/S-161",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000102",
+        "branch": "croisquessein/alpha/S-161",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "failed",
+        "reason": "Lockkeeper reports rejected (RemoteTests/testLostReply, StoreTests/testMigration); repair item repair-alpha/S-161-1",
+        "checkedAt": "2026-12-17T08:40:00Z",
+        "journey": {
+          "followed": {
+            "journey": {
+              "state": "rejected",
+              "batch": "b-11"
+            },
+            "failingTests": [
+              "RemoteTests/testLostReply",
+              "StoreTests/testMigration"
+            ]
+          }
+        },
+        "log": "queue/b-11/gate.log",
+        "repair": "repair-alpha/S-161-1",
+        "repairedAt": "2026-12-17T08:40:00Z"
+      },
+      {
+        "item": "alpha/S-162",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000105",
+        "branch": "croisquessein/alpha/S-162",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "confirmed",
+        "reason": "Lockkeeper says landed",
+        "checkedAt": "2026-12-17T09:12:00Z",
+        "ahead": 0,
+        "journey": {
+          "followed": {
+            "journey": {
+              "state": "landed",
+              "batch": "b-12"
+            },
+            "failingTests": []
+          }
+        }
+      },
+      {
+        "item": "alpha/S-163",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000106",
+        "branch": "croisquessein/alpha/S-163",
+        "reported": "pull request",
+        "route": "pullRequest",
+        "evidence": "awaiting",
+        "reason": "pull request #212 open; auto-merge is not set",
+        "checkedAt": "2026-12-17T09:27:00Z",
+        "pullRequest": {
+          "number": 212,
+          "state": "open",
+          "autoMerge": false,
+          "mergeState": "behind",
+          "checks": [
+            {
+              "name": "build",
+              "state": "passed",
+              "required": true
+            },
+            {
+              "name": "test",
+              "state": "running",
+              "required": true
+            },
+            {
+              "name": "lint",
+              "state": "skipped",
+              "required": false
+            }
+          ],
+          "updates": 1,
+          "updateLimit": 3,
+          "needsMerge": true
+        }
+      },
+      {
+        "item": "alpha/S-164",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000107",
+        "branch": "croisquessein/alpha/S-164",
+        "reported": "pull request",
+        "route": "pullRequest",
+        "evidence": "confirmed",
+        "reason": "pull request #208 merged and its merge commit is on origin/master; runner wait 42 s",
+        "checkedAt": "2026-12-17T09:05:00Z",
+        "ahead": 0,
+        "pullRequest": {
+          "number": 208,
+          "state": "merged",
+          "autoMerge": true,
+          "mergeState": "clean",
+          "checks": [
+            {
+              "name": "build",
+              "state": "passed",
+              "required": true
+            },
+            {
+              "name": "test",
+              "state": "passed",
+              "required": true
+            }
+          ],
+          "updates": 0,
+          "updateLimit": 3
+        }
+      },
+      {
+        "item": "alpha/S-165",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000108",
+        "branch": "croisquessein/alpha/S-165",
+        "reported": "held",
+        "route": "held",
+        "evidence": "awaiting",
+        "reason": "only tracker files change (docs/slices/v1.4.0/S-165.md); 1 commit on croisquessein/alpha/S-165 kept for one combined landing",
+        "checkedAt": "2026-12-17T08:20:00Z",
+        "combined": "held-batch-7f3a"
+      },
+      {
+        "item": "alpha/S-166",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000109",
+        "branch": "croisquessein/alpha/S-166",
+        "reported": "held",
+        "route": "held",
+        "evidence": "awaiting",
+        "reason": "only tracker files change (LANES.md); 1 commit on croisquessein/alpha/S-166 kept for one combined landing",
+        "checkedAt": "2026-12-17T08:25:00Z",
+        "combined": "held-batch-7f3a"
+      },
+      {
+        "item": "alpha/S-167",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000110",
+        "branch": "croisquessein/alpha/S-167",
+        "reported": "held",
+        "route": "held",
+        "evidence": "awaiting",
+        "reason": "only tracker files change (SLICES.md); 1 commit on croisquessein/alpha/S-167 kept for one combined landing",
+        "checkedAt": "2026-12-17T08:50:00Z"
+      },
+      {
+        "item": "alpha/S-168",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000112",
+        "branch": "croisquessein/alpha/S-168",
+        "reported": "landed",
+        "route": "direct",
+        "evidence": "unconfirmed",
+        "reason": "could not check the remote: git fetch --quiet origin exited 128: could not read from remote repository",
+        "checkedAt": "2026-12-17T09:28:00Z"
+      },
+      {
+        "item": "alpha/S-169",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000113",
+        "branch": "croisquessein/alpha/S-169",
+        "reported": "landed",
+        "route": "direct",
+        "evidence": "unconfirmed",
+        "reason": "origin/master..HEAD counts 1 after a fetch: a commit is not on the remote",
+        "checkedAt": "2026-12-17T09:28:30Z",
+        "ahead": 1
+      },
+      {
+        "item": "alpha/S-170",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000114",
+        "branch": "croisquessein/alpha/S-170",
+        "reported": "landed",
+        "route": "direct",
+        "evidence": "refused",
+        "reason": "lands only after alpha/S-160, built and not landed",
+        "checkedAt": "2026-12-17T09:15:00Z"
+      },
+      {
+        "item": "alpha/S-171",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000115",
+        "branch": "croisquessein/alpha/S-171",
+        "reported": "landed",
+        "route": "direct",
+        "evidence": "failed",
+        "reason": "origin/master..HEAD counts 3 after a fetch: 3 commits are not on the remote",
+        "checkedAt": "2026-12-17T09:16:00Z",
+        "ahead": 3
+      },
+      {
+        "item": "alpha/S-172",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000116",
+        "branch": "croisquessein/alpha/S-172",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "awaiting",
+        "reason": "not followed: not on Lockkeeper",
+        "checkedAt": "2026-12-17T09:20:00Z",
+        "ahead": 1,
+        "journey": {
+          "notFollowed": {}
+        }
+      },
+      {
+        "item": "alpha/S-173",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000117",
+        "branch": "croisquessein/alpha/S-173",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "unconfirmed",
+        "reason": "Lockkeeper status file has expired",
+        "checkedAt": "2026-12-17T09:21:00Z",
+        "journey": {
+          "unavailable": {
+            "reason": "Lockkeeper status file has expired"
+          }
+        }
+      },
+      {
+        "item": "alpha/S-174",
+        "repository": "example/alpha",
+        "execution": "00000000-0000-4000-8000-000000000118",
+        "branch": "croisquessein/alpha/S-174",
+        "reported": "queued",
+        "route": "mergeQueue",
+        "evidence": "awaiting",
+        "reason": "waiting for Lockkeeper status",
+        "checkedAt": "2026-12-17T09:29:00Z"
+      }
+    ]
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-17T09:00:00Z",
+          "until": "2026-12-17T11:30:00Z",
+          "basis": "stated"
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ]
+  }
+}
