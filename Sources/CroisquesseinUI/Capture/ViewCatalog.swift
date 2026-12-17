@@ -113,6 +113,34 @@ public enum ViewCatalog {
                     $0, selection: Navigation.projects, run: .idle,
                     memory: .capture131(project: "example/alpha", pinned: ["example/beta"]))
             },
+            // S-132: find a repeated number, narrow it to one lane, filter every way, sort in
+            // reverse, page on, and a search with no matches beside its one clearing action.
+            CatalogEntry("workspace-132") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
+                                            memory: .capture132(ProjectPlace(selection: "beta/B-26", search: "B-26")))
+            },
+            CatalogEntry("workspace-132-lane") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(filters: ["lane=CHART"], selection: "beta/B-26", search: "B-26")))
+            },
+            CatalogEntry("workspace-132-filtered") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(filters: ["version=v1.4.0", "state=eligible", "kind=2"], selection: "alpha/S-131"),
+                    project: "example/alpha"))
+            },
+            CatalogEntry("workspace-132-sorted") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(sort: "-rank", selection: "alpha/S-132"), project: "example/alpha"))
+            },
+            CatalogEntry("workspace-132-page") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
+                                            memory: .capture132(ProjectPlace(selection: "beta/S-16")))
+                    .environment(\.capturePage, 1)
+            },
+            CatalogEntry("workspace-132-empty") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(filters: ["lane=WORKSPACE"], search: "B-26")))
+            },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -202,5 +230,13 @@ extension WorkspaceMemory {
                 "example/beta": ProjectPlace(selection: "beta/B-26"),
                 WorkspaceMemory.allProjects: ProjectPlace(selection: "beta/B-26"),
             ])
+    }
+}
+
+extension WorkspaceMemory {
+    /// The `workspace-132` captures' memory: `place` for `project`, all projects unless named.
+    static func capture132(_ place: ProjectPlace, project: String? = nil) -> WorkspaceMemory {
+        WorkspaceMemory(view: Navigation.projects, project: project,
+                        places: [project ?? WorkspaceMemory.allProjects: place])
     }
 }

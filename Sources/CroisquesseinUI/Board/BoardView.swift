@@ -254,6 +254,10 @@ private struct BoardEmpty: View {
 /// Projects' ranked list (S-130): every queue row in the service's dispatch order, numbered by
 /// rank, with how many there are, how many are ready and how many wait. With a project open
 /// (S-131) it holds that repository's rows alone, each keeping its rank in the whole queue.
+///
+/// S-132: a search and filters narrow what it shows and a sort reorders it, for display only. The
+/// counts, the ranks and the service's next dispatch never change with them, and the rows come
+/// in pages sized to the space.
 public struct ProjectsListModel: Equatable, Sendable {
     public struct Row: Identifiable, Equatable, Sendable {
         /// The row's place in dispatch order, from 1.
@@ -266,6 +270,10 @@ public struct ProjectsListModel: Equatable, Sendable {
         public let title: String
         public let lane: String
         public let status: BoardStatus
+        /// The release the row belongs to (S-132).
+        public let version: String
+        /// The row's work kind, its class (S-132).
+        public let kind: QueueItem.ItemClass
     }
 
     /// The open project's repository, or nil for all projects.
@@ -280,8 +288,15 @@ public struct ProjectsListModel: Equatable, Sendable {
     public let waiting: Int
     public let staleMark: BoardStaleMark?
     public let emptyState: BoardEmptyState?
+    /// The search, filters and sort the list is shown with (S-132).
+    public let query: WorkQuery
+    /// The rows the query lets through, in its sort: what the list draws, page by page.
+    public let shown: [Row]
+    /// The row the service dispatches next, from its own order, when it is in this list. No
+    /// search, filter, sort or page moves it.
+    public let next: Row?
 
-    public init(snapshot: CroisquesseinSnapshot, project: String? = nil) {
+    public init(snapshot: CroisquesseinSnapshot, project: String? = nil, query: WorkQuery = WorkQuery()) {
         let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
         var seen: Set<String> = []
         projects = snapshot.queue.items.map(\.repository).filter { seen.insert($0).inserted }
@@ -289,8 +304,13 @@ public struct ProjectsListModel: Equatable, Sendable {
         rows = snapshot.queue.items.enumerated().compactMap { index, item in
             guard project == nil || item.repository == project else { return nil }
             return Row(rank: index + 1, id: item.id, number: item.shownID, repository: item.repository,
-                       title: item.title, lane: item.lane, status: board.card(item.id)?.status ?? .eligible)
+                       title: item.title, lane: item.lane, status: board.card(item.id)?.status ?? .eligible,
+                       version: item.version, kind: item.itemClass)
         }
+        self.query = query
+        shown = query.sort.ordered(rows.filter(query.matches))
+        let rows = rows
+        next = snapshot.queue.nextItem.flatMap { item in rows.first { $0.id == item.id } }
         ready = rows.filter { $0.status == .eligible }.count
         waiting = rows.filter { $0.status == .waitingOnItem || $0.status == .waitingOnDecision }.count
         staleMark = board.staleMark
@@ -299,15 +319,48 @@ public struct ProjectsListModel: Equatable, Sendable {
 
     public var total: Int { rows.count }
 
+    /// The lanes, versions, states and work kinds among the list's rows, in dispatch order: what
+    /// each filter offers. A filter's own value stays on offer even when no row has it.
+    public func options(_ dimension: WorkFilters.Dimension) -> [String] {
+        var seen: Set<String> = []
+        let values = rows.map { row -> String in
+            switch dimension {
+            case .lane: row.lane
+            case .version: row.version
+            case .state: row.status.rawValue
+            case .kind: String(row.kind.rawValue)
+            }
+        }
+        return (values + [query.filters.value(dimension)].compactMap { $0 }).filter { seen.insert($0).inserted }
+    }
+
+    /// The shown rows' page `index`, `size` rows to a page; an index past either end gives the
+    /// nearest page.
+    public func page(_ index: Int, size: Int) -> WorkPage {
+        let size = max(1, size)
+        let count = max(1, (shown.count + size - 1) / size)
+        let index = min(max(0, index), count - 1)
+        let start = index * size
+        let end = min(shown.count, start + size)
+        return WorkPage(rows: Array(shown[start..<end]), index: index, count: count,
+                        first: end > start ? start + 1 : 0, last: end, total: shown.count)
+    }
+
+    /// The page holding the row keyed `id` among the shown rows, or nil when it is not shown.
+    public func pageIndex(of id: String?, size: Int) -> Int? {
+        guard let id, let place = shown.firstIndex(where: { $0.id == id }) else { return nil }
+        return place / max(1, size)
+    }
+
     /// Where the list scrolls on return: the remembered top row while the queue still holds it,
     /// wherever a refresh has moved it, else the selected row, else nowhere in particular.
     public func scrollTarget(for place: ProjectPlace) -> String? {
-        [place.scrollAnchor, place.selection].compactMap { $0 }.first { key in rows.contains { $0.id == key } }
+        [place.scrollAnchor, place.selection].compactMap { $0 }.first { key in shown.contains { $0.id == key } }
     }
 
     /// The top row among those on screen, by queue key: the anchor to remember.
     public func topRow(among visible: Set<String>) -> String? {
-        rows.first { visible.contains($0.id) }?.id
+        shown.first { visible.contains($0.id) }?.id
     }
 
     /// The repository holding `item` anywhere in the queue, for a jump to a row in another project.
@@ -339,8 +392,12 @@ public struct ProjectsView: View {
     @State private var showsRunSetup = false
     @State private var visible: Set<String> = []
     @State private var restoring = true
+    @State private var pageIndex = 0
+    @State private var pageSize = 8
+    @FocusState private var searchFocused: Bool
     @Environment(\.navigation) private var navigation
     @Environment(\.captureMemory) private var captureMemory
+    @Environment(\.capturePage) private var capturePage
     @Environment(\.focusedItem) private var captureFocus
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.workspaceStatus) private var status
@@ -357,11 +414,28 @@ public struct ProjectsView: View {
         (status?.writesEnabled ?? true) && (hasRunControl || capture)
     }
 
+    /// The height one row takes in the list, in points, which sets how many fit on a page.
+    static let rowPitch: CGFloat = 58
+    /// The pager's line below the list.
+    static let footerHeight: CGFloat = 44
+
+    /// How many rows a page holds in `height` points of list and pager: as many as fit, at least 3.
+    static func pageSize(for height: CGFloat) -> Int {
+        max(3, Int((height - footerHeight) / rowPitch))
+    }
+
+    /// Return in a search field (S-132): opens the first row shown, in whichever project holds it.
+    /// All projects stay on all projects; nothing is dispatched.
+    static func openFirstMatch(_ model: ProjectsListModel, in navigation: Navigation?) {
+        guard let first = model.shown.first else { return }
+        navigation?.item = first.id
+    }
+
     private var memory: WorkspaceMemory { navigation?.memory ?? captureMemory ?? WorkspaceMemory() }
     private var place: ProjectPlace { memory.places[memory.placeKey] ?? ProjectPlace() }
 
     public var body: some View {
-        let model = ProjectsListModel(snapshot: snapshot, project: memory.project)
+        let model = ProjectsListModel(snapshot: snapshot, project: memory.project, query: WorkQuery(place: place))
         VStack(alignment: .leading, spacing: 17) {
             header(model)
             if let stale = model.staleMark {
@@ -369,18 +443,32 @@ public struct ProjectsView: View {
             }
             if let empty = model.emptyState {
                 BoardEmpty(state: empty)
-            } else if drawsForCapture {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(model.rows) { row in
-                        ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
-                                   selected: row.id == (captureFocus ?? place.selection))
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
-                Spacer(minLength: 0)
             } else {
-                list(model)
+                findBar(model)
+                GeometryReader { proxy in
+                    let size = Self.pageSize(for: proxy.size.height)
+                    let page = model.page(drawsForCapture ? (capturePage ?? 0) : pageIndex, size: size)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if model.shown.isEmpty {
+                            noMatches
+                        } else if drawsForCapture {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(page.rows) { row in
+                                    ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
+                                               selected: row.id == (captureFocus ?? place.selection))
+                                }
+                            }
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+                            Spacer(minLength: 0)
+                        } else {
+                            list(model, page: page)
+                        }
+                        footer(model, page: page)
+                    }
+                    .onAppear { pageSize = size }
+                    .onChange(of: size) { pageSize = size }
+                }
             }
         }
         .padding(21)
@@ -389,15 +477,21 @@ public struct ProjectsView: View {
         .task(id: navigation?.item) {
             // A jump lands here before anyone knows whose row it is: open the project that holds
             // it, which then remembers it. A row the user selected is already remembered.
+            if let page = model.pageIndex(of: navigation?.item, size: pageSize) { pageIndex = page }
             guard let navigation, let item = navigation.item, navigation.place.selection != item,
                   let owner = ProjectsListModel.project(of: item, in: snapshot) else { return }
             navigation.reveal(item, in: owner)
         }
+        .onChange(of: model.query) {
+            // A new search, filter or sort starts on the selected row's page, else the first.
+            pageIndex = model.pageIndex(of: navigation?.item, size: pageSize) ?? 0
+        }
+        .onChange(of: navigation?.findRequests) { searchFocused = true }
     }
 
-    private func list(_ model: ProjectsListModel) -> some View {
+    private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
         ScrollViewReader { proxy in
-            List(model.rows, selection: selection) { row in
+            List(page.rows, selection: selection) { row in
                 ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false)
                     .id(row.id)
                     .onAppear { visible.insert(row.id) }
@@ -415,12 +509,13 @@ public struct ProjectsView: View {
         }
     }
 
-    /// Scrolls to the project's remembered row once the list has laid its rows out, then starts
-    /// remembering again once it has settled, so the rows drawn before the scroll are never taken
-    /// for the place.
+    /// Opens the page holding the project's remembered row, then scrolls to it once the list has
+    /// laid its rows out, then starts remembering again once it has settled, so the rows drawn
+    /// before the scroll are never taken for the place.
     private func restore(_ model: ProjectsListModel, _ proxy: ScrollViewProxy) {
         restoring = true
         let target = model.scrollTarget(for: place)
+        pageIndex = model.pageIndex(of: target, size: pageSize) ?? 0
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(120))
             if let target { proxy.scrollTo(target, anchor: .top) }
@@ -510,6 +605,330 @@ public struct ProjectsView: View {
                   systemImage: pinned ? "pin.slash" : "pin")
         }
         .buttonStyle(WorkspaceQuietStyle())
+    }
+
+    // MARK: Find, filter, sort and page (S-132)
+
+    /// The search field, each filter, the sort and, while anything narrows the list, how many rows
+    /// match and the action that clears them. Above the list, so paging never moves it.
+    /// One line where it fits; otherwise the count and the clearing action take a second line.
+    private func findBar(_ model: ProjectsListModel) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                controls(model)
+                outcome(model)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    controls(model)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .center, spacing: 10) {
+                    outcome(model)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func controls(_ model: ProjectsListModel) -> some View {
+        searchField
+        ForEach(WorkFilters.Dimension.allCases, id: \.self) { dimension in
+            filterChip(model, dimension)
+        }
+        sortChip(model.query.sort)
+    }
+
+    @ViewBuilder private func outcome(_ model: ProjectsListModel) -> some View {
+        if model.query.narrows {
+            Text(WorkspaceStrings.matches(model.shown.count))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+            if !model.shown.isEmpty {
+                clearButton
+            }
+        }
+    }
+
+    private var searchField: some View {
+        let text = place.search ?? ""
+        return HStack(spacing: 6) {
+            if drawsForCapture {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Palette.textSecondary)
+                Text(verbatim: text.isEmpty ? WorkspaceStrings.text("workspace.search.prompt") : text)
+                    .typeStyle(.body)
+                    .foregroundStyle(text.isEmpty ? Palette.textSecondary : Palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                Button {
+                    navigation?.find()
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityLabel(WorkspaceStrings.text("workspace.find"))
+                .help(WorkspaceStrings.text("workspace.find"))
+                TextField(
+                    WorkspaceStrings.text("workspace.search.label"),
+                    text: Binding(get: { navigation?.search ?? "" }, set: { navigation?.search = $0 }),
+                    prompt: Text(WorkspaceStrings.text("workspace.search.prompt")))
+                    .textFieldStyle(.plain)
+                    .typeStyle(.body)
+                    .focused($searchFocused)
+                    .onSubmit {
+                        Self.openFirstMatch(
+                            ProjectsListModel(snapshot: snapshot, project: memory.project, query: WorkQuery(place: place)),
+                            in: navigation)
+                    }
+                    .onExitCommand { searchFocused = false }
+                if !text.isEmpty {
+                    Button {
+                        navigation?.search = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(WorkspaceStrings.text("workspace.search.clear"))
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .frame(width: 230)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.text("workspace.search.label"))
+    }
+
+    /// One filter: its name and value; in the window a menu of the values the list holds.
+    private func filterChip(_ model: ProjectsListModel, _ dimension: WorkFilters.Dimension) -> some View {
+        let current = model.query.filters.value(dimension)
+        let label = WorkspaceStrings.filter(dimension, value: current)
+        let chip = ChipLabel(text: label, symbol: nil, active: current != nil)
+        return Group {
+            if drawsForCapture {
+                chip
+            } else {
+                Menu {
+                    Button(WorkspaceStrings.text("workspace.filter.any")) { navigation?.filter(dimension, nil) }
+                    Divider()
+                    ForEach(model.options(dimension), id: \.self) { value in
+                        Button(WorkspaceStrings.filterValue(dimension, value)) { navigation?.filter(dimension, value) }
+                    }
+                } label: {
+                    chip
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .accessibilityLabel(WorkspaceStrings.text("workspace.filter.\(dimension.rawValue)"))
+        .accessibilityValue(current.map { WorkspaceStrings.filterValue(dimension, $0) } ?? WorkspaceStrings.text("workspace.filter.any"))
+    }
+
+    private func sortChip(_ sort: WorkSort) -> some View {
+        let chip = ChipLabel(text: WorkspaceStrings.sort(sort), symbol: sort.reversed ? "arrow.up" : "arrow.down",
+                             active: sort != WorkSort())
+        return Group {
+            if drawsForCapture {
+                chip
+            } else {
+                Menu {
+                    ForEach(WorkSort.Key.allCases, id: \.self) { key in
+                        Toggle(WorkspaceStrings.text("workspace.sort.\(key.rawValue)"), isOn: Binding(
+                            get: { sort.key == key },
+                            set: { if $0 { navigation?.sort = WorkSort(key, reversed: sort.reversed) } }))
+                    }
+                    Divider()
+                    Toggle(WorkspaceStrings.text("workspace.sort.reverse"), isOn: Binding(
+                        get: { sort.reversed },
+                        set: { navigation?.sort = WorkSort(sort.key, reversed: $0) }))
+                } label: {
+                    chip
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .accessibilityLabel(WorkspaceStrings.text("workspace.sort"))
+        .accessibilityValue(WorkspaceStrings.sortValue(sort))
+    }
+
+    private var clearButton: some View {
+        Button {
+            navigation?.clearSearchAndFilters()
+        } label: {
+            Label(WorkspaceStrings.text("workspace.filter.clear"), systemImage: "xmark")
+                .lineLimit(1)
+        }
+        .buttonStyle(WorkspaceQuietStyle())
+        .fixedSize()
+    }
+
+    /// Nothing matches: say so, with the one action that brings every row back.
+    private var noMatches: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: TypeScale.numeral, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+            Text(WorkspaceStrings.text("workspace.matches.none"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .multilineTextAlignment(.center)
+            Button {
+                navigation?.clearSearchAndFilters()
+            } label: {
+                Label(WorkspaceStrings.text("workspace.filter.clear"), systemImage: "xmark")
+            }
+            .buttonStyle(WorkspaceActionStyle())
+        }
+        .frame(maxWidth: 420)
+        .surface(.surface, padding: 30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The service's next dispatch, then the page's range and its previous and next actions.
+    private func footer(_ model: ProjectsListModel, page: WorkPage) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            if let next = model.next {
+                Label(WorkspaceStrings.next(next, project: model.project == nil
+                                                ? ProjectName.short(next.repository, among: model.projects) : nil),
+                      systemImage: "arrow.forward.circle")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            if page.total > 0 {
+                Text(WorkspaceStrings.pageRange(page))
+                    .typeStyle(.body)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize()
+                Button {
+                    pageIndex = page.index - 1
+                } label: {
+                    Label(WorkspaceStrings.text("workspace.page.previous"), systemImage: "chevron.left")
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                .disabled(!page.hasPrevious)
+                Button {
+                    pageIndex = page.index + 1
+                } label: {
+                    Label(WorkspaceStrings.text("workspace.page.next"), systemImage: "chevron.right")
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                .disabled(!page.hasNext)
+            }
+        }
+        .frame(height: Self.footerHeight)
+    }
+}
+
+/// A filter's or the sort's face: its words, a symbol where it has one, tinted while it narrows or
+/// reorders the list. Drawn without an AppKit backing view so captures show it.
+private struct ChipLabel: View {
+    let text: String
+    let symbol: String?
+    let active: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(verbatim: text)
+                .lineLimit(1)
+            if let symbol {
+                Image(systemName: symbol)
+            }
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .font(.callout.weight(active ? .semibold : .regular))
+        .foregroundStyle(active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textPrimary))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .fixedSize()
+    }
+}
+
+extension WorkspaceStrings {
+    /// S-132's keys in the `Workspace` table: find, filter, sort and page.
+    public static let findKeys = [
+        "workspace.find", "workspace.search.label", "workspace.search.prompt", "workspace.search.clear",
+        "workspace.filter.lane", "workspace.filter.version", "workspace.filter.state", "workspace.filter.kind",
+        "workspace.filter.any", "workspace.filter.value", "workspace.filter.clear", "workspace.sort",
+        "workspace.sort.rank", "workspace.sort.title", "workspace.sort.number", "workspace.sort.lane",
+        "workspace.sort.reverse", "workspace.sort.reversed", "workspace.count.matches", "workspace.matches.none",
+        "workspace.page.range", "workspace.page.previous", "workspace.page.next", "workspace.next",
+    ]
+
+    /// "No matches", "1 match", "3 matches".
+    public static func matches(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.count.matches", bundle: bundle), locale: locale, count)
+    }
+
+    /// A filter value's words: a state's or work kind's name, a lane or version as given.
+    /// `boardBundle` holds the state and kind words, in the `Board` tables.
+    public static func filterValue(
+        _ dimension: WorkFilters.Dimension, _ value: String, boardBundle: Bundle? = nil
+    ) -> String {
+        switch dimension {
+        case .lane, .version:
+            return value
+        case .state:
+            guard let status = BoardStatus(rawValue: value) else { return value }
+            return boardBundle.map { status.word(bundle: $0) } ?? status.word
+        case .kind:
+            guard let kind = Int(value).flatMap(QueueItem.ItemClass.init(rawValue:)) else { return value }
+            return BoardStrings.className(kind, bundle: boardBundle)
+        }
+    }
+
+    /// A filter's face: "Lane: CHART", or "Lane: Any".
+    public static func filter(
+        _ dimension: WorkFilters.Dimension, value: String?, bundle: Bundle? = nil, boardBundle: Bundle? = nil
+    ) -> String {
+        let shown = value.map { filterValue(dimension, $0, boardBundle: boardBundle) }
+            ?? text("workspace.filter.any", bundle: bundle)
+        return String(format: text("workspace.filter.value", bundle: bundle),
+                      text("workspace.filter.\(dimension.rawValue)", bundle: bundle), shown)
+    }
+
+    /// The sort's spoken value: "Title", or "Title, reversed".
+    public static func sortValue(_ sort: WorkSort, bundle: Bundle? = nil) -> String {
+        let name = text("workspace.sort.\(sort.key.rawValue)", bundle: bundle)
+        return sort.reversed ? String(format: text("workspace.sort.reversed", bundle: bundle), name) : name
+    }
+
+    /// The sort's face: "Sort: Queue rank".
+    public static func sort(_ sort: WorkSort, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.filter.value", bundle: bundle), text("workspace.sort", bundle: bundle),
+               text("workspace.sort.\(sort.key.rawValue)", bundle: bundle))
+    }
+
+    /// "4–6 of 7".
+    public static func pageRange(_ page: WorkPage, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.page.range", bundle: bundle), locale: locale, page.first, page.last, page.total)
+    }
+
+    /// "Next to dispatch: rank 3, S-131", naming its project in all projects: "B-26 in alpha".
+    public static func next(
+        _ row: ProjectsListModel.Row, project: String? = nil, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let number = project.map { String(format: text("workspace.row.project", bundle: bundle), row.number, $0) } ?? row.number
+        return String(format: text("workspace.next", bundle: bundle), locale: locale, row.rank, number)
     }
 }
 

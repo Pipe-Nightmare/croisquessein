@@ -303,3 +303,162 @@ extension BoardStrings {
         string("board.placement.\(placement.rawValue)", bundle: bundle)
     }
 }
+
+// MARK: Find, filter, sort and page (S-132)
+
+/// Projects' filters (S-132): at most one lane, version, state and work kind, each independent,
+/// so a row shows only when it passes every one that is set. Kept in the project's place as
+/// `dimension=value` names; a name this build does not know is ignored, never an error.
+public struct WorkFilters: Equatable, Sendable {
+    public enum Dimension: String, CaseIterable, Sendable {
+        case lane, version, state, kind
+    }
+
+    public var lane: String?
+    public var version: String?
+    public var state: BoardStatus?
+    public var kind: QueueItem.ItemClass?
+
+    public init(
+        lane: String? = nil, version: String? = nil, state: BoardStatus? = nil, kind: QueueItem.ItemClass? = nil
+    ) {
+        self.lane = lane
+        self.version = version
+        self.state = state
+        self.kind = kind
+    }
+
+    /// Reads the names a project's place keeps. The last name for a dimension wins.
+    public init(names: [String]) {
+        self.init()
+        for name in names {
+            let parts = name.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let dimension = Dimension(rawValue: parts[0]) else { continue }
+            set(dimension, to: parts[1])
+        }
+    }
+
+    /// The names to keep, in dimension order.
+    public var names: [String] {
+        Dimension.allCases.compactMap { dimension in value(dimension).map { "\(dimension.rawValue)=\($0)" } }
+    }
+
+    public var isEmpty: Bool { names.isEmpty }
+
+    /// The dimension's value as its name, or nil for any.
+    public func value(_ dimension: Dimension) -> String? {
+        switch dimension {
+        case .lane: lane
+        case .version: version
+        case .state: state?.rawValue
+        case .kind: kind.map { String($0.rawValue) }
+        }
+    }
+
+    /// Sets one dimension by name, nil for any, leaving the others as they are. A name that
+    /// does not read as that dimension's value clears it.
+    public mutating func set(_ dimension: Dimension, to name: String?) {
+        let name = name.flatMap { $0.isEmpty ? nil : $0 }
+        switch dimension {
+        case .lane: lane = name
+        case .version: version = name
+        case .state: state = name.flatMap(BoardStatus.init(rawValue:))
+        case .kind: kind = name.flatMap(Int.init).flatMap(QueueItem.ItemClass.init(rawValue:))
+        }
+    }
+
+    func admits(_ row: ProjectsListModel.Row) -> Bool {
+        (lane == nil || row.lane == lane) && (version == nil || row.version == version)
+            && (state == nil || row.status == state) && (kind == nil || row.kind == kind)
+    }
+}
+
+/// How Projects orders the rows it shows (S-132). Display only: every row keeps its queue rank and
+/// the service's dispatch order is untouched. Ties keep dispatch order.
+public struct WorkSort: Equatable, Sendable {
+    public enum Key: String, CaseIterable, Sendable {
+        case rank, title, number, lane
+    }
+
+    public var key: Key
+    public var reversed: Bool
+
+    public init(_ key: Key = .rank, reversed: Bool = false) {
+        self.key = key
+        self.reversed = reversed
+    }
+
+    /// Reads a place's sort name: `title`, or `-title` reversed; nil or unknown is queue rank.
+    public init(name: String?) {
+        let reversed = name?.hasPrefix("-") == true
+        let raw = reversed ? String(name!.dropFirst()) : name
+        self.init(raw.flatMap(Key.init(rawValue:)) ?? .rank, reversed: reversed)
+    }
+
+    /// The name to keep: nil for dispatch order, the default.
+    public var name: String? {
+        key == .rank && !reversed ? nil : (reversed ? "-" : "") + key.rawValue
+    }
+
+    func ordered(_ rows: [ProjectsListModel.Row]) -> [ProjectsListModel.Row] {
+        rows.sorted { lhs, rhs in
+            let order: ComparisonResult = switch key {
+            case .rank: lhs.rank < rhs.rank ? .orderedAscending : (lhs.rank > rhs.rank ? .orderedDescending : .orderedSame)
+            case .title: lhs.title.localizedStandardCompare(rhs.title)
+            case .number: lhs.number.localizedStandardCompare(rhs.number)
+            case .lane: lhs.lane.localizedStandardCompare(rhs.lane)
+            }
+            if order == .orderedSame { return lhs.rank < rhs.rank }
+            return (order == .orderedAscending) != reversed
+        }
+    }
+}
+
+/// What Projects shows of the open list (S-132): the search, the filters and the sort.
+public struct WorkQuery: Equatable, Sendable {
+    public var search: String
+    public var filters: WorkFilters
+    public var sort: WorkSort
+
+    public init(search: String = "", filters: WorkFilters = WorkFilters(), sort: WorkSort = WorkSort()) {
+        self.search = search
+        self.filters = filters
+        self.sort = sort
+    }
+
+    /// A place's query, as Projects keeps it.
+    public init(place: ProjectPlace) {
+        self.init(search: place.search ?? "", filters: WorkFilters(names: place.filters), sort: WorkSort(name: place.sort))
+    }
+
+    /// Whether the search or a filter hides any row; sorting hides none.
+    public var narrows: Bool { !terms.isEmpty || !filters.isEmpty }
+
+    /// The search's words. Every one must appear in the row's title, number, queue key or project.
+    var terms: [String] {
+        search.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    func matches(_ row: ProjectsListModel.Row) -> Bool {
+        guard filters.admits(row) else { return false }
+        let fields = [row.title, row.number, row.id, ProjectName.short(row.repository), row.repository]
+        return terms.allSatisfy { term in
+            fields.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+}
+
+/// One page of the rows Projects shows (S-132): which rows, and where they sit among them all.
+public struct WorkPage: Equatable, Sendable {
+    public let rows: [ProjectsListModel.Row]
+    /// From 0.
+    public let index: Int
+    public let count: Int
+    /// The first and last row's places among the shown rows, from 1; both 0 when none are shown.
+    public let first: Int
+    public let last: Int
+    public let total: Int
+
+    public var hasPrevious: Bool { index > 0 }
+    public var hasNext: Bool { index + 1 < count }
+}
