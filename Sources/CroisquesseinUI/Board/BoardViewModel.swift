@@ -462,3 +462,136 @@ public struct WorkPage: Equatable, Sendable {
     public var hasPrevious: Bool { index > 0 }
     public var hasNext: Bool { index + 1 < count }
 }
+
+// MARK: Lanes (S-135)
+
+/// One lane of one repository: the key a lane group, its drill-down and its filters use. A row
+/// with no lane (blank, or `-`) belongs to the repository's unassigned group, whose lane is "".
+public struct LaneKey: Hashable, Sendable {
+    public let repository: String
+    public let lane: String
+
+    public init(repository: String, lane: String) {
+        self.repository = repository
+        self.lane = lane
+    }
+
+    /// The group a row's lane belongs to: its name as given, or "" for none.
+    static func lane(of name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return name == "-" ? "" : name
+    }
+
+    /// Whether this is the repository's group of work with no lane.
+    public var isUnassigned: Bool { lane.isEmpty }
+}
+
+/// One lane in Projects' Lanes tab (S-135): who owns it, how much work it holds and the first item
+/// it could start, independently of work kind. Its rows are the queue's own, in source order.
+public struct LaneGroup: Identifiable, Equatable, Sendable {
+    /// Who owns the lane, always said: a name, none named, or not supplied by the source.
+    public enum Owner: Equatable, Sendable {
+        case named(String)
+        /// The source declares the lane and names no owner.
+        case unnamed
+        /// The source does not declare the lane, so it cannot say who owns it.
+        case notSupplied
+    }
+
+    /// One work kind among the lane's rows, with how many it has: a filter the lane offers.
+    public struct KindCount: Equatable, Sendable {
+        public let kind: QueueItem.ItemClass
+        public let count: Int
+    }
+
+    public let key: LaneKey
+    /// Whether the work source declares this lane; otherwise it comes from its rows alone.
+    public let declared: Bool
+    public let owner: Owner
+    /// The lane's rows that the search and filters let through, in source order.
+    public let rows: [ProjectsListModel.Row]
+    /// Each kind among the lane's rows before the kind filter, in class order. Choosing one
+    /// filters every lane at once and the lane stays one group.
+    public let kinds: [KindCount]
+
+    public var id: String { key.repository + "\n" + key.lane }
+    public var total: Int { rows.count }
+    public var ready: Int { rows.filter { $0.status == .eligible }.count }
+    public var waiting: Int { rows.filter { $0.status == .waitingOnItem || $0.status == .waitingOnDecision }.count }
+    /// The first row nothing holds back, in source order; nil when none is, as in an empty lane.
+    public var next: ProjectsListModel.Row? { rows.first { $0.status == .eligible } }
+}
+
+/// What the Lanes tab cannot vouch for (S-135), said rather than hidden.
+public enum LaneCoverageGap: Hashable, Sendable {
+    /// The source declares no lanes for this repository: its groups come from its rows alone, and
+    /// no owner is known.
+    case notDeclared(repository: String)
+    /// Lanes that rows name and the source does not declare, in repositories that declare others.
+    case undeclared(count: Int)
+    /// Rows with no lane at all.
+    case unassigned(count: Int)
+    /// Lane entries the source sent that could not be read.
+    case refused(count: Int)
+}
+
+/// Projects' Lanes tab (S-135): the queue's rows grouped by repository and lane, declared lanes
+/// first in the source's order with their owners, then lanes only the rows name, then the work
+/// with no lane. The search and filters narrow every group's rows; only the lane filter and a
+/// search that matches nothing in a group hide one, so a kind filter never splits or drops a lane.
+public struct ProjectLanesModel: Equatable, Sendable {
+    public let groups: [LaneGroup]
+    public let coverage: [LaneCoverageGap]
+
+    public init(list: ProjectsListModel, queue: QueueState) {
+        let declared = (queue.lanes ?? []).filter { list.project == nil || $0.repository == list.project }
+        var repositories = list.projects.filter { list.project == nil || $0 == list.project }
+        for lane in declared where !repositories.contains(lane.repository) { repositories.append(lane.repository) }
+        var kindless = list.query
+        kindless.filters.kind = nil
+        var groups: [LaneGroup] = []
+        var coverage: [LaneCoverageGap] = []
+        var undeclared = 0
+        for repository in repositories {
+            let own = list.rows.filter { $0.repository == repository }
+            let lanes = declared.filter { $0.repository == repository }
+            var keys = lanes.map(\.lane)
+            for row in own {
+                let lane = LaneKey.lane(of: row.lane)
+                if !lane.isEmpty, !keys.contains(lane) { keys.append(lane) }
+            }
+            if own.contains(where: { LaneKey.lane(of: $0.lane).isEmpty }) { keys.append("") }
+            if lanes.isEmpty, !own.isEmpty { coverage.append(.notDeclared(repository: repository)) }
+            for lane in keys {
+                let declaration = lanes.first { $0.lane == lane }
+                if declaration == nil, !lane.isEmpty, !lanes.isEmpty { undeclared += 1 }
+                if let only = list.query.filters.lane, only != lane { continue }
+                let members = own.filter { LaneKey.lane(of: $0.lane) == lane }
+                let rows = members.filter(list.query.matches)
+                if !list.query.terms.isEmpty, rows.isEmpty { continue }
+                var counts: [QueueItem.ItemClass: Int] = [:]
+                for row in members where kindless.matches(row) { counts[row.kind, default: 0] += 1 }
+                let owner: LaneGroup.Owner = declaration.map { $0.owner.map(LaneGroup.Owner.named) ?? .unnamed } ?? .notSupplied
+                groups.append(LaneGroup(
+                    key: LaneKey(repository: repository, lane: lane), declared: declaration != nil, owner: owner,
+                    rows: rows, kinds: counts.keys.sorted().map { LaneGroup.KindCount(kind: $0, count: counts[$0]!) }))
+            }
+        }
+        if undeclared > 0 { coverage.append(.undeclared(count: undeclared)) }
+        let unassigned = list.rows.filter { LaneKey.lane(of: $0.lane).isEmpty }.count
+        if unassigned > 0 { coverage.append(.unassigned(count: unassigned)) }
+        if !queue.refusedLanes.isEmpty { coverage.append(.refused(count: queue.refusedLanes.count)) }
+        self.groups = groups
+        self.coverage = coverage
+    }
+
+    public init(snapshot: CroisquesseinSnapshot, project: String? = nil, query: WorkQuery = WorkQuery()) {
+        self.init(list: ProjectsListModel(snapshot: snapshot, project: project, query: query), queue: snapshot.queue)
+    }
+
+    /// The group keyed `key`, for its drill-down, or nil when the filters or the queue no longer
+    /// hold it.
+    public func group(_ key: LaneKey?) -> LaneGroup? {
+        key.flatMap { key in groups.first { $0.key == key } }
+    }
+}

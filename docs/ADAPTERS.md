@@ -939,6 +939,20 @@ The work-source adapter runs a command the user sets that prints one repository'
   a failed read the last good detail stays, with the read's age, and Work this item is off.
   Producers that send no `detail` keep working unchanged. See
   [workspace-133.json](../Tests/Fixtures/state/workspace-133.json).
+- **Declared lanes** (S-135). The queue may include a top-level `lanes` array. Each entry names a
+  `repository` and a `lane` (text, not blank) and may name an `owner` (text; blank or `null` names no
+  one): `{"repository": "owner/name", "lane": "AGENTS", "owner": "Ana"}`. Projects → Lanes groups the
+  queue's own rows by repository and lane: declared lanes first in this order, even with no work in
+  them, then lanes only rows name, then rows whose `lane` is blank or `-` as **No lane**. Each lane
+  shows its owner, totals, ready and waiting counts and first eligible row in source order; work kind
+  is a filter across every lane, never a separate group. An entry that is not an object, misses or
+  blanks a required field, has an `owner` that is not text or repeats an earlier repository and lane
+  is listed in `refusedLanes` with its position and reason, and the rest are kept. A `lanes` that is
+  not a list declares nothing and is refused whole; no lane entry ever costs a row. Without `lanes`
+  (or with `null`) every lane comes from the rows, and the tab says the coverage is incomplete: which
+  repositories declare no lanes, how many lanes and items are undeclared or unassigned, and how many
+  entries were refused. A failed read keeps the last good lanes with the rows; a new command drops
+  them. See [workspace-135.json](../Tests/Fixtures/state/workspace-135.json).
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Project-local numbers** (S-131). Format 1 still requires unique `id`s, so a wrapper merging

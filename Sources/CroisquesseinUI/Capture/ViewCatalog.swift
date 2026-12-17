@@ -168,6 +168,31 @@ public enum ViewCatalog {
             CatalogEntry("workspace-134-parked") { workspace133($0, selection: "alpha/H-8") },
             CatalogEntry("workspace-134-cycle") { workspace133($0, selection: "beta/S-20") },
             CatalogEntry("workspace-134-missing") { workspace133($0, selection: "beta/S-22") },
+            // S-135: Lanes in all projects; one project's declared, undeclared, empty and unassigned
+            // lanes; a project whose source declares none; a kind filter that keeps a mixed lane one
+            // group; the mixed lane opened; a declared empty lane opened; the Queue tab; stale lanes.
+            CatalogEntry("workspace-135") { workspace135($0, ProjectPlace(tab: .lanes, selection: "alpha/B-26")) },
+            CatalogEntry("workspace-135-project") {
+                workspace135($0, ProjectPlace(tab: .lanes, selection: "alpha/B-26"), project: "example/alpha")
+            },
+            CatalogEntry("workspace-135-legacy") {
+                workspace135($0, ProjectPlace(tab: .lanes, selection: "beta/B-26"), project: "example/beta")
+            },
+            CatalogEntry("workspace-135-filtered") {
+                workspace135($0, ProjectPlace(tab: .lanes, filters: ["kind=2"], selection: "alpha/S-139"))
+            },
+            CatalogEntry("workspace-135-lane") {
+                workspace135($0, ProjectPlace(tab: .lanes, selection: "alpha/S-139"),
+                             lane: LaneKey(repository: "example/alpha", lane: "LOOP"))
+            },
+            CatalogEntry("workspace-135-empty") {
+                workspace135($0, ProjectPlace(tab: .lanes, selection: nil), project: "example/alpha",
+                             lane: LaneKey(repository: "example/alpha", lane: "DOCS"))
+            },
+            CatalogEntry("workspace-135-queue") { workspace135($0, ProjectPlace(tab: .queue, selection: "alpha/B-26")) },
+            CatalogEntry("workspace-135-stale") {
+                workspace135(.staleQueue($0), ProjectPlace(tab: .lanes, selection: "alpha/B-26"))
+            },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -194,6 +219,15 @@ public enum ViewCatalog {
     private static func workspace133(_ snapshot: CroisquesseinSnapshot, selection: String?) -> some View {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
                                     memory: .capture132(ProjectPlace(selection: selection)))
+    }
+
+    /// A `workspace-135` capture: Projects at `place`, with `lane` opened from the Lanes tab.
+    private static func workspace135(
+        _ snapshot: CroisquesseinSnapshot, _ place: ProjectPlace, project: String? = nil, lane: LaneKey? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(place, project: project))
+            .environment(\.captureLane, lane)
     }
 
     /// Every `--view` name, in catalog order.

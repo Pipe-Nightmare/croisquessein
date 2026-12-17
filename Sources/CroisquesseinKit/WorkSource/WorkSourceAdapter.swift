@@ -111,6 +111,10 @@ public struct QueueReading: Equatable, Sendable {
     /// The slice version the command names as current, or nil when it names none (S-40).
     public var currentVersion: String?
     public var maintainerRows: [GateRow] = []
+    /// The lanes the command declares (S-135), or nil when it sends no `lanes`.
+    public var lanes: [DeclaredLane]?
+    /// Lane entries refused, with why; the rest are kept.
+    public var refusedLanes: [Refusal] = []
 }
 
 /// The work-source adapter: runs the queue command and reads its JSON (`docs/ADAPTERS.md#work-source`).
@@ -136,14 +140,70 @@ public struct WorkSourceAdapter: Sendable {
             let currentVersion: String?
             let items: [RowSlot<QueueItem>]
             let maintainerRows: [GateRow]?
+            let lanes: LaneList?
         }
         return decodeDocument(Document.self, from: output, format: \.format).map { document in
             let (items, refused) = RowSlot.split(document.items)
             let current = document.currentVersion?.trimmingCharacters(in: .whitespaces)
             return QueueReading(
                 items: QueueItem.ranked(items), refused: refused, currentVersion: current?.isEmpty == false ? current : nil,
-                maintainerRows: document.maintainerRows ?? [])
+                maintainerRows: document.maintainerRows ?? [], lanes: document.lanes?.lanes,
+                refusedLanes: document.lanes?.refused ?? [])
         }
+    }
+}
+
+/// The optional `lanes` list (S-135), read so that no lane entry can cost the queue: an entry
+/// that cannot be used is refused with why and the rest kept, and a `lanes` that is not a list
+/// declares nothing. Either way every row still reads.
+struct LaneList: Decodable, Sendable {
+    /// The usable entries, in the command's order; nil when `lanes` is not a list.
+    let lanes: [DeclaredLane]?
+    let refused: [Refusal]
+
+    /// One entry, read on its own. Null reads as nothing, so it is refused rather than fatal.
+    private struct Slot: Decodable {
+        let result: Result<DeclaredLane, Refusal>
+
+        init(from decoder: any Decoder) throws {
+            let index = decoder.codingPath.last?.intValue ?? 0
+            do {
+                result = .success(try DeclaredLane(from: decoder))
+            } catch let error as DecodingError {
+                let lane = (try? decoder.container(keyedBy: LaneKey.self)).flatMap { try? $0.decode(String.self, forKey: .lane) }
+                result = .failure(Refusal(index: index, id: lane, reason: RowSlot<QueueItem>.reason(error, below: decoder.codingPath.count)))
+            }
+        }
+    }
+
+    private enum LaneKey: String, CodingKey { case lane }
+
+    init(from decoder: any Decoder) throws {
+        let slots: [Slot?]
+        do {
+            slots = try decoder.singleValueContainer().decode([Slot?].self)
+        } catch {
+            lanes = nil
+            refused = [Refusal(index: 0, id: nil, reason: "'lanes' is not a list")]
+            return
+        }
+        var lanes: [DeclaredLane] = []
+        var refused: [Refusal] = []
+        var seen: Set<[String]> = []
+        for (index, slot) in slots.enumerated() {
+            switch slot?.result {
+            case nil:
+                refused.append(Refusal(index: index, id: nil, reason: "is null, expected a lane"))
+            case .failure(let refusal)?:
+                refused.append(refusal)
+            case .success(let lane)? where !seen.insert([lane.repository, lane.lane]).inserted:
+                refused.append(Refusal(index: index, id: lane.lane, reason: "repeats an earlier lane in \(lane.repository)"))
+            case .success(let lane)?:
+                lanes.append(lane)
+            }
+        }
+        self.lanes = lanes
+        self.refused = refused
     }
 }
 
@@ -265,6 +325,8 @@ public actor WorkSource {
             state.items = []
             state.refusedItems = []
             state.maintainerRows = []
+            state.lanes = nil
+            state.refusedLanes = []
             state.currentVersion = nil
             state.order = nil
             state.queueRead = CommandRead(isSet: Self.isSet(settings.queueCommand))
@@ -294,6 +356,8 @@ public actor WorkSource {
                 state.refusedItems = reading.refused
                 state.currentVersion = reading.currentVersion
                 state.maintainerRows = reading.maintainerRows
+                state.lanes = reading.lanes
+                state.refusedLanes = reading.refusedLanes
                 state.queueRead = CommandRead(isSet: true, readAt: clock.now)
             case .failure(let problem):
                 state.queueRead.failure = CommandFailure(at: clock.now, problem: problem)
