@@ -73,18 +73,19 @@ private struct InboxBench {
                 imminentStop: RunStop(kind: .bound, reason: "Bound reached.", at: bench.date(6), taken: 5),
                 decisions: [], awaitingAcceptance: []), item: "S-2")
 
+        // Ranked by blocked work, then the longest waiting first (S-142).
         let entries = try await bench.inbox.state(queue: queue, digests: [digest]).entries
-        #expect(entries.map(\.kind) == [.deferredDecision, .gateDigest, .built, .runawayStop, .handoffLimit, .tierFailure, .failedCanary])
-        #expect(entries.map(\.subject) == ["D-51", "run-1", "S-3", "S-4", "S-5", "S-6", "Codex"])
+        #expect(entries.map(\.kind) == [.handoffLimit, .deferredDecision, .failedCanary, .tierFailure, .runawayStop, .built, .gateDigest])
+        #expect(entries.map(\.subject) == ["S-5", "D-51", "Codex", "S-6", "S-4", "S-3", "run-1"])
         #expect(entries.map(\.reason) == [
-            "Need a ruling", "Milestone interval reached after 5 items. No work remains in v1. Bound reached.",
-            "Needs acceptance", "repetition · Repeated the same tool call", "hand-off limit: three used",
-            "failed twice at tier 3 · No higher tier", "Wrong answer",
+            "hand-off limit: three used", "Need a ruling", "Wrong answer", "failed twice at tier 3 · No higher tier",
+            "repetition · Repeated the same tool call", "Needs acceptance",
+            "Milestone interval reached after 5 items. No work remains in v1. Bound reached.",
         ])
-        #expect(entries.map(\.lastOutput) == (1...6).map { "Tested S-\($0)" } + ["other"])
-        #expect(entries.dropLast().allSatisfy { $0.snapshotDiff?.contains("Evidence.swift | 2 +-") == true })
-        #expect(entries.last?.snapshotDiff == nil)
-        #expect(entries.map(\.blockedItems) == [1, 0, 0, 0, 1, 0, 0])
+        #expect(entries.map(\.lastOutput) == ["Tested S-5", "Tested S-1", "other", "Tested S-6", "Tested S-4", "Tested S-3", "Tested S-2"])
+        #expect(entries.filter { $0.kind != .failedCanary }.allSatisfy { $0.snapshotDiff?.contains("Evidence.swift | 2 +-") == true })
+        #expect(entries.first { $0.kind == .failedCanary }?.snapshotDiff == nil)
+        #expect(entries.map(\.blockedItems) == [1, 1, 0, 0, 0, 0, 0])
 
         queue.decisions = []
         try await bench.canary(passed: true, at: 10)
@@ -160,7 +161,7 @@ private struct InboxBench {
         #expect(empty.inbox.entries.isEmpty)
         let path = Repository.fixture("state/inbox-all.json")
         let state = try CroisquesseinSnapshot.decode(from: Data(contentsOf: path))
-        #expect(state.inbox.entries.map(\.kind) == [.deferredDecision, .gateDigest, .built, .runawayStop, .handoffLimit, .failedCanary])
+        #expect(state.inbox.entries.map(\.kind) == [.deferredDecision, .runawayStop, .failedCanary, .handoffLimit, .built, .gateDigest])
         #expect(try CroisquesseinSnapshot.decode(from: JSONEncoder().encode(state)) == state)
     }
 }

@@ -16,15 +16,20 @@ public struct CatalogEntry: Identifiable {
     public let placement: Placement
     /// Builds the view from a snapshot. Captures call it with the state file's snapshot.
     public let makeView: @MainActor (CroisquesseinSnapshot) -> AnyView
+    /// The count a sidebar destination shows beside its title (S-142), or nil for none. Zero shows
+    /// nothing.
+    public let badge: (@MainActor (CroisquesseinSnapshot) -> Int)?
 
     public var id: String { name }
 
     public init<V: View>(
         _ name: String, placement: Placement = .captureOnly,
+        badge: (@MainActor (CroisquesseinSnapshot) -> Int)? = nil,
         view: @escaping @MainActor (CroisquesseinSnapshot) -> V
     ) {
         self.name = name
         self.placement = placement
+        self.badge = badge
         self.makeView = { AnyView(view($0)) }
     }
 }
@@ -299,8 +304,17 @@ public enum ViewCatalog {
             CatalogEntry("workspace-141-menu") { MenuBarContent.CaptureBody(snapshot: $0) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
-            CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
-                                                      symbol: "tray")) { InboxView(snapshot: $0) },
+            CatalogEntry(Navigation.inbox, placement: .sidebar(title: { InboxStrings.string("inbox.title") },
+                                                               symbol: "tray"),
+                         badge: { InboxViewModel(snapshot: $0).count }) { InboxView(snapshot: $0) },
+            // S-142 over Tests/Fixtures/state/workspace-142.json: one Inbox of all nine kinds with a
+            // decision listed twice, ranked by blocked work then age, each with its reason, the
+            // actions it offers and the surface it opens; the same Inbox once the runaway stop is
+            // requeued; a requeue refused after the stop became a built result; and nothing owed.
+            CatalogEntry("workspace-142") { workspace142($0, .triage) },
+            CatalogEntry("workspace-142-resolved") { workspace142($0, .resolved) },
+            CatalogEntry("workspace-142-refused") { workspace142($0, .refused) },
+            CatalogEntry("workspace-142-empty") { workspace142($0, .empty) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -517,6 +531,39 @@ public enum ViewCatalog {
                 refusals: ["remote CI saturated (macos-latest: 12 queued, threshold 5)"], running: 1, workerLimit: 2,
                 remoteCIOverride: "remote CI saturated (macos-latest: 12 queued, threshold 5)", worker: worker)
         }
+    }
+
+    /// The `workspace-142` states.
+    enum Inbox142 { case triage, resolved, refused, empty }
+
+    /// The runaway stop the `workspace-142` fixture resolves or refuses.
+    static let stop142 = "item:alpha/S-23"
+
+    /// A `workspace-142` capture: the window on the Inbox, with the sidebar's badge.
+    private static func workspace142(_ snapshot: CroisquesseinSnapshot, _ state: Inbox142) -> some View {
+        var snapshot = snapshot
+        let inbox = snapshot.inbox
+        switch state {
+        case .triage:
+            break
+        case .resolved:
+            snapshot.inbox = InboxState(entries: inbox.entries.filter { $0.id != stop142 }, actionStatus: inbox.actionStatus)
+        case .refused:
+            // The stop's worker finished before the requeue arrived: the same request is now a
+            // built result, which offers no requeue.
+            let entries = inbox.entries.map { entry in
+                entry.id != stop142 ? entry : InboxItem(
+                    id: entry.id, kind: .built, subject: entry.subject, title: entry.title, repository: entry.repository,
+                    at: entry.at, reason: "The worker finished after the stop and is waiting for acceptance.",
+                    lastOutput: entry.lastOutput, snapshotDiff: entry.snapshotDiff, blockedItems: entry.blockedItems,
+                    attempt: entry.attempt)
+            }
+            snapshot.inbox = InboxState(entries: entries, actionStatus: inbox.actionStatus.merging(
+                [stop142: .refused(InboxActionError.notOffered.description)]) { $1 })
+        case .empty:
+            snapshot.inbox = InboxState()
+        }
+        return MainWindow.workspaceCapture(snapshot, selection: Navigation.inbox, run: .idle)
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.

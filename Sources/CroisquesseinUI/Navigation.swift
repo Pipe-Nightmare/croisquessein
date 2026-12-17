@@ -258,8 +258,48 @@ public final class Navigation {
     /// Opens `request`, an Inbox entry such as an owed ruling, from Projects. Projects keeps its
     /// row, so returning to it lands there.
     public func open(request: String) {
-        show("inbox", item: request)
+        show(Self.inbox, item: request)
+        self.request = request
     }
+
+    // MARK: Inbox (S-142)
+
+    /// The Inbox's catalog name.
+    nonisolated public static let inbox = "inbox"
+
+    /// The Inbox request last opened, by its entry id, which stays the same across refreshes. The
+    /// Inbox returns to it when it opens with nothing selected; opening another request replaces it.
+    public private(set) var request: String?
+
+    /// Opens the surface that handles an Inbox request, with its project, subject and attempt: a
+    /// result opens that attempt in Projects → Results, an item or landing its row in its project,
+    /// a run review, stopped attempt or hand-off history Sessions on the run or attempt, and a
+    /// failed check Configuration. A question or improvement is handled in the Inbox itself, so
+    /// it selects the request there. The request is kept, so the Inbox returns to it.
+    public func open(_ target: InboxTarget) {
+        switch target.surface {
+        case .question, .improvements:
+            show(Self.inbox, item: target.request)
+        case .result:
+            if let attempt = target.attempt {
+                open(result: attempt, project: target.project)
+            } else {
+                reveal(target.subject, in: target.project)
+            }
+        case .item, .landing:
+            reveal(target.subject, in: target.project)
+        case .runReview:
+            show(Self.sessions, item: target.subject)
+        case .stoppedAttempt, .handoffHistory:
+            show(Self.sessions, item: target.attempt.map(Self.resultKey) ?? target.subject)
+        case .toolHealth:
+            show(Self.configuration, item: target.subject)
+        }
+        request = target.request
+    }
+
+    /// Configuration's catalog name.
+    nonisolated public static let configuration = "config"
 
     // MARK: Results (S-137)
 

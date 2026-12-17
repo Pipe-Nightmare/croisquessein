@@ -15,7 +15,9 @@ public extension EnvironmentValues {
 }
 
 /// Human requests from the snapshot. A capture draws the same rows in a stack, since it has no
-/// scroll position. The service supplies the live action handler in S-88.
+/// scroll position. The service supplies the live action handler in S-88. Since S-142 each request
+/// appears once, ranked by the work it blocks and its age, with only the actions it offers and a
+/// button to the surface that handles it; the Inbox returns to the request last opened.
 public struct InboxView: View {
     private let model: InboxViewModel
     private let actionStatus: [String: InboxActionStatus]
@@ -29,7 +31,7 @@ public struct InboxView: View {
     }
 
     private init(snapshot: CroisquesseinSnapshot, captureDraft: (kind: InboxItem.Kind, text: String)?) {
-        model = InboxViewModel(inbox: snapshot.inbox)
+        model = InboxViewModel(snapshot: snapshot)
         actionStatus = snapshot.inbox.actionStatus
         self.captureDraft = captureDraft
     }
@@ -48,7 +50,7 @@ public struct InboxView: View {
                 Text(InboxStrings.string("inbox.title"))
                     .typeStyle(.title)
                     .accessibilityAddTraits(.isHeader)
-                Text(InboxStrings.count(model.entries.count))
+                Text(InboxStrings.requests(model.count))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
             }
@@ -58,7 +60,7 @@ public struct InboxView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView { rows.textSelection(.enabled) }
-                        .onChange(of: navigation?.item, initial: true) { _, item in
+                        .onChange(of: focused, initial: true) { _, item in
                             if let item { proxy.scrollTo(item, anchor: .center) }
                         }
                 }
@@ -69,21 +71,28 @@ public struct InboxView: View {
         .background(Palette.ground)
     }
 
+    /// The request to show: the one selected, else the one last opened from here.
+    private var focused: String? { navigation?.item ?? navigation?.request }
+
     private var rows: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.entries.isEmpty {
-                Label(InboxStrings.string("inbox.empty"), systemImage: "tray")
+                Label(InboxStrings.empty(), systemImage: "tray")
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.entries) { entry in
+                let target = model.target(entry)
                 InboxRow(
                     entry: entry, needsAttention: model.needsAttention(entry), status: actionStatus[entry.id],
                     showActions: drawsForCapture || act != nil, act: act,
-                    captureDraft: captureDraft?.kind == entry.kind ? captureDraft?.text : nil)
+                    captureDraft: captureDraft?.kind == entry.kind ? captureDraft?.text : nil,
+                    offered: Set(model.actions(entry)), showsChanges: model.showsChanges(entry),
+                    target: target, open: (drawsForCapture || navigation != nil) ? { navigation?.open(target) } : nil)
                     .id(entry.id)
                     .overlay {
-                        if navigation?.item == entry.id {
+                        if focused == entry.id {
                             RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
@@ -104,6 +113,11 @@ private struct InboxRow: View {
     let showActions: Bool
     let act: InboxActionHandler?
     let captureDraft: String?
+    let offered: Set<InboxActionChoice>
+    let showsChanges: Bool
+    let target: InboxTarget
+    /// Opens the surface that handles the request; nil where nothing can be opened.
+    let open: (() -> Void)?
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var editing = false
     @State private var ruling = ""
@@ -155,26 +169,32 @@ private struct InboxRow: View {
             } else {
                 Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
                     .typeStyle(.body)
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        output.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
-                        diff.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                if showsChanges {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 16) {
+                            output.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                            diff.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            output
+                            diff
+                        }
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        output
-                        diff
-                    }
+                } else {
+                    output
                 }
             }
+            if showActions && !offered.isEmpty && !offered.contains(.accept) && !offered.contains(.answer) {
+                // The surface first, then the actions the request offers here, on one line.
+                itemActions
+            } else {
+                openButton
+            }
             if showActions {
-                if entry.kind == .improvementCandidate {
+                if offered.contains(.accept) {
                     candidateActions
-                } else if entry.repository != nil {
-                    if entry.kind == .deferredDecision {
-                        decisionActions
-                    } else if entry.id == "item:\(entry.subject)" {
-                        itemActions
-                    }
+                } else if offered.contains(.answer) {
+                    decisionActions
                 }
                 if let message = error ?? refusal {
                     Label(message, systemImage: StatusRole.failed.symbol)
@@ -291,26 +311,43 @@ private struct InboxRow: View {
         }
     }
 
+    /// The button to the surface that handles the request, when it is handled elsewhere.
+    @ViewBuilder private var openButton: some View {
+        if let open, let label = target.surface.openLabel() {
+            Button(action: open) {
+                Label(label, systemImage: target.surface.symbol)
+            }
+            .buttonStyle(InboxButtonStyle(prominent: offered.isEmpty))
+        }
+    }
+
     private var itemActions: some View {
         HStack {
-            Button(InboxStrings.string("inbox.requeue")) { submit(.requeue) }
-                .buttonStyle(InboxButtonStyle())
-            if drawsForCapture {
-                Button {} label: { tierMenuLabel }
+            openButton
+            if offered.contains(.requeue) {
+                Button(InboxStrings.string("inbox.requeue")) { submit(.requeue) }
                     .buttonStyle(InboxButtonStyle())
-            } else {
-                Menu {
-                    ForEach([1, 2, 3], id: \.self) { tier in
-                        Button(String(tier)) { submit(.retier(tier)) }
-                    }
-                } label: {
-                    tierMenuLabel
-                }
-                .menuIndicator(.hidden)
-                .fixedSize()
             }
-            Button(InboxStrings.string("inbox.drop")) { submit(.drop) }
-                .buttonStyle(InboxButtonStyle())
+            if offered.contains(.retier) {
+                if drawsForCapture {
+                    Button {} label: { tierMenuLabel }
+                        .buttonStyle(InboxButtonStyle())
+                } else {
+                    Menu {
+                        ForEach([1, 2, 3], id: \.self) { tier in
+                            Button(String(tier)) { submit(.retier(tier)) }
+                        }
+                    } label: {
+                        tierMenuLabel
+                    }
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                }
+            }
+            if offered.contains(.drop) {
+                Button(InboxStrings.string("inbox.drop")) { submit(.drop) }
+                    .buttonStyle(InboxButtonStyle())
+            }
         }
         .disabled(running)
     }
