@@ -41,3 +41,22 @@ public struct InboxState: Codable, Equatable, Sendable {
         if !actionStatus.isEmpty { try container.encode(actionStatus, forKey: .actionStatus) }
     }
 }
+
+extension QueueState {
+    /// The owed decision behind the Inbox request `entryID` (S-143), the one record Inbox and
+    /// Decisions both read: a decision the source lists more than once is its first listing, with
+    /// its question, and every item any listing cites, as the Inbox counts it (S-142). Nil when the
+    /// source no longer lists it, or for a request that is not a decision.
+    public func owedDecision(for entryID: String) -> OwedDecision? {
+        var merged: OwedDecision?
+        for decision in decisions where decision.inboxID == entryID {
+            if var first = merged {
+                first.citedBy += decision.citedBy.filter { !first.citedBy.contains($0) }
+                merged = first
+            } else {
+                merged = decision
+            }
+        }
+        return merged
+    }
+}
