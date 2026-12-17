@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-140",
+        "displayID": "S-140",
+        "title": "Keep a run inside its selected work",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-140.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "A chart legend overlaps the tide table on narrow windows",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v2.1.0",
+        "lane": "CHART",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-150",
+        "displayID": "S-150",
+        "title": "Import last week's runs into the history view",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "HISTORY",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-150.md",
+        "skill": "do-slice"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    }
+  },
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-16T08:00:00Z",
+        "run": "run-20261216T080000Z",
+        "item": "alpha/S-120",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "claude-code",
+        "reason": "eligible; Claude Code has the most headroom"
+      },
+      {
+        "at": "2026-12-16T08:41:00Z",
+        "run": "run-20261216T080000Z",
+        "item": "alpha/S-120",
+        "repository": "example/alpha",
+        "kind": "outcome",
+        "reason": "failed → marked (the build target does not compile on the Studio)"
+      },
+      {
+        "at": "2026-12-17T07:00:00Z",
+        "run": "run-20261217T070000Z",
+        "item": "alpha/S-120",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "eligible again; Codex has the most headroom"
+      },
+      {
+        "at": "2026-12-17T07:46:00Z",
+        "run": "run-20261217T070000Z",
+        "item": "alpha/S-120",
+        "repository": "example/alpha",
+        "kind": "outcome",
+        "reason": "landed → closed (origin/master..HEAD counts 0 after a fetch)"
+      },
+      {
+        "at": "2026-12-17T09:20:00Z",
+        "run": "run-20261217T070000Z",
+        "item": "beta/B-26",
+        "repository": "example/beta",
+        "kind": "wait",
+        "reason": "no account may take it: both are cooling"
+      }
+    ]
+  },
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000001",
+        "repository": "example/alpha",
+        "item": "alpha/S-120",
+        "run": "run-20261216T080000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-16T08:00:00Z",
+        "endedAt": "2026-12-16T08:40:00Z",
+        "exit": "completed",
+        "reported": "failed",
+        "step": "marked",
+        "reason": "the build target does not compile on the Studio",
+        "evidence": "S-120/run-20261216T080000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000002",
+        "repository": "example/alpha",
+        "item": "alpha/S-120",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 2,
+        "startedAt": "2026-12-17T07:00:00Z",
+        "endedAt": "2026-12-17T07:45:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch",
+        "branch": "slice/120-history",
+        "evidence": "S-120/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000003",
+        "repository": "example/alpha",
+        "item": "alpha/S-121",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:50:00Z",
+        "endedAt": "2026-12-17T08:10:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "following the merge queue",
+        "reason": "batch 4 is gating",
+        "journey": "gating",
+        "evidence": "S-121/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000004",
+        "repository": "example/alpha",
+        "item": "alpha/S-122",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:12:00Z",
+        "endedAt": "2026-12-17T08:30:00Z",
+        "exit": "completed",
+        "reported": "pull request",
+        "step": "awaiting merge",
+        "reason": "checks are running",
+        "pullRequest": 41,
+        "evidence": "S-122/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000005",
+        "repository": "example/alpha",
+        "item": "alpha/S-123",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:31:00Z",
+        "endedAt": "2026-12-17T08:35:00Z",
+        "exit": "completed",
+        "reported": "held",
+        "step": "held",
+        "reason": "tracker-only change kept for the v1.4.0 milestone",
+        "evidence": "S-123/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000006",
+        "repository": "example/alpha",
+        "item": "alpha/S-124",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:36:00Z",
+        "endedAt": "2026-12-17T08:55:00Z",
+        "exit": "completed",
+        "reported": "built",
+        "step": "held for acceptance",
+        "reason": "gate passed on slice/124-accept",
+        "evidence": "S-124/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000007",
+        "repository": "example/alpha",
+        "item": "alpha/S-140",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:56:00Z",
+        "endedAt": "2026-12-17T09:02:00Z",
+        "exit": "completed",
+        "reported": "blocked",
+        "step": "waiting on its blocker",
+        "reason": "alpha/S-139 has not landed",
+        "evidence": "S-140/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000008",
+        "repository": "example/alpha",
+        "item": "alpha/S-125",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T09:03:00Z",
+        "endedAt": "2026-12-17T09:06:00Z",
+        "exit": "completed",
+        "reported": "deferred",
+        "step": "parked",
+        "reason": "deferred to D-12",
+        "decision": "D-12",
+        "evidence": "S-125/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000009",
+        "repository": "example/alpha",
+        "item": "alpha/S-126",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T09:07:00Z",
+        "endedAt": "2026-12-17T09:15:00Z",
+        "exit": "completed",
+        "reported": "escalated",
+        "step": "marked",
+        "reason": "needs the installed Studio to reproduce",
+        "evidence": "S-126/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000010",
+        "repository": "example/beta",
+        "item": "beta/B-30",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:05:00Z",
+        "endedAt": "2026-12-17T07:20:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "landing unconfirmed",
+        "reason": "git fetch failed: could not resolve host",
+        "evidence": "B-30/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000011",
+        "repository": "example/beta",
+        "item": "beta/B-31",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:21:00Z",
+        "endedAt": "2026-12-17T07:30:00Z",
+        "exit": "completed",
+        "step": "parked",
+        "reason": "the receipt states no outcome the settings recognise",
+        "missing": [
+          "outcome"
+        ],
+        "evidence": "B-31/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000012",
+        "repository": "example/beta",
+        "item": "beta/B-32",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:31:00Z",
+        "endedAt": "2026-12-17T07:40:00Z",
+        "exit": "completed",
+        "reported": "queued",
+        "step": "following the merge queue",
+        "reason": "withdrawn by the merge queue",
+        "journey": "withdrawn",
+        "evidence": "B-32/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000013",
+        "repository": "example/beta",
+        "item": "beta/B-33",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:41:00Z",
+        "endedAt": "2026-12-17T07:44:00Z",
+        "exit": "killed",
+        "step": "parked",
+        "reason": "stopped cleanly at the hand-off limit",
+        "missing": [
+          "outcome",
+          "usage"
+        ],
+        "evidence": "B-33/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000014",
+        "repository": "example/beta",
+        "item": "beta/B-34",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:45:00Z",
+        "endedAt": "2026-12-17T07:50:00Z",
+        "exit": "completed",
+        "missing": [
+          "receipt",
+          "outcome",
+          "session"
+        ]
+      }
+    ]
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-17T09:00:00Z",
+          "until": "2026-12-17T11:30:00Z",
+          "basis": "stated"
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ]
+  }
+}

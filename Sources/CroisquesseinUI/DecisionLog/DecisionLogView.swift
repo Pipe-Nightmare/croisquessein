@@ -20,10 +20,16 @@ public struct DecisionLogView: View {
     }
 
     public var body: some View {
-        let linkedRun = navigation?.item.map { DecisionLogFilter(run: $0) }
-        let model = DecisionLogViewModel(decisions: snapshot.decisions, filter: chosen ?? linkedRun ?? captureFilter)
+        // A run's link filters by run; an item's history link (S-137) filters by item.
+        let linked = navigation?.item.map { key in
+            Navigation.historyItem(in: key).map { DecisionLogFilter(item: $0) } ?? DecisionLogFilter(run: key)
+        }
+        let model = DecisionLogViewModel(decisions: snapshot.decisions, filter: chosen ?? linked ?? captureFilter)
         let content = VStack(alignment: .leading, spacing: DecisionLogLayout.sectionGap) {
-            DecisionLogHeader(model: model)
+            DecisionLogHeader(model: model, hasResults: snapshot.results != nil) {
+                navigation?.show(Navigation.projects)
+                navigation?.showsResults = true
+            }
             if model.total > 0 {
                 FilterBar(model: model, interactive: !drawsForCapture) { chosen = $0 }
             }
@@ -32,7 +38,12 @@ public struct DecisionLogView: View {
             } else {
                 VStack(alignment: .leading, spacing: DecisionLogLayout.rowGap) {
                     ForEach(model.entries) { entry in
-                        DecisionRow(entry: entry, canJump: navigation != nil) {
+                        let result = snapshot.decisions.decisions.indices.contains(entry.id)
+                            ? ActivityResultLink.result(for: snapshot.decisions.decisions[entry.id], in: snapshot.results)
+                            : nil
+                        DecisionRow(entry: entry, canJump: navigation != nil, result: result.map { result in
+                            { navigation?.open(result: result.execution, project: result.repository) }
+                        }) {
                             if let navigation { DecisionLogViewModel.choose(entry, in: navigation) }
                         }
                     }
@@ -66,10 +77,15 @@ enum DecisionLogLayout {
     static let itemWidth: CGFloat = 64
     /// The width of the kind and account column.
     static let kindWidth: CGFloat = 120
+    /// The room kept beside a reason for an entry's View result link (S-137).
+    static let resultLinkWidth: CGFloat = 130
 }
 
 private struct DecisionLogHeader: View {
     let model: DecisionLogViewModel
+    /// Whether the store's results can be opened from here (S-137).
+    var hasResults = false
+    var openResults: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
@@ -84,6 +100,14 @@ private struct DecisionLogHeader: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 0)
+            if hasResults {
+                Button(action: openResults) {
+                    Label(WorkspaceStrings.text("workspace.results.show"), systemImage: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            }
         }
     }
 }
@@ -184,6 +208,8 @@ private struct FilterControl: View {
 private struct DecisionRow: View {
     let entry: DecisionEntryModel
     let canJump: Bool
+    /// Opens the stored attempt the entry speaks of (S-137); nil when the store holds none.
+    var result: (() -> Void)?
     let jump: () -> Void
 
     var body: some View {
@@ -218,6 +244,7 @@ private struct DecisionRow: View {
                     .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, result == nil ? 0 : DecisionLogLayout.resultLinkWidth)
             }
             .padding(Surfaces.padding)
             .padding(.leading, DecisionLogLayout.stripeWidth)
@@ -237,6 +264,19 @@ private struct DecisionRow: View {
         .help(canJump ? DecisionLogStrings.string("decisions.action.show") : "")
         .accessibilityHint(canJump ? DecisionLogStrings.string("decisions.action.show") : "")
         .accessibilityIdentifier("decision.\(entry.id)")
+        // Its own target beside the row, never a button inside the row's button.
+        .overlay(alignment: .topTrailing) {
+            if let result {
+                Button(action: result) {
+                    Label(WorkspaceStrings.text("workspace.result.view"), systemImage: "doc.text.magnifyingglass")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .padding(Surfaces.padding)
+            }
+        }
     }
 }
 

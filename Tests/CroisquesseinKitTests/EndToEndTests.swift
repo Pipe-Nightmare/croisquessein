@@ -108,7 +108,7 @@ import Testing
         #expect(fields == [
             "version", "accounts", "queue", "now", "config", "decisions", "ledger", "remoteCI", "sessions",
             "rules", "metrics", "improvements", "runCheckpoint", "inbox", "runControl", "hostedRun", "journeys",
-            "outcomeTimes",
+            "outcomeTimes", "results",
         ])
         #expect(state.version == CroisquesseinSnapshot.currentVersion)
         #expect(state.now == now)
@@ -129,5 +129,11 @@ import Testing
         // Each landed item's latest outcome time, for the remote Board's recent outcomes (S-101).
         #expect(Set(state.outcomeTimes?.keys ?? [:].keys) == ["S-901", "S-902", "S-903"])
         #expect(state.outcomeTimes?.values.allSatisfy { $0 <= now } == true)
+        // Every attempt stays reachable after its item leaves the queue (S-137): S-901's limit-reached
+        // attempt and its completed one, and each other item's, all landed by the outcome handler.
+        let results = state.results?.results ?? []
+        #expect(state.results?.failure == nil)
+        #expect(results.map(\.item).sorted() == ["S-901", "S-901", "S-902", "S-903"])
+        #expect(results.filter { $0.exit == "completed" }.allSatisfy { $0.reported == .landed })
     }
 }

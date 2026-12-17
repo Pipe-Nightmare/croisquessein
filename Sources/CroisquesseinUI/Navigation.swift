@@ -261,6 +261,61 @@ public final class Navigation {
         show("inbox", item: request)
     }
 
+    // MARK: Results (S-137)
+
+    /// Activity's catalog name: the decision log, which Results links back to.
+    nonisolated public static let activity = "decisions"
+
+    /// Whether the open project shows its stored results in place of its queue: a local filter,
+    /// kept with the project's place.
+    public var showsResults: Bool {
+        get { place.results == true }
+        set { updatePlace { $0.results = newValue ? true : nil } }
+    }
+
+    /// The selection key of one stored attempt, by its execution: never a queue key, so a result
+    /// stays selected whatever the queue holds.
+    nonisolated public static func resultKey(_ execution: String) -> String { resultPrefix + execution }
+
+    /// The execution a selection key names, or nil for a queue key.
+    nonisolated public static func execution(in key: String?) -> String? {
+        guard let key, key.hasPrefix(resultPrefix) else { return nil }
+        return String(key.dropFirst(resultPrefix.count))
+    }
+
+    nonisolated private static let resultPrefix = "result:"
+
+    /// Opens one stored attempt from Activity or a result's attempt list: Projects on `project`,
+    /// its Results filter on, with that attempt selected. Every other project's place stays.
+    public func open(result execution: String, project: String?) {
+        trail.removeAll()
+        remember { memory in
+            memory.project = project
+            memory.places[memory.placeKey, default: ProjectPlace()].results = true
+        }
+        jumping = true
+        view = Self.projects
+        item = Self.resultKey(execution)
+        jumping = false
+        rememberSelection()
+    }
+
+    /// Activity's link for one item's history: the log filtered to `item`.
+    nonisolated public static func historyKey(_ item: String) -> String { historyPrefix + item }
+
+    /// The item a history link names, or nil for anything else, such as a run.
+    nonisolated public static func historyItem(in key: String?) -> String? {
+        guard let key, key.hasPrefix(historyPrefix) else { return nil }
+        return String(key.dropFirst(historyPrefix.count))
+    }
+
+    nonisolated private static let historyPrefix = "item:"
+
+    /// Opens Activity on `item`'s history. Projects keeps its place and selected row.
+    public func openHistory(item: String) {
+        show(Self.activity, item: Self.historyKey(item))
+    }
+
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
         var next = memory
         change(&next)
@@ -292,10 +347,12 @@ public struct ProjectPlace: Codable, Equatable, Sendable {
     public var scrollAnchor: String?
     /// The search text (S-132); nil for none. Memory written before S-132 reads as none.
     public var search: String?
+    /// Whether the Results filter is on (S-137); nil for off. Memory written before reads as off.
+    public var results: Bool?
 
     public init(
         tab: ProjectTab = .queue, filters: [String] = [], sort: String? = nil, selection: String? = nil,
-        scrollAnchor: String? = nil, search: String? = nil
+        scrollAnchor: String? = nil, search: String? = nil, results: Bool? = nil
     ) {
         self.tab = tab
         self.filters = filters
@@ -303,6 +360,7 @@ public struct ProjectPlace: Codable, Equatable, Sendable {
         self.selection = selection
         self.scrollAnchor = scrollAnchor
         self.search = search
+        self.results = results
     }
 }
 
