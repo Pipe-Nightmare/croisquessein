@@ -10,6 +10,29 @@ public protocol BoardActions: Sendable {
     /// The logged decision's line, or why nothing was changed.
     func setTier(_ id: String, to tier: Int) async -> String
     func setParked(_ id: String, _ parked: Bool) async -> String
+    /// What Work this item would do for the row `id` in `repository`, starting nothing (S-139);
+    /// `account` names one by hand, as a drop on it does.
+    func review(_ id: String, repository: String, account: Provider?) async -> ReviewOutcome
+    /// Starts what `review` showed, unless the row or its policy changed since.
+    func confirm(_ review: DispatchPreview, overridingRemoteCI: Bool) async -> DropOutcome
+}
+
+extension BoardActions {
+    public func review(_ id: String, repository: String, account: Provider?) async -> ReviewOutcome {
+        .failed(BoardActionStrings.noReview)
+    }
+
+    public func confirm(_ review: DispatchPreview, overridingRemoteCI: Bool) async -> DropOutcome {
+        .failed(BoardActionStrings.noReview)
+    }
+}
+
+/// What asking for a review answered (S-139).
+public enum ReviewOutcome: Equatable, Sendable {
+    case reviewed(DispatchPreview)
+    /// No review could be read, for every one of these reasons: the row left the queue, say.
+    case refused([String])
+    case failed(String)
 }
 
 /// The board's actions on the engine's dispatcher, finding each item in its work source's queue.
@@ -33,6 +56,32 @@ public struct BoardEngineActions: BoardActions {
         }
     }
 
+    public func review(_ id: String, repository: String, account: Provider?) async -> ReviewOutcome {
+        guard let item = await item(id, repository: repository) else { return .refused([Self.notInQueue(id)]) }
+        do {
+            let tiers = account == nil ? nil : try await dispatcher.store.accountTiers()
+            return .reviewed(try await dispatcher.preview(item: Tiers.judged(item), account: account, tiers: tiers))
+        } catch {
+            return .failed(String(describing: error))
+        }
+    }
+
+    public func confirm(_ review: DispatchPreview, overridingRemoteCI: Bool) async -> DropOutcome {
+        let target = review.target
+        guard let item = await item(target.item, repository: target.repository) else {
+            return .refused(reasons: [Self.notInQueue(target.item)])
+        }
+        do {
+            let account = review.choice.account
+            let tiers = account == nil ? nil : try await dispatcher.store.accountTiers()
+            return DropOutcome(try await dispatcher.confirm(
+                item: Tiers.judged(item), account: account, review: review.review, tiers: tiers,
+                overridingRemoteCI: overridingRemoteCI))
+        } catch {
+            return .failed(String(describing: error))
+        }
+    }
+
     public func setTier(_ id: String, to tier: Int) async -> String {
         guard let item = await item(id) else { return Self.notInQueue(id) }
         do { return try await dispatcher.setTier(item, to: tier).line } catch { return String(describing: error) }
@@ -43,8 +92,8 @@ public struct BoardEngineActions: BoardActions {
         do { return try await dispatcher.setParked(item, parked).line } catch { return String(describing: error) }
     }
 
-    private func item(_ id: String) async -> QueueItem? {
-        await dispatcher.workSource?.state.items.first { $0.id == id }
+    private func item(_ id: String, repository: String? = nil) async -> QueueItem? {
+        await dispatcher.workSource?.state.items.first { $0.id == id && (repository == nil || $0.repository == repository) }
     }
 
     private static func notInQueue(_ id: String) -> String { "\(id) is not in the queue" }
@@ -59,6 +108,8 @@ public enum BoardActionStrings {
     public static let parkKey = "boardActions.park"
     public static let unparkKey = "boardActions.unpark"
     public static let keys = [dispatchKey, tierKey, tierItemKey, parkKey, unparkKey]
+    /// What a window with no engine behind it answers a review: in the dispatcher's own language.
+    static let noReview = "nothing can be reviewed without the background service"
 
     public static func string(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
@@ -75,15 +126,19 @@ public enum BoardActionStrings {
 /// beside the card.
 struct BoardActionsMenu: ViewModifier {
     let id: String
+    /// The card's repository, which a review names along with the id.
+    let repository: String?
     @Environment(\.boardActions) private var actions
     @State private var result: ActionResult?
+    @State private var review: DispatchReviewRequest?
 
     func body(content: Content) -> some View {
         if let actions {
             content
                 .contextMenu {
                     Button(BoardActionStrings.string(BoardActionStrings.dispatchKey)) {
-                        run { [id] in await actions.dispatch(id).lines }
+                        // S-139: Dispatch leads to review; nothing starts from the menu itself.
+                        if let repository { review = DispatchReviewRequest(item: id, repository: repository) }
                     }
                     Menu(BoardActionStrings.string(BoardActionStrings.tierKey)) {
                         ForEach(Array(QueueItem.Tier.allowed), id: \.self) { tier in
@@ -108,6 +163,7 @@ struct BoardActionsMenu: ViewModifier {
                     .padding(Surfaces.padding)
                     .frame(maxWidth: 360, alignment: .leading)
                 }
+                .dispatchReview($review)
         } else {
             content
         }
@@ -127,6 +183,20 @@ private struct ActionResult: Identifiable {
 }
 
 extension DropOutcome {
+    /// A dispatch result as a card or review shows it.
+    init(_ result: DispatchResult) {
+        switch result {
+        case .started(let started): self = .started(decision: started.decision.line)
+        case .refused(let refusals):
+            if refusals.count == 1, case .remoteCISaturated(let reason, _) = refusals[0] {
+                self = .remoteCIOverrideRequired(reason)
+            } else {
+                self = .refused(reasons: refusals.map(\.description))
+            }
+        case .waiting(let decision, _): self = .waiting(decision: decision.line)
+        }
+    }
+
     /// What to show for it: the decision's line once started or waiting, or every reason.
     var lines: [String] {
         switch self {
@@ -139,8 +209,8 @@ extension DropOutcome {
 
 extension View {
     /// Gives this board card its Dispatch, Change tier and Park menu.
-    func boardActions(_ id: String) -> some View {
-        modifier(BoardActionsMenu(id: id))
+    func boardActions(_ id: String, repository: String?) -> some View {
+        modifier(BoardActionsMenu(id: id, repository: repository))
     }
 }
 

@@ -38,6 +38,8 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
     case worker(String)
     /// The repository's runner is saturated. Only a confirmed manual drop can start anyway.
     case remoteCISaturated(reason: String, recheckAt: Date)
+    /// The item, its revision or the policy that judged it changed after its review (S-139).
+    case changedSinceReview
 
     public var description: String {
         switch self {
@@ -54,6 +56,7 @@ public enum StartRefusal: Error, Equatable, Sendable, CustomStringConvertible {
         case .worker(let reason): reason
         case .parked: "parked by hand"
         case .remoteCISaturated(let reason, _): reason
+        case .changedSinceReview: "the item or its account changed since it was reviewed; review it again"
         }
     }
 }
@@ -165,7 +168,7 @@ public struct Dispatcher: Sendable {
             ciHold: hold, overridingRemoteCI: overridingRemoteCI)
     }
 
-    private func remoteCIHold(for item: QueueItem) async throws -> RemoteCIHold? {
+    func remoteCIHold(for item: QueueItem) async throws -> RemoteCIHold? {
         guard let remoteCIState else { return nil }
         let settings = try await store.remoteCISettings()
         return await RemoteCIHold(repository: item.repository, state: remoteCIState(), settings: settings, at: clock.now)
@@ -370,7 +373,7 @@ public struct Dispatcher: Sendable {
     }
 
     /// The chooser's pick for `item`, with every account as it judged them and the cost order it read.
-    private func judge(_ item: QueueItem) async throws -> (pick: AccountPick, candidates: [AccountCandidate], order: AccountOrder) {
+    func judge(_ item: QueueItem) async throws -> (pick: AccountPick, candidates: [AccountCandidate], order: AccountOrder) {
         let order = try await store.accountOrder()
         var candidates: [AccountCandidate] = []
         for provider in Provider.allCases {
@@ -489,6 +492,16 @@ extension Store {
             ])
         guard case .integer(let id) = rows.first?.first else { return nil }
         return id
+    }
+
+    /// Every live lease, oldest first: the work running now in any repository (S-139).
+    public func liveLeases() throws -> [ItemLease] {
+        try open().query(
+            """
+            SELECT item, repository, account, run, taken_at, released_at FROM leases
+            WHERE released_at IS NULL ORDER BY id
+            """
+        ).compactMap(Self.lease)
     }
 
     /// The item's live lease in `repository`, or nil when it holds none.

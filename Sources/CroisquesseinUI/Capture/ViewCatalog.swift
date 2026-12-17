@@ -264,6 +264,18 @@ public enum ViewCatalog {
             CatalogEntry("workspace-138-not-followed") { workspace138($0, selection: "alpha/S-172") },
             CatalogEntry("workspace-138-unavailable") { workspace138($0, selection: "alpha/S-173") },
             CatalogEntry("workspace-138-reported") { workspace138($0, selection: "alpha/S-174") },
+            // S-139: Work this item's review before anything starts: Croisquessein's own choice,
+            // ready on Codex; a drop on the paused account; a collision at the worker limit with
+            // an effort fallback and a tier set by hand; the second of two projects showing B-26;
+            // no account free; a drop past a busy runner; then a start, and a stale confirmation.
+            CatalogEntry("workspace-139") { workspace139($0, .automatic) },
+            CatalogEntry("workspace-139-paused") { workspace139($0, .paused) },
+            CatalogEntry("workspace-139-collision") { workspace139($0, .collision) },
+            CatalogEntry("workspace-139-duplicate") { workspace139($0, .duplicate) },
+            CatalogEntry("workspace-139-waiting") { workspace139($0, .waiting) },
+            CatalogEntry("workspace-139-remote-ci") { workspace139($0, .remoteCI) },
+            CatalogEntry("workspace-139-started") { workspace139($0, .started) },
+            CatalogEntry("workspace-139-changed") { workspace139($0, .changed) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -328,6 +340,83 @@ public enum ViewCatalog {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
                                     memory: .capture132(ProjectPlace(selection: selection, results: results ? true : nil),
                                                         project: project))
+    }
+
+    /// One designed state of the `workspace-139` review.
+    enum Review139 {
+        case automatic, paused, collision, duplicate, waiting, remoteCI, started, changed
+    }
+
+    /// A `workspace-139` capture: Projects with the reviewed row selected and, over it, the review
+    /// the dispatcher answers for that state. Its target is the fixture's row; its account lines
+    /// are the dispatcher's own words for the fixture's accounts.
+    private static func workspace139(_ snapshot: CroisquesseinSnapshot, _ state: Review139) -> some View {
+        let key = state == .duplicate ? "beta/B-26" : "alpha/S-139"
+        var shown = snapshot
+        if state == .waiting, let index = shown.accounts.accounts.firstIndex(where: { $0.provider == .codex }) {
+            shown.accounts.accounts[index].paused = true
+        }
+        let item = snapshot.queue.items.first { $0.id == key }
+            ?? QueueItem(id: key, title: key, repository: "example/alpha", itemClass: .slice, version: "v1.4.0",
+                         lane: "WORKSPACE", landing: "origin/master")
+        let preview = review139(item, state)
+        let outcome: DropOutcome? = switch state {
+        case .started: .started(decision: "\(item.id) → Codex, tier 2, cheapest eligible in the cost order; "
+            + "Claude Code passed over: paused")
+        case .changed: .refused(reasons: [StartRefusal.changedSinceReview.description])
+        default: nil
+        }
+        let projects = Array(Set(snapshot.queue.items.map(\.repository))).sorted()
+        return ZStack {
+            workspace133(shown, selection: key)
+            Color.black.opacity(0.28)
+            DispatchReviewView(
+                model: DispatchReviewModel(preview: preview, projects: projects), shownOutcome: outcome,
+                expanded: state != .started && state != .changed)
+                .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        }
+    }
+
+    private static func review139(_ item: QueueItem, _ state: Review139) -> DispatchPreview {
+        let target = DispatchPreview.Target(item)
+        let codexChosen = DispatchPreview.Account(provider: .codex, chosen: true, excluded: false, note: nil)
+        let claudePaused = DispatchPreview.Account(provider: .claudeCode, chosen: false, excluded: true, note: "paused")
+        let worker = DispatchPreview.Worker(
+            cliDefault: false, model: "gpt-5.5-codex", effort: "high", units: 1, route: "capable", cliVersion: "0.173.0")
+        switch state {
+        case .automatic, .started, .changed:
+            return DispatchPreview(target: target, choice: .automatic, account: .codex,
+                                   accounts: [claudePaused, codexChosen], running: 1, workerLimit: 2, worker: worker)
+        case .paused:
+            return DispatchPreview(
+                target: target, choice: .explicit(.claudeCode), account: .claudeCode,
+                accounts: [DispatchPreview.Account(provider: .claudeCode, chosen: true, excluded: true, note: "paused"),
+                           DispatchPreview.Account(provider: .codex, chosen: false, excluded: false, note: nil)],
+                refusals: ["paused"], running: 1, workerLimit: 2, worker: DispatchPreview.Worker(cliDefault: true))
+        case .collision:
+            var fallback = worker
+            fallback.effort = nil
+            fallback.effortFallback = true
+            return DispatchPreview(
+                target: target, choice: .automatic, account: .codex, accounts: [claudePaused, codexChosen],
+                collisions: ["S-12: overlapping owned paths Sources/Board/DispatchReview.swift and Sources/Board/"],
+                running: 2, workerLimit: 2, tier: 3, tierOverride: 3, worker: fallback)
+        case .duplicate:
+            return DispatchPreview(
+                target: target, choice: .automatic, account: .codex, accounts: [claudePaused, codexChosen],
+                skipped: ["not in the current version"], orderNext: "S-139", running: 1, workerLimit: 2, worker: worker)
+        case .waiting:
+            return DispatchPreview(
+                target: target, choice: .automatic, account: nil,
+                accounts: [claudePaused, DispatchPreview.Account(provider: .codex, chosen: false, excluded: true, note: "paused")],
+                wait: ItemWait.noKnownReset.description, running: 0, workerLimit: 2)
+        case .remoteCI:
+            return DispatchPreview(
+                target: target, choice: .explicit(.codex), account: .codex,
+                accounts: [claudePaused, codexChosen],
+                refusals: ["remote CI saturated (macos-latest: 12 queued, threshold 5)"], running: 1, workerLimit: 2,
+                remoteCIOverride: "remote CI saturated (macos-latest: 12 queued, threshold 5)", worker: worker)
+        }
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.

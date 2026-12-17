@@ -41,10 +41,10 @@ public struct BoardView: View {
             if let empty = model.emptyState {
                 BoardEmpty(state: empty)
             } else if drawsForCapture {
-                BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered)
+                BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered, items: queue.items)
             } else {
                 ScrollView([.horizontal, .vertical]) {
-                    BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered)
+                    BoardColumns(model: model, allowsMutations: allowsMutations, hovered: $hovered, items: queue.items)
                         .padding(.leading, DependencyRoute.sameColumnBow)
                 }
             }
@@ -125,6 +125,8 @@ private struct BoardColumns: View {
     let model: BoardViewModel
     let allowsMutations: Bool
     @Binding var hovered: String?
+    /// The queue's rows, for the repository a card's review names (S-139).
+    var items: [QueueItem] = []
     @Environment(\.motionPhase) private var phase
 
     var body: some View {
@@ -171,7 +173,8 @@ private struct BoardColumns: View {
         let content = ItemCard(card: card, emphasis: model.emphasis(of: card.id))
         return Group {
             if allowsMutations {
-                content.draggableItem(card.id).boardActions(card.id)
+                content.draggableItem(card.id)
+                    .boardActions(card.id, repository: items.first { $0.id == card.id }?.repository)
             } else {
                 content
             }
@@ -403,7 +406,8 @@ public struct ProjectsView: View {
     @State private var pageSize = 8
     /// In the narrow layout, whether the user went back from the inspector to the list (S-133).
     @State private var showsList = false
-    @State private var showsItemReview = false
+    /// S-139: the single local start under review, from Work this item or a row's menu.
+    @State private var review: DispatchReviewRequest?
     /// The lane opened from the Lanes tab (S-135), or nil for every lane.
     @State private var openLane: LaneKey?
     /// The release opened from the Roadmap tab (S-136), or nil for every release.
@@ -489,6 +493,7 @@ public struct ProjectsView: View {
         .padding(21)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
+        .dispatchReview($review, projects: model.projects)
         .task(id: navigation?.item) {
             // A jump lands here before anyone knows whose row it is: open the project that holds
             // it, which then remembers it. A row the user selected is already remembered.
@@ -843,8 +848,8 @@ public struct ProjectsView: View {
         }
     }
 
-    /// The selected row's full item, or a line saying how to open one. Work this item leads to the
-    /// same run review as Work project.
+    /// The selected row's full item, or a line saying how to open one. Work this item opens the
+    /// review of a single local start (S-139): nothing starts until that review is confirmed.
     @ViewBuilder private func inspectorColumn(
         _ inspector: ItemInspectorModel?, result: ResultDetailModel? = nil, projects: [String], back: (() -> Void)?
     ) -> some View {
@@ -853,14 +858,10 @@ public struct ProjectsView: View {
         } else if let inspector {
             let trace = ItemTraceModel(snapshot: snapshot, item: inspector.id, writesEnabled: canChange(inspector))
             ItemInspector(model: inspector, back: back, writesEnabled: status?.writesEnabled ?? true,
-                          work: runControl == nil ? nil : { showsItemReview = true },
+                          work: boardActions == nil ? nil : {
+                              review = DispatchReviewRequest(item: inspector.id, repository: inspector.repository)
+                          },
                           trace: trace, traceBack: traceBack, traceHandlers: handlers(trace), projects: projects)
-                .popover(isPresented: $showsItemReview) {
-                    if let runControl {
-                        RunControl(model: runControl, ledger: ledger)
-                            .padding(14)
-                    }
-                }
         } else {
             ItemInspectorPlaceholder()
         }
@@ -931,6 +932,12 @@ public struct ProjectsView: View {
             content
                 .draggableItem(row.id)
                 .contextMenu {
+                    // S-139: the menu's Work this item leads to the same review as the inspector's.
+                    if actions.enabled, row.status == .eligible {
+                        Button(WorkspaceStrings.text("workspace.inspector.work")) {
+                            review = DispatchReviewRequest(item: item.id, repository: item.repository)
+                        }
+                    }
                     ItemActionsContextMenu(actions: actions) { action in
                         Task { _ = await actions.perform(action, with: boardActions) }
                     }

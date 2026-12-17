@@ -8,10 +8,25 @@ public enum WorkAction: Codable, Equatable, Sendable {
     case drop(item: String, repository: String, account: Provider, overridingRemoteCI: Bool? = nil)
     case setTier(item: String, tier: Int)
     case setParked(item: String, parked: Bool)
+    /// Reads what Work this item would do, starting nothing (S-139). The item is the one in
+    /// `repository`; `account` names one by hand, nil lets Dispatch choose.
+    case review(item: String, repository: String, account: Provider?)
+    /// Starts the reviewed item when the row, as read again, and its policy still match `review`.
+    case confirm(item: String, repository: String, account: Provider?, review: String, overridingRemoteCI: Bool? = nil)
 
     var item: String {
         switch self {
-        case .dispatch(let item), .drop(let item, _, _, _), .setTier(let item, _), .setParked(let item, _): item
+        case .dispatch(let item), .drop(let item, _, _, _), .setTier(let item, _), .setParked(let item, _),
+             .review(let item, _, _), .confirm(let item, _, _, _, _): item
+        }
+    }
+
+    /// The repository the client saw the row in, when the action names one.
+    var repository: String? {
+        switch self {
+        case .drop(_, let repository, _, _), .review(_, let repository, _), .confirm(_, let repository, _, _, _):
+            repository
+        case .dispatch, .setTier, .setParked: nil
         }
     }
 }
@@ -21,6 +36,8 @@ public enum WorkAnswer: Codable, Equatable, Sendable {
     case started(Decision)
     case waiting(Decision, wait: String)
     case changed(Decision)
+    /// What a start would do, read without starting it (S-139).
+    case reviewed(DispatchPreview)
     case refused([String])
     case remoteCIOverrideRequired(String)
     case failed(String)
@@ -334,18 +351,38 @@ actor Engine {
 
     private func apply(_ action: WorkAction, requestID: UUID) async -> WorkAnswer {
         let (source, ledger) = await live.dispatchContext
-        let queue = await source.state
-        guard let item = queue.items.first(where: { $0.id == action.item }) else {
+        let queue: QueueState
+        switch action {
+        case .review, .confirm:
+            // S-139: a review and its confirmation each read the row afresh, so the review shows
+            // the current revision and a confirmation sees any change since.
+            queue = await source.refresh()
+            await live.took(queue, from: source)
+            guard queue.queueRead.isSet, queue.queueRead.readAt != nil, queue.queueRead.failure == nil else {
+                return .refused(["the queue could not be read; nothing was started"])
+            }
+        case .dispatch, .drop, .setTier, .setParked:
+            queue = await source.state
+        }
+        let matches = queue.items.filter { $0.id == action.item }
+        guard let first = matches.first else {
             return .refused(["\(action.item) is not in the queue"])
         }
-        if case .drop(_, let repository, _, _) = action, item.repository != repository {
-            return .refused(["\(action.item) is not in the queue for \(repository)"])
+        let item: QueueItem
+        if let repository = action.repository {
+            // Two projects may show the same number: only the row in the named repository is meant.
+            guard let named = matches.first(where: { $0.repository == repository }) else {
+                return .refused(["\(action.item) is not in the queue for \(repository)"])
+            }
+            item = named
+        } else {
+            item = first
         }
         guard let ledger else { return .failed("the usage ledger is unavailable") }
         do {
             let adapters: [any AgentAdapter]
             switch action {
-            case .dispatch, .drop:
+            case .dispatch, .drop, .review, .confirm:
                 let settings = try await EngineAdapters.Settings(store: store)
                 let loaded = await EngineAdapters.load(settings, home: home, runner: runner, clock: clock)
                 adapters = Array(loaded.adapters.values)
@@ -370,6 +407,14 @@ actor Engine {
                 return .changed(try await dispatcher.setTier(item, to: tier))
             case .setParked(_, let parked):
                 return .changed(try await dispatcher.setParked(item, parked))
+            case .review(_, _, let account):
+                let tiers = account == nil ? nil : try await store.accountTiers()
+                return .reviewed(try await dispatcher.preview(item: Tiers.judged(item), account: account, tiers: tiers))
+            case .confirm(_, _, let account, let review, let overridingRemoteCI):
+                let tiers = account == nil ? nil : try await store.accountTiers()
+                result = try await dispatcher.confirm(
+                    item: Tiers.judged(item), account: account, review: review, tiers: tiers,
+                    overridingRemoteCI: overridingRemoteCI == true)
             }
             switch result {
             case .refused(let refusals):
