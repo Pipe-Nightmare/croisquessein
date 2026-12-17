@@ -33,7 +33,7 @@ def settings(env):
         "command": FLAGS,
         "environment": digest(env),
         "platform": platform.platform(),
-        "swift": output("swift", "--version", env=env),
+        "swift": output("swift", "--version", env=env, stderr=subprocess.STDOUT),
         "xcode": output("xcodebuild", "-version", env=env),
         "sdk": output("xcrun", "--sdk", "macosx", "--show-sdk-build-version", env=env),
     }
@@ -61,8 +61,9 @@ def extract(report, root):
 
 
 def validate(result, expected, paths):
-    if (result["inputs"] != expected or result["status"] != "passed" or result["tests"] <= 0
-            or not result["lines"] or result["checksum"] != digest(result["lines"])):
+    if (result["inputs"] != expected or result["status"] != "passed" or result["tests"] < len(expected["suites"])
+            or not isinstance(result["lines"], dict) or not result["lines"]
+            or result["checksum"] != digest(result["lines"])):
         raise ValueError("missing or invalid coverage")
     for path in paths:
         if path not in result["lines"]:
@@ -108,7 +109,7 @@ def measure(commit, suites, env, log, worktrees):
             subprocess.run([*prefix, *FLAGS, "--filter", pattern], cwd=tree, env=env,
                            stdout=stream, stderr=subprocess.STDOUT, check=True)
         tests = passed(log.read_text(), suites)
-        report = Path(output(*prefix, *FLAGS, "--show-codecov-path", cwd=tree, env=env))
+        report, = (tree / ".build").glob("**/codecov/Croisquessein.json")
         return tests, extract(json.loads(report.read_text()), tree)
     finally:
         subprocess.run(["git", "worktree", "remove", tree], check=True)
@@ -175,5 +176,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+    except (OSError, subprocess.CalledProcessError, ValueError, TypeError, KeyError) as error:
         sys.exit(f"Coverage inconclusive: {error}")

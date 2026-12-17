@@ -177,3 +177,32 @@ observations because a rendered bitmap cannot establish their behaviour.
 - On each remote shell repeat the permitted single-item path with stale and interrupted reads.
   Check that private host details never cross the connection. Preserve the separate installed
   proof under [D-62](decisions/D-62.md) and the [parked work](../SLICES.md#parked) under D-61.
+
+### Scoped coverage
+
+On a clean committed candidate, fetch and rebase onto the intended base. Pick the
+existing Swift Testing suites exercising each touched area, including borrowed files.
+For example, for an Inbox change that adds Workspace143Tests, start with
+
+```sh
+python3 test/workspace_coverage.py --base origin/master \
+  --suite InboxTests --suite InboxViewModelTests --suite MainWindowModelTests \
+  --new-suite Workspace143Tests
+```
+
+Repeat `--suite` for all other affected suites. Use the suite type name, not a regex or
+a module. Existing suites run on both trees. Only a genuinely new suite can use
+`--new-suite` and run on the candidate alone. Note that addition alongside the figures.
+Use `--head <commit>` to compare an intermediate commit. The helper requires Swift Build
+and a full Xcode. It runs the instrumented tests through the maintainer's lease when
+installed. Keep the full landing gate and each brief's checks.
+
+The printed directory contains the selected suites, test counts, tool settings and
+per-file line counts. Report the before and after figures for every changed Swift file
+in Sources. Inspect low or missing coverage for omitted suites. App targets need
+separate evidence. A failure, skipped suite, empty run or incomplete report is
+inconclusive. Never extract a baseline from leftover profiles.
+
+Only a successful result for the same Git tree, suite set, runner, settings, platform,
+SDK and toolchain can supply a baseline. A fresh candidate run invalidates its old entry
+before starting. Local cache files live in BuildDrive scratch, or under build on other Macs.
