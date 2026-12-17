@@ -30,6 +30,8 @@ public final class Navigation {
     public var item: String? {
         didSet {
             guard view == Self.projects, item != oldValue, !jumping else { return }
+            // Choosing a row ends any trace (S-134): Back now has nowhere older to return to.
+            trail.removeAll()
             rememberSelection()
         }
     }
@@ -53,6 +55,7 @@ public final class Navigation {
     /// host's place rather than carrying it over.
     public func attach(host: String, store: any WorkspaceMemoryStore) {
         guard host != self.host || store !== self.store else { return }
+        trail.removeAll()
         self.store = nil
         self.host = host
         memory = store.load(host: host)
@@ -67,6 +70,7 @@ public final class Navigation {
     /// opened with no item returns to the open project's selected row.
     public func show(_ view: String, item: String? = nil) {
         let view = view == Self.board ? Self.projects : view
+        trail.removeAll()
         self.view = view
         if let item, view == Self.projects {
             // Not yet any project's row: Projects reveals it in the project that holds it.
@@ -99,6 +103,7 @@ public final class Navigation {
     /// Opens Projects on `project` (nil for all projects) at that project's own place: its row,
     /// tab, filters, sort and scroll, never another project's.
     public func open(project: String?) {
+        trail.removeAll()
         remember { $0.project = project }
         view = Self.projects
         item = place.selection
@@ -107,6 +112,7 @@ public final class Navigation {
     /// Opens the project that holds `item` with it selected, after a jump: all projects stay on
     /// all projects, and another project's row opens that project. Only that place records it.
     public func reveal(_ item: String, in project: String?) {
+        trail.removeAll()
         if memory.project != nil, memory.project != project { remember { $0.project = project } }
         jumping = true
         view = Self.projects
@@ -211,6 +217,48 @@ public final class Navigation {
     public func find() {
         if view != Self.projects { show(Self.projects) }
         findRequests += 1
+    }
+
+    // MARK: Trace (S-134)
+
+    /// Where Back returns, newest last: the selection each followed prerequisite or unlocked item
+    /// left. Not remembered between launches; choosing a row, a project or a destination clears it.
+    public private(set) var trail: [TraceStep] = []
+
+    /// One selection a trace left: the open project and its selected row.
+    public struct TraceStep: Equatable, Sendable {
+        public let project: String?
+        public let item: String?
+    }
+
+    /// Whether the inspector shows a followed item rather than the project's selected row.
+    public var isTracing: Bool { !trail.isEmpty }
+
+    /// Opens `item`'s detail from the open one's blockers or the items it unblocks, wherever it
+    /// sits: outside the search and filters, or in another project. Nothing else moves: the open
+    /// project, its filters, sort, page and remembered row stay as they were, so Back returns to
+    /// exactly that row. Following the item already open does nothing.
+    public func trace(to item: String) {
+        guard view == Self.projects, item != self.item else { return }
+        trail.append(TraceStep(project: memory.project, item: self.item))
+        jumping = true
+        self.item = item
+        jumping = false
+    }
+
+    /// Returns to the selection the last trace left, in its project, or does nothing without one.
+    public func back() {
+        guard let step = trail.popLast() else { return }
+        if memory.project != step.project { remember { $0.project = step.project } }
+        jumping = true
+        item = step.item
+        jumping = false
+    }
+
+    /// Opens `request`, an Inbox entry such as an owed ruling, from Projects. Projects keeps its
+    /// row, so returning to it lands there.
+    public func open(request: String) {
+        show("inbox", item: request)
     }
 
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
@@ -368,6 +416,10 @@ private struct CapturePageKey: EnvironmentKey {
     static let defaultValue: Int? = nil
 }
 
+private struct CaptureTraceKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 extension EnvironmentValues {
     /// The window's navigation model. Nil (the default) outside a window, in a capture or a test,
     /// where choosing an entry jumps nowhere.
@@ -386,5 +438,12 @@ extension EnvironmentValues {
     public var capturePage: Int? {
         get { self[CapturePageKey.self] }
         set { self[CapturePageKey.self] = newValue }
+    }
+
+    /// The followed item a capture's inspector draws (S-134), with Back to the place's selected
+    /// row; nil for none.
+    public var captureTrace: String? {
+        get { self[CaptureTraceKey.self] }
+        set { self[CaptureTraceKey.self] = newValue }
     }
 }

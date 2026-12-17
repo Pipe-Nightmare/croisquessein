@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "The harbour chart drops soundings past the reef line",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Soundings beyond the reef line are clipped before the chart is drawn, so the deepest water reads as unsurveyed.",
+          "doneWhen": [
+            "Every sounding inside the survey area is drawn"
+          ]
+        }
+      },
+      {
+        "id": "alpha/B-26",
+        "displayID": "B-26",
+        "title": "A paused account still counts toward the morning summary",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-139",
+        "displayID": "S-139",
+        "title": "Record each landing route the service observes",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 2,
+        "waitsOnItems": [
+          "beta/B-26"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-139.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-140",
+        "displayID": "S-140",
+        "title": "Show the landing route beside each result",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "waitsOnItems": [
+          "alpha/S-139"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-140.md",
+        "skill": "do-slice",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Beside each result, show how it landed: the route, the checks it passed and where it waits now.",
+          "doneWhen": [
+            "A landed result names its route and checks"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-141",
+        "displayID": "S-141",
+        "title": "Let a ruling choose the review policy for workspace slices",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "waitsOnDecisions": [
+          "D-12",
+          "D-13"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-141.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-20",
+        "displayID": "S-20",
+        "title": "Draw tide bands on the harbour chart",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 1,
+        "waitsOnItems": [
+          "beta/S-21"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-20.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-21",
+        "displayID": "S-21",
+        "title": "Animate the tide bands through a day",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "waitsOnItems": [
+          "beta/S-20"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-21.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-22",
+        "displayID": "S-22",
+        "title": "Export the chart as a print sheet",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "waitsOnItems": [
+          "beta/S-404"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-22.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/H-8",
+        "displayID": "H-8",
+        "title": "Rotate the background service's logs weekly",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "docs/issues/H-8.md",
+        "skill": "fix-issue"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "decisions": [
+      {
+        "id": "D-12",
+        "title": "Which review policy applies to workspace slices?",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-141"
+        ]
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    }
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-17T09:00:00Z",
+          "until": "2026-12-17T11:30:00Z",
+          "basis": "stated"
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ]
+  },
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-17T08:00:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/B-26",
+        "repository": "example/alpha",
+        "kind": "park",
+        "reason": "parked by hand"
+      },
+      {
+        "at": "2026-12-17T08:30:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/B-26",
+        "repository": "example/alpha",
+        "kind": "unpark",
+        "reason": "unparked by hand"
+      },
+      {
+        "at": "2026-12-17T09:05:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/H-8",
+        "repository": "example/alpha",
+        "kind": "park",
+        "reason": "parked by hand"
+      },
+      {
+        "at": "2026-12-17T09:10:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "beta/B-26",
+        "repository": "example/beta",
+        "kind": "tier change",
+        "reason": "tier changed by hand from tier 3 to tier 2"
+      }
+    ]
+  }
+}

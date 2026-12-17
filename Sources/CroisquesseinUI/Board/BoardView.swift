@@ -408,6 +408,8 @@ public struct ProjectsView: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.workspaceStatus) private var status
     @Environment(\.runControlModel) private var runControl
+    @Environment(\.boardActions) private var boardActions
+    @Environment(\.captureTrace) private var captureTrace
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -453,17 +455,18 @@ public struct ProjectsView: View {
                 findBar(model)
                 GeometryReader { proxy in
                     let inspector = ItemInspectorModel(
-                        snapshot: snapshot, item: drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item)
+                        snapshot: snapshot,
+                        item: drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item)
                     if let widths = Self.inspectorSplit(for: proxy.size.width) {
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
                             listColumn(model)
                                 .frame(width: widths.list)
-                            inspectorColumn(inspector, back: nil)
+                            inspectorColumn(inspector, projects: model.projects, back: nil)
                                 .frame(width: widths.detail)
                         }
                     } else if let inspector, !showsList {
                         // Too narrow for both: the detail replaces the list, with a way back to it.
-                        inspectorColumn(inspector, back: { showsList = true })
+                        inspectorColumn(inspector, projects: model.projects, back: { showsList = true })
                     } else {
                         listColumn(model)
                     }
@@ -477,7 +480,9 @@ public struct ProjectsView: View {
             // A jump lands here before anyone knows whose row it is: open the project that holds
             // it, which then remembers it. A row the user selected is already remembered.
             if let page = model.pageIndex(of: navigation?.item, size: pageSize) { pageIndex = page }
-            guard let navigation, let item = navigation.item, navigation.place.selection != item,
+            // A followed prerequisite (S-134) opens in the inspector alone: no project, page or
+            // remembered row moves, so Back returns to exactly the row it left.
+            guard let navigation, !navigation.isTracing, let item = navigation.item, navigation.place.selection != item,
                   let owner = ProjectsListModel.project(of: item, in: snapshot) else { return }
             navigation.reveal(item, in: owner)
         }
@@ -536,10 +541,14 @@ public struct ProjectsView: View {
 
     /// The selected row's full item, or a line saying how to open one. Work this item leads to the
     /// same run review as Work project.
-    @ViewBuilder private func inspectorColumn(_ inspector: ItemInspectorModel?, back: (() -> Void)?) -> some View {
+    @ViewBuilder private func inspectorColumn(
+        _ inspector: ItemInspectorModel?, projects: [String], back: (() -> Void)?
+    ) -> some View {
         if let inspector {
+            let trace = ItemTraceModel(snapshot: snapshot, item: inspector.id, writesEnabled: canChange(inspector))
             ItemInspector(model: inspector, back: back, writesEnabled: status?.writesEnabled ?? true,
-                          work: runControl == nil ? nil : { showsItemReview = true })
+                          work: runControl == nil ? nil : { showsItemReview = true },
+                          trace: trace, traceBack: traceBack, traceHandlers: handlers(trace), projects: projects)
                 .popover(isPresented: $showsItemReview) {
                     if let runControl {
                         RunControl(model: runControl, ledger: ledger)
@@ -551,10 +560,42 @@ public struct ProjectsView: View {
         }
     }
 
+    // MARK: Trace and actions (S-134)
+
+    /// Whether the open row's changes may be sent: a refresh and the queue read both answered, and
+    /// in the window something receives them.
+    private func canChange(_ inspector: ItemInspectorModel) -> Bool {
+        (status?.writesEnabled ?? true) && !inspector.isStale && (boardActions != nil || drawsForCapture)
+    }
+
+    /// Back along a trace: the row it left, by its number, and the action that returns there. A
+    /// capture's trace returns to the place's selected row.
+    private var traceBack: (number: String, action: () -> Void)? {
+        let origin: String?? = drawsForCapture
+            ? (captureTrace == nil ? nil : .some(place.selection))
+            : (navigation?.isTracing == true ? .some(navigation?.trail.last?.item) : nil)
+        guard let origin else { return nil }
+        let number = origin.flatMap { key in snapshot.queue.items.first { $0.id == key }?.shownID ?? key }
+            ?? WorkspaceStrings.text("workspace.projects")
+        return (number, { navigation?.back() })
+    }
+
+    private func handlers(_ trace: ItemTraceModel?) -> ItemTraceHandlers {
+        guard !drawsForCapture else { return ItemTraceHandlers() }
+        let navigation = navigation
+        return ItemTraceHandlers(
+            follow: { navigation?.trace(to: $0) },
+            openRequest: { navigation?.open(request: $0) },
+            openAccounts: { navigation?.show("accounts") },
+            perform: boardActions.flatMap { actions in
+                trace.map { trace in { action in await trace.actions.perform(action, with: actions) } }
+            })
+    }
+
     private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
         ScrollViewReader { proxy in
             List(page.rows, selection: selection) { row in
-                ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false)
+                rowShortcuts(row, ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false))
                     .id(row.id)
                     .onAppear { visible.insert(row.id) }
                     .onDisappear { visible.remove(row.id) }
@@ -568,6 +609,24 @@ public struct ProjectsView: View {
                 guard !restoring, let top = model.topRow(among: visible), top != place.scrollAnchor else { return }
                 navigation?.updatePlace { $0.scrollAnchor = top }
             }
+        }
+    }
+
+    /// A row's drag onto an account card and its context menu of valid changes, while the window
+    /// has an engine to send them to; the inspector's visible actions are their equivalents.
+    @ViewBuilder private func rowShortcuts(_ row: ProjectsListModel.Row, _ content: some View) -> some View {
+        if let boardActions, let item = snapshot.queue.items.first(where: { $0.id == row.id }) {
+            let actions = ItemActionsModel(item: item, decisions: snapshot.decisions,
+                                           enabled: (status?.writesEnabled ?? true) && snapshot.queue.queueRead.status != .stale)
+            content
+                .draggableItem(row.id)
+                .contextMenu {
+                    ItemActionsContextMenu(actions: actions) { action in
+                        Task { _ = await actions.perform(action, with: boardActions) }
+                    }
+                }
+        } else {
+            content
         }
     }
 
@@ -1120,5 +1179,629 @@ private struct WorkspaceActionStyle: ButtonStyle {
             .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 6))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+
+// MARK: Blockers and available actions (S-134)
+
+/// Another queue row the inspector names: a prerequisite the open item waits on, or an item it
+/// unblocks. Named by queue key, so following it reaches that row in its own repository.
+public struct TraceLink: Identifiable, Equatable, Sendable {
+    /// The queue key.
+    public let id: String
+    /// The project's own number, or the queue key when it gives none.
+    public let number: String
+    public let title: String
+    public let repository: String
+    public let status: BoardStatus
+}
+
+/// What the open item waits on, what it unblocks, the step that would free it and what may be
+/// done to it now (S-134). All from the snapshot: the queue's waits, the work source's owed
+/// decisions, the accounts and the decision log. Queue eligibility (does anything hold the item
+/// back?) stays apart from whether an account can start it now.
+public struct ItemTraceModel: Equatable, Sendable {
+    /// One thing the item waits on.
+    public enum Wait: Identifiable, Equatable, Sendable {
+        /// A prerequisite still in the queue.
+        case item(TraceLink)
+        /// A prerequisite the queue does not hold: named, never followed.
+        case missing(String)
+        /// A decision; `request` is its Inbox entry while the work source lists it as owed.
+        case ruling(String, request: String?)
+
+        public var id: String {
+            switch self {
+            case .item(let link): "item:\(link.id)"
+            case .missing(let key): "missing:\(key)"
+            case .ruling(let decision, _): "ruling:\(decision)"
+            }
+        }
+    }
+
+    /// The one step that would free a waiting item, found by following its first open wait down
+    /// the chain until something can act.
+    public enum NextStep: Equatable, Sendable {
+        /// Rule on `decision`; `request` opens it while it is owed.
+        case answer(decision: String, request: String?)
+        /// The chain ends at a ready row: work it first.
+        case work(TraceLink)
+        /// The chain ends at a row nobody can act on now, such as one running: wait for it.
+        case waitFor(TraceLink)
+        /// The chain names a row the queue does not hold.
+        case missing(String)
+        /// The chain comes back on itself: these rows wait on each other, in order.
+        case cycle([String])
+    }
+
+    /// Why one account cannot start work now.
+    public enum AccountReason: Equatable, Sendable {
+        case paused
+        /// Cooling after a limit error, for `remaining` seconds when the snapshot says.
+        case cooling(remaining: TimeInterval?)
+        /// Its setup check failed, or has not passed since the last render: it gets no work.
+        case unconfigured
+    }
+
+    public struct AccountBlock: Equatable, Sendable {
+        public let provider: Provider
+        public let reason: AccountReason
+    }
+
+    public let item: String
+    public let repository: String
+    public let status: BoardStatus
+    /// Decisions first, then items, in the source's order.
+    public let waits: [Wait]
+    /// Rows in the queue that wait on this one, in queue order.
+    public let unblocks: [TraceLink]
+    /// Set for an item that waits.
+    public let nextStep: NextStep?
+    /// For a ready item that no account can start now: every account's reason. Nil when an
+    /// account can, or when the item is not ready.
+    public let noAccount: [AccountBlock]?
+    public let actions: ItemActionsModel
+
+    /// The trace of `id` in `snapshot`, or nil when the queue does not hold it.
+    /// - Parameter writesEnabled: false after a failed refresh, or without anything to send
+    ///   changes to; the actions are then off.
+    public init?(snapshot: CroisquesseinSnapshot, item id: String?, writesEnabled: Bool = true) {
+        guard let id, let item = snapshot.queue.items.first(where: { $0.id == id }) else { return nil }
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let items = Dictionary(snapshot.queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func link(_ row: QueueItem) -> TraceLink {
+            TraceLink(id: row.id, number: row.shownID, title: row.title, repository: row.repository,
+                      status: board.card(row.id)?.status ?? .eligible)
+        }
+        func request(_ decision: String, in repository: String) -> String? {
+            snapshot.queue.decisions.contains { $0.id == decision && $0.repository == repository }
+                ? "decision:\(repository):\(decision)" : nil
+        }
+        self.item = item.id
+        repository = item.repository
+        status = board.card(item.id)?.status ?? .eligible
+        waits = item.waitsOnDecisions.map { .ruling($0, request: request($0, in: item.repository)) }
+            + item.waitsOnItems.filter { $0 != item.id }.map { key in items[key].map { .item(link($0)) } ?? .missing(key) }
+        unblocks = snapshot.queue.items.filter { $0.id != item.id && $0.waitsOnItems.contains(item.id) }.map(link)
+
+        if status == .waitingOnItem || status == .waitingOnDecision {
+            nextStep = Self.nextStep(from: item, items: items, link: link, request: request)
+        } else {
+            nextStep = nil
+        }
+        if status == .eligible {
+            let blocks = AccountsViewModel(snapshot: snapshot).cards.map { card -> AccountBlock? in
+                if card.paused { return AccountBlock(provider: card.provider, reason: .paused) }
+                if let cooling = card.cooling {
+                    return AccountBlock(provider: card.provider, reason: .cooling(remaining: cooling.remaining))
+                }
+                switch card.config {
+                case .unconfigured, .due: return AccountBlock(provider: card.provider, reason: .unconfigured)
+                case .configured, .notRun: return nil
+                }
+            }
+            noAccount = !blocks.isEmpty && blocks.allSatisfy { $0 != nil } ? blocks.compactMap { $0 } : nil
+        } else {
+            noAccount = nil
+        }
+        actions = ItemActionsModel(item: item, decisions: snapshot.decisions, enabled: writesEnabled)
+    }
+
+    /// Follows the first open wait from `item` until a decision, a ready or busy row, a row the
+    /// queue does not hold, or a row already passed. Every step visits a new row, so it ends.
+    static func nextStep(
+        from item: QueueItem, items: [String: QueueItem], link: (QueueItem) -> TraceLink,
+        request: (String, String) -> String?
+    ) -> NextStep? {
+        var path = [item.id]
+        var current = item
+        while true {
+            if let decision = current.waitsOnDecisions.first {
+                return .answer(decision: decision, request: request(decision, current.repository))
+            }
+            // A landed prerequisite holds nothing back.
+            let open = current.waitsOnItems.first { key in
+                key != current.id && (items[key].map { link($0).status != .landed } ?? true)
+            }
+            guard let key = open else {
+                if current.id == item.id { return nil }
+                let end = link(current)
+                return end.status == .eligible ? .work(end) : .waitFor(end)
+            }
+            if let start = path.firstIndex(of: key) {
+                return .cycle(path[start...].map { items[$0]?.shownID ?? $0 })
+            }
+            guard let next = items[key] else { return .missing(key) }
+            path.append(key)
+            current = next
+        }
+    }
+}
+
+/// The changes the inspector and a row's context menu may send for the selected row (S-134):
+/// park or unpark, whichever is the opposite of its state now, and a numeric tier other than its
+/// own. Each names the row by its queue key, which is that repository's alone, so a change never
+/// reaches another project's row that shows the same number.
+public struct ItemActionsModel: Equatable, Sendable {
+    public enum Action: Hashable, Sendable {
+        case park, unpark
+        case tier(Int)
+    }
+
+    public let item: String
+    public let repository: String
+    /// Parked by hand: the decision log's latest park or unpark for this row says so.
+    public let parked: Bool
+    /// The row's own tier, when it has one.
+    public let tier: Int?
+    /// False after a failed refresh or with nothing to send changes to.
+    public let enabled: Bool
+
+    public init(item: QueueItem, decisions: DecisionsState, enabled: Bool) {
+        self.item = item.id
+        repository = item.repository
+        let latest = decisions.decisions.last {
+            $0.item == item.id && $0.repository == item.repository && ($0.kind == .park || $0.kind == .unpark)
+        }
+        parked = latest?.kind == .park
+        if case .tier(let number) = item.tier { tier = number } else { tier = nil }
+        self.enabled = enabled
+    }
+
+    /// The numeric tiers the row may change to.
+    public var tiers: [Int] { QueueItem.Tier.allowed.filter { $0 != tier } }
+
+    /// Every action that may be sent now, in the order they are offered.
+    public var available: [Action] {
+        guard enabled else { return [] }
+        return [parked ? .unpark : .park] + tiers.map(Action.tier)
+    }
+
+    public func allows(_ action: Action) -> Bool { available.contains(action) }
+
+    /// Sends `action` for this row when it is allowed, and gives back what the service answered;
+    /// nil, with nothing sent, when it is not.
+    public func perform(_ action: Action, with actions: any BoardActions) async -> String? {
+        guard allows(action) else { return nil }
+        switch action {
+        case .park: return await actions.setParked(item, true)
+        case .unpark: return await actions.setParked(item, false)
+        case .tier(let number): return await actions.setTier(item, to: number)
+        }
+    }
+}
+
+extension WorkspaceStrings {
+    /// S-134's keys in the `Workspace` table: blockers, unlocks, the next step, accounts and actions.
+    public static let traceKeys = [
+        "workspace.trace.waits", "workspace.trace.unblocks", "workspace.trace.count.waits",
+        "workspace.trace.count.unblocks", "workspace.trace.open", "workspace.trace.missing",
+        "workspace.trace.ruling", "workspace.trace.ruling.open", "workspace.trace.ruling.none",
+        "workspace.trace.next", "workspace.trace.next.answer", "workspace.trace.next.work",
+        "workspace.trace.next.wait", "workspace.trace.next.missing", "workspace.trace.next.cycle",
+        "workspace.trace.back", "workspace.accounts.none", "workspace.accounts.paused",
+        "workspace.accounts.cooling", "workspace.accounts.cooling.unknown", "workspace.accounts.unconfigured",
+        "workspace.accounts.open", "workspace.actions", "workspace.actions.park", "workspace.actions.unpark",
+        "workspace.actions.tier", "workspace.actions.tier.item", "workspace.actions.parked",
+        "workspace.actions.off",
+    ]
+
+    /// "Waits on nothing", "Waits on 1 item", "Waits on 3 items".
+    public static func waitCount(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.trace.count.waits", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Unblocks nothing", "Unblocks 1 item", "Unblocks 3 items".
+    public static func unblockCount(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.trace.count.unblocks", bundle: bundle), locale: locale, count)
+    }
+
+    /// A linked row's number, with its project where another project may show the same number.
+    public static func traceNumber(_ link: TraceLink, among projects: [String] = [], bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.row.project", bundle: bundle), link.number,
+               ProjectName.short(link.repository, among: projects))
+    }
+
+    /// A link's spoken name: "Open S-139 in alpha, Waiting on an item".
+    public static func traceOpen(_ link: TraceLink, among projects: [String] = [], bundle: Bundle? = nil,
+                                 boardBundle: Bundle? = nil) -> String {
+        let state = boardBundle.map { link.status.word(bundle: $0) } ?? link.status.word
+        return String(format: text("workspace.trace.open", bundle: bundle), traceNumber(link, among: projects, bundle: bundle), state)
+    }
+
+    /// The words for a wait the inspector cannot follow, or a ruling's line.
+    public static func wait(_ wait: ItemTraceModel.Wait, bundle: Bundle? = nil) -> String {
+        switch wait {
+        case .item(let link): link.title
+        case .missing(let key): String(format: text("workspace.trace.missing", bundle: bundle), key)
+        case .ruling(let decision, let request):
+            String(format: text(request == nil ? "workspace.trace.ruling.none" : "workspace.trace.ruling", bundle: bundle), decision)
+        }
+    }
+
+    /// The next step in words: "Answer D-12 to free this item", "Work B-26 in beta first: it is ready".
+    public static func nextStep(
+        _ step: ItemTraceModel.NextStep, among projects: [String] = [], bundle: Bundle? = nil, boardBundle: Bundle? = nil
+    ) -> String {
+        switch step {
+        case .answer(let decision, _):
+            return String(format: text("workspace.trace.next.answer", bundle: bundle), decision)
+        case .work(let link):
+            return String(format: text("workspace.trace.next.work", bundle: bundle), traceNumber(link, among: projects, bundle: bundle))
+        case .waitFor(let link):
+            let state = boardBundle.map { link.status.word(bundle: $0) } ?? link.status.word
+            return String(format: text("workspace.trace.next.wait", bundle: bundle),
+                          traceNumber(link, among: projects, bundle: bundle), state)
+        case .missing(let key):
+            return String(format: text("workspace.trace.next.missing", bundle: bundle), key)
+        case .cycle(let numbers):
+            // The loop in order, back to where it began: "S-20 → S-21 → S-20".
+            return String(format: text("workspace.trace.next.cycle", bundle: bundle),
+                          (numbers + numbers.prefix(1)).joined(separator: " → "))
+        }
+    }
+
+    /// One account's reason it cannot start work now: "Codex is cooling for 2 hours".
+    public static func accountBlock(
+        _ block: ItemTraceModel.AccountBlock, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let name = block.provider.displayName
+        switch block.reason {
+        case .paused:
+            return String(format: text("workspace.accounts.paused", bundle: bundle), name)
+        case .cooling(let remaining?):
+            return String(format: text("workspace.accounts.cooling", bundle: bundle), locale: locale, name,
+                          BoardStrings.duration(remaining, locale: locale))
+        case .cooling(nil):
+            return String(format: text("workspace.accounts.cooling.unknown", bundle: bundle), name)
+        case .unconfigured:
+            return String(format: text("workspace.accounts.unconfigured", bundle: bundle), name)
+        }
+    }
+
+    /// An action's words: "Park", "Unpark", "Tier 2".
+    public static func action(_ action: ItemActionsModel.Action, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        switch action {
+        case .park: text("workspace.actions.park", bundle: bundle)
+        case .unpark: text("workspace.actions.unpark", bundle: bundle)
+        case .tier(let number): String(format: text("workspace.actions.tier.item", bundle: bundle), locale: locale, number)
+        }
+    }
+
+    /// "Back to S-140".
+    public static func traceBack(_ number: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.trace.back", bundle: bundle), number)
+    }
+}
+
+/// What the inspector's trace does in the window (S-134). A capture passes none: everything is
+/// drawn, nothing acts.
+struct ItemTraceHandlers {
+    /// Opens a prerequisite's or an unlocked row's detail, with Back to the row open now.
+    var follow: ((String) -> Void)?
+    /// Opens an Inbox request, such as an owed ruling.
+    var openRequest: ((String) -> Void)?
+    var openAccounts: (() -> Void)?
+    /// Sends an action for the open row and gives back what the service answered.
+    var perform: ((ItemActionsModel.Action) async -> String?)?
+}
+
+/// Below the title: a waiting item's next step, or why no account can start a ready one now.
+struct ItemTraceCallout: View {
+    let trace: ItemTraceModel
+    let projects: [String]
+    let handlers: ItemTraceHandlers
+
+    var body: some View {
+        if let step = trace.nextStep {
+            callout(symbol: "arrow.turn.down.right", title: WorkspaceStrings.text("workspace.trace.next"),
+                    lines: [WorkspaceStrings.nextStep(step, among: projects)]) {
+                switch step {
+                case .answer(_, let request?):
+                    TraceActionButton(WorkspaceStrings.text("workspace.trace.ruling.open"), symbol: "tray") {
+                        handlers.openRequest?(request)
+                    }
+                case .work(let link), .waitFor(let link):
+                    TraceActionButton(WorkspaceStrings.traceNumber(link, among: projects), symbol: "arrow.right.circle") {
+                        handlers.follow?(link.id)
+                    }
+                    .accessibilityLabel(WorkspaceStrings.traceOpen(link, among: projects))
+                case .answer, .missing, .cycle:
+                    EmptyView()
+                }
+            }
+        } else if let blocks = trace.noAccount {
+            callout(symbol: StatusRole.waiting.symbol, title: WorkspaceStrings.text("workspace.accounts.none"),
+                    lines: blocks.map { WorkspaceStrings.accountBlock($0) }) {
+                TraceActionButton(WorkspaceStrings.text("workspace.accounts.open"), symbol: "gauge.with.dots.needle.67percent") {
+                    handlers.openAccounts?()
+                }
+            }
+        }
+    }
+
+    private func callout<Action: View>(
+        symbol: String, title: String, lines: [String], @ViewBuilder action: () -> Action
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(verbatim: title)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: symbol)
+                    .foregroundStyle(StatusRole.waiting.role)
+            }
+            .typeStyle(.body)
+            ForEach(lines, id: \.self) { line in
+                Text(verbatim: line)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            action()
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Waiting for and Unblocks: each row it names, followed in one click; a ruling opens its request;
+/// a row the queue does not hold is named and never followed.
+struct ItemTraceLists: View {
+    let trace: ItemTraceModel
+    let projects: [String]
+    let handlers: ItemTraceHandlers
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !trace.waits.isEmpty {
+                section("workspace.trace.waits", count: WorkspaceStrings.waitCount(trace.waits.count)) {
+                    ForEach(trace.waits) { wait in
+                        switch wait {
+                        case .item(let link):
+                            linkRow(link)
+                        case .ruling(_, let request):
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Image(systemName: StatusRole.attention.symbol)
+                                    .foregroundStyle(StatusRole.attention.role)
+                                    .accessibilityHidden(true)
+                                Text(verbatim: WorkspaceStrings.wait(wait))
+                                    .foregroundStyle(Palette.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 6)
+                                if let request {
+                                    TraceActionButton(WorkspaceStrings.text("workspace.trace.ruling.open"), symbol: "tray") {
+                                        handlers.openRequest?(request)
+                                    }
+                                }
+                            }
+                            .typeStyle(.body)
+                        case .missing:
+                            Label(WorkspaceStrings.wait(wait), systemImage: "questionmark.circle")
+                                .typeStyle(.body)
+                                .italic()
+                                .foregroundStyle(Palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            if !trace.unblocks.isEmpty {
+                section("workspace.trace.unblocks", count: WorkspaceStrings.unblockCount(trace.unblocks.count)) {
+                    ForEach(trace.unblocks) { linkRow($0) }
+                }
+            }
+        }
+    }
+
+    private func section<Content: View>(_ key: String, count: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(WorkspaceStrings.text(key))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(count)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One named row: its number and project, title and state, opened in place by one click.
+    private func linkRow(_ link: TraceLink) -> some View {
+        Button {
+            handlers.follow?(link.id)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(verbatim: WorkspaceStrings.traceNumber(link, among: projects))
+                        .typeStyle(.detail)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
+                    StatusLine(status: link.status)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                Text(verbatim: link.title)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WorkspaceStrings.traceOpen(link, among: projects))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The open row's changes as visible actions, the equivalents of its context menu: Park or
+/// Unpark, and a numeric tier. What the service answered shows below them.
+struct ItemTraceActions: View {
+    let actions: ItemActionsModel
+    let handlers: ItemTraceHandlers
+    @State private var result: String?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(WorkspaceStrings.text("workspace.actions"))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            if actions.parked {
+                Label(WorkspaceStrings.text("workspace.actions.parked"), systemImage: BoardStatus.parked.symbol)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                let park: ItemActionsModel.Action = actions.parked ? .unpark : .park
+                TraceActionButton(WorkspaceStrings.action(park), symbol: actions.parked ? "play.circle" : "parkingsign.circle") {
+                    run(park)
+                }
+                .disabled(!actions.allows(park))
+                tierMenu
+                Spacer(minLength: 0)
+            }
+            if !actions.enabled {
+                Text(WorkspaceStrings.text("workspace.actions.off"))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let result {
+                Text(verbatim: result)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: actions.item) { result = nil }
+    }
+
+    /// Change tier: a menu of the other numeric tiers, drawn as its face in a capture.
+    @ViewBuilder private var tierMenu: some View {
+        let title = WorkspaceStrings.text("workspace.actions.tier")
+        let face = TraceActionFace(title: title, symbol: "dial.medium")
+        if drawsForCapture {
+            face.opacity(actions.enabled ? 1 : 0.45)
+        } else {
+            Menu {
+                ForEach(actions.tiers, id: \.self) { tier in
+                    Button(WorkspaceStrings.action(.tier(tier))) { run(.tier(tier)) }
+                }
+            } label: {
+                face
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(!actions.enabled)
+            .accessibilityLabel(title)
+        }
+    }
+
+    private func run(_ action: ItemActionsModel.Action) {
+        guard let perform = handlers.perform else { return }
+        Task { @MainActor in
+            if let answer = await perform(action) { result = answer }
+        }
+    }
+}
+
+/// A secondary action in the inspector: words and symbol on the raised panel, no fill.
+struct TraceActionButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    init(_ title: String, symbol: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            TraceActionFace(title: title, symbol: symbol)
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+private struct TraceActionFace: View {
+    let title: String
+    let symbol: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .lineLimit(1)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.accentColor.opacity(0.35)))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+/// A Projects row's context menu (S-134): the same changes the inspector offers, valid ones only.
+struct ItemActionsContextMenu: View {
+    let actions: ItemActionsModel
+    let perform: (ItemActionsModel.Action) -> Void
+
+    var body: some View {
+        if actions.allows(.park) {
+            Button(WorkspaceStrings.action(.park)) { perform(.park) }
+        }
+        if actions.allows(.unpark) {
+            Button(WorkspaceStrings.action(.unpark)) { perform(.unpark) }
+        }
+        if actions.enabled {
+            Menu(WorkspaceStrings.text("workspace.actions.tier")) {
+                ForEach(actions.tiers, id: \.self) { tier in
+                    Button(WorkspaceStrings.action(.tier(tier))) { perform(.tier(tier)) }
+                }
+            }
+        }
     }
 }
