@@ -1038,6 +1038,36 @@ re-read at every item boundary), and its state is kept beside the queue's with i
 `id`, `title` and `repository` are required; `citedBy`, the items that cite the decision, may be absent (none).
 Decisions keep the command's order. Unknown fields, refused rows and failures behave as for the queue.
 
+**The question** (S-143). A row may also describe what it asks. Every field is optional and backwards compatible; a
+row with none of them is a legacy question, answered in free text as before. Croisquessein shows the same record in
+Inbox and Decisions, and never parses trackers to fill it in.
+
+```json
+{
+  "id": "D-70", "title": "Choose how long receipts are kept", "repository": "owner/name", "citedBy": ["S-141"],
+  "context": "The store grows by about 40 MB a week.",
+  "options": [
+    { "id": "keep-90", "title": "Keep 90 days", "detail": "About 520 MB on disk." },
+    { "id": "keep-30", "title": "Keep 30 days" }
+  ],
+  "recommended": "keep-30",
+  "rationale": "Every milestone review read receipts under three weeks old."
+}
+```
+
+| Field | Meaning | Absent, `null` or unusable |
+| --- | --- | --- |
+| `context` | Text the person needs before ruling | Absent, `null` or blank: none. Not text: none, with `malformedText` |
+| `options` | The answers offered, each `id` (unique, not blank), `title` (not blank) and optional `detail`, kept in the source's order | Absent, `null` or `[]`: a free-text question. Not a list, a blank id or title, a duplicate id or a field of the wrong type: the whole list is dropped with `malformedOptions`, never part of it |
+| `recommended` | The `id` of one listed option | Absent or `null`: nothing recommended, and it stays unset. Naming no listed option, or not text: nothing recommended, with `unknownRecommendation` |
+| `rationale` | Why that option is recommended | Shown only with a recommendation; otherwise dropped |
+
+The other options are the alternatives, in the source's order. A dropped part leaves the decision and the rest of
+its question in place; the snapshot names why in `questionWarning`, the question shows that line, and nothing
+stands in for the missing part. A decision listed more than once is one question: its first listing's question, with
+every item any listing cites (S-142). Choosing an option is answered through the decision tool with S-144. See
+[workspace-143.json](../Tests/Fixtures/state/workspace-143.json).
+
 **Doubles.** `Tests/Fixtures/bin/queue` and `Tests/Fixtures/bin/decisions` print the fixture file named by their
 first argument from [`Tests/Fixtures/queues/`](../Tests/Fixtures/bin/README.md#work-source-commands): `mixed.json`
 (every case at once), `empty.json`, `broken.json` (half a queue, then standard error and exit 2) and

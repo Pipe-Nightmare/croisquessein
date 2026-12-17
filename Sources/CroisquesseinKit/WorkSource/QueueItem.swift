@@ -352,22 +352,96 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// A decision (`D-NN`) awaiting a ruling, as the decisions command prints it.
+///
+/// Since S-143 a source may also describe the question: its `context`, the `options` in the
+/// order it offers them, the one it `recommended` and the `rationale` for it. Every field is
+/// optional; a source that sends none is a legacy question answered in free text alone.
 public struct OwedDecision: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var title: String
     public var repository: String
     /// The items that cite this decision, in the command's order.
     public var citedBy: [String]
+    /// What the person needs to know before ruling (S-143), or nil for none.
+    public var context: String?
+    /// The answers the source offers, in its order (S-143). Empty for a free-text question.
+    public var options: [Option]
+    /// The id of the option the source recommends (S-143), or nil for no recommendation. It
+    /// always names one of `options`.
+    public var recommended: String?
+    /// Why the source recommends that option (S-143). Nil without a recommendation.
+    public var rationale: String?
+    /// Why part of the question was not used (S-143), or nil when all of it was. The decision and
+    /// everything else it sent are kept.
+    public var questionWarning: QuestionWarning?
 
-    public init(id: String, title: String, repository: String, citedBy: [String] = []) {
+    /// One answer a source offers to a question (S-143).
+    public struct Option: Codable, Equatable, Sendable, Identifiable {
+        /// The option's id, unique within its question.
+        public var id: String
+        public var title: String
+        /// What choosing it means, or nil for nothing more than its title.
+        public var detail: String?
+
+        public init(id: String, title: String, detail: String? = nil) {
+            self.id = id
+            self.title = title
+            self.detail = detail
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, title, detail }
+
+        /// Strict: a blank id or title, or a field of the wrong type, throws, so the reader drops
+        /// the whole list rather than offer part of it.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id).trimmingCharacters(in: .whitespacesAndNewlines)
+            title = try container.decode(String.self, forKey: .title).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !id.isEmpty, !title.isEmpty else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: id.isEmpty ? .id : .title, in: container, debugDescription: "is blank")
+            }
+            detail = try container.decodeIfPresent(String.self, forKey: .detail).flatMap(OwedDecision.text)
+        }
+    }
+
+    /// Why part of a question was dropped (S-143).
+    public enum QuestionWarning: String, Codable, Sendable {
+        /// `options` was not a list of options with distinct, non-blank ids and titles, so none is
+        /// offered; any recommendation went with them.
+        case malformedOptions
+        /// `recommended` named no listed option, or was not text, so nothing is recommended.
+        case unknownRecommendation
+        /// `context` or `rationale` was not text, so it is not shown.
+        case malformedText
+    }
+
+    public init(
+        id: String, title: String, repository: String, citedBy: [String] = [], context: String? = nil,
+        options: [Option] = [], recommended: String? = nil, rationale: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.repository = repository
         self.citedBy = citedBy
+        self.context = context
+        self.options = options
+        self.recommended = recommended.flatMap { id in options.contains { $0.id == id } ? id : nil }
+        self.rationale = self.recommended == nil ? nil : rationale
     }
 
+    /// The options other than the recommended one, in the source's order: every option when
+    /// nothing is recommended.
+    public var alternatives: [Option] { options.filter { $0.id != recommended } }
+
+    /// The recommended option, or nil.
+    public var recommendation: Option? { options.first { $0.id == recommended } }
+
+    /// The Inbox's id for this decision's request (S-142): one per repository and decision.
+    public var inboxID: String { "decision:\(repository):\(id)" }
+
     private enum CodingKeys: String, CodingKey {
-        case id, title, repository, citedBy
+        case id, title, repository, citedBy, context, options, recommended, rationale, questionWarning
     }
 
     public init(from decoder: any Decoder) throws {
@@ -379,6 +453,63 @@ public struct OwedDecision: Codable, Equatable, Sendable, Identifiable {
         title = try container.decode(String.self, forKey: .title)
         repository = try container.decode(String.self, forKey: .repository)
         citedBy = try container.decodeIfPresent([String].self, forKey: .citedBy) ?? []
+
+        // The question is optional and never fatal to the decision (S-143): absent or null supplies
+        // nothing, anything unusable is dropped with why, and nothing is made up in its place. A
+        // replayed snapshot keeps the reason.
+        var warning = try? container.decodeIfPresent(QuestionWarning.self, forKey: .questionWarning)
+        func present(_ key: CodingKeys) -> Bool {
+            container.contains(key) && (try? container.decodeNil(forKey: key)) != true
+        }
+        func text(_ key: CodingKeys) -> String? {
+            guard present(key) else { return nil }
+            guard let value = try? container.decode(String.self, forKey: key) else {
+                warning = warning ?? .malformedText
+                return nil
+            }
+            return Self.text(value)
+        }
+        context = text(.context)
+        options = []
+        if present(.options) {
+            if let listed = try? container.decode([Option].self, forKey: .options),
+               Set(listed.map(\.id)).count == listed.count {
+                options = listed
+            } else {
+                warning = .malformedOptions
+            }
+        }
+        recommended = nil
+        if present(.recommended) {
+            if let named = try? container.decode(String.self, forKey: .recommended),
+               let option = options.first(where: { $0.id == named.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+                recommended = option.id
+            } else if warning != .malformedOptions {
+                warning = .unknownRecommendation
+            }
+        }
+        let reason = text(.rationale)
+        rationale = recommended == nil ? nil : reason
+        questionWarning = warning
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(repository, forKey: .repository)
+        try container.encode(citedBy, forKey: .citedBy)
+        try container.encodeIfPresent(context, forKey: .context)
+        if !options.isEmpty { try container.encode(options, forKey: .options) }
+        try container.encodeIfPresent(recommended, forKey: .recommended)
+        try container.encodeIfPresent(rationale, forKey: .rationale)
+        try container.encodeIfPresent(questionWarning, forKey: .questionWarning)
+    }
+
+    /// `value` trimmed, or nil when that leaves nothing.
+    fileprivate static func text(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

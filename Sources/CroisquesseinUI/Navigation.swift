@@ -298,6 +298,19 @@ public final class Navigation {
         request = target.request
     }
 
+    // MARK: Decisions (S-143)
+
+    /// The Decisions page's catalog name: the human questions by project. Activity keeps the
+    /// name `decisions` for the decision log until its own slice renames it.
+    nonisolated public static let questions = "questions"
+
+    /// Opens Decisions on the question `request`, the same record the Inbox shows. The request is
+    /// kept, so the Inbox returns to it and Decisions reopens on it.
+    public func open(question request: String) {
+        show(Self.questions, item: request)
+        self.request = request
+    }
+
     /// Configuration's catalog name.
     nonisolated public static let configuration = "config"
 

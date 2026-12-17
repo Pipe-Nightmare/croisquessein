@@ -315,6 +315,21 @@ public enum ViewCatalog {
             CatalogEntry("workspace-142-resolved") { workspace142($0, .resolved) },
             CatalogEntry("workspace-142-refused") { workspace142($0, .refused) },
             CatalogEntry("workspace-142-empty") { workspace142($0, .empty) },
+            CatalogEntry(Navigation.questions, placement: .sidebar(
+                title: { QuestionStrings.text("workspace.decisions.title") }, symbol: "questionmark.bubble")) {
+                DecisionsView(snapshot: $0)
+            },
+            // S-143 over Tests/Fixtures/state/workspace-143.json: Decisions by project with D-70 open,
+            // its recommendation, rationale, alternatives and the items it blocks; the same record
+            // opened from the Inbox; options with no recommendation; a legacy question answered in
+            // free text; options the source sent malformed; nothing chosen; and no open questions.
+            CatalogEntry("workspace-143") { workspace143($0, .decisions("decision:example/alpha:D-70")) },
+            CatalogEntry("workspace-143-inbox") { workspace143($0, .inbox("decision:example/alpha:D-70")) },
+            CatalogEntry("workspace-143-unrecommended") { workspace143($0, .decisions("decision:example/alpha:D-71")) },
+            CatalogEntry("workspace-143-legacy") { workspace143($0, .decisions("decision:example/beta:D-04")) },
+            CatalogEntry("workspace-143-malformed") { workspace143($0, .decisions("decision:example/beta:D-08")) },
+            CatalogEntry("workspace-143-none") { workspace143($0, .decisions(nil)) },
+            CatalogEntry("workspace-143-empty") { workspace143($0, .empty) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -566,6 +581,32 @@ public enum ViewCatalog {
         return MainWindow.workspaceCapture(snapshot, selection: Navigation.inbox, run: .idle)
     }
 
+    /// The `workspace-143` states: Decisions or the Inbox with a question open, or no questions.
+    enum Question143 {
+        case decisions(String?)
+        case inbox(String)
+        case empty
+    }
+
+    /// A `workspace-143` capture: the window on Decisions or the Inbox, with the question open as
+    /// the window's navigation would have it.
+    private static func workspace143(_ snapshot: CroisquesseinSnapshot, _ state: Question143) -> some View {
+        var snapshot = snapshot
+        let navigation: Navigation
+        switch state {
+        case .decisions(let question):
+            navigation = Navigation(view: Navigation.questions, item: question)
+        case .inbox(let question):
+            navigation = Navigation(view: Navigation.inbox, item: question)
+        case .empty:
+            snapshot.inbox = InboxState(entries: snapshot.inbox.entries.filter { $0.kind != .deferredDecision })
+            snapshot.queue.decisions = []
+            navigation = Navigation(view: Navigation.questions)
+        }
+        return MainWindow.workspaceCapture(snapshot, selection: navigation.view ?? Navigation.questions, run: .idle)
+            .environment(\.navigation, navigation)
+    }
+
     /// The selection key of the `workspace-138` fixture's attempt `number`.
     static func result138(_ number: Int) -> String {
         Navigation.resultKey(String(format: "00000000-0000-4000-8000-%012d", 100 + number))
@@ -595,7 +636,7 @@ public enum ViewCatalog {
     /// until the slice that gives it its final one lands; one no group names goes under Management.
     static let groupOrder: [SidebarGroup: [String]] = [
         .workspace: [Navigation.projects, Navigation.sessions],
-        .attention: ["inbox", "decisions"],
+        .attention: ["inbox", Navigation.questions, "decisions"],
         .management: ["accounts", "metrics", "config"],
     ]
 

@@ -7,15 +7,24 @@ public struct InboxViewModel: Sendable {
     public let entries: [InboxItem]
     private let mostBlocked: Int
     private let results: ResultHistory?
+    private let queue: QueueState
 
-    public init(inbox: InboxState, results: ResultHistory? = nil) {
+    public init(inbox: InboxState, results: ResultHistory? = nil, queue: QueueState = QueueState()) {
         entries = inbox.entries
         mostBlocked = entries.map(\.blockedItems).max() ?? 0
         self.results = results
+        self.queue = queue
     }
 
     public init(snapshot: CroisquesseinSnapshot) {
-        self.init(inbox: snapshot.inbox, results: snapshot.results)
+        self.init(inbox: snapshot.inbox, results: snapshot.results, queue: snapshot.queue)
+    }
+
+    /// The question `entry` asks (S-143), or nil for a request that is not a human decision. The
+    /// Inbox row and the Decisions page draw the same one.
+    public func question(_ entry: InboxItem) -> QuestionModel? {
+        guard entry.kind == .deferredDecision else { return nil }
+        return QuestionModel(entry: entry, decision: queue.owedDecision(for: entry.id))
     }
 
     /// The distinct requests owed: the header, the sidebar badge and the menu agree on it.
@@ -45,6 +54,77 @@ public struct InboxViewModel: Sendable {
     /// have no worktree, so they show their output alone.
     public func showsChanges(_ entry: InboxItem) -> Bool {
         entry.kind != .failedCanary && entry.kind != .improvementCandidate
+    }
+}
+
+/// One owed question (S-143), as both the Inbox and Decisions show it: the request, and the
+/// decision record its source lists, with the question's context, the recommended option and its
+/// rationale, the alternatives in the source's order and the items it blocks. A question whose
+/// source sends no options is answered in free text, as before S-143.
+public struct QuestionModel: Identifiable, Sendable {
+    public let entry: InboxItem
+    /// The source's record, or nil once the source no longer lists the decision.
+    public let decision: OwedDecision?
+
+    public var id: String { entry.id }
+    /// The project that asks it.
+    public var project: String { entry.repository ?? decision?.repository ?? "" }
+    public var context: String? { decision?.context }
+    /// Every option, in the source's order.
+    public var options: [OwedDecision.Option] { decision?.options ?? [] }
+    public var recommendation: OwedDecision.Option? { decision?.recommendation }
+    public var rationale: String? { decision?.rationale }
+    /// The options other than the recommendation, in the source's order.
+    public var alternatives: [OwedDecision.Option] { decision?.alternatives ?? [] }
+    public var warning: OwedDecision.QuestionWarning? { decision?.questionWarning }
+    /// Whether only a written ruling answers it: the source offers no options.
+    public var isFreeText: Bool { options.isEmpty }
+
+    /// The items waiting on the ruling, each once, in the source's order.
+    public var blockedItems: [String] {
+        var seen: Set<String> = []
+        return (decision?.citedBy ?? []).filter { seen.insert($0).inserted }
+    }
+
+    /// How many items the ruling blocks: the listed ones, or the Inbox's count without a record.
+    public var blockedCount: Int { decision == nil ? entry.blockedItems : blockedItems.count }
+
+    /// Whether `ruling` can be sent: anything but blank.
+    public static func accepts(_ ruling: String) -> Bool {
+        !ruling.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// The Decisions page (S-143): the human questions the Inbox holds, and nothing else, grouped by
+/// the project that asks them. Automatic routing choices stay in Activity.
+public struct DecisionsViewModel: Sendable {
+    /// Every open question, in the Inbox's rank.
+    public let questions: [QuestionModel]
+
+    public init(snapshot: CroisquesseinSnapshot) {
+        let inbox = InboxViewModel(snapshot: snapshot)
+        questions = inbox.entries.compactMap(inbox.question)
+    }
+
+    /// The open questions, counted once each.
+    public var count: Int { questions.count }
+
+    /// Each project with questions, by name, and its questions in the Inbox's rank.
+    public var projects: [(project: String, questions: [QuestionModel])] {
+        Dictionary(grouping: questions, by: \.project)
+            .map { (project: $0.key, questions: $0.value) }
+            .sorted { $0.project < $1.project }
+    }
+
+    /// The question `id` names, if it is open.
+    public func question(_ id: String?) -> QuestionModel? {
+        questions.first { $0.id == id }
+    }
+
+    /// The question Decisions shows: the one chosen, else the one last opened from the Inbox or
+    /// here, else none. It never falls back to the top of the list.
+    public func selected(item: String?, request: String?) -> QuestionModel? {
+        question(item) ?? question(request)
     }
 }
 
@@ -142,5 +222,50 @@ public enum InboxStrings {
     /// The empty Inbox's explanation that nothing is owed (S-142).
     public static func empty(bundle: Bundle? = nil) -> String {
         WorkspaceStrings.text("workspace.inbox.empty", bundle: bundle)
+    }
+}
+
+/// The words of Decisions and of a question's panel (S-143), in the Workspace table.
+public enum QuestionStrings {
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    /// "No open questions", "1 open question", "3 open questions": Decisions' own count.
+    public static func open(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.decisions.count", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Blocks no work", "Blocks 1 item", "Blocks 3 items".
+    public static func blocked(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.question.blocked", bundle: bundle), locale: locale, count)
+    }
+
+    /// "No options", "1 option", "3 options".
+    public static func options(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.question.optionCount", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Why: …", the rationale under the recommended option.
+    public static func rationale(_ rationale: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.question.rationale", bundle: bundle), rationale)
+    }
+
+    /// "Recommended: Keep 30 days", then its rationale: the recommendation's spoken label.
+    public static func recommendedSpoken(
+        _ option: OwedDecision.Option, rationale: String?, bundle: Bundle? = nil
+    ) -> String {
+        let label = String(format: text("workspace.question.recommended.spoken", bundle: bundle), option.title)
+        return [label, rationale.map { self.rationale($0, bundle: bundle) }].compactMap(\.self).joined(separator: ". ")
+    }
+
+    /// Why part of a question is missing, in words.
+    public static func warning(_ warning: OwedDecision.QuestionWarning, bundle: Bundle? = nil) -> String {
+        text("workspace.question.warning.\(warning.rawValue)", bundle: bundle)
+    }
+
+    /// "Open alpha/S-141": a blocked item's spoken link.
+    public static func openItem(_ item: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.question.openItem", bundle: bundle), item)
     }
 }
