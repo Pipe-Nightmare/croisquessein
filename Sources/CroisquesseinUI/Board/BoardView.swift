@@ -252,17 +252,26 @@ private struct BoardEmpty: View {
 }
 
 /// Projects' ranked list (S-130): every queue row in the service's dispatch order, numbered by
-/// rank, with how many there are, how many are ready and how many wait.
+/// rank, with how many there are, how many are ready and how many wait. With a project open
+/// (S-131) it holds that repository's rows alone, each keeping its rank in the whole queue.
 public struct ProjectsListModel: Equatable, Sendable {
     public struct Row: Identifiable, Equatable, Sendable {
         /// The row's place in dispatch order, from 1.
         public let rank: Int
+        /// The queue key, which selection, scroll and every jump use.
         public let id: String
+        /// What the row shows: the project's own number, or the queue key when it gives none.
+        public let number: String
+        public let repository: String
         public let title: String
         public let lane: String
         public let status: BoardStatus
     }
 
+    /// The open project's repository, or nil for all projects.
+    public let project: String?
+    /// Every repository the queue names, in queue order: the projects the picker offers.
+    public let projects: [String]
     /// In queue order, which is dispatch order: the list never re-sorts it.
     public let rows: [Row]
     /// Rows nothing holds back.
@@ -272,11 +281,15 @@ public struct ProjectsListModel: Equatable, Sendable {
     public let staleMark: BoardStaleMark?
     public let emptyState: BoardEmptyState?
 
-    public init(snapshot: CroisquesseinSnapshot) {
+    public init(snapshot: CroisquesseinSnapshot, project: String? = nil) {
         let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
-        rows = snapshot.queue.items.enumerated().map { index, item in
-            Row(rank: index + 1, id: item.id, title: item.title, lane: item.lane,
-                status: board.card(item.id)?.status ?? .eligible)
+        var seen: Set<String> = []
+        projects = snapshot.queue.items.map(\.repository).filter { seen.insert($0).inserted }
+        self.project = project
+        rows = snapshot.queue.items.enumerated().compactMap { index, item in
+            guard project == nil || item.repository == project else { return nil }
+            return Row(rank: index + 1, id: item.id, number: item.shownID, repository: item.repository,
+                       title: item.title, lane: item.lane, status: board.card(item.id)?.status ?? .eligible)
         }
         ready = rows.filter { $0.status == .eligible }.count
         waiting = rows.filter { $0.status == .waitingOnItem || $0.status == .waitingOnDecision }.count
@@ -285,24 +298,56 @@ public struct ProjectsListModel: Equatable, Sendable {
     }
 
     public var total: Int { rows.count }
+
+    /// Where the list scrolls on return: the remembered top row while the queue still holds it,
+    /// wherever a refresh has moved it, else the selected row, else nowhere in particular.
+    public func scrollTarget(for place: ProjectPlace) -> String? {
+        [place.scrollAnchor, place.selection].compactMap { $0 }.first { key in rows.contains { $0.id == key } }
+    }
+
+    /// The top row among those on screen, by queue key: the anchor to remember.
+    public func topRow(among visible: Set<String>) -> String? {
+        rows.first { visible.contains($0.id) }?.id
+    }
+
+    /// The repository holding `item` anywhere in the queue, for a jump to a row in another project.
+    public static func project(of item: String, in snapshot: CroisquesseinSnapshot) -> String? {
+        snapshot.queue.items.first { $0.id == item }?.repository
+    }
+}
+
+/// A project's short name: the repository's last part, or the whole repository when another one
+/// among `all` ends the same way. Never used as a key.
+public enum ProjectName {
+    public static func short(_ repository: String, among all: [String] = []) -> String {
+        let last = repository.split(separator: "/").last.map(String.init) ?? repository
+        let clashes = all.contains { $0 != repository && $0.split(separator: "/").last.map(String.init) == last }
+        return clashes || last.isEmpty ? repository : last
+    }
 }
 
 /// Projects (S-130): the ranked queue under a header with its counts and Work project, the action
 /// that holds idle run setup now that the toolbar stays clear. One selection binding, the
 /// window's `Navigation.item`, takes both pointer clicks and the list's arrow keys. In a capture
 /// the rows are plain stacks and `--focus` stands in for the selected row.
+///
+/// S-131: a picker opens one project or all of them and a pin keeps the project below Projects in
+/// the sidebar. The list returns to the project's selected row and top row, by queue key.
 public struct ProjectsView: View {
-    private let model: ProjectsListModel
+    private let snapshot: CroisquesseinSnapshot
     private let ledger: LedgerState
     @State private var showsRunSetup = false
+    @State private var visible: Set<String> = []
+    @State private var restoring = true
     @Environment(\.navigation) private var navigation
+    @Environment(\.captureMemory) private var captureMemory
     @Environment(\.focusedItem) private var captureFocus
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.workspaceStatus) private var status
     @Environment(\.runControlModel) private var runControl
 
     public init(snapshot: CroisquesseinSnapshot) {
-        model = ProjectsListModel(snapshot: snapshot)
+        self.snapshot = snapshot
         ledger = snapshot.ledger
     }
 
@@ -312,9 +357,13 @@ public struct ProjectsView: View {
         (status?.writesEnabled ?? true) && (hasRunControl || capture)
     }
 
+    private var memory: WorkspaceMemory { navigation?.memory ?? captureMemory ?? WorkspaceMemory() }
+    private var place: ProjectPlace { memory.places[memory.placeKey] ?? ProjectPlace() }
+
     public var body: some View {
+        let model = ProjectsListModel(snapshot: snapshot, project: memory.project)
         VStack(alignment: .leading, spacing: 17) {
-            header
+            header(model)
             if let stale = model.staleMark {
                 StaleBanner(mark: stale)
             }
@@ -323,24 +372,61 @@ public struct ProjectsView: View {
             } else if drawsForCapture {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(model.rows) { row in
-                        ProjectRow(row: row, selected: row.id == captureFocus)
+                        ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
+                                   selected: row.id == (captureFocus ?? place.selection))
                     }
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
                 Spacer(minLength: 0)
             } else {
-                List(model.rows, selection: selection) { row in
-                    ProjectRow(row: row, selected: false)
-                }
-                .listStyle(.inset)
-                .scrollContentBackground(.hidden)
-                .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+                list(model)
             }
         }
         .padding(21)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
+        .task(id: navigation?.item) {
+            // A jump lands here before anyone knows whose row it is: open the project that holds
+            // it, which then remembers it. A row the user selected is already remembered.
+            guard let navigation, let item = navigation.item, navigation.place.selection != item,
+                  let owner = ProjectsListModel.project(of: item, in: snapshot) else { return }
+            navigation.reveal(item, in: owner)
+        }
+    }
+
+    private func list(_ model: ProjectsListModel) -> some View {
+        ScrollViewReader { proxy in
+            List(model.rows, selection: selection) { row in
+                ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false)
+                    .id(row.id)
+                    .onAppear { visible.insert(row.id) }
+                    .onDisappear { visible.remove(row.id) }
+            }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+            .onAppear { restore(model, proxy) }
+            .onChange(of: model.project) { restore(model, proxy) }
+            .onChange(of: visible) {
+                guard !restoring, let top = model.topRow(among: visible), top != place.scrollAnchor else { return }
+                navigation?.updatePlace { $0.scrollAnchor = top }
+            }
+        }
+    }
+
+    /// Scrolls to the project's remembered row once the list has laid its rows out, then starts
+    /// remembering again once it has settled, so the rows drawn before the scroll are never taken
+    /// for the place.
+    private func restore(_ model: ProjectsListModel, _ proxy: ScrollViewProxy) {
+        restoring = true
+        let target = model.scrollTarget(for: place)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            if let target { proxy.scrollTo(target, anchor: .top) }
+            try? await Task.sleep(for: .milliseconds(300))
+            restoring = false
+        }
     }
 
     private var selection: Binding<String?> { Self.selection(in: navigation) }
@@ -350,11 +436,9 @@ public struct ProjectsView: View {
         Binding(get: { navigation?.item }, set: { navigation?.item = $0 })
     }
 
-    private var header: some View {
+    private func header(_ model: ProjectsListModel) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(WorkspaceStrings.text("workspace.projects"))
-                .typeStyle(.title)
-                .foregroundStyle(Palette.textPrimary)
+            projectPicker(model)
             Text(WorkspaceStrings.items(model.total))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
@@ -365,6 +449,9 @@ public struct ProjectsView: View {
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
             Spacer(minLength: 20)
+            if let project = model.project {
+                pinButton(project)
+            }
             Button {
                 showsRunSetup.toggle()
             } label: {
@@ -380,12 +467,59 @@ public struct ProjectsView: View {
             }
         }
     }
+
+    /// The header's title, beside the control that opens one project or all of them. The menu
+    /// holds only the symbol: AppKit draws a menu's label in its own type, never the title's.
+    private func projectPicker(_ model: ProjectsListModel) -> some View {
+        let title = model.project.map { ProjectName.short($0, among: model.projects) }
+            ?? WorkspaceStrings.text("workspace.projects")
+        let chooser = Image(systemName: "chevron.up.chevron.down")
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Palette.textSecondary)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: title)
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+            if drawsForCapture {
+                chooser
+            } else {
+                Menu {
+                    Button(WorkspaceStrings.text("workspace.allProjects")) { navigation?.open(project: nil) }
+                    Divider()
+                    ForEach(model.projects, id: \.self) { repository in
+                        Button(ProjectName.short(repository, among: model.projects)) { navigation?.open(project: repository) }
+                    }
+                } label: {
+                    chooser
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(WorkspaceStrings.text("workspace.project.choose"))
+                .accessibilityValue(title)
+            }
+        }
+    }
+
+    private func pinButton(_ project: String) -> some View {
+        let pinned = memory.pinned.contains(project)
+        return Button {
+            if pinned { navigation?.unpin(project) } else { navigation?.pin(project) }
+        } label: {
+            Label(WorkspaceStrings.text(pinned ? "workspace.unpin" : "workspace.pin"),
+                  systemImage: pinned ? "pin.slash" : "pin")
+        }
+        .buttonStyle(WorkspaceQuietStyle())
+    }
 }
 
-/// One ranked row: rank, then the title first, with ID, lane and state below. A selected row in
-/// a capture is tinted with a leading accent, as the list draws it in the window.
+/// One ranked row: rank, then the title first, with ID, lane and state below; in all projects the
+/// project too, since two projects can show the same number. A selected row in a capture is tinted
+/// with a leading accent, as the list draws it in the window.
 private struct ProjectRow: View {
     let row: ProjectsListModel.Row
+    let showsProject: Bool
+    let projects: [String]
     let selected: Bool
 
     var body: some View {
@@ -402,10 +536,15 @@ private struct ProjectRow: View {
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
                 HStack(spacing: 10) {
-                    Text(verbatim: row.id)
+                    Text(verbatim: row.number)
                         .typeStyle(.detail)
                         .monospacedDigit()
                         .foregroundStyle(Palette.textSecondary)
+                    if showsProject {
+                        Label(ProjectName.short(row.repository, among: projects), systemImage: "folder")
+                            .typeStyle(.detail)
+                            .foregroundStyle(Palette.textSecondary)
+                    }
                     Text(verbatim: row.lane)
                         .typeStyle(.detail)
                         .foregroundStyle(Palette.textSecondary)
@@ -427,8 +566,24 @@ private struct ProjectRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WorkspaceStrings.row(row))
+        .accessibilityLabel(WorkspaceStrings.row(row, project: showsProject ? ProjectName.short(row.repository, among: projects) : nil))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Projects' secondary action (Pin, Unpin): text and symbol on the panel, no fill.
+private struct WorkspaceQuietStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
     }
 }
 

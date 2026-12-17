@@ -95,6 +95,24 @@ public enum ViewCatalog {
             CatalogEntry("workspace-130-failed") {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, failed: true)
             },
+            CatalogEntry("workspace-131") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture131(project: "example/beta"))
+            },
+            CatalogEntry("workspace-131-all") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture131(project: nil))
+            },
+            CatalogEntry("workspace-131-collapsed") {
+                MainWindow.workspaceCapture(
+                    $0, selection: Navigation.projects, run: .idle, memory: .capture131(project: "example/beta", collapsed: true))
+            },
+            CatalogEntry("workspace-131-accounts") {
+                MainWindow.workspaceCapture($0, selection: "accounts", run: .idle, memory: .capture131(project: "example/beta"))
+            },
+            CatalogEntry("workspace-131-unpinned") {
+                MainWindow.workspaceCapture(
+                    $0, selection: Navigation.projects, run: .idle,
+                    memory: .capture131(project: "example/alpha", pinned: ["example/beta"]))
+            },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -170,4 +188,19 @@ public struct SidebarSection: Identifiable {
     public let entries: [CatalogEntry]
 
     public var id: SidebarGroup { group }
+}
+
+extension WorkspaceMemory {
+    /// The `workspace-131` captures' memory: both fixture projects pinned, each at its own `B-26`.
+    static func capture131(
+        project: String?, pinned: [String] = ["example/alpha", "example/beta"], collapsed: Bool = false
+    ) -> WorkspaceMemory {
+        WorkspaceMemory(
+            view: Navigation.projects, project: project, pinned: pinned, pinsCollapsed: collapsed,
+            places: [
+                "example/alpha": ProjectPlace(selection: "alpha/B-26"),
+                "example/beta": ProjectPlace(selection: "beta/B-26"),
+                WorkspaceMemory.allProjects: ProjectPlace(selection: "beta/B-26"),
+            ])
+    }
 }

@@ -73,7 +73,11 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         case lastAlone
     }
 
+    /// The queue key: unique in the list, and the one dispatch, dependencies and history use.
     public var id: String
+    /// The number the project itself gives the row (`B-26`), shown in its place when set (S-131).
+    /// Two projects can both have a `B-26`; their queue keys still differ. Display only.
+    public var displayID: String?
     public var title: String
     /// The repository the item lands in, as the command names it (for example `owner/name`).
     public var repository: String
@@ -101,9 +105,10 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         id: String, title: String, repository: String, itemClass: ItemClass, version: String, lane: String,
         tier: Tier = .untiered, size: Size? = nil, waitsOnItems: [String] = [], waitsOnDecisions: [String] = [],
         ownedPaths: [String] = [], landing: String, placement: Placement? = nil, brief: String? = nil,
-        skill: String? = nil
+        skill: String? = nil, displayID: String? = nil
     ) {
         self.id = id
+        self.displayID = displayID
         self.title = title
         self.repository = repository
         self.itemClass = itemClass
@@ -122,7 +127,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, repository, version, lane, tier, waitsOnItems, waitsOnDecisions, ownedPaths, landing
-        case placement, brief, skill, size
+        case placement, brief, skill, size, displayID
         case workerTier, tierSource, complexityHint, sourceRevision, routingWarnings
         case itemClass = "class"
     }
@@ -135,6 +140,10 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         guard !id.trimmingCharacters(in: .whitespaces).isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .id, in: container, debugDescription: "is empty")
         }
+        // Optional and display only: a blank or malformed number is ignored and the row shows its key.
+        let display = (try? container.decodeIfPresent(String.self, forKey: .displayID))?
+            .trimmingCharacters(in: .whitespaces)
+        displayID = display?.isEmpty == false ? display : nil
         title = try container.decode(String.self, forKey: .title)
         repository = try container.decode(String.self, forKey: .repository)
         let rank = try container.decode(Int.self, forKey: .itemClass)
@@ -199,6 +208,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(displayID, forKey: .displayID)
         try container.encode(title, forKey: .title)
         try container.encode(repository, forKey: .repository)
         try container.encode(itemClass, forKey: .itemClass)
@@ -219,6 +229,9 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         try container.encodeIfPresent(brief, forKey: .brief)
         try container.encodeIfPresent(skill, forKey: .skill)
     }
+
+    /// What a row shows for its number: the project's own number when given, else the queue key.
+    public var shownID: String { displayID ?? id }
 
     /// Where the item sits in rank order: `first` rows, then by class, then `lastAlone` rows.
     var rankKey: (Int, Int) {

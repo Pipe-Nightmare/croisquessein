@@ -1,37 +1,85 @@
+import CroisquesseinKit
+import Foundation
 import Observation
 import SwiftUI
 
 /// Which main view the window shows and which item in it is selected (S-36). One model for the
 /// window, so a view that jumps to another (the decision log to the board) sets it here rather
 /// than each view keeping a selection of its own. Views read it from `\.navigation`.
+///
+/// Since S-131 it also remembers the user's place in Projects for the host the window reads: the
+/// open project, the pinned ones and, per project, its tab, filters, sort, selected row and scroll
+/// anchor. Rows are named by queue key and projects by repository, never by a display number or a
+/// position, so a refresh that reorders rows or two projects that both show `B-26` cannot move it.
 @MainActor @Observable
 public final class Navigation {
     /// The column board's catalog name. Its items now live in Projects (S-130), so a jump to the
     /// board opens Projects with the item selected; the name stays for captures and older links.
-    public static let board = "board"
+    nonisolated public static let board = "board"
     /// Projects' catalog name: the ranked queue, the view a jump to an item lands on (S-130).
-    public static let projects = "projects"
+    nonisolated public static let projects = "projects"
     /// Sessions' catalog name, which the run indicator opens (S-130).
-    public static let sessions = "sessions"
+    nonisolated public static let sessions = "sessions"
 
     /// The selected main view's catalog name, or nil for none.
-    public var view: String?
-    /// The selected item's id in that view, or nil for none.
-    public var item: String?
+    public var view: String? {
+        didSet { if view != oldValue { remember { $0.view = view } } }
+    }
+    /// The selected item's id in that view, or nil for none. In Projects it is the open project's
+    /// selected row, remembered for that project; a jump's row waits for `reveal` to say whose it is.
+    public var item: String? {
+        didSet {
+            guard view == Self.projects, item != oldValue, !jumping else { return }
+            rememberSelection()
+        }
+    }
+    @ObservationIgnored private var jumping = false
 
-    public init(view: String? = nil, item: String? = nil) {
+    /// The host whose memory is loaded, or nil before the window attaches one.
+    public private(set) var host: String?
+    /// The loaded host's workspace memory. Captures and tests that attach nothing start empty.
+    public private(set) var memory: WorkspaceMemory
+    @ObservationIgnored private var store: (any WorkspaceMemoryStore)?
+
+    public init(view: String? = nil, item: String? = nil, memory: WorkspaceMemory = WorkspaceMemory()) {
         self.view = view
         self.item = item
+        self.memory = memory
     }
 
-    /// Shows `view` with `item` selected, or none. A jump to the board lands on Projects.
+    /// Loads `host`'s memory from `store` and keeps it there from now on (S-131). A window that
+    /// opens on nothing reopens the destination it was last on, at that project's selected row;
+    /// one a notification already pointed somewhere stays there. Changing host drops the old
+    /// host's place rather than carrying it over.
+    public func attach(host: String, store: any WorkspaceMemoryStore) {
+        guard host != self.host || store !== self.store else { return }
+        self.store = nil
+        self.host = host
+        memory = store.load(host: host)
+        if view == nil, let last = memory.view {
+            view = last
+            if last == Self.projects { item = place.selection }
+        }
+        self.store = store
+    }
+
+    /// Shows `view` with `item` selected, or none. A jump to the board lands on Projects. Projects
+    /// opened with no item returns to the open project's selected row.
     public func show(_ view: String, item: String? = nil) {
-        self.view = view == Self.board ? Self.projects : view
-        self.item = item
+        let view = view == Self.board ? Self.projects : view
+        self.view = view
+        if let item, view == Self.projects {
+            // Not yet any project's row: Projects reveals it in the project that holds it.
+            jumping = true
+            self.item = item
+            jumping = false
+        } else {
+            self.item = item ?? (view == Self.projects ? place.selection : nil)
+        }
     }
 
-    /// The sidebar's selection. One click on a destination opens it with nothing selected;
-    /// clicking the open destination again keeps its selected row.
+    /// The sidebar's selection. One click on a destination opens it with nothing selected, apart
+    /// from Projects, which returns in place; clicking the open destination again keeps its row.
     public var destination: String? {
         get { view }
         set {
@@ -39,10 +87,232 @@ public final class Navigation {
             if let newValue { show(newValue) } else { view = nil; item = nil }
         }
     }
+
+    // MARK: Projects (S-131)
+
+    /// The open project's repository, or nil for all projects.
+    public var project: String? { memory.project }
+
+    /// The open project's place.
+    public var place: ProjectPlace { memory.places[memory.placeKey] ?? ProjectPlace() }
+
+    /// Opens Projects on `project` (nil for all projects) at that project's own place: its row,
+    /// tab, filters, sort and scroll, never another project's.
+    public func open(project: String?) {
+        remember { $0.project = project }
+        view = Self.projects
+        item = place.selection
+    }
+
+    /// Opens the project that holds `item` with it selected, after a jump: all projects stay on
+    /// all projects, and another project's row opens that project. Only that place records it.
+    public func reveal(_ item: String, in project: String?) {
+        if memory.project != nil, memory.project != project { remember { $0.project = project } }
+        jumping = true
+        view = Self.projects
+        self.item = item
+        jumping = false
+        rememberSelection()
+    }
+
+    private func rememberSelection() {
+        remember { $0.places[$0.placeKey, default: ProjectPlace()].selection = item }
+    }
+
+    /// Changes the open project's tab, filters, sort or scroll anchor.
+    public func updatePlace(_ change: (inout ProjectPlace) -> Void) {
+        remember { change(&$0.places[$0.placeKey, default: ProjectPlace()]) }
+    }
+
+    public func isPinned(_ project: String) -> Bool { memory.pinned.contains(project) }
+
+    /// Pins `project` below Projects in the sidebar, after those already pinned.
+    public func pin(_ project: String) {
+        guard !isPinned(project) else { return }
+        remember { $0.pinned.append(project) }
+    }
+
+    /// Removes `project`'s shortcut. Nothing else moves: the open project, its row and every
+    /// other project's place stay where they were, so no unrelated row becomes selected.
+    public func unpin(_ project: String) {
+        remember { $0.pinned.removeAll { $0 == project } }
+    }
+
+    /// Folds the pinned shortcuts away, or shows them again. Destinations never fold.
+    public var pinsCollapsed: Bool {
+        get { memory.pinsCollapsed }
+        set { remember { $0.pinsCollapsed = newValue } }
+    }
+
+    /// The sidebar tag of a pinned project's shortcut.
+    nonisolated public static func pinTag(_ project: String) -> String { pinPrefix + project }
+    nonisolated private static let pinPrefix = "pin:"
+
+    /// The sidebar's selection, pins included: the open pinned project's shortcut while Projects
+    /// shows it, otherwise the destination. Choosing a shortcut opens its project in place.
+    public var sidebarTag: String? {
+        get {
+            if view == Self.projects, let project = memory.project, isPinned(project), !memory.pinsCollapsed {
+                return Self.pinTag(project)
+            }
+            return view
+        }
+        set {
+            if let newValue, newValue.hasPrefix(Self.pinPrefix) {
+                open(project: String(newValue.dropFirst(Self.pinPrefix.count)))
+            } else if newValue == Self.projects, view == Self.projects, memory.project != nil {
+                // Projects itself from a pinned project's page: all projects, at their own place.
+                open(project: nil)
+            } else {
+                destination = newValue
+            }
+        }
+    }
+
+    private func remember(_ change: (inout WorkspaceMemory) -> Void) {
+        var next = memory
+        change(&next)
+        guard next != memory else { return }
+        memory = next
+        if let host, let store { store.save(next, host: host) }
+    }
+}
+
+/// A project's tabs (S-131). Queue is drawn today; Lanes and Roadmap land with their slices, and
+/// the place already keeps whichever was open.
+public enum ProjectTab: String, Codable, Sendable, CaseIterable {
+    case queue, lanes, roadmap
+}
+
+/// Where the user was in one project (S-131), by queue key, never by position.
+public struct ProjectPlace: Codable, Equatable, Sendable {
+    public var tab: ProjectTab
+    /// The work-kind and lane filters that were on, by name.
+    public var filters: [String]
+    /// The list's sort, by name; nil for dispatch order. Sorting never changes dispatch order.
+    public var sort: String?
+    /// The selected row's queue key.
+    public var selection: String?
+    /// The queue key of the top visible row, kept as a key so a refresh that reorders the queue
+    /// returns to the same row rather than the same offset.
+    public var scrollAnchor: String?
+
+    public init(
+        tab: ProjectTab = .queue, filters: [String] = [], sort: String? = nil, selection: String? = nil,
+        scrollAnchor: String? = nil
+    ) {
+        self.tab = tab
+        self.filters = filters
+        self.sort = sort
+        self.selection = selection
+        self.scrollAnchor = scrollAnchor
+    }
+}
+
+/// One host's workspace memory (S-131): the last destination, the open project, the pinned
+/// projects in pin order and each project's place, keyed by repository.
+public struct WorkspaceMemory: Codable, Equatable, Sendable {
+    public var view: String?
+    /// The open project's repository; nil for all projects.
+    public var project: String?
+    public var pinned: [String]
+    public var pinsCollapsed: Bool
+    /// Each project's place by repository; all projects' place under `allProjects`.
+    public var places: [String: ProjectPlace]
+
+    /// The place key of the all-projects list: no repository is named with an empty string.
+    public static let allProjects = ""
+
+    public init(
+        view: String? = nil, project: String? = nil, pinned: [String] = [], pinsCollapsed: Bool = false,
+        places: [String: ProjectPlace] = [:]
+    ) {
+        self.view = view
+        self.project = project
+        self.pinned = pinned
+        self.pinsCollapsed = pinsCollapsed
+        self.places = places
+    }
+
+    var placeKey: String { project ?? Self.allProjects }
+}
+
+/// Where workspace memory lasts between launches, by host (S-131).
+@MainActor
+public protocol WorkspaceMemoryStore: AnyObject {
+    func load(host: String) -> WorkspaceMemory
+    func save(_ memory: WorkspaceMemory, host: String)
+}
+
+/// Workspace memory in user defaults: one JSON value holding every host's memory, so the same
+/// Mac reading two hosts keeps two places. Unreadable data reads as nothing remembered.
+@MainActor
+public final class DefaultsWorkspaceMemoryStore: WorkspaceMemoryStore {
+    public static let key = "workspace.memory"
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func load(host: String) -> WorkspaceMemory {
+        all()[host] ?? WorkspaceMemory()
+    }
+
+    public func save(_ memory: WorkspaceMemory, host: String) {
+        var hosts = all()
+        hosts[host] = memory
+        if let data = try? JSONEncoder().encode(hosts) { defaults.set(data, forKey: Self.key) }
+    }
+
+    private func all() -> [String: WorkspaceMemory] {
+        guard let data = defaults.data(forKey: Self.key) else { return [:] }
+        return (try? JSONDecoder().decode([String: WorkspaceMemory].self, from: data)) ?? [:]
+    }
+}
+
+/// Workspace memory in a JSON file, for a window reading an isolated store
+/// (`-CroisquesseinStoreFolder`): its place lives beside that store, never in the app's defaults.
+@MainActor
+public final class FileWorkspaceMemoryStore: WorkspaceMemoryStore {
+    public let url: URL
+
+    public init(url: URL) {
+        self.url = url
+    }
+
+    public func load(host: String) -> WorkspaceMemory {
+        all()[host] ?? WorkspaceMemory()
+    }
+
+    public func save(_ memory: WorkspaceMemory, host: String) {
+        var hosts = all()
+        hosts[host] = memory
+        try? JSONEncoder().encode(hosts).write(to: url, options: .atomic)
+    }
+
+    private func all() -> [String: WorkspaceMemory] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: WorkspaceMemory].self, from: data)) ?? [:]
+    }
+
+    /// The app window's store: beside an isolated store when the app was given one, otherwise
+    /// the app's defaults.
+    public static func forApp(defaults: UserDefaults = .standard) -> any WorkspaceMemoryStore {
+        guard let folder = defaults.string(forKey: Store.folderOverrideKey), !folder.isEmpty else {
+            return DefaultsWorkspaceMemoryStore(defaults: defaults)
+        }
+        let path = (folder as NSString).expandingTildeInPath
+        return FileWorkspaceMemoryStore(url: URL(fileURLWithPath: path).appendingPathComponent("workspace-memory.json"))
+    }
 }
 
 private struct NavigationKey: EnvironmentKey {
     static let defaultValue: Navigation? = nil
+}
+
+private struct CaptureMemoryKey: EnvironmentKey {
+    static let defaultValue: WorkspaceMemory? = nil
 }
 
 extension EnvironmentValues {
@@ -51,5 +321,11 @@ extension EnvironmentValues {
     public var navigation: Navigation? {
         get { self[NavigationKey.self] }
         set { self[NavigationKey.self] = newValue }
+    }
+
+    /// The workspace memory a capture draws (S-131): its open project and pins, with no window.
+    public var captureMemory: WorkspaceMemory? {
+        get { self[CaptureMemoryKey.self] }
+        set { self[CaptureMemoryKey.self] = newValue }
     }
 }
