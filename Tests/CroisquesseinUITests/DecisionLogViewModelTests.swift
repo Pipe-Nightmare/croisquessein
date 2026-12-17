@@ -97,10 +97,11 @@ private func model(_ filter: DecisionLogFilter = .none) throws -> DecisionLogVie
         let navigation = Navigation(view: "decisions")
         let entry = try #require(try model().entries.first { $0.item == "S-37" })
         DecisionLogViewModel.choose(entry, in: navigation)
-        #expect(navigation.view == Navigation.board)
-        #expect(navigation.view == "board")
+        // S-130: the board's items live in Projects, so the jump lands there.
+        #expect(navigation.view == Navigation.projects)
+        #expect(navigation.view == "projects")
         #expect(navigation.item == "S-37")
-        #expect(ViewCatalog.entry(named: Navigation.board) != nil, "the jump lands on a catalog view")
+        #expect(ViewCatalog.entry(named: Navigation.projects) != nil, "the jump lands on a catalog view")
         navigation.show("sessions")
         #expect(navigation.view == "sessions" && navigation.item == nil)
     }

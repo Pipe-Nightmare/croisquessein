@@ -426,13 +426,16 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         return total
     }
 
-    @Test func theBoardIsAMainViewInTheCatalog() throws {
+    /// S-130: Projects took the board's sidebar place; the column board keeps its capture name.
+    @Test func theBoardIsACaptureAndProjectsIsTheMainView() throws {
         let entry = try #require(ViewCatalog.entry(named: "board"))
-        guard case .sidebar(let title, _) = entry.placement else {
-            Issue.record("the board is a main view")
+        if case .sidebar = entry.placement { Issue.record("the column board left the sidebar") }
+        let projects = try #require(ViewCatalog.entry(named: "projects"))
+        guard case .sidebar(let title, _) = projects.placement else {
+            Issue.record("Projects is a main view")
             return
         }
-        #expect(title() == "Board")
+        #expect(title() == "Projects")
     }
 
     @Test func aFocusNamingNoItemInTheQueueExitsWithUsageAndWritesNothing() throws {

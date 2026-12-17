@@ -6,8 +6,13 @@ import SwiftUI
 /// than each view keeping a selection of its own. Views read it from `\.navigation`.
 @MainActor @Observable
 public final class Navigation {
-    /// The board's catalog name, the view a jump to an item lands on.
+    /// The column board's catalog name. Its items now live in Projects (S-130), so a jump to the
+    /// board opens Projects with the item selected; the name stays for captures and older links.
     public static let board = "board"
+    /// Projects' catalog name: the ranked queue, the view a jump to an item lands on (S-130).
+    public static let projects = "projects"
+    /// Sessions' catalog name, which the run indicator opens (S-130).
+    public static let sessions = "sessions"
 
     /// The selected main view's catalog name, or nil for none.
     public var view: String?
@@ -19,10 +24,20 @@ public final class Navigation {
         self.item = item
     }
 
-    /// Shows `view` with `item` selected, or none.
+    /// Shows `view` with `item` selected, or none. A jump to the board lands on Projects.
     public func show(_ view: String, item: String? = nil) {
-        self.view = view
+        self.view = view == Self.board ? Self.projects : view
         self.item = item
+    }
+
+    /// The sidebar's selection. One click on a destination opens it with nothing selected;
+    /// clicking the open destination again keeps its selected row.
+    public var destination: String? {
+        get { view }
+        set {
+            guard newValue != view else { return }
+            if let newValue { show(newValue) } else { view = nil; item = nil }
+        }
     }
 }
 

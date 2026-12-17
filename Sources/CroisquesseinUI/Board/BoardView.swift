@@ -250,3 +250,200 @@ private struct BoardEmpty: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+/// Projects' ranked list (S-130): every queue row in the service's dispatch order, numbered by
+/// rank, with how many there are, how many are ready and how many wait.
+public struct ProjectsListModel: Equatable, Sendable {
+    public struct Row: Identifiable, Equatable, Sendable {
+        /// The row's place in dispatch order, from 1.
+        public let rank: Int
+        public let id: String
+        public let title: String
+        public let lane: String
+        public let status: BoardStatus
+    }
+
+    /// In queue order, which is dispatch order: the list never re-sorts it.
+    public let rows: [Row]
+    /// Rows nothing holds back.
+    public let ready: Int
+    /// Rows that wait on an open item or an unruled decision.
+    public let waiting: Int
+    public let staleMark: BoardStaleMark?
+    public let emptyState: BoardEmptyState?
+
+    public init(snapshot: CroisquesseinSnapshot) {
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        rows = snapshot.queue.items.enumerated().map { index, item in
+            Row(rank: index + 1, id: item.id, title: item.title, lane: item.lane,
+                status: board.card(item.id)?.status ?? .eligible)
+        }
+        ready = rows.filter { $0.status == .eligible }.count
+        waiting = rows.filter { $0.status == .waitingOnItem || $0.status == .waitingOnDecision }.count
+        staleMark = board.staleMark
+        emptyState = board.emptyState
+    }
+
+    public var total: Int { rows.count }
+}
+
+/// Projects (S-130): the ranked queue under a header with its counts and Work project, the action
+/// that holds idle run setup now that the toolbar stays clear. One selection binding, the
+/// window's `Navigation.item`, takes both pointer clicks and the list's arrow keys. In a capture
+/// the rows are plain stacks and `--focus` stands in for the selected row.
+public struct ProjectsView: View {
+    private let model: ProjectsListModel
+    private let ledger: LedgerState
+    @State private var showsRunSetup = false
+    @Environment(\.navigation) private var navigation
+    @Environment(\.focusedItem) private var captureFocus
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.workspaceStatus) private var status
+    @Environment(\.runControlModel) private var runControl
+
+    public init(snapshot: CroisquesseinSnapshot) {
+        model = ProjectsListModel(snapshot: snapshot)
+        ledger = snapshot.ledger
+    }
+
+    /// Whether Work project can open run setup: never once a refresh has failed, and in the window
+    /// only with a run control behind it.
+    static func canWorkProject(status: WorkspaceStatus?, hasRunControl: Bool, capture: Bool) -> Bool {
+        (status?.writesEnabled ?? true) && (hasRunControl || capture)
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            header
+            if let stale = model.staleMark {
+                StaleBanner(mark: stale)
+            }
+            if let empty = model.emptyState {
+                BoardEmpty(state: empty)
+            } else if drawsForCapture {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(model.rows) { row in
+                        ProjectRow(row: row, selected: row.id == captureFocus)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+                Spacer(minLength: 0)
+            } else {
+                List(model.rows, selection: selection) { row in
+                    ProjectRow(row: row, selected: false)
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+                .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+            }
+        }
+        .padding(21)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.ground)
+    }
+
+    private var selection: Binding<String?> { Self.selection(in: navigation) }
+
+    /// The list's selection: the window's selected row, which a click and an arrow key both set.
+    static func selection(in navigation: Navigation?) -> Binding<String?> {
+        Binding(get: { navigation?.item }, set: { navigation?.item = $0 })
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(WorkspaceStrings.text("workspace.projects"))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+            Text(WorkspaceStrings.items(model.total))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+            Label(WorkspaceStrings.ready(model.ready), systemImage: BoardStatus.eligible.symbol)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+            Label(WorkspaceStrings.waiting(model.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+            Spacer(minLength: 20)
+            Button {
+                showsRunSetup.toggle()
+            } label: {
+                Label(WorkspaceStrings.text("workspace.workProject"), systemImage: "play.fill")
+            }
+            .buttonStyle(WorkspaceActionStyle())
+            .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
+            .popover(isPresented: $showsRunSetup) {
+                if let runControl {
+                    RunControl(model: runControl, ledger: ledger)
+                        .padding(14)
+                }
+            }
+        }
+    }
+}
+
+/// One ranked row: rank, then the title first, with ID, lane and state below. A selected row in
+/// a capture is tinted with a leading accent, as the list draws it in the window.
+private struct ProjectRow: View {
+    let row: ProjectsListModel.Row
+    let selected: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(verbatim: "\(row.rank)")
+                .typeStyle(.body)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textSecondary)
+                .frame(minWidth: 24, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: row.title)
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(2)
+                HStack(spacing: 10) {
+                    Text(verbatim: row.id)
+                        .typeStyle(.detail)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: row.lane)
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                    StatusLine(status: row.status)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Palette.raised)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 6)
+                    }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WorkspaceStrings.row(row))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Projects' action, drawn without an AppKit backing view so captures show it.
+private struct WorkspaceActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}

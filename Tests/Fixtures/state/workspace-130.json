@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "B-26",
+        "title": "A runaway-parked item whose session committed cannot be dispatched again",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "S-130",
+        "title": "Open a project from the sidebar",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-130",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-131",
+        "title": "Pin projects and return in place",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "waitsOnItems": ["S-130"],
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-131",
+        "skill": "do-slice"
+      },
+      {
+        "id": "S-12",
+        "title": "Tide tables refresh before the morning summary is written",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v2.1.0",
+        "lane": "FORECAST",
+        "tier": 1,
+        "waitsOnDecisions": ["D-9"],
+        "landing": "origin/main",
+        "brief": "SLICES.md#s-12",
+        "skill": "do-slice"
+      },
+      {
+        "id": "B-4",
+        "title": "The harbour chart keeps its zoom after a refresh",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v2.1.0",
+        "lane": "CHART",
+        "tier": 3,
+        "landing": "origin/main",
+        "skill": "fix-issue"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:29:30Z"
+    }
+  },
+  "runControl": {
+    "mode": "unattended",
+    "boundKind": "items",
+    "itemCount": 3,
+    "pending": {
+      "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D30",
+      "request": { "mode": "unattended", "bound": { "items": 3 } },
+      "reset": { "provider": "codex", "at": 819208800 }
+    }
+  },
+  "hostedRun": {
+    "run": "run-130",
+    "request": { "mode": "unattended", "bound": { "items": 3 } },
+    "running": true,
+    "stopping": false,
+    "items": [
+      { "item": "S-130", "accounts": ["codex"], "step": "working", "reason": "first eligible item" }
+    ]
+  },
+  "ledger": {
+    "accounts": [
+      { "provider": "codex", "nextReset": "2026-12-17T14:00:00Z" }
+    ]
+  }
+}
