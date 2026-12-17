@@ -186,7 +186,8 @@ struct RowSlot<Row: Decodable & Identifiable & Sendable>: Decodable, Sendable wh
         }
     }
 
-    /// The usable rows, and the refused ones. A row repeating an earlier row's id is refused.
+    /// The usable rows, and the refused ones. A row repeating an earlier row's id is refused: the id
+    /// is the queue key, so a display number shared across projects (S-131) never relaxes this.
     static func split(_ slots: [RowSlot]) -> ([Row], [Refusal]) {
         var rows: [Row] = []
         var refused: [Refusal] = []

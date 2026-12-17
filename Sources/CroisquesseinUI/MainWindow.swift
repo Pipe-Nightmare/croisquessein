@@ -193,8 +193,19 @@ public struct MainWindow: View {
             List(selection: sidebarSelection) {
                 ForEach(ViewCatalog.sidebarSections) { section in
                     Section(section.group.title()) {
-                        ForEach(section.entries) { entry in
-                            SidebarRow(entry: entry)
+                        ForEach(SidebarItem.items(for: section, memory: navigation.memory)) { item in
+                            switch item {
+                            case .destination(let entry):
+                                SidebarRow(entry: entry).tag(entry.name)
+                            case .pins(let count):
+                                PinsHeader(count: count, collapsed: navigation.pinsCollapsed) {
+                                    navigation.pinsCollapsed.toggle()
+                                }
+                                .selectionDisabled()
+                            case .pin(let project):
+                                PinRow(project: project, among: navigation.memory.pinned)
+                                    .tag(Navigation.pinTag(project))
+                            }
                         }
                     }
                 }
@@ -222,6 +233,11 @@ public struct MainWindow: View {
         }
         .environment(\.navigation, navigation)
         .environment(\.workspaceStatus, status)
+        .task {
+            // The live window keeps its place per host between launches (S-131); a fixed
+            // snapshot remembers nothing.
+            if let model { navigation.attach(host: model.host, store: FileWorkspaceMemoryStore.forApp()) }
+        }
         .environment(\.runControlModel, runControl)
         .environment(\.accountActions, model?.accountActions)
         .environment(\.configActions, model?.configActions)
@@ -259,7 +275,7 @@ public struct MainWindow: View {
     }
 
     private var sidebarSelection: Binding<String?> {
-        Binding(get: { navigation.destination }, set: { navigation.destination = $0 })
+        Binding(get: { navigation.sidebarTag }, set: { navigation.sidebarTag = $0 })
     }
 
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its
@@ -270,16 +286,26 @@ public struct MainWindow: View {
         public let selection: String?
         let status: WorkspaceStatus?
         let runControl: RunControlModel?
+        let memory: WorkspaceMemory
 
         public init(snapshot: CroisquesseinSnapshot, selection: String? = nil) {
             self.init(snapshot: snapshot, selection: selection, status: nil, runControl: nil)
         }
 
-        init(snapshot: CroisquesseinSnapshot, selection: String?, status: WorkspaceStatus?, runControl: RunControlModel?) {
+        init(
+            snapshot: CroisquesseinSnapshot, selection: String?, status: WorkspaceStatus?, runControl: RunControlModel?,
+            memory: WorkspaceMemory = WorkspaceMemory()
+        ) {
             self.snapshot = snapshot
             self.selection = selection
             self.status = status
             self.runControl = runControl
+            self.memory = memory
+        }
+
+        /// The sidebar tag the capture highlights: an open pinned project's shortcut, as the window does.
+        private var highlighted: String? {
+            Navigation(view: selection, memory: memory).sidebarTag
         }
 
         public var body: some View {
@@ -292,17 +318,23 @@ public struct MainWindow: View {
                             .foregroundStyle(Palette.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.top, 10)
-                        ForEach(section.entries) { entry in
-                            SidebarRow(entry: entry)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background {
-                                    if entry.name == selection {
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.accentColor.opacity(0.18))
-                                            .padding(.horizontal, 4)
-                                    }
+                        ForEach(SidebarItem.items(for: section, memory: memory)) { item in
+                            Group {
+                                switch item {
+                                case .destination(let entry): SidebarRow(entry: entry)
+                                case .pins(let count): PinsHeader(count: count, collapsed: memory.pinsCollapsed) {}
+                                case .pin(let project): PinRow(project: project, among: memory.pinned)
                                 }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background {
+                                if item.tag != nil, item.tag == highlighted {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.accentColor.opacity(0.18))
+                                        .padding(.horizontal, 4)
+                                }
+                            }
                         }
                     }
                 }
@@ -337,6 +369,7 @@ public struct MainWindow: View {
                 }
                 .background(Color(nsColor: .windowBackgroundColor))
                 .environment(\.workspaceStatus, status)
+                .environment(\.captureMemory, memory)
             }
         }
     }
@@ -348,7 +381,8 @@ public struct MainWindow: View {
     /// a failed refresh three minutes after the last good one when `failed`. The host is fixed, so
     /// a capture never names the machine that drew it.
     static func workspaceCapture(
-        _ snapshot: CroisquesseinSnapshot, selection: String, run: CaptureRun, failed: Bool = false
+        _ snapshot: CroisquesseinSnapshot, selection: String, run: CaptureRun, failed: Bool = false,
+        memory: WorkspaceMemory = WorkspaceMemory()
     ) -> some View {
         var state = snapshot
         switch run {
@@ -366,7 +400,7 @@ public struct MainWindow: View {
                               failure: "the connection to the background service was interrupted")
             : WorkspaceStatus(host: "Studio", lastRefresh: now)
         let runControl = RunControlModel(capture: state.runControl ?? .init(), now: state.now, run: state.hostedRun)
-        return CaptureBody(snapshot: state, selection: selection, status: status, runControl: runControl)
+        return CaptureBody(snapshot: state, selection: selection, status: status, runControl: runControl, memory: memory)
     }
 }
 
@@ -424,6 +458,8 @@ public enum WorkspaceStrings {
         "workspace.workProject", "workspace.host", "workspace.refresh.last", "workspace.refresh.never",
         "workspace.refresh.failed", "workspace.run.running", "workspace.run.stopping", "workspace.run.scheduled",
         "workspace.run.open", "workspace.row", "workspace.list",
+        "workspace.allProjects", "workspace.project.choose", "workspace.pin", "workspace.unpin", "workspace.pinned",
+        "workspace.count.pinned", "workspace.pin.open", "workspace.row.project",
     ]
 
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
@@ -477,13 +513,26 @@ public enum WorkspaceStrings {
         String(format: text("workspace.run.open", bundle: bundle), status)
     }
 
-    /// A ranked row's spoken name: "Rank 2: Open a project from the sidebar. S-130, WORKSPACE, Ready".
-    /// `boardBundle` holds the status words, in the shared `Board` table.
+    /// A ranked row's spoken name: "Rank 2: Open a project from the sidebar. S-130, WORKSPACE, Ready",
+    /// with the number the row shows. In all projects `project` names its project too: "B-26 in
+    /// alpha". `boardBundle` holds the status words, in the shared `Board` table.
     public static func row(
-        _ row: ProjectsListModel.Row, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+        _ row: ProjectsListModel.Row, project: String? = nil, bundle: Bundle? = nil, boardBundle: Bundle? = nil,
+        locale: Locale = .current
     ) -> String {
         let state = boardBundle.map { row.status.word(bundle: $0) } ?? row.status.word
-        return String(format: text("workspace.row", bundle: bundle), locale: locale, row.rank, row.title, row.id, row.lane, state)
+        let number = project.map { String(format: text("workspace.row.project", bundle: bundle), row.number, $0) } ?? row.number
+        return String(format: text("workspace.row", bundle: bundle), locale: locale, row.rank, row.title, number, row.lane, state)
+    }
+
+    /// "No pinned projects", "1 pinned project", "3 pinned projects" (S-131).
+    public static func pinned(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.count.pinned", bundle: bundle), locale: locale, count)
+    }
+
+    /// A pinned shortcut's spoken name: "Open pinned project alpha".
+    public static func openPin(_ name: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.pin.open", bundle: bundle), name)
     }
 }
 
@@ -501,6 +550,89 @@ private struct ServiceUnavailableLine: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+}
+
+/// One line of the sidebar (S-131): a destination, the pinned projects' header, or a pinned
+/// project's shortcut, which sits below Projects. Folding the pins hides only shortcuts.
+enum SidebarItem: Identifiable {
+    case destination(CatalogEntry)
+    case pins(count: Int)
+    case pin(String)
+
+    var id: String {
+        switch self {
+        case .destination(let entry): entry.name
+        case .pins: "pins"
+        case .pin(let project): Navigation.pinTag(project)
+        }
+    }
+
+    /// What selecting the line selects; the header selects nothing.
+    var tag: String? {
+        switch self {
+        case .destination(let entry): entry.name
+        case .pins: nil
+        case .pin(let project): Navigation.pinTag(project)
+        }
+    }
+
+    /// `section`'s lines: every destination, and after Projects the pins' header and, unless
+    /// folded, one shortcut per pinned project in pin order.
+    static func items(for section: SidebarSection, memory: WorkspaceMemory) -> [SidebarItem] {
+        section.entries.flatMap { entry -> [SidebarItem] in
+            guard entry.name == Navigation.projects, !memory.pinned.isEmpty else { return [.destination(entry)] }
+            let pins = memory.pinsCollapsed ? [] : memory.pinned.map(SidebarItem.pin)
+            return [.destination(entry), .pins(count: memory.pinned.count)] + pins
+        }
+    }
+}
+
+/// The pinned projects' header: a disclosure that folds the shortcuts away, never a destination.
+private struct PinsHeader: View {
+    let count: Int
+    let collapsed: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 12)
+                Text(WorkspaceStrings.text("workspace.pinned"))
+                    .typeStyle(.detail)
+                    .fontWeight(.semibold)
+                Spacer(minLength: 0)
+                if collapsed {
+                    Text(verbatim: "\(count)")
+                        .typeStyle(.detail)
+                        .monospacedDigit()
+                }
+            }
+            .foregroundStyle(Palette.textSecondary)
+            .padding(.leading, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(WorkspaceStrings.text("workspace.pinned"))
+        .accessibilityValue(WorkspaceStrings.pinned(count))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A pinned project's shortcut, indented under Projects.
+private struct PinRow: View {
+    let project: String
+    let among: [String]
+
+    var body: some View {
+        let name = ProjectName.short(project, among: among)
+        Label(name, systemImage: "pin.fill")
+            .padding(.leading, 12)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .accessibilityLabel(WorkspaceStrings.openPin(name))
     }
 }
 

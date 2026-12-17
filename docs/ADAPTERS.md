@@ -905,6 +905,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `format` | yes | `1`. A newer format is refused whole |
 | `currentVersion` | no | The slice version being built, for example `v1.0.0`. Absent, `null` or blank: none, and no slice is eligible |
 | `id` | yes | The item's id, not empty, unique in the list |
+| `displayID` | no | The project's own number for the row (`B-26`), shown in place of `id`. Two projects may share one; `id` stays the unique queue key for dispatch, dependencies and history. Absent, blank or not text: the row shows `id` |
 | `title`, `repository`, `version`, `lane` | yes | Text, shown as given |
 | `class` | yes | The rank from [Order](../SPEC.md#order): 0 decision owed, 1 defect at P1 or P2, 2 slice, 3 roadmap feature, 4 standards violation, 5 chore or P3 defect, 6 coverage gap, 7 refactor candidate |
 | `tier` | no | 1, 2 or 3. Absent or `null` reads *untiered*, treated as tier 2 |
@@ -928,6 +929,11 @@ The work-source adapter runs a command the user sets that prints one repository'
   [routing.json](../Tests/Fixtures/queues/routing.json).
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
+- **Project-local numbers** (S-131). Format 1 still requires unique `id`s, so a wrapper merging
+  several repositories gives each row a key of its own (`alpha/B-26`) and may pass the project's
+  number as `displayID`. Croisquessein shows that number beside the project, and keys selection,
+  pins, saved places, dispatch, waits and history by `repository` and `id` alone. A repeated `id`
+  is refused whatever its `displayID`. See [workspace-131.json](../Tests/Fixtures/state/workspace-131.json).
 - **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
 - **The repository** is named as `owner/name`, and is matched as text against Settings → Checkouts
   (S-80, `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`), stored as JSON under `workSource.checkouts`:

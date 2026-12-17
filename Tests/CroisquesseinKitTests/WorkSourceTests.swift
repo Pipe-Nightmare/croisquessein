@@ -202,6 +202,35 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(reading.refused == [Refusal(index: 1, id: "S-1", reason: "repeats an earlier row's id")])
     }
 
+    @Test func twoQueueKeysMayShareAProjectsDisplayNumberButNotAKey() throws {
+        // S-131: two projects both number a row B-26. Distinct queue keys keep both rows.
+        func row(_ id: String, _ repository: String, _ display: String?) -> String {
+            let number = display.map { #", "displayID": \#($0)"# } ?? ""
+            return #"{"id": "\#(id)", "title": "\#(id)", "repository": "\#(repository)", "class": 1, "version": "v", "lane": "l", "landing": "o", "skill": "s"\#(number)}"#
+        }
+        let rows = [
+            row("alpha/B-26", "example/alpha", #""B-26""#),
+            row("beta/B-26", "example/beta", #""B-26""#),
+            row("beta/B-26", "example/beta", #""B-27""#),
+            row("H-7", "example/beta", nil),
+            row("H-8", "example/beta", #""  ""#),
+            row("H-9", "example/beta", "9"),
+        ]
+        let output = #"{"format": 1, "items": ["# + rows.joined(separator: ", ") + "]}"
+        let reading = try WorkSourceAdapter.parse(output).get()
+        #expect(reading.items.map(\.id) == ["alpha/B-26", "beta/B-26", "H-7", "H-8", "H-9"])
+        #expect(reading.items.map(\.displayID) == ["B-26", "B-26", nil, nil, nil])
+        #expect(reading.items.map(\.shownID) == ["B-26", "B-26", "H-7", "H-8", "H-9"])
+        // A repeated queue key is still refused, whatever number it shows.
+        #expect(reading.refused == [Refusal(index: 2, id: "beta/B-26", reason: "repeats an earlier row's id")])
+
+        // The number survives the snapshot's encoding; an older row writes none.
+        let encoded = try JSONEncoder().encode(reading.items)
+        #expect(try JSONDecoder().decode([QueueItem].self, from: encoded) == reading.items)
+        let older = try #require(String(data: try JSONEncoder().encode(reading.items[2]), encoding: .utf8))
+        #expect(!older.contains("displayID"))
+    }
+
     @Test(arguments: [
         (#"{"items": []}"#, "'format' is missing"),
         (#"{"format": 2, "items": []}"#, "format 2 is newer than the 1 this build reads"),
