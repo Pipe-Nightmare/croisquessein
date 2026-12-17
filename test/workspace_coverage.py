@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import plistlib
 import re
 import subprocess
 import sys
@@ -28,13 +29,15 @@ def digest(data):
 
 
 def settings(env):
+    developer = Path(env.get("DEVELOPER_DIR") or output("xcode-select", "-p"))
+    version = plistlib.loads((developer.parent / "version.plist").read_bytes())
     return {
         "runner": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "command": FLAGS,
         "environment": digest(env),
         "platform": platform.platform(),
         "swift": output("swift", "--version", env=env, stderr=subprocess.STDOUT),
-        "xcode": output("xcodebuild", "-version", env=env),
+        "xcode": [str(developer), version["ProductBuildVersion"]],
         "sdk": output("xcrun", "--sdk", "macosx", "--show-sdk-build-version", env=env),
     }
 
@@ -116,6 +119,10 @@ def measure(commit, suites, env, log, worktrees):
             subprocess.run([*prefix, *FLAGS, "--filter", pattern], cwd=tree, env=env,
                            stdout=stream, stderr=subprocess.STDOUT, check=True)
         tests = passed(log.read_text(), suites)
+        budget = LEASE.with_name("test-budget.sh")
+        if budget.is_file():
+            subprocess.run([budget, "check", "--repo", tree, "--unit", "Croisquessein",
+                            "--log", log], check=True)
         report, = (tree / ".build").glob("**/codecov/Croisquessein.json")
         return tests, extract(json.loads(report.read_text()), tree)
     finally:
