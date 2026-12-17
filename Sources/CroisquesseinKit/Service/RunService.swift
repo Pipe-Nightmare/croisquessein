@@ -641,6 +641,7 @@ public actor RunService {
         var landings: [ItemLanding] = []
         var journeys: [String: JourneyState]?
         var outcomeTimes: [String: Date]?
+        var results: ResultHistory?
         if let store, storeStatus == .open {
             do {
                 decisions = DecisionsState(try await store.decisions())
@@ -652,6 +653,14 @@ public actor RunService {
             } catch {
                 storeStatus = .failed(String(describing: error))
                 accounts = AccountsState(store: storeStatus)
+            }
+            if storeStatus == .open {
+                // An unreadable history says why; it never closes the store or empties the queue (S-137).
+                do {
+                    results = ResultHistory(results: try await store.resultHistory())
+                } catch {
+                    results = ResultHistory(failure: String(describing: error))
+                }
             }
         }
         let rules = AccountRulesState(usage: state.accountRules, limits: state.runawaySettings.accounts)
@@ -669,7 +678,7 @@ public actor RunService {
             accounts: accounts, config: state.config, decisions: decisions, rules: rules,
             metrics: cached?.metrics ?? MetricsState(), improvements: cached?.improvements,
             runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun,
-            landings: landings, journeys: journeys, outcomeTimes: outcomeTimes)
+            landings: landings, journeys: journeys, outcomeTimes: outcomeTimes, results: results)
         if let humanAnswers, storeStatus == .open {
             snapshot.queue = await humanAnswers.applyingParks(to: snapshot.queue)
         }

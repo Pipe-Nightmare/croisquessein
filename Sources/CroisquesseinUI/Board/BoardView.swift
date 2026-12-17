@@ -465,19 +465,21 @@ public struct ProjectsView: View {
             } else {
                 findBar(model)
                 GeometryReader { proxy in
-                    let inspector = ItemInspectorModel(
-                        snapshot: snapshot,
-                        item: drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item)
+                    let selected = drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item
+                    let inspector = ItemInspectorModel(snapshot: snapshot, item: selected)
+                    // S-137: a stored attempt, or a selected row that has left the queue, opens its
+                    // saved result; the selection stays where it was rather than moving to row one.
+                    let result = inspector == nil ? ResultDetailModel(snapshot: snapshot, selection: selected) : nil
                     if let widths = Self.inspectorSplit(for: proxy.size.width) {
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
                             tabColumn(model)
                                 .frame(width: widths.list)
-                            inspectorColumn(inspector, projects: model.projects, back: nil)
+                            inspectorColumn(inspector, result: result, projects: model.projects, back: nil)
                                 .frame(width: widths.detail)
                         }
-                    } else if let inspector, !showsList {
+                    } else if inspector != nil || result != nil, !showsList {
                         // Too narrow for both: the detail replaces the list, with a way back to it.
-                        inspectorColumn(inspector, projects: model.projects, back: { showsList = true })
+                        inspectorColumn(inspector, result: result, projects: model.projects, back: { showsList = true })
                     } else {
                         tabColumn(model)
                     }
@@ -553,6 +555,64 @@ public struct ProjectsView: View {
     }
 
     @ViewBuilder private func tabColumn(_ model: ProjectsListModel) -> some View {
+        if place.results == true {
+            resultsColumn(model)
+        } else {
+            queueTabColumn(model)
+        }
+    }
+
+    // MARK: Results (S-137)
+
+    /// The Results filter's list: the open project's stored attempts, newest first, with the
+    /// search applied. The selected result stays selected whatever the queue holds.
+    private func resultsColumn(_ model: ProjectsListModel) -> some View {
+        let results = ProjectResultsModel(snapshot: snapshot, project: memory.project, search: place.search)
+        return ResultsList(model: results, selection: Self.selection(in: navigation, shown: Set(results.rows.map(\.id))),
+                           selected: drawsForCapture ? (captureFocus ?? place.selection) : nil,
+                           projects: model.projects)
+    }
+
+    /// The Results filter's chip: on, the list holds the project's results; off, its queue.
+    private var resultsChip: some View {
+        let on = place.results == true
+        let chip = ChipLabel(text: WorkspaceStrings.text("workspace.results"), symbol: "clock.arrow.circlepath",
+                             active: on, opensMenu: false)
+        return Group {
+            if drawsForCapture {
+                chip
+            } else {
+                Button {
+                    navigation?.showsResults = !on
+                } label: {
+                    chip
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(WorkspaceStrings.text("workspace.results"))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
+    /// What a result inspector's buttons do: open the item, the project's results, Inbox,
+    /// Sessions or the item's history, or another attempt at the item.
+    private func resultHandlers(_ result: ResultDetailModel) -> ResultHandlers {
+        guard !drawsForCapture, let navigation else { return ResultHandlers() }
+        return ResultHandlers(
+            perform: { action in
+                switch action {
+                case .openItem:
+                    if let item = result.item { navigation.showsResults = false; navigation.item = item }
+                case .results: navigation.showsResults = true
+                case .inbox: navigation.show("inbox")
+                case .sessions: navigation.show(Navigation.sessions)
+                case .history: if let item = result.item { navigation.openHistory(item: item) }
+                }
+            },
+            open: { attempt in navigation.open(result: attempt.execution, project: navigation.project) })
+    }
+
+    @ViewBuilder private func queueTabColumn(_ model: ProjectsListModel) -> some View {
         switch tab {
         case .lanes: lanesColumn(model)
         case .roadmap: roadmapColumn(model)
@@ -777,9 +837,11 @@ public struct ProjectsView: View {
     /// The selected row's full item, or a line saying how to open one. Work this item leads to the
     /// same run review as Work project.
     @ViewBuilder private func inspectorColumn(
-        _ inspector: ItemInspectorModel?, projects: [String], back: (() -> Void)?
+        _ inspector: ItemInspectorModel?, result: ResultDetailModel? = nil, projects: [String], back: (() -> Void)?
     ) -> some View {
-        if let inspector {
+        if let result {
+            ResultInspector(model: result, back: back, handlers: resultHandlers(result))
+        } else if let inspector {
             let trace = ItemTraceModel(snapshot: snapshot, item: inspector.id, writesEnabled: canChange(inspector))
             ItemInspector(model: inspector, back: back, writesEnabled: status?.writesEnabled ?? true,
                           work: runControl == nil ? nil : { showsItemReview = true },
@@ -829,7 +891,7 @@ public struct ProjectsView: View {
 
     private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
         ScrollViewReader { proxy in
-            List(page.rows, selection: selection) { row in
+            List(page.rows, selection: Self.selection(in: navigation, shown: Set(page.rows.map(\.id)))) { row in
                 rowShortcuts(row, ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false))
                     .id(row.id)
                     .onAppear { visible.insert(row.id) }
@@ -883,8 +945,13 @@ public struct ProjectsView: View {
     private var selection: Binding<String?> { Self.selection(in: navigation) }
 
     /// The list's selection: the window's selected row, which a click and an arrow key both set.
-    static func selection(in navigation: Navigation?) -> Binding<String?> {
-        Binding(get: { navigation?.item }, set: { navigation?.item = $0 })
+    /// S-137: a list cannot clear a selection it does not hold, such as a row that has left the
+    /// queue, so the inspector keeps that item's saved result rather than going blank.
+    static func selection(in navigation: Navigation?, shown: Set<String>? = nil) -> Binding<String?> {
+        Binding(get: { navigation?.item }, set: { value in
+            if value == nil, let shown, let current = navigation?.item, !shown.contains(current) { return }
+            navigation?.item = value
+        })
     }
 
     private func header(_ model: ProjectsListModel) -> some View {
@@ -990,6 +1057,7 @@ public struct ProjectsView: View {
                 HStack(alignment: .center, spacing: 10) {
                     searchField
                     sortChip(model.query.sort)
+                    resultsChip
                     Spacer(minLength: 0)
                 }
                 HStack(alignment: .center, spacing: 10) {
@@ -1012,6 +1080,7 @@ public struct ProjectsView: View {
             filterChip(model, dimension)
         }
         sortChip(model.query.sort)
+        resultsChip
     }
 
     @ViewBuilder private func outcome(_ model: ProjectsListModel) -> some View {

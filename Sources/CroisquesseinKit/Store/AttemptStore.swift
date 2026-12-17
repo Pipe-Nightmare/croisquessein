@@ -121,6 +121,30 @@ extension Store {
         }
     }
 
+    /// Every stored attempt with the latest step taken on it (S-137), oldest first: what Projects
+    /// → Results and Activity reopen after the item has left the queue, or after a relaunch.
+    ///
+    /// An outcome action belongs to the attempt of its item, and of its repository when both name
+    /// one, that started at or before it and before the next attempt at the same item started.
+    /// Two attempts at one item therefore keep their own steps.
+    public func resultHistory() throws -> [ItemResult] {
+        let receipts = try attempts()
+        var actions: [String: [OutcomeAction]] = [:]
+        for item in Set(receipts.map(\.identity.item)) { actions[item] = try outcomes(item: item) }
+        return receipts.map { receipt in
+            let identity = receipt.identity
+            let same = { (other: AttemptReceipt) in
+                other.identity.item == identity.item && other.identity.repository == identity.repository
+            }
+            let next = receipts.filter { same($0) && $0.startedAt > receipt.startedAt }.map(\.startedAt).min()
+            let latest = (actions[identity.item] ?? []).last { action in
+                (action.repository == nil || identity.repository == nil || action.repository == identity.repository)
+                    && action.at >= receipt.startedAt && next.map { action.at < $0 } ?? true
+            }
+            return ItemResult(receipt, latest: latest)
+        }
+    }
+
     /// Called inside the transaction that saves the session and settles its lease.
     func insertAttempt(_ receipt: AttemptReceipt, sessionID: Int64, directory: URL) throws {
         let key = SQLValue.text(receipt.identity.execution.uuidString)
@@ -235,5 +259,19 @@ extension Store {
             AND json_extract(record, '$.ticket') IS NULL
             AND lease_id IN (SELECT id FROM leases WHERE released_at IS NULL) RETURNING lease_id
             """, [.text(json), .text(execution.uuidString)]).isEmpty else { throw GateError.unavailable }
+    }
+}
+
+extension ItemResult {
+    /// The attempt as Results shows it: its identity and receipt, and the latest step taken on it.
+    init(_ receipt: AttemptReceipt, latest: OutcomeAction?) {
+        let identity = receipt.identity
+        self.init(
+            execution: identity.execution.uuidString, repository: identity.repository, item: identity.item,
+            run: identity.run, stage: identity.stage, attempt: identity.attempt, startedAt: receipt.startedAt,
+            endedAt: receipt.endedAt, exit: receipt.exit, reported: receipt.reportedOutcome ?? latest?.outcome,
+            step: latest?.step, reason: latest?.reason, journey: latest?.journey?.state, decision: latest?.decision,
+            pullRequest: latest?.pullRequest?.number, branch: latest?.branch,
+            evidence: receipt.evidence.isEmpty ? nil : receipt.evidence, missing: receipt.missing)
     }
 }

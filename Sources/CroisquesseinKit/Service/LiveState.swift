@@ -239,14 +239,16 @@ public actor LiveState {
     }
 
     /// The window's snapshot: the given store state, the last good queue, the ledger's and the
-    /// remote CI queue's last answers (S-78), and the clock's now. It never waits on a queue or CI
+    /// remote CI queue's last answers (S-78), and the clock's now. `results` is the store's
+    /// attempt history (S-137), nil while the store is not open. It never waits on a queue or CI
     /// command, or on a usage source.
     public func snapshot(
         accounts: AccountsState, config: ConfigState, decisions: DecisionsState,
         rules: AccountRulesState = AccountRulesState(), metrics: MetricsState = MetricsState(),
         improvements: ImprovementState? = nil, runCheckpoint: RunCheckpoint? = nil,
         inbox: InboxState = InboxState(), hostedRun: HostedRunState? = nil,
-        landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil, outcomeTimes: [String: Date]? = nil
+        landings: [ItemLanding] = [], journeys: [String: JourneyState]? = nil, outcomeTimes: [String: Date]? = nil,
+        results: ResultHistory? = nil
     ) async -> CroisquesseinSnapshot {
         let now = clock.now
         var queue = queueState
@@ -258,7 +260,7 @@ public actor LiveState {
             accounts: accounts, queue: queue, now: now, config: config, ledger: ledger, remoteCI: remoteCI,
             sessions: sessions, decisions: decisions, rules: rules, metrics: metrics, runCheckpoint: runCheckpoint,
             inbox: inbox, runControl: hostedRun?.control, journeys: journeys, improvements: improvements, hostedRun: hostedRun,
-            outcomeTimes: outcomeTimes)
+            outcomeTimes: outcomeTimes, results: results)
     }
 
     /// Reads now and every `queueInterval` after, unless no command is set: then nothing waits on

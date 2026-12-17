@@ -217,6 +217,33 @@ public enum ViewCatalog {
             CatalogEntry("workspace-136-stale") {
                 workspace136(.staleQueue($0), ProjectPlace(tab: .roadmap, selection: "alpha/S-150"), project: "example/alpha")
             },
+            // S-137: Results in all projects with the second of two attempts at a removed item open,
+            // then its first; the removed row still selected in the queue, showing its saved result;
+            // a removed row with nothing saved; one project's results; history unavailable; the
+            // decision log's result links; then one capture for each other state.
+            CatalogEntry("workspace-137") { workspace137($0, selection: result137(2)) },
+            CatalogEntry("workspace-137-first") { workspace137($0, selection: result137(1)) },
+            CatalogEntry("workspace-137-removed") { workspace137($0, results: false, selection: "alpha/S-120") },
+            CatalogEntry("workspace-137-missing") { workspace137($0, results: false, selection: "alpha/S-127") },
+            CatalogEntry("workspace-137-project") {
+                workspace137($0, selection: result137(7), project: "example/alpha")
+            },
+            CatalogEntry("workspace-137-unavailable") {
+                workspace137(.withoutResults($0), selection: "alpha/S-120")
+            },
+            CatalogEntry("workspace-137-activity") { DecisionLogView(snapshot: $0) },
+            CatalogEntry("workspace-137-queued") { workspace137($0, selection: result137(3)) },
+            CatalogEntry("workspace-137-pull-request") { workspace137($0, selection: result137(4)) },
+            CatalogEntry("workspace-137-held") { workspace137($0, selection: result137(5)) },
+            CatalogEntry("workspace-137-built") { workspace137($0, selection: result137(6)) },
+            CatalogEntry("workspace-137-blocked") { workspace137($0, selection: result137(7)) },
+            CatalogEntry("workspace-137-deferred") { workspace137($0, selection: result137(8)) },
+            CatalogEntry("workspace-137-escalated") { workspace137($0, selection: result137(9)) },
+            CatalogEntry("workspace-137-unconfirmed") { workspace137($0, selection: result137(10)) },
+            CatalogEntry("workspace-137-parked") { workspace137($0, selection: result137(11)) },
+            CatalogEntry("workspace-137-withdrawn") { workspace137($0, selection: result137(12)) },
+            CatalogEntry("workspace-137-stopped") { workspace137($0, selection: result137(13)) },
+            CatalogEntry("workspace-137-unknown") { workspace137($0, selection: result137(14)) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -261,6 +288,21 @@ public enum ViewCatalog {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
                                     memory: .capture132(place, project: project))
             .environment(\.captureRelease, release)
+    }
+
+    /// A `workspace-137` capture: Projects at all projects, or `project`, with the Results filter
+    /// on unless `results` is false, and `selection` open in the inspector.
+    private static func workspace137(
+        _ snapshot: CroisquesseinSnapshot, results: Bool = true, selection: String?, project: String? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(ProjectPlace(selection: selection, results: results ? true : nil),
+                                                        project: project))
+    }
+
+    /// The selection key of the `workspace-137` fixture's attempt `number`.
+    static func result137(_ number: Int) -> String {
+        Navigation.resultKey(String(format: "00000000-0000-4000-8000-%012d", number))
     }
 
     /// Every `--view` name, in catalog order.
@@ -342,6 +384,13 @@ extension WorkspaceMemory {
 }
 
 extension CroisquesseinSnapshot {
+    /// `self` from a store that is not open: no result history at all (`workspace-137-unavailable`).
+    static func withoutResults(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.results = nil
+        return state
+    }
+
     /// `self` after its queue command failed five minutes after the last good read, which it keeps:
     /// the `workspace-133-stale` capture.
     static func staleQueue(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
