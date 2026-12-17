@@ -1,3 +1,4 @@
+import CroisquesseinKit
 import SwiftUI
 
 extension BoardCard: CardContent {
@@ -6,4 +7,528 @@ extension BoardCard: CardContent {
     package var goesFirst: Bool { placement == .first }
     package var journeyLine: String? { journey?.line() }
     package var failures: [String] { journey?.failingTests ?? [] }
+}
+
+// MARK: The full work item (S-133)
+
+/// One selected row as the source supplied it (S-133): the uncut title, its status and routing
+/// metadata, then the brief's prose, the completion criteria, the files it may change and where its
+/// record lives. Everything comes from the work-source command; a brief locator alone is never read
+/// as prose, and a detail the reader dropped shows why instead of any text.
+public struct ItemInspectorModel: Equatable, Sendable {
+    /// What the inspector can say about the brief's prose.
+    public enum Brief: Equatable, Sendable {
+        /// The source's prose, as written.
+        case prose(String)
+        /// The source answered at the row's revision with no prose for it.
+        case emptyAtSource
+        /// The source gave only where the brief is: that locator, never read as prose.
+        case locatorOnly(String)
+        /// The source's detail was dropped, with why; nothing stands in for it.
+        case rejected(QueueItem.DetailWarning)
+        /// No detail and no locator: the row names only a skill.
+        case none
+    }
+
+    /// How current the row is: the queue read's age, and after a failed read, why.
+    public enum Read: Equatable, Sendable {
+        /// The last read succeeded; its age, when the snapshot says when it was taken.
+        case fresh(age: TimeInterval?)
+        /// The latest read failed; the row is the last good read's, `age` old.
+        case stale(age: TimeInterval, failure: String)
+    }
+
+    public let id: String
+    /// The project's own number, or the queue key when it gives none.
+    public let number: String
+    public let title: String
+    public let repository: String
+    public let status: BoardStatus
+    public let lane: String
+    public let version: String
+    public let kind: QueueItem.ItemClass
+    public let tier: QueueItem.Tier
+    public let size: QueueItem.Size?
+    public let placement: QueueItem.Placement?
+    /// The worker the advice suggests: `default` once any routing warning stands.
+    public let suggestedWorker: QueueItem.WorkerTier?
+    public let tierSource: QueueItem.TierSource?
+    public let complexityHint: QueueItem.ComplexityHint?
+    public let routingWarnings: [QueueItem.RoutingWarning]
+    public let revision: String?
+    public let skill: String?
+    public let landing: String
+    public let brief: Brief
+    /// The completion criteria, in the source's order; empty when none were supplied.
+    public let criteria: [String]
+    /// The paths the item may change.
+    public let files: [String]
+    /// Where the record lives: the detail's source, else the row's brief locator.
+    public let source: String?
+    /// The open items and decisions the row waits on.
+    public let waits: [String]
+    public let read: Read
+
+    /// The inspector for `id` in `snapshot`'s queue, or nil when nothing is selected or the queue
+    /// does not hold it.
+    public init?(snapshot: CroisquesseinSnapshot, item id: String?) {
+        guard let id, let item = snapshot.queue.items.first(where: { $0.id == id }) else { return nil }
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        self.id = item.id
+        number = item.shownID
+        title = item.title
+        repository = item.repository
+        status = board.card(item.id)?.status ?? .eligible
+        lane = item.lane
+        version = item.version
+        kind = item.itemClass
+        tier = item.tier
+        size = item.size
+        placement = item.placement
+        suggestedWorker = item.suggestedWorkerTier
+        tierSource = item.tierSource
+        complexityHint = item.complexityHint
+        routingWarnings = item.routingWarnings
+        revision = item.sourceRevision
+        skill = item.skill
+        landing = item.landing
+        if let detail = item.detail {
+            brief = detail.brief.map(Brief.prose) ?? .emptyAtSource
+        } else if let warning = item.detailWarning {
+            brief = .rejected(warning)
+        } else if let locator = item.brief {
+            brief = .locatorOnly(locator)
+        } else {
+            brief = .none
+        }
+        criteria = item.detail?.doneWhen ?? []
+        files = item.ownedPaths
+        source = item.detail?.source ?? item.brief
+        waits = item.waitsOnItems + item.waitsOnDecisions
+        let queueRead = snapshot.queue.queueRead
+        if let stale = board.staleMark {
+            read = .stale(age: stale.age, failure: stale.failure)
+        } else {
+            read = .fresh(age: snapshot.now.flatMap { now in queueRead.readAt.map { max(0, now.timeIntervalSince($0)) } })
+        }
+    }
+
+    /// True when the latest read answered for the row at its revision with neither prose nor
+    /// criteria: an empty source. A stale read never counts, since the source may have changed.
+    public var sourceIsEmpty: Bool { !isStale && brief == .emptyAtSource && criteria.isEmpty }
+
+    public var isStale: Bool {
+        if case .stale = read { true } else { false }
+    }
+
+    /// Whether Work this item may lead to review: a ready row from a read that did not fail.
+    public var canWork: Bool { status == .eligible && !isStale }
+}
+
+/// The inspector beside Projects' list (S-133). Its header holds the row's one primary action,
+/// Work this item, which leads to run review like Work project and is off for a row that is not
+/// ready or whose read failed. Plain stacks, so captures draw it; the window scrolls it.
+struct ItemInspector: View {
+    let model: ItemInspectorModel
+    /// Shown in the narrow layout, where the inspector replaces the list.
+    var back: (() -> Void)?
+    /// Whether the window can act at all: off after a failed refresh.
+    var writesEnabled = true
+    var work: (() -> Void)?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        Group {
+            if drawsForCapture {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
+            } else {
+                ScrollView(.vertical) {
+                    content
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.inspector(model.number))
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let back {
+                Button(action: back) {
+                    Label(WorkspaceStrings.text("workspace.inspector.back"), systemImage: "chevron.left")
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .keyboardShortcut("[", modifiers: .command)
+            }
+            header
+            Text(verbatim: model.title)
+                .font(.system(size: TypeScale.body + 4, weight: .semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            readLine
+            metadata(WorkspaceStrings.metadata(model).filter { !$0.isRouting })
+            section("workspace.inspector.brief") { briefBody }
+            section("workspace.inspector.doneWhen") { criteriaBody }
+            section("workspace.inspector.files") { filesBody }
+            section("workspace.inspector.source") { sourceBody }
+            if !model.waits.isEmpty {
+                section("workspace.inspector.waits") {
+                    Text(verbatim: model.waits.joined(separator: ", "))
+                        .typeStyle(.body)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
+                }
+            }
+            section("workspace.inspector.routing") {
+                metadata(WorkspaceStrings.metadata(model).filter(\.isRouting))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(verbatim: model.number)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textSecondary)
+            StatusLine(status: model.status)
+            Spacer(minLength: 8)
+            if model.status == .eligible {
+                Button {
+                    work?()
+                } label: {
+                    Label(WorkspaceStrings.text("workspace.inspector.work"), systemImage: "play.fill")
+                        .lineLimit(1)
+                }
+                .buttonStyle(InspectorActionStyle())
+                .fixedSize()
+                .disabled(!(model.canWork && writesEnabled && (work != nil || drawsForCapture)))
+            }
+        }
+    }
+
+    @ViewBuilder private var readLine: some View {
+        switch model.read {
+        case .fresh(let age?):
+            Label(WorkspaceStrings.read(age: age), systemImage: "checkmark.circle")
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+        case .fresh(nil):
+            EmptyView()
+        case .stale(let age, let failure):
+            VStack(alignment: .leading, spacing: 4) {
+                Label {
+                    Text(WorkspaceStrings.staleRead(age: age))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: StatusRole.attention.symbol)
+                        .foregroundStyle(StatusRole.attention.role)
+                }
+                .typeStyle(.body)
+                Text(verbatim: failure)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Metadata three pairs to a line, each label above its value, so the brief stays in view.
+    private func metadata(_ entries: [WorkspaceStrings.MetadataEntry]) -> some View {
+        let lines = stride(from: 0, to: entries.count, by: 3).map { Array(entries[$0..<min($0 + 3, entries.count)]) }
+        return Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 8) {
+            ForEach(lines, id: \.first?.label) { line in
+                GridRow {
+                    ForEach(line, id: \.label) { entry in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: entry.label)
+                                .foregroundStyle(Palette.textSecondary)
+                            Text(verbatim: entry.value)
+                                .foregroundStyle(Palette.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .typeStyle(.detail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+    }
+
+    private func section<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(WorkspaceStrings.text(key))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var briefBody: some View {
+        switch model.brief {
+        case .prose(let prose):
+            Text(verbatim: prose)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        case .emptyAtSource:
+            absence(WorkspaceStrings.text("workspace.inspector.brief.empty"))
+        case .locatorOnly:
+            absence(WorkspaceStrings.text("workspace.inspector.brief.locator"))
+        case .rejected(let warning):
+            Label(WorkspaceStrings.text("workspace.inspector.detail.\(warning.rawValue)"),
+                  systemImage: StatusRole.attention.symbol)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        case .none:
+            absence(WorkspaceStrings.text("workspace.inspector.brief.none"))
+        }
+    }
+
+    @ViewBuilder private var criteriaBody: some View {
+        if model.criteria.isEmpty {
+            absence(WorkspaceStrings.criteria(0))
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(model.criteria.enumerated()), id: \.offset) { _, criterion in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "checkmark.square")
+                            .foregroundStyle(Palette.textSecondary)
+                            .accessibilityHidden(true)
+                        Text(verbatim: criterion)
+                            .foregroundStyle(Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .typeStyle(.body)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(WorkspaceStrings.criteria(model.criteria.count))
+            .accessibilityValue(model.criteria.joined(separator: "; "))
+        }
+    }
+
+    @ViewBuilder private var filesBody: some View {
+        if model.files.isEmpty {
+            absence(WorkspaceStrings.files(0))
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(WorkspaceStrings.files(model.files.count))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                ForEach(model.files, id: \.self) { path in
+                    Text(verbatim: path)
+                        .font(.system(size: TypeScale.detail, design: .monospaced))
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder private var sourceBody: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let source = model.source {
+                if let url = URL(string: source), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                    // A capture draws the link's face: `ImageRenderer` cannot draw a `Link`.
+                    let face = Label { Text(verbatim: source) } icon: { Image(systemName: "link") }
+                        .typeStyle(.body)
+                        .foregroundStyle(Color.accentColor)
+                    if drawsForCapture {
+                        face
+                    } else {
+                        Link(destination: url) { face }
+                    }
+                } else {
+                    Label { Text(verbatim: source) } icon: { Image(systemName: "doc.text") }
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textPrimary)
+                }
+            } else {
+                absence(WorkspaceStrings.text("workspace.inspector.source.none"))
+            }
+            if let revision = model.revision {
+                Text(WorkspaceStrings.revision(revision))
+                    .typeStyle(.detail)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func absence(_ words: String) -> some View {
+        Text(verbatim: words)
+            .typeStyle(.body)
+            .italic()
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Nothing selected: one line saying how to open a row's brief.
+struct ItemInspectorPlaceholder: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "sidebar.right")
+                .font(.system(size: TypeScale.numeral, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+            Text(WorkspaceStrings.text("workspace.inspector.empty"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+    }
+}
+
+/// The inspector's primary action, drawn without an AppKit backing view so captures show it.
+private struct InspectorActionStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+
+extension WorkspaceStrings {
+    /// S-133's keys in the `Workspace` table: the inspector.
+    public static let inspectorKeys = [
+        "workspace.inspector", "workspace.inspector.empty", "workspace.inspector.back", "workspace.inspector.work",
+        "workspace.inspector.project", "workspace.inspector.lane", "workspace.inspector.release",
+        "workspace.inspector.kind", "workspace.inspector.tier", "workspace.inspector.size",
+        "workspace.inspector.placement", "workspace.inspector.worker", "workspace.inspector.tierSource",
+        "workspace.inspector.complexity", "workspace.inspector.skill", "workspace.inspector.landing",
+        "workspace.inspector.brief", "workspace.inspector.doneWhen", "workspace.inspector.files",
+        "workspace.inspector.source", "workspace.inspector.waits", "workspace.inspector.brief.empty",
+        "workspace.inspector.brief.locator", "workspace.inspector.brief.none", "workspace.inspector.source.none",
+        "workspace.inspector.detail.malformedDetail", "workspace.inspector.detail.mismatchedDetail",
+        "workspace.inspector.count.criteria", "workspace.inspector.count.files", "workspace.inspector.revision",
+        "workspace.inspector.read", "workspace.inspector.read.now", "workspace.inspector.stale",
+        "workspace.inspector.worker.fast", "workspace.inspector.worker.default", "workspace.inspector.worker.warned",
+        "workspace.inspector.tierSource.explicit", "workspace.inspector.tierSource.classDefault",
+        "workspace.inspector.tierSource.unknown", "workspace.inspector.complexity.low",
+        "workspace.inspector.complexity.standard", "workspace.inspector.size.small",
+        "workspace.inspector.size.medium", "workspace.inspector.size.large", "workspace.inspector.routing",
+    ]
+
+    /// The inspector's spoken name: "Details for B-41".
+    public static func inspector(_ number: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.inspector", bundle: bundle), number)
+    }
+
+    /// "No completion criteria supplied", "1 criterion", "3 criteria".
+    public static func criteria(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.inspector.count.criteria", bundle: bundle), locale: locale, count)
+    }
+
+    /// "No files listed", "1 file", "3 files".
+    public static func files(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.inspector.count.files", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Revision 0123456789ab", the first twelve digits.
+    public static func revision(_ revision: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.inspector.revision", bundle: bundle), String(revision.prefix(12)))
+    }
+
+    /// "Source read 2 minutes ago", or "Source read just now" under a minute.
+    public static func read(age: TimeInterval, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard age >= 60 else { return text("workspace.inspector.read.now", bundle: bundle) }
+        return String(format: text("workspace.inspector.read", bundle: bundle), locale: locale,
+                      BoardStrings.duration(age, locale: locale))
+    }
+
+    /// "Stale: source read 5 minutes ago. Work is off until it answers again."
+    public static func staleRead(age: TimeInterval, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.inspector.stale", bundle: bundle), locale: locale,
+               BoardStrings.duration(age, locale: locale))
+    }
+
+    /// One metadata line: its label and value, both already in words.
+    public struct MetadataEntry: Equatable, Sendable {
+        public let label: String
+        public let value: String
+        /// How the item is routed and lands, shown after the brief; the rest says where it sits.
+        public let isRouting: Bool
+
+        public init(label: String, value: String, isRouting: Bool = false) {
+            self.label = label
+            self.value = value
+            self.isRouting = isRouting
+        }
+    }
+
+    /// The inspector's metadata, in order: where the item is, how it is sized and routed, and how it
+    /// lands. A field the source left out is not listed. `boardBundle` holds the kind, tier and
+    /// placement words, in the `Board` tables.
+    public static func metadata(
+        _ model: ItemInspectorModel, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> [MetadataEntry] {
+        let routing: Set = ["worker", "tierSource", "complexity", "skill", "landing"]
+        func entry(_ key: String, _ value: String) -> MetadataEntry {
+            MetadataEntry(label: text("workspace.inspector.\(key)", bundle: bundle), value: value,
+                          isRouting: routing.contains(key))
+        }
+        var entries = [
+            entry("project", model.repository),
+            entry("lane", model.lane),
+            entry("release", model.version),
+            entry("kind", BoardStrings.className(model.kind, bundle: boardBundle)),
+            entry("tier", BoardStrings.tier(model.tier, bundle: boardBundle, locale: locale)),
+        ]
+        if let size = model.size {
+            entries.append(entry("size", text("workspace.inspector.size.\(size.rawValue)", bundle: bundle)))
+        }
+        if let placement = model.placement {
+            entries.append(entry("placement", BoardStrings.placement(placement, bundle: boardBundle)))
+        }
+        if let worker = model.suggestedWorker {
+            let words = text("workspace.inspector.worker.\(worker.rawValue)", bundle: bundle)
+            entries.append(entry("worker", model.routingWarnings.isEmpty
+                ? words : String(format: text("workspace.inspector.worker.warned", bundle: bundle), words)))
+        }
+        if let source = model.tierSource {
+            entries.append(entry("tierSource", text("workspace.inspector.tierSource.\(source.rawValue)", bundle: bundle)))
+        }
+        if let hint = model.complexityHint {
+            entries.append(entry("complexity", text("workspace.inspector.complexity.\(hint.rawValue)", bundle: bundle)))
+        }
+        if let skill = model.skill {
+            entries.append(entry("skill", skill))
+        }
+        entries.append(entry("landing", model.landing))
+        return entries
+    }
 }

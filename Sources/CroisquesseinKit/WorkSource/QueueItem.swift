@@ -61,6 +61,83 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         routingWarnings.isEmpty ? workerTier : .default
     }
 
+    /// The item's full brief as the source supplied it (S-133), bound to the row's `sourceRevision`.
+    /// Optional in format 1: a producer that sends none, or only a brief locator, supplies no prose.
+    public struct Detail: Codable, Equatable, Sendable {
+        /// The source commit the text was read at; it must equal the row's `sourceRevision`.
+        public var revision: String
+        /// The brief's prose, as written, or nil when the source has none for the item.
+        public var brief: String?
+        /// The completion criteria, in the source's order. Empty when it gives none.
+        public var doneWhen: [String]
+        /// Where the item's record lives (a URL or a repository path), or nil.
+        public var source: String?
+
+        public init(revision: String, brief: String? = nil, doneWhen: [String] = [], source: String? = nil) {
+            self.revision = revision
+            self.brief = brief
+            self.doneWhen = doneWhen
+            self.source = source
+        }
+
+        /// True when the source answered for the item and gave neither prose nor criteria.
+        public var isEmpty: Bool { brief == nil && doneWhen.isEmpty }
+
+        private enum CodingKeys: String, CodingKey {
+            case revision, brief, doneWhen, source
+        }
+
+        /// Strict: a field of the wrong type, a blank criterion or a revision that is not a full
+        /// commit ID throws, so the reader drops the whole detail rather than show part of it.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            revision = try container.decode(String.self, forKey: .revision)
+            guard QueueItem.isRevision(revision) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .revision, in: container, debugDescription: "is not a full commit ID")
+            }
+            func text(_ key: CodingKeys) throws -> String? {
+                let value = try container.decodeIfPresent(String.self, forKey: key)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return value?.isEmpty == false ? value : nil
+            }
+            brief = try text(.brief)
+            source = try text(.source)
+            doneWhen = try (container.decodeIfPresent([String].self, forKey: .doneWhen) ?? [])
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard !doneWhen.contains(where: \.isEmpty) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .doneWhen, in: container, debugDescription: "holds a blank criterion")
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(revision, forKey: .revision)
+            try container.encodeIfPresent(brief, forKey: .brief)
+            if !doneWhen.isEmpty { try container.encode(doneWhen, forKey: .doneWhen) }
+            try container.encodeIfPresent(source, forKey: .source)
+        }
+    }
+
+    /// Why a row's `detail` was not used (S-133). The row itself is kept; no text is shown in its place.
+    public enum DetailWarning: String, Codable, Sendable {
+        /// Not an object, a field of the wrong type, a blank criterion or no full revision.
+        case malformedDetail
+        /// Read at a revision other than the row's `sourceRevision`, or the row names none.
+        case mismatchedDetail
+    }
+
+    /// The source's full brief for the row, when it supplied one at the row's revision.
+    public private(set) var detail: Detail?
+    /// Why a supplied detail was dropped, or nil when none was supplied or it was used.
+    public private(set) var detailWarning: DetailWarning?
+
+    /// A full commit ID: 40 or 64 hexadecimal digits.
+    static func isRevision(_ text: String) -> Bool {
+        [40, 64].contains(text.utf8.count) && text.allSatisfy { $0.isASCII && $0.isHexDigit }
+    }
+
     /// Optional size class declared by the work source (D-07).
     public enum Size: String, Codable, Sendable {
         case small, medium, large
@@ -105,7 +182,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         id: String, title: String, repository: String, itemClass: ItemClass, version: String, lane: String,
         tier: Tier = .untiered, size: Size? = nil, waitsOnItems: [String] = [], waitsOnDecisions: [String] = [],
         ownedPaths: [String] = [], landing: String, placement: Placement? = nil, brief: String? = nil,
-        skill: String? = nil, displayID: String? = nil
+        skill: String? = nil, displayID: String? = nil, sourceRevision: String? = nil, detail: Detail? = nil
     ) {
         self.id = id
         self.displayID = displayID
@@ -123,12 +200,17 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         self.placement = placement
         self.brief = brief
         self.skill = skill
+        self.sourceRevision = sourceRevision.flatMap { Self.isRevision($0) ? $0 : nil }
+        if let detail {
+            if detail.revision == self.sourceRevision { self.detail = detail } else { detailWarning = .mismatchedDetail }
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, repository, version, lane, tier, waitsOnItems, waitsOnDecisions, ownedPaths, landing
         case placement, brief, skill, size, displayID
         case workerTier, tierSource, complexityHint, sourceRevision, routingWarnings
+        case detail, detailWarning
         case itemClass = "class"
     }
 
@@ -182,10 +264,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         }
         if warnings.contains(.unknownTierSource) { tierSource = .unknown }
         complexityHint = advice(.complexityHint, .invalidComplexityHint, parse: ComplexityHint.init(rawValue:))
-        sourceRevision = advice(.sourceRevision, .invalidSourceRevision) { text in
-            guard [40, 64].contains(text.utf8.count), text.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
-            return text
-        }
+        sourceRevision = advice(.sourceRevision, .invalidSourceRevision) { Self.isRevision($0) ? $0 : nil }
         if let workerTier, let complexityHint, (workerTier == .fast) != (complexityHint == .low),
            !warnings.contains(.conflictingHints) {
             warnings.append(.conflictingHints)
@@ -202,6 +281,22 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         guard brief != nil || skill != nil else {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: container.codingPath, debugDescription: "needs a brief or a skill"))
+        }
+        // Optional and never fatal to the row (S-133): absent or null supplies nothing; anything
+        // unusable is dropped whole, with why, and no text is made up in its place. A replayed
+        // snapshot keeps the reason.
+        detailWarning = try? container.decodeIfPresent(DetailWarning.self, forKey: .detailWarning)
+        if container.contains(.detail), (try? container.decodeNil(forKey: .detail)) != true {
+            if let detail = try? container.decode(Detail.self, forKey: .detail) {
+                if detail.revision == sourceRevision {
+                    self.detail = detail
+                    detailWarning = nil
+                } else {
+                    detailWarning = .mismatchedDetail
+                }
+            } else {
+                detailWarning = .malformedDetail
+            }
         }
     }
 
@@ -228,6 +323,8 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         try container.encodeIfPresent(placement, forKey: .placement)
         try container.encodeIfPresent(brief, forKey: .brief)
         try container.encodeIfPresent(skill, forKey: .skill)
+        try container.encodeIfPresent(detail, forKey: .detail)
+        try container.encodeIfPresent(detailWarning, forKey: .detailWarning)
     }
 
     /// What a row shows for its number: the project's own number when given, else the queue key.
