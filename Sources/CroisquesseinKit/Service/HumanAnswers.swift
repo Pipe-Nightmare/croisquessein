@@ -43,7 +43,8 @@ actor HumanAnswers {
         return await task.value
     }
 
-    /// The live inbox state, with any in-memory tool refusal attached while its entry remains open.
+    /// The live inbox state, with any in-memory tool refusal attached while its entry remains open,
+    /// and the answers their sources have confirmed (S-144).
     func inboxState(queue: QueueState, digests: [Inbox.Digest]) async -> InboxState {
         let actions = makeActions()
         guard let state = try? await actions.state(queue: queue, digests: digests) else {
@@ -55,7 +56,7 @@ actor HumanAnswers {
         for (entryID, reason) in refusals where actionStatus[entryID] == nil {
             actionStatus[entryID] = .refused(reason)
         }
-        return InboxState(entries: state.entries, actionStatus: actionStatus)
+        return InboxState(entries: state.entries, actionStatus: actionStatus, answered: state.answered)
     }
 
     /// Recomputes `queue.order` with the store's currently parked items and overrides so a client

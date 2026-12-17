@@ -93,18 +93,47 @@ public struct QuestionModel: Identifiable, Sendable {
     public static func accepts(_ ruling: String) -> Bool {
         !ruling.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+
+    /// The options in the order they are offered as answers (S-144): the recommendation first, then
+    /// the alternatives in the source's order.
+    public var choices: [OwedDecision.Option] {
+        (recommendation.map { [$0] } ?? []) + alternatives
+    }
+
+    /// The ruling that choosing `option` sends (S-144): its title, which the decision tool records
+    /// and the store matches back to the option once the source confirms it.
+    public static func ruling(choosing option: OwedDecision.Option) -> String { option.title }
 }
 
 /// The Decisions page (S-143): the human questions the Inbox holds, and nothing else, grouped by
-/// the project that asks them. Automatic routing choices stay in Activity.
+/// the project that asks them. Automatic routing choices stay in Activity. Since S-144 it also
+/// lists the answers their sources confirmed, which stay after the request has gone.
 public struct DecisionsViewModel: Sendable {
     /// Every open question, in the Inbox's rank.
     public let questions: [QuestionModel]
+    /// Every confirmed answer, the most recently confirmed first (S-144).
+    public let answered: [AnsweredQuestion]
 
     public init(snapshot: CroisquesseinSnapshot) {
         let inbox = InboxViewModel(snapshot: snapshot)
         questions = inbox.entries.compactMap(inbox.question)
+        answered = snapshot.inbox.answered
     }
+
+    /// Each project with confirmed answers, by name, the most recently confirmed first (S-144).
+    public var answeredProjects: [(project: String, answers: [AnsweredQuestion])] {
+        Dictionary(grouping: answered, by: \.project)
+            .map { (project: $0.key, answers: $0.value) }
+            .sorted { $0.project < $1.project }
+    }
+
+    /// The confirmed answer `id` names, if there is one (S-144).
+    public func answer(_ id: String?) -> AnsweredQuestion? {
+        answered.first { $0.id == id }
+    }
+
+    /// Whether Decisions opens on its answered list (S-144): when `item` names a confirmed answer.
+    public func showsAnswered(item: String?) -> Bool { answer(item) != nil }
 
     /// The open questions, counted once each.
     public var count: Int { questions.count }
@@ -262,6 +291,38 @@ public enum QuestionStrings {
     /// Why part of a question is missing, in words.
     public static func warning(_ warning: OwedDecision.QuestionWarning, bundle: Bundle? = nil) -> String {
         text("workspace.question.warning.\(warning.rawValue)", bundle: bundle)
+    }
+
+    /// "No answered questions", "1 answered question", "3 answered questions" (S-144).
+    public static func answeredCount(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.decisions.answered.count", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Resumes no work", "Resumes 1 item", "Resumes 3 items": what a confirmed ruling unblocks (S-144).
+    public static func resumes(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.answered.resumes", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Choose Keep 30 days": an option's button (S-144).
+    public static func choose(_ option: OwedDecision.Option, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.answer.choose", bundle: bundle), option.title)
+    }
+
+    /// "Chose Keep 30 days", or "Chose Keep 30 days, as recommended" (S-144).
+    public static func chose(_ option: OwedDecision.Option, recommended: Bool, bundle: Bundle? = nil) -> String {
+        String(format: text(recommended ? "workspace.answered.choseRecommended" : "workspace.answered.chose",
+                            bundle: bundle), option.title)
+    }
+
+    /// "Confirmed by example/alpha at 17 Dec, 09:40" (S-144).
+    public static func confirmed(_ answer: AnsweredQuestion, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let when = answer.confirmedAt.formatted(Date.FormatStyle(locale: locale).day().month().hour().minute())
+        return String(format: text("workspace.answered.confirmed", bundle: bundle), answer.project, when)
+    }
+
+    /// "D-70 answered: Keep 30 days": an answer's spoken label in the list (S-144).
+    public static func answeredSpoken(_ answer: AnsweredQuestion, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.answered.spoken", bundle: bundle), answer.decision, answer.ruling)
     }
 
     /// "Open alpha/S-141": a blocked item's spoken link.

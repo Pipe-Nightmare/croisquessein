@@ -330,6 +330,25 @@ public enum ViewCatalog {
             CatalogEntry("workspace-143-malformed") { workspace143($0, .decisions("decision:example/beta:D-08")) },
             CatalogEntry("workspace-143-none") { workspace143($0, .decisions(nil)) },
             CatalogEntry("workspace-143-empty") { workspace143($0, .empty) },
+            // S-144 over Tests/Fixtures/state/workspace-144.json: D-70 answered by choosing an option
+            // or in writing, from Decisions and from the Inbox; the chosen option ready to send; the
+            // ruling sending, awaiting its source, unconfirmed after a lost reply and refused by the
+            // writer; the Answered list with a chosen and a written ruling reopened after their
+            // requests have gone, each with the work it resumes; and no confirmed answers yet.
+            CatalogEntry("workspace-144") { workspace144($0, .decisions(nil)) },
+            CatalogEntry("workspace-144-inbox") { workspace144($0, .inbox) },
+            CatalogEntry("workspace-144-chosen") { workspace144($0, .chosen) },
+            CatalogEntry("workspace-144-sending") { workspace144($0, .decisions(.answering)) },
+            CatalogEntry("workspace-144-waiting") { workspace144($0, .decisions(.waitingForDecisionSource)) },
+            CatalogEntry("workspace-144-unconfirmed") { workspace144($0, .decisions(.uncertain("timed out"))) },
+            CatalogEntry("workspace-144-refused") {
+                workspace144($0, .decisions(.refused("exited 7: The decision tool refused this ruling.")))
+            },
+            CatalogEntry("workspace-144-answered") { workspace144($0, .answered("decision:example/alpha:D-69")) },
+            CatalogEntry("workspace-144-answered-written") {
+                workspace144($0, .answered("decision:example/beta:D-03"))
+            },
+            CatalogEntry("workspace-144-answered-empty") { workspace144($0, .noAnswers) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -605,6 +624,52 @@ public enum ViewCatalog {
         }
         return MainWindow.workspaceCapture(snapshot, selection: navigation.view ?? Navigation.questions, run: .idle)
             .environment(\.navigation, navigation)
+    }
+
+    /// The `workspace-144` states (S-144): D-70 open on Decisions with its answer in a given state,
+    /// in the Inbox, with an option chosen, an answer reopened, or no answers yet.
+    enum Answer144 {
+        case decisions(InboxActionStatus?)
+        case inbox
+        case chosen
+        case answered(String)
+        case noAnswers
+    }
+
+    /// A `workspace-144` capture: the window as its navigation would have it, or Decisions alone
+    /// where the state is one the window cannot be told to draw.
+    @ViewBuilder private static func workspace144(_ snapshot: CroisquesseinSnapshot, _ state: Answer144) -> some View {
+        let d70 = "decision:example/alpha:D-70"
+        switch state {
+        case .decisions(let status):
+            let snapshot = status.map { status in
+                var snapshot = snapshot
+                snapshot.inbox = InboxState(
+                    entries: snapshot.inbox.entries, actionStatus: [d70: status], answered: snapshot.inbox.answered)
+                return snapshot
+            } ?? snapshot
+            let navigation = Navigation(view: Navigation.questions, item: d70)
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.questions, run: .idle)
+                .environment(\.navigation, navigation)
+        case .inbox:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.inbox, run: .idle)
+                .environment(\.navigation, Navigation(view: Navigation.inbox, item: d70))
+        case .chosen:
+            DecisionsView(snapshot: snapshot, captureDraft: "Keep 30 days")
+                .environment(\.navigation, Navigation(view: Navigation.questions, item: d70))
+        case .answered(let entry):
+            let id = snapshot.inbox.answered.first { $0.entry.id == entry }?.id
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.questions, run: .idle)
+                .environment(\.navigation, Navigation(view: Navigation.questions, item: id))
+        case .noAnswers:
+            let empty: CroisquesseinSnapshot = {
+                var snapshot = snapshot
+                snapshot.inbox = InboxState(entries: snapshot.inbox.entries, actionStatus: snapshot.inbox.actionStatus)
+                return snapshot
+            }()
+            DecisionsView(snapshot: empty, captureDraft: nil, answered: true)
+                .environment(\.navigation, Navigation(view: Navigation.questions))
+        }
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.
