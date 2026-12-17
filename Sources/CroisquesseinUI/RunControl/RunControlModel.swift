@@ -14,6 +14,10 @@ public final class RunControlModel {
     public private(set) var busy = false
     /// The selected run under review (S-140), or nil. It holds no claim: cancelling it starts nothing.
     public private(set) var review: RunReview?
+    /// The last selected run started or scheduled from its review (S-141), as the service keeps it.
+    public private(set) var reviewed: RunRequest?
+    /// The ledger the last snapshot carried: its next resets are where a reviewed run can be scheduled.
+    public private(set) var ledger: LedgerState
     private var requestProblem: String?
 
     @ObservationIgnored private let client: ServiceClient?
@@ -23,10 +27,15 @@ public final class RunControlModel {
         self.init(client: client, clock: clock, state: .init())
     }
 
-    init(capture state: RunControlState, now: Date?, run: HostedRunState? = nil, review: RunReview? = nil) {
+    init(
+        capture state: RunControlState, now: Date?, run: HostedRunState? = nil, review: RunReview? = nil,
+        ledger: LedgerState = LedgerState()
+    ) {
         let clock = now.map { ScenarioClock(now: $0) as any CroisquesseinClock } ?? SystemClock()
         client = nil
         self.clock = clock
+        self.ledger = ledger
+        reviewed = run?.reviewed
         mode = state.mode
         boundKind = state.boundKind
         itemCount = state.itemCount
@@ -45,6 +54,7 @@ public final class RunControlModel {
         itemCount = state.itemCount
         deadline = state.deadline ?? clock.now.addingTimeInterval(3600)
         pending = state.pending
+        ledger = LedgerState()
         ready = false
     }
 
@@ -67,7 +77,10 @@ public final class RunControlModel {
         RunReset.choices(in: ledger, at: clock.now)
     }
 
-    func observe(_ run: HostedRunState?) {
+    /// Takes the service's run state and, when given, the snapshot's ledger.
+    func observe(_ run: HostedRunState?, ledger: LedgerState? = nil) {
+        if let ledger { self.ledger = ledger }
+        reviewed = run?.reviewed
         let newSchedule = run?.pending?.id != pending?.id ? run?.pending?.request : nil
         let newRun = run?.running == true && run?.run != active?.run ? run?.request : nil
         if let request = newSchedule ?? newRun {
@@ -92,9 +105,22 @@ public final class RunControlModel {
         await send(.start(RunRequest(mode: runMode, bound: bound)))
     }
 
+    /// What the menu bar's unattended start sends (S-141): the last reviewed selection and its bound,
+    /// so the menu never widens past what was reviewed; with nothing reviewed, the whole queue under
+    /// the current bound, as before.
+    public var unattendedRequest: RunRequest {
+        RunRequest(mode: .unattended, bound: reviewed?.bound ?? bound, scope: reviewed?.scope)
+    }
+
+    /// Whether the menu's unattended start may send `unattendedRequest` now.
+    public var canStartUnattended: Bool {
+        ready && !busy && active?.running != true && pending == nil
+            && unattendedRequest.bound.reached(taken: 0, at: clock.now) == nil
+    }
+
     public func startUnattended() async {
-        guard canStart else { return }
-        await send(.start(RunRequest(mode: .unattended, bound: bound)))
+        guard canStartUnattended else { return }
+        await send(.start(unattendedRequest))
         if requestProblem == nil { mode = .unattended }
     }
 
@@ -126,14 +152,36 @@ public final class RunControlModel {
     /// Closes the review; nothing was claimed, so nothing is undone.
     public func dismissReview() { review = nil }
 
-    /// Whether the reviewed selection may start now.
-    public var canStartReviewed: Bool { review != nil && canStart }
+    /// Whether the chosen bound lets a run start now: a positive count, or an end still ahead.
+    public var boundValid: Bool { bound.reached(taken: 0, at: clock.now) == nil }
+
+    /// Whether the reviewed selection may start or be scheduled now. Manual starts nothing by itself.
+    public var canStartReviewed: Bool { review != nil && mode != .manual && canStart }
+
+    /// The resets a reviewed run can be scheduled at (S-141): each account's next reset still ahead,
+    /// oldest first, at which the bound would still let the run start.
+    public var reviewResets: [RunReset] {
+        RunReset.choices(in: ledger, at: clock.now).filter { bound.reached(taken: 0, at: $0.at) == nil }
+    }
+
+    /// The request the review starts or schedules: its mode and bound with the reviewed selection.
+    public var reviewRequest: RunRequest? {
+        review.map { RunRequest(mode: reviewMode, bound: bound, scope: $0.scope) }
+    }
 
     /// Starts the reviewed selection: the run keeps to it at every claim and stops when it is empty.
     public func startReviewed() async {
-        guard let review, canStartReviewed else { return }
-        await send(.start(RunRequest(mode: reviewMode, bound: bound, scope: review.scope)))
-        if requestProblem == nil { self.review = nil }
+        guard let request = reviewRequest, canStartReviewed else { return }
+        await send(.start(request))
+        if requestProblem == nil { review = nil }
+    }
+
+    /// Schedules the reviewed selection to start at `reset` (S-141). The schedule keeps the mode,
+    /// bound and selection until it is cancelled or starts; nothing is claimed before then.
+    public func scheduleReviewed(at reset: RunReset) async {
+        guard let request = reviewRequest, canStartReviewed else { return }
+        await send(.schedule(request, at: reset))
+        if requestProblem == nil { review = nil }
     }
 
     public func cancel() async {

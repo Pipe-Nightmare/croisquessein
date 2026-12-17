@@ -77,6 +77,9 @@ public struct ScheduledRun: Codable, Equatable, Identifiable, Sendable {
 public struct RunControlEvent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case requested, scheduled, cancelled, started, expired
+        /// At its reset the schedule's selection no longer passed its checks, so nothing started
+        /// (S-141).
+        case refused
     }
 
     public let kind: Kind
@@ -88,9 +91,15 @@ public struct RunControlEvent: Codable, Equatable, Sendable {
 /// Stores and takes one pending schedule. Each transition is atomic with its audit record so
 /// reopening or racing a cancellation cannot take the same scheduled start twice. S-87 moves
 /// the consumer into the background agent.
+///
+/// S-141: a schedule keeps its whole request, the reviewed selection included, until it is
+/// cancelled or taken. At its reset the bound and the selection are checked again before anything
+/// starts; the run then re-reads the queue and takes only what the selection still holds.
 public struct RunScheduler: Sendable {
     public enum Refusal: Error, Equatable, Sendable {
         case invalidBound, resetPassed, scheduleExists
+        /// The request's selection cannot run, with the reason (`RunScope.problem`).
+        case invalidScope(String)
     }
 
     private let store: Store
@@ -108,6 +117,7 @@ public struct RunScheduler: Sendable {
     public func start(_ request: RunRequest) async throws -> RunControlEvent {
         let now = clock.now
         guard request.bound.reached(taken: 0, at: now) == nil else { throw Refusal.invalidBound }
+        if let problem = request.scope?.problem { throw Refusal.invalidScope(problem) }
         let event = RunControlEvent(kind: .requested, at: now, request: request, schedule: nil)
         try await store.recordRunControlEvent(event)
         return event
@@ -117,6 +127,7 @@ public struct RunScheduler: Sendable {
         let now = clock.now
         guard reset.at > now else { throw Refusal.resetPassed }
         guard request.bound.reached(taken: 0, at: reset.at) == nil else { throw Refusal.invalidBound }
+        if let problem = request.scope?.problem { throw Refusal.invalidScope(problem) }
         let schedule = ScheduledRun(id: UUID(), request: request, reset: reset)
         try await store.saveSchedule(schedule, at: now)
         return schedule
@@ -127,7 +138,8 @@ public struct RunScheduler: Sendable {
     }
 
     /// Waits until the clock reaches this reset. A schedule already due when opened is taken
-    /// immediately. An elapsed wall-clock bound is recorded without starting anything.
+    /// immediately. An elapsed wall-clock bound, or a selection that no longer passes its checks,
+    /// is recorded without starting anything.
     public func waitForStart(_ schedule: ScheduledRun) async throws -> RunControlEvent? {
         while clock.now < schedule.reset.at {
             try await clock.sleep(until: schedule.reset.at)
@@ -173,8 +185,10 @@ extension Store {
             let kind: RunControlEvent.Kind
             if cancel {
                 kind = .cancelled
+            } else if schedule.request.bound.reached(taken: 0, at: now) != nil {
+                kind = .expired
             } else {
-                kind = schedule.request.bound.reached(taken: 0, at: now) == nil ? .started : .expired
+                kind = schedule.request.scope?.problem == nil ? .started : .refused
             }
             let event = RunControlEvent(kind: kind, at: now, request: schedule.request, schedule: schedule)
             try setSetting(nil, for: Self.scheduledRunKey)

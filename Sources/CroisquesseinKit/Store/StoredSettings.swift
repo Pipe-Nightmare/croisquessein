@@ -25,6 +25,19 @@ extension Store {
         try encode(settings, for: Self.configSettingsKey)
     }
 
+    /// The `settings` key the last reviewed run is stored under (S-141).
+    public static let reviewedRunKey = "runControl.reviewed"
+
+    /// The last selected run that was started or scheduled from its review (S-141): its mode,
+    /// bound and selection, which the menu bar's unattended start reuses. Nil until one is.
+    public func reviewedRun() throws -> RunRequest? {
+        try decoded(Self.reviewedRunKey)
+    }
+
+    public func setReviewedRun(_ request: RunRequest) throws {
+        try encode(request, for: Self.reviewedRunKey)
+    }
+
     private func decoded<Value: Decodable>(_ key: String) throws -> Value? {
         guard let text = try setting(key) else { return nil }
         return try JSONDecoder().decode(Value.self, from: Data(text.utf8))
