@@ -389,6 +389,10 @@ public enum ProjectName {
 ///
 /// S-133: the selected row's whole item opens in an inspector beside the list, near 1.38 to 1 with
 /// a 17-point gutter; below 270 points of inspector it replaces the list, with Back to list.
+///
+/// S-135: an underlined Queue / Lanes strip below the header. Lanes groups the rows by repository
+/// and declared lane, each with its owner, counts and next eligible item; opening one lists its
+/// rows, and Back to lanes returns with the search and filters as they were.
 public struct ProjectsView: View {
     private let snapshot: CroisquesseinSnapshot
     private let ledger: LedgerState
@@ -400,6 +404,8 @@ public struct ProjectsView: View {
     /// In the narrow layout, whether the user went back from the inspector to the list (S-133).
     @State private var showsList = false
     @State private var showsItemReview = false
+    /// The lane opened from the Lanes tab (S-135), or nil for every lane.
+    @State private var openLane: LaneKey?
     @FocusState private var searchFocused: Bool
     @Environment(\.navigation) private var navigation
     @Environment(\.captureMemory) private var captureMemory
@@ -410,6 +416,7 @@ public struct ProjectsView: View {
     @Environment(\.runControlModel) private var runControl
     @Environment(\.boardActions) private var boardActions
     @Environment(\.captureTrace) private var captureTrace
+    @Environment(\.captureLane) private var captureLane
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -446,6 +453,7 @@ public struct ProjectsView: View {
         let model = ProjectsListModel(snapshot: snapshot, project: memory.project, query: WorkQuery(place: place))
         VStack(alignment: .leading, spacing: 17) {
             header(model)
+            tabStrip
             if let stale = model.staleMark {
                 StaleBanner(mark: stale)
             }
@@ -459,7 +467,7 @@ public struct ProjectsView: View {
                         item: drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item)
                     if let widths = Self.inspectorSplit(for: proxy.size.width) {
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
-                            listColumn(model)
+                            tabColumn(model)
                                 .frame(width: widths.list)
                             inspectorColumn(inspector, projects: model.projects, back: nil)
                                 .frame(width: widths.detail)
@@ -468,7 +476,7 @@ public struct ProjectsView: View {
                         // Too narrow for both: the detail replaces the list, with a way back to it.
                         inspectorColumn(inspector, projects: model.projects, back: { showsList = true })
                     } else {
-                        listColumn(model)
+                        tabColumn(model)
                     }
                 }
             }
@@ -492,6 +500,138 @@ public struct ProjectsView: View {
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
         .onChange(of: navigation?.item) { showsList = false }
+        .onChange(of: memory.project) { openLane = nil }
+    }
+
+    // MARK: Queue and Lanes (S-135)
+
+    /// The tab the open project shows: Queue, or Lanes. Roadmap is drawn with its own slice, so a
+    /// place that remembers it shows the queue meanwhile.
+    private var tab: ProjectTab { place.tab == .lanes ? .lanes : .queue }
+
+    /// The tabs drawn today, in order.
+    static let tabs: [ProjectTab] = [.queue, .lanes]
+
+    /// Queue / Lanes, the open one underlined, above a fine rule. The choice is kept in the
+    /// project's place; changing it closes an opened lane.
+    private var tabStrip: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 24) {
+                ForEach(Self.tabs, id: \.self) { item in
+                    let selected = item == tab
+                    Button {
+                        openLane = nil
+                        navigation?.updatePlace { $0.tab = item }
+                    } label: {
+                        VStack(spacing: 7) {
+                            Text(WorkspaceStrings.tab(item))
+                                .typeStyle(.body)
+                                .fontWeight(selected ? .semibold : .regular)
+                                .foregroundStyle(selected ? Palette.textPrimary : Palette.textSecondary)
+                            Capsule()
+                                .fill(selected ? Color.accentColor : Color.clear)
+                                .frame(height: 3)
+                        }
+                        .fixedSize()
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+            }
+            Divider()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.text("workspace.tabs"))
+    }
+
+    @ViewBuilder private func tabColumn(_ model: ProjectsListModel) -> some View {
+        if tab == .lanes {
+            lanesColumn(model)
+        } else {
+            listColumn(model)
+        }
+    }
+
+    /// Every lane, or the opened one's rows with Back to lanes. A lane the filters or a refresh no
+    /// longer hold shows every lane again.
+    private func lanesColumn(_ model: ProjectsListModel) -> some View {
+        let lanes = ProjectLanesModel(list: model, queue: snapshot.queue)
+        let opened = lanes.group(drawsForCapture ? captureLane : openLane)
+        let selected = drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item
+        let navigation = navigation
+        let handlers = LaneCardHandlers(
+            open: drawsForCapture ? nil : { openLane = $0 },
+            select: drawsForCapture ? nil : { navigation?.item = $0 },
+            kind: drawsForCapture ? nil : { navigation?.filter(.kind, $0.map { String($0.rawValue) }) })
+        return VStack(alignment: .leading, spacing: 12) {
+            if let opened {
+                Button {
+                    openLane = nil
+                } label: {
+                    Label(WorkspaceStrings.text("workspace.lane.back"), systemImage: "chevron.left")
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                LaneCard(group: opened, showsProject: model.project == nil, projects: model.projects,
+                         query: model.query, selected: selected, opens: false, handlers: handlers)
+                laneRows(opened, model: model, selected: selected)
+            } else if lanes.groups.isEmpty {
+                noMatches
+            } else {
+                lanesOverview(lanes, model: model, selected: selected, handlers: handlers)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private func lanesOverview(
+        _ lanes: ProjectLanesModel, model: ProjectsListModel, selected: String?, handlers: LaneCardHandlers
+    ) -> some View {
+        let content = VStack(alignment: .leading, spacing: 10) {
+            if !lanes.coverage.isEmpty {
+                LaneCoverageCallout(gaps: lanes.coverage, projects: model.projects)
+            }
+            ForEach(lanes.groups) { group in
+                LaneCard(group: group, showsProject: model.project == nil, projects: model.projects,
+                         query: model.query, selected: selected, opens: true, handlers: handlers)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.text("workspace.lanes.list"))
+        if drawsForCapture {
+            content
+            Spacer(minLength: 0)
+        } else {
+            ScrollView {
+                content
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    /// The opened lane's rows, which select like the queue's, in its own order.
+    @ViewBuilder private func laneRows(_ group: LaneGroup, model: ProjectsListModel, selected: String?) -> some View {
+        if group.rows.isEmpty {
+            Spacer(minLength: 0)
+        } else if drawsForCapture {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(group.rows) { row in
+                    ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
+                               selected: row.id == selected)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(WorkspaceStrings.laneName(group.key))
+            Spacer(minLength: 0)
+        } else {
+            List(group.rows, selection: self.selection) { row in
+                rowShortcuts(row, ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false))
+            }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .accessibilityLabel(WorkspaceStrings.laneName(group.key))
+        }
     }
 
     // MARK: List and inspector (S-133)
@@ -1002,6 +1142,8 @@ private struct ChipLabel: View {
     let text: String
     let symbol: String?
     let active: Bool
+    /// Whether the chip opens a menu, marked by a chevron; a lane's kind chip (S-135) toggles instead.
+    var opensMenu = true
 
     var body: some View {
         HStack(spacing: 5) {
@@ -1010,9 +1152,11 @@ private struct ChipLabel: View {
             if let symbol {
                 Image(systemName: symbol)
             }
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Palette.textSecondary)
+            if opensMenu {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.textSecondary)
+            }
         }
         .font(.callout.weight(active ? .semibold : .regular))
         .foregroundStyle(active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textPrimary))
@@ -1803,5 +1947,288 @@ struct ItemActionsContextMenu: View {
                 }
             }
         }
+    }
+}
+
+// MARK: Lanes (S-135)
+
+/// What a lane card does in the window. A capture passes none: everything is drawn, nothing acts.
+struct LaneCardHandlers {
+    /// Opens the lane's rows.
+    var open: ((LaneKey) -> Void)?
+    /// Selects a row, which the inspector then shows.
+    var select: ((String) -> Void)?
+    /// Sets the kind filter every lane shares, or clears it with nil.
+    var kind: ((QueueItem.ItemClass?) -> Void)?
+}
+
+/// One lane: its name and project, its owner (always said, even when missing), how many items it
+/// holds and how many are ready or waiting, a filter for each kind it holds, and its next eligible
+/// item, which opens in the inspector.
+struct LaneCard: View {
+    let group: LaneGroup
+    let showsProject: Bool
+    let projects: [String]
+    let query: WorkQuery
+    let selected: String?
+    /// Whether the card opens its lane: the overview's cards do, the opened lane's own does not.
+    let opens: Bool
+    let handlers: LaneCardHandlers
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: WorkspaceStrings.laneName(group.key))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                if showsProject {
+                    Label(ProjectName.short(group.key.repository, among: projects), systemImage: "folder")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                }
+                if !group.declared, !group.key.isUnassigned {
+                    Label(WorkspaceStrings.text("workspace.lane.undeclared"), systemImage: "questionmark.square.dashed")
+                        .typeStyle(.detail)
+                        .foregroundStyle(StatusRole.attention.role)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if opens {
+                    Button {
+                        handlers.open?(group.key)
+                    } label: {
+                        Label(WorkspaceStrings.text("workspace.lane.open.short"), systemImage: "chevron.right")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(WorkspaceQuietStyle())
+                    .accessibilityLabel(WorkspaceStrings.laneOpen(group.key))
+                }
+            }
+            if !group.key.isUnassigned {
+                owner
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(WorkspaceStrings.items(group.total))
+                    .foregroundStyle(Palette.textSecondary)
+                Label(WorkspaceStrings.ready(group.ready), systemImage: BoardStatus.eligible.symbol)
+                    .foregroundStyle(Palette.textSecondary)
+                Label(WorkspaceStrings.waiting(group.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .typeStyle(.body)
+            .lineLimit(1)
+            if !group.kinds.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(group.kinds, id: \.kind) { kind in
+                        kindChip(kind)
+                    }
+                }
+            }
+            next
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.laneSummary(
+            group, project: showsProject ? ProjectName.short(group.key.repository, among: projects) : nil,
+            narrowed: query.narrows))
+    }
+
+    /// The owner, or in amber that no one is named or the source does not say.
+    private var owner: some View {
+        let named: Bool = if case .named = group.owner { true } else { false }
+        return Label(WorkspaceStrings.laneOwner(group.owner), systemImage: named ? "person.crop.circle" : "person.crop.circle.badge.questionmark")
+            .typeStyle(.body)
+            .foregroundStyle(named ? Palette.textPrimary : StatusRole.attention.role)
+            .lineLimit(1)
+    }
+
+    /// A kind the lane holds, with its count: choosing it filters every lane by that kind, and
+    /// choosing the active one clears the filter.
+    private func kindChip(_ entry: LaneGroup.KindCount) -> some View {
+        let active = query.filters.kind == entry.kind
+        return Button {
+            handlers.kind?(active ? nil : entry.kind)
+        } label: {
+            ChipLabel(text: WorkspaceStrings.laneKind(entry), symbol: active ? "line.3.horizontal.decrease" : nil, active: active,
+                      opensMenu: false)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(active ? WorkspaceStrings.text("workspace.lane.kind.clear")
+                                   : WorkspaceStrings.laneKindFilter(entry.kind))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// The first eligible row in source order, which opens in the inspector; or why there is none.
+    @ViewBuilder private var next: some View {
+        if let row = group.next {
+            Button {
+                handlers.select?(row.id)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.forward.circle")
+                        .foregroundStyle(StatusRole.landed.role)
+                    Text(WorkspaceStrings.laneNext(row))
+                        .foregroundStyle(Palette.textPrimary)
+                        .fontWeight(row.id == selected ? .semibold : .regular)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .typeStyle(.body)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(WorkspaceStrings.laneNext(row))
+            .accessibilityAddTraits(row.id == selected ? .isSelected : [])
+        } else {
+            Label(WorkspaceStrings.laneNoNext(group, narrowed: query.narrows), systemImage: "minus.circle")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(2)
+        }
+    }
+}
+
+/// What the lanes cannot vouch for: repositories that declare no lanes, lanes only rows name,
+/// work with no lane and lane entries that could not be read.
+struct LaneCoverageCallout: View {
+    let gaps: [LaneCoverageGap]
+    let projects: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(WorkspaceStrings.text("workspace.lanes.coverage"))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+            } icon: {
+                Image(systemName: StatusRole.attention.symbol)
+                    .foregroundStyle(StatusRole.attention.role)
+            }
+            .typeStyle(.body)
+            ForEach(gaps, id: \.self) { gap in
+                Text(WorkspaceStrings.laneCoverage(gap, among: projects))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension WorkspaceStrings {
+    /// S-135's keys in the `Workspace` table: the tabs, each lane's parts and the coverage gaps.
+    public static let laneKeys = [
+        "workspace.tabs", "workspace.tab.queue", "workspace.tab.lanes", "workspace.lanes.list",
+        "workspace.lane.unassigned", "workspace.lane.owner", "workspace.lane.owner.none",
+        "workspace.lane.owner.notSupplied", "workspace.lane.undeclared", "workspace.lane.next",
+        "workspace.lane.next.none", "workspace.lane.empty", "workspace.lane.empty.filtered", "workspace.lane.kind",
+        "workspace.lane.kind.filter", "workspace.lane.kind.clear", "workspace.lane.open", "workspace.lane.open.short",
+        "workspace.lane.back", "workspace.lane.withOwner", "workspace.lane.summary", "workspace.lanes.coverage",
+        "workspace.lanes.coverage.notDeclared", "workspace.lanes.coverage.undeclared",
+        "workspace.lanes.coverage.unassigned", "workspace.lanes.coverage.refused",
+    ]
+
+    /// "Queue", "Lanes".
+    public static func tab(_ tab: ProjectTab, bundle: Bundle? = nil) -> String {
+        text("workspace.tab.\(tab.rawValue)", bundle: bundle)
+    }
+
+    /// The lane's name as the source gives it, or "No lane" for work with none.
+    public static func laneName(_ key: LaneKey, bundle: Bundle? = nil) -> String {
+        key.isUnassigned ? text("workspace.lane.unassigned", bundle: bundle) : key.lane
+    }
+
+    /// "Owner: Ana", "No owner named", "Owner not supplied by the source".
+    public static func laneOwner(_ owner: LaneGroup.Owner, bundle: Bundle? = nil) -> String {
+        switch owner {
+        case .named(let name): String(format: text("workspace.lane.owner", bundle: bundle), name)
+        case .unnamed: text("workspace.lane.owner.none", bundle: bundle)
+        case .notSupplied: text("workspace.lane.owner.notSupplied", bundle: bundle)
+        }
+    }
+
+    /// "Next: S-139 Record each landing route".
+    public static func laneNext(_ row: ProjectsListModel.Row, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.lane.next", bundle: bundle), row.number, row.title)
+    }
+
+    /// Why a lane has no next item: it is empty, nothing in it matches, or nothing in it is ready.
+    public static func laneNoNext(_ group: LaneGroup, narrowed: Bool, bundle: Bundle? = nil) -> String {
+        guard group.rows.isEmpty else { return text("workspace.lane.next.none", bundle: bundle) }
+        return text(narrowed ? "workspace.lane.empty.filtered" : "workspace.lane.empty", bundle: bundle)
+    }
+
+    /// A kind's chip: "Slice 2". `boardBundle` holds the kind's name, in the `Board` table.
+    public static func laneKind(
+        _ entry: LaneGroup.KindCount, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        String(format: text("workspace.lane.kind", bundle: bundle), locale: locale,
+               BoardStrings.className(entry.kind, bundle: boardBundle), entry.count)
+    }
+
+    /// A kind chip's spoken name: "Show only Slice in every lane".
+    public static func laneKindFilter(
+        _ kind: QueueItem.ItemClass, bundle: Bundle? = nil, boardBundle: Bundle? = nil
+    ) -> String {
+        String(format: text("workspace.lane.kind.filter", bundle: bundle), BoardStrings.className(kind, bundle: boardBundle))
+    }
+
+    /// The open action's spoken name: "Open lane LOOP".
+    public static func laneOpen(_ key: LaneKey, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.lane.open", bundle: bundle), laneName(key, bundle: bundle))
+    }
+
+    /// A lane's spoken summary: "LOOP in alpha. Owner: Ana. 3 items, 1 ready, 1 waiting. Next: …".
+    public static func laneSummary(
+        _ group: LaneGroup, project: String? = nil, narrowed: Bool = false, bundle: Bundle? = nil,
+        locale: Locale = .current
+    ) -> String {
+        let name = laneName(group.key, bundle: bundle)
+        var title = project.map { String(format: text("workspace.row.project", bundle: bundle), name, $0) } ?? name
+        if !group.key.isUnassigned {
+            title = String(format: text("workspace.lane.withOwner", bundle: bundle), title, laneOwner(group.owner, bundle: bundle))
+        }
+        let next = group.next.map { laneNext($0, bundle: bundle) } ?? laneNoNext(group, narrowed: narrowed, bundle: bundle)
+        return String(format: text("workspace.lane.summary", bundle: bundle), title,
+                      items(group.total, bundle: bundle, locale: locale), ready(group.ready, bundle: bundle, locale: locale),
+                      waiting(group.waiting, bundle: bundle, locale: locale), next)
+    }
+
+    /// One coverage gap in words.
+    public static func laneCoverage(
+        _ gap: LaneCoverageGap, among projects: [String] = [], bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        switch gap {
+        case .notDeclared(let repository):
+            String(format: text("workspace.lanes.coverage.notDeclared", bundle: bundle),
+                   ProjectName.short(repository, among: projects))
+        case .undeclared(let count):
+            String(format: text("workspace.lanes.coverage.undeclared", bundle: bundle), locale: locale, count)
+        case .unassigned(let count):
+            String(format: text("workspace.lanes.coverage.unassigned", bundle: bundle), locale: locale, count)
+        case .refused(let count):
+            String(format: text("workspace.lanes.coverage.refused", bundle: bundle), locale: locale, count)
+        }
+    }
+}
+
+private struct CaptureLaneKey: EnvironmentKey {
+    static let defaultValue: LaneKey? = nil
+}
+
+extension EnvironmentValues {
+    /// The lane a capture draws opened from the Lanes tab (S-135); nil for every lane.
+    public var captureLane: LaneKey? {
+        get { self[CaptureLaneKey.self] }
+        set { self[CaptureLaneKey.self] = newValue }
     }
 }

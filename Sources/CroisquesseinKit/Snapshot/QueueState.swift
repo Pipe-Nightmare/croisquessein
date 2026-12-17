@@ -30,12 +30,18 @@ public struct QueueState: Codable, Equatable, Sendable {
     /// Each item a worker reported landed (S-41), and whether the remote has confirmed it (S-47).
     /// The board moves a card to its landed place only on a confirmed landing.
     public var landings: [ItemLanding]
+    /// The lanes the queue command declares (S-135), in its order, or nil when it declares none.
+    /// A declared lane may hold no work; a row's lane need not be declared.
+    public var lanes: [DeclaredLane]?
+    /// Lane entries the last good read could not use, with why (S-135).
+    public var refusedLanes: [Refusal]
 
     public init(
         items: [QueueItem] = [], refusedItems: [Refusal] = [], queueRead: CommandRead = CommandRead(),
         decisions: [OwedDecision] = [], refusedDecisions: [Refusal] = [], decisionsRead: CommandRead = CommandRead(),
         currentVersion: String? = nil, order: OrderDecision? = nil, departures: [OrderDeparture] = [],
-        landings: [ItemLanding] = [], maintainerRows: [GateRow] = []
+        landings: [ItemLanding] = [], maintainerRows: [GateRow] = [], lanes: [DeclaredLane]? = nil,
+        refusedLanes: [Refusal] = []
     ) {
         self.items = items
         self.refusedItems = refusedItems
@@ -48,6 +54,8 @@ public struct QueueState: Codable, Equatable, Sendable {
         self.departures = departures
         self.landings = landings
         self.maintainerRows = maintainerRows
+        self.lanes = lanes
+        self.refusedLanes = refusedLanes
     }
 
     /// The landing reported for `item`, or nil when none is.
@@ -62,7 +70,7 @@ public struct QueueState: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case items, refusedItems, queueRead, decisions, refusedDecisions, decisionsRead
-        case currentVersion, order, departures, landings, maintainerRows
+        case currentVersion, order, departures, landings, maintainerRows, lanes, refusedLanes
     }
 
     /// Every part is optional, so a hand-written state file names only what it shows.
@@ -79,6 +87,45 @@ public struct QueueState: Codable, Equatable, Sendable {
         departures = try container.decodeIfPresent([OrderDeparture].self, forKey: .departures) ?? []
         landings = try container.decodeIfPresent([ItemLanding].self, forKey: .landings) ?? []
         maintainerRows = try container.decodeIfPresent([GateRow].self, forKey: .maintainerRows) ?? []
+        lanes = try container.decodeIfPresent([DeclaredLane].self, forKey: .lanes)
+        refusedLanes = try container.decodeIfPresent([Refusal].self, forKey: .refusedLanes) ?? []
+    }
+}
+
+/// A lane the work source declares for one repository (S-135,
+/// `docs/ADAPTERS.md#work-source`), with its owner when the source names one. Declaring a lane
+/// is what lets Projects show it while it holds no work, and name who owns it.
+public struct DeclaredLane: Codable, Equatable, Sendable {
+    public var repository: String
+    /// The lane's name, compared as text with each row's `lane`.
+    public var lane: String
+    /// Who owns the lane, or nil when the source names no one.
+    public var owner: String?
+
+    public init(repository: String, lane: String, owner: String? = nil) {
+        self.repository = repository
+        self.lane = lane
+        self.owner = owner
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case repository, lane, owner
+    }
+
+    /// The repository and lane are required text, not blank; a blank or null owner names no one.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func required(_ key: CodingKeys) throws -> String {
+            let text = try container.decode(String.self, forKey: key).trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: container, debugDescription: "is blank")
+            }
+            return text
+        }
+        repository = try required(.repository)
+        lane = try required(.lane)
+        let owner = try container.decodeIfPresent(String.self, forKey: .owner)?.trimmingCharacters(in: .whitespaces)
+        self.owner = owner?.isEmpty == false ? owner : nil
     }
 }
 
