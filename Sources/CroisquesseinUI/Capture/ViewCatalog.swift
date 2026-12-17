@@ -283,6 +283,20 @@ public enum ViewCatalog {
             CatalogEntry("workspace-140-empty") { workspace140($0, .empty) },
             CatalogEntry("workspace-140-stopped") { workspace140($0, .stopped) },
             CatalogEntry("workspace-140-release") { workspace140($0, .release) },
+            // S-141 over Tests/Fixtures/state/workspace-141.json: the review of alpha's WORKSPACE
+            // lane, attended for 3 items with both resets offered; unattended until 12:00, which
+            // only the Codex reset precedes; until 11:00, before every reset; a bound of no items;
+            // Manual chosen; the schedule it made, shown with its selection over Sessions; and the
+            // menu's unattended start reusing it.
+            CatalogEntry("workspace-141") { workspace141($0, .attended) },
+            CatalogEntry("workspace-141-deadline") { workspace141($0, .deadline) },
+            CatalogEntry("workspace-141-no-reset") { workspace141($0, .noReset) },
+            CatalogEntry("workspace-141-invalid") { workspace141($0, .invalid) },
+            CatalogEntry("workspace-141-manual") { workspace141($0, .manual) },
+            CatalogEntry("workspace-141-scheduled") {
+                MainWindow.workspaceCapture($0, selection: Navigation.sessions, run: .scheduled)
+            },
+            CatalogEntry("workspace-141-menu") { MenuBarContent.CaptureBody(snapshot: $0) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -426,6 +440,40 @@ public enum ViewCatalog {
                 }
             }
             .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        }
+    }
+
+    /// One designed state of the `workspace-141` review's mode and bound.
+    enum Review141 {
+        case attended, deadline, noReset, invalid, manual
+    }
+
+    /// A `workspace-141` capture: alpha's Lanes tab with WORKSPACE open and over it the review of a
+    /// run of that lane, with its mode, bound and the resets it can be scheduled at.
+    private static func workspace141(_ snapshot: CroisquesseinSnapshot, _ state: Review141) -> some View {
+        let project = "example/alpha"
+        let lane = LaneKey(repository: project, lane: "WORKSPACE")
+        let now = snapshot.now ?? Date(timeIntervalSince1970: 0)
+        let control: RunControlState = switch state {
+        case .attended: RunControlState(mode: .attended, itemCount: 3)
+        case .deadline: RunControlState(mode: .unattended, boundKind: .until, deadline: now.addingTimeInterval(2.5 * 3600))
+        case .noReset: RunControlState(mode: .unattended, boundKind: .until, deadline: now.addingTimeInterval(1.5 * 3600))
+        case .invalid: RunControlState(mode: .attended, itemCount: 0)
+        case .manual: RunControlState(mode: .manual, itemCount: 3)
+        }
+        let model = RunControlModel(capture: control, now: snapshot.now, ledger: snapshot.ledger)
+        let scope = ProjectsView.runScope(project: project, filters: WorkFilters(), lane: lane) ?? RunScope(repository: project)
+        let review = RunReview(queue: snapshot.queue, scope: scope, poolLimit: 2)
+        let projects = Array(Set(snapshot.queue.items.map(\.repository))).sorted()
+        let canStart = model.boundValid && model.mode != .manual && !review.candidates.isEmpty
+        return ZStack {
+            workspace136(snapshot, ProjectPlace(tab: .lanes), project: project, release: nil)
+                .environment(\.captureLane, lane)
+            Color.black.opacity(0.28)
+            RunScopeReviewView(
+                model: RunScopeReviewModel(review: review, mode: model.reviewMode, bound: model.bound, projects: projects),
+                canStart: canStart, control: model, resetsOpen: true)
+                .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
         }
     }
 

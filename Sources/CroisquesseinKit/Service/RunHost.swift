@@ -25,6 +25,9 @@ public struct HostedRunState: Codable, Equatable, Sendable {
     public var items: [Item] = []
     public var stop: RunStop?
     public var problem: String?
+    /// The last selected run started or scheduled from its review (S-141), kept across relaunches.
+    /// The menu bar's unattended start reuses its selection and bound rather than widening.
+    public var reviewed: RunRequest?
 
     var control: RunControlState {
         guard let request = pending?.request ?? request else { return RunControlState() }
@@ -111,6 +114,12 @@ actor RunHost {
             } catch {
                 await host.report(error.localizedDescription)
             }
+            // A stored review that cannot be read costs only the menu's reuse, never the schedule.
+            do {
+                await host.recall(try await host.store.reviewedRun())
+            } catch {
+                await host.report("could not read the reviewed run: \(error.localizedDescription)")
+            }
             return nil
         }.value
     }
@@ -187,10 +196,13 @@ actor RunHost {
             case .start(let request):
                 try checkAvailable(for: request)
                 _ = try await scheduler.start(request)
+                await remember(request)
                 launch(request)
             case .schedule(let request, let reset):
                 try checkAvailable(for: request)
-                arm(try await scheduler.schedule(request, at: reset))
+                let schedule = try await scheduler.schedule(request, at: reset)
+                await remember(request)
+                arm(schedule)
             case .cancelSchedule(let id):
                 guard let pending = state.pending, pending.id == id else {
                     throw RunHostError("that reset schedule is no longer pending")
@@ -209,6 +221,7 @@ actor RunHost {
                 case .invalidBound: "the bound must allow the run to start"
                 case .resetPassed: "that reset has already passed"
                 case .scheduleExists: "a reset schedule is already pending"
+                case .invalidScope(let problem): problem
                 }
             }
             return error.localizedDescription
@@ -216,9 +229,24 @@ actor RunHost {
     }
 
     private func checkAvailable(for request: RunRequest) throws {
-        if let problem = request.scope?.problem { throw RunHostError(problem) }
         if state.running, let run = state.run { throw RunHostError("\(run) is already running") }
         if state.pending != nil { throw RunHostError("a reset schedule is already pending") }
+    }
+
+    /// Keeps a selected request as the last reviewed run. Failing to store it loses only the menu's
+    /// reuse, so the start or schedule it came with stands and the problem is shown.
+    private func remember(_ request: RunRequest) async {
+        guard request.scope != nil else { return }
+        state.reviewed = request
+        do {
+            try await store.setReviewedRun(request)
+        } catch {
+            report("could not keep the reviewed run: \(error.localizedDescription)")
+        }
+    }
+
+    private func recall(_ request: RunRequest?) {
+        state.reviewed = request
     }
 
     private func applyCheckpointAnswer(run: String, number: Int, answer: RunCheckpoint.Answer) async -> String? {
@@ -257,6 +285,9 @@ actor RunHost {
             state.pending = nil
             if event?.kind == .started { launch(pending.request) }
             if event?.kind == .expired { report("the scheduled run's bound expired") }
+            if event?.kind == .refused, let problem = pending.request.scope?.problem {
+                report("the scheduled run's selection cannot run: \(problem)")
+            }
         } catch {
             report(error.localizedDescription)
         }
@@ -265,7 +296,9 @@ actor RunHost {
 
     private func launch(_ request: RunRequest) {
         let run = "run-\(RunFolder.stamp(clock.now))-\(UUID().uuidString.lowercased())"
+        let reviewed = state.reviewed
         state = HostedRunState(run: run, request: request, running: true)
+        state.reviewed = reviewed
         checkpoint = nil
         digests = []
         immediateStop = false

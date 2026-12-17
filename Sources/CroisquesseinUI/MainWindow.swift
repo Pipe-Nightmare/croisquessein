@@ -47,7 +47,7 @@ public final class MainWindowModel {
     public func reload() async {
         do {
             snapshot = try await client.snapshot()
-            runControl?.observe(snapshot.hostedRun)
+            runControl?.observe(snapshot.hostedRun, ledger: snapshot.ledger)
             lastRefresh = clock.now
             unavailable = nil
         } catch {

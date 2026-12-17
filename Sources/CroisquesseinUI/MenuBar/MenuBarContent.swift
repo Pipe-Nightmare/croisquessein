@@ -59,10 +59,14 @@ public struct MenuBarContent: View {
         }
         .disabled(!glance.pauseAll.isEnabled)
         if let runControl {
+            // S-141: the start reuses the last reviewed selection and bound, which the line names.
             Button(RunControl.Strings.text("runControl.startUnattended")) {
                 Task { await startUnattended() }
             }
-            .disabled(!runControl.canStart)
+            .disabled(!runControl.canStartUnattended)
+            if let reviewed = RunScopeReviewModel.reviewedLine(runControl.reviewed) {
+                Text(reviewed)
+            }
         }
         // S-13: each tool whose last canary failed, until a canary passes.
         if !config.unconfigured.isEmpty {
@@ -326,6 +330,11 @@ extension MenuBarContent {
                     Text(Strings.sessions(glance.runningSessions))
                     Text(Strings.bestAccount(snapshot.ledger.bestAccount))
                     Text(Strings.pauseAll(glance.pauseAll))
+                    // S-141: the unattended start and the reviewed run it reuses, once there is one.
+                    if let reviewed = RunScopeReviewModel.reviewedLine(snapshot.hostedRun?.reviewed) {
+                        Text(RunControl.Strings.text("runControl.startUnattended"))
+                        Text(reviewed).foregroundStyle(Palette.textSecondary)
+                    }
                 }
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textPrimary)

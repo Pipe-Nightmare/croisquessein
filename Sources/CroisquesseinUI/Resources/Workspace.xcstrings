@@ -16944,6 +16944,384 @@
           }
         }
       }
+    },
+    "workspace.runReview.questions.attended": {
+      "comment": "What an attended run does with a question.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions: asked here, and the run waits for your answer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntas: se hacen aquí y la ejecución espera tu respuesta"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen: werden hier gestellt, der Lauf wartet auf deine Antwort"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions : posées ici, l’exécution attend votre réponse"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "質問：ここで尋ね、回答があるまで実行は待機します"
+          }
+        }
+      }
+    },
+    "workspace.runReview.questions.unattended": {
+      "comment": "What an unattended run does with a question.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions: deferred to Decisions as rulings, and the run carries on"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntas: se aplazan a Decisiones y la ejecución continúa"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen: werden als Entscheidung zurückgestellt, der Lauf macht weiter"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions : reportées dans Décisions, l’exécution continue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "質問：判断として後回しにし、実行は続けます"
+          }
+        }
+      }
+    },
+    "workspace.runReview.stopsAlso": {
+      "comment": "The run's other stopping conditions, which hold whatever the bound.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also stops after two escalations in a row, a landing failing twice, a hard ask, no account and no known reset, or your stop"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También se detiene tras dos escalados seguidos, un aterrizaje que falla dos veces, una petición crítica, ninguna cuenta ni reinicio conocido, o si la detienes"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endet auch nach zwei Eskalationen in Folge, zweimal gescheitertem Landen, einer harten Rückfrage, keinem Konto ohne bekannten Reset oder wenn du stoppst"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’arrête aussi après deux escalades d’affilée, un atterrissage échoué deux fois, une demande bloquante, aucun compte ni réinitialisation connue, ou votre arrêt"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 回連続のエスカレーション、2 回の着地失敗、重大な確認事項、使えるアカウントも既知のリセットもない場合、または手動停止でも停止します"
+          }
+        }
+      }
+    },
+    "workspace.runReview.manual": {
+      "comment": "Said while Manual is chosen in a run's review.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual starts nothing by itself: dispatch one item at a time from the queue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual no inicia nada por sí solo: despacha un elemento cada vez desde la cola"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuell startet nichts von selbst: Starte einzelne Einträge aus der Warteschlange"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuel ne démarre rien tout seul : lancez un élément à la fois depuis la file"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動では自動で何も開始しません。キューから 1 件ずつ開始してください"
+          }
+        }
+      }
+    },
+    "workspace.runReview.resets": {
+      "comment": "Heading over the resets a reviewed run can be scheduled at. %lld is how many the bound allows.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No reset the bound allows"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Start at %lld reset"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Start at one of %lld resets"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ningún reinicio que permita el límite"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Empezar en %lld reinicio"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Empezar en uno de %lld reinicios"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kein Reset, den die Grenze erlaubt"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bei %lld Reset starten"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bei einem von %lld Resets starten"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aucune réinitialisation permise par la limite"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Démarrer à %lld réinitialisation"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Démarrer à l’une des %lld réinitialisations"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "上限内のリセットはありません"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 回のリセットで開始"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld 回のリセットのいずれかで開始"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "workspace.runReview.reset": {
+      "comment": "One reset to schedule a reviewed run at. %1$@ is the account, %2$@ the date and time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When %1$@ resets, %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando %1$@ se reinicie, %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn %1$@ zurückgesetzt wird, %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À la réinitialisation de %1$@, %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ のリセット時、%2$@"
+          }
+        }
+      }
+    },
+    "workspace.runReview.reviewed": {
+      "comment": "The menu bar's line under its unattended start. %1$@ is the reviewed selection, %2$@ its bound.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviewed: %1$@ · %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisado: %1$@ · %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geprüft: %1$@ · %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifié : %1$@ · %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認済み：%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "workspace.runReview.stopUntil": {
+      "comment": "A selected run's stopping rule under an end time. %@ is the date and time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts nothing after %@, and stops when this selection has nothing left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No inicia nada después de %@, y se detiene cuando a esta selección no le quede nada"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet nach %@ nichts mehr und endet, wenn in dieser Auswahl nichts mehr übrig ist"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne démarre plus rien après %@, et s’arrête quand cette sélection n’a plus rien"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 以降は何も開始せず、この選択に作業が残らなくなった時点で停止します"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
