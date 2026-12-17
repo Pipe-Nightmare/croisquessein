@@ -595,3 +595,213 @@ public struct ProjectLanesModel: Equatable, Sendable {
         key.flatMap { key in groups.first { $0.key == key } }
     }
 }
+
+// MARK: Roadmap (S-136)
+
+/// One release of one repository: the key a roadmap group, its drill-down and the version filter
+/// use. Work with no version (blank, or `-`) belongs to the repository's unversioned group, whose
+/// version is "".
+public struct ReleaseKey: Hashable, Sendable {
+    public let repository: String
+    public let version: String
+
+    public init(repository: String, version: String) {
+        self.repository = repository
+        self.version = version
+    }
+
+    /// The group a row's version belongs to: the version as given, or "" for none.
+    static func version(of name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return name == "-" ? "" : name
+    }
+
+    /// Whether this is the repository's group of work with no version.
+    public var isUnversioned: Bool { version.isEmpty }
+}
+
+/// One group in Projects' Roadmap tab (S-136): a release, or a repository's unversioned work. Its
+/// progress comes from the source's release record, never from the open queue, so a release with
+/// nothing ready still shows what landed and what is parked; its queue counts are the rows still
+/// open, kept apart.
+public struct ReleaseGroup: Identifiable, Equatable, Sendable {
+    public enum Kind: String, Sendable, CaseIterable {
+        case current, upcoming, parked, unversioned
+    }
+
+    /// How much of the release's history the group can show.
+    public enum History: Equatable, Sendable {
+        /// The source vouches for every slice.
+        case complete
+        /// The source sent a record that may leave slices out.
+        case partial
+        /// The source sent no record for this release: only the open queue is known.
+        case unavailable
+        /// Unversioned work belongs to no release, so it has no history to show.
+        case none
+    }
+
+    /// The release's slices by recorded state, each slice once however many features it builds.
+    public struct Progress: Equatable, Sendable {
+        public let total: Int
+        public let landed: Int
+        public let parked: Int
+        public var open: Int { total - landed - parked }
+    }
+
+    /// One feature and how many of its slices have landed. A slice shared with another feature
+    /// counts here and there, but once in the release.
+    public struct Feature: Equatable, Sendable {
+        public let id: String
+        public let title: String?
+        public let total: Int
+        public let landed: Int
+    }
+
+    /// Why a group offers no next candidate.
+    public enum NoNext: Equatable, Sendable {
+        /// The last queue read failed: out-of-date totals cannot put work forward.
+        case stale
+        /// Nothing of it is in the queue.
+        case empty
+        /// A parked release has nothing in the queue.
+        case parked
+        /// The search and filters leave nothing.
+        case filtered
+        /// Everything in it waits.
+        case notReady
+    }
+
+    public let key: ReleaseKey
+    public let kind: Kind
+    public let history: History
+    /// Nil when there is no record to count from.
+    public let progress: Progress?
+    public let features: [Feature]
+    /// The recorded slices, in the source's order, for the drill-down.
+    public let slices: [SliceRecord]
+    /// The group's open rows that the search and filters let through, in source order.
+    public let rows: [ProjectsListModel.Row]
+    /// Whether the last queue read failed, so every count is the last good read's.
+    public let stale: Bool
+
+    public var id: String { key.repository + "\n" + key.version }
+    public var queued: Int { rows.count }
+    public var ready: Int { rows.filter { $0.status == .eligible }.count }
+    public var waiting: Int { rows.filter { $0.status == .waitingOnItem || $0.status == .waitingOnDecision }.count }
+
+    /// The first row nothing holds back, in source order; never from a stale read.
+    public var next: ProjectsListModel.Row? {
+        stale ? nil : rows.first { $0.status == .eligible }
+    }
+
+    /// Why there is no next candidate, or nil when there is one.
+    public func noNext(narrowed: Bool) -> NoNext? {
+        if stale { return .stale }
+        if next != nil { return nil }
+        if !rows.isEmpty { return .notReady }
+        if kind == .parked { return .parked }
+        return narrowed ? .filtered : .empty
+    }
+}
+
+/// What the Roadmap tab cannot vouch for (S-136), said rather than hidden.
+public enum RoadmapCoverageGap: Hashable, Sendable {
+    /// The source sends no release records for this repository: its releases come from its rows
+    /// alone, with no history.
+    case notSupplied(repository: String)
+    /// Versions rows name that the source records no release for, in repositories that record others.
+    case unrecorded(count: Int)
+    /// Release entries the source sent that could not be read.
+    case refused(count: Int)
+}
+
+/// Projects' Roadmap tab (S-136): each repository's current, upcoming and parked releases, then its
+/// unversioned work. Release progress is read from the source's release records, independently of
+/// how much work is open; the queue's rows show what is still to do and which comes next. Only the
+/// version filter and a search that matches nothing in a group hide one, so a release whose work
+/// is all landed or parked stays on show.
+public struct ProjectRoadmapModel: Equatable, Sendable {
+    public let groups: [ReleaseGroup]
+    public let coverage: [RoadmapCoverageGap]
+
+    public init(list: ProjectsListModel, queue: QueueState) {
+        let records = (queue.releases ?? []).filter { list.project == nil || $0.repository == list.project }
+        var repositories = list.projects.filter { list.project == nil || $0 == list.project }
+        for record in records where !repositories.contains(record.repository) { repositories.append(record.repository) }
+        let stale = list.staleMark != nil
+        let only = list.query.filters.version.map(ReleaseKey.version(of:))
+        var groups: [ReleaseGroup] = []
+        var coverage: [RoadmapCoverageGap] = []
+        var unrecorded = 0
+        for repository in repositories {
+            let own = list.rows.filter { $0.repository == repository }
+            let recorded = records.filter { $0.repository == repository }
+            var versions = recorded.map(\.version)
+            for row in own {
+                let version = ReleaseKey.version(of: row.version)
+                if !version.isEmpty, !versions.contains(version) { versions.append(version) }
+            }
+            if recorded.isEmpty, !own.isEmpty { coverage.append(.notSupplied(repository: repository)) }
+            var built: [ReleaseGroup] = []
+            for version in versions + (own.contains { ReleaseKey.version(of: $0.version).isEmpty } ? [""] : []) {
+                let record = recorded.first { $0.version == version }
+                if record == nil, !version.isEmpty, !recorded.isEmpty { unrecorded += 1 }
+                if let only, only != version { continue }
+                let rows = own.filter { ReleaseKey.version(of: $0.version) == version }.filter(list.query.matches)
+                if !list.query.terms.isEmpty, rows.isEmpty { continue }
+                built.append(Self.group(
+                    ReleaseKey(repository: repository, version: version), record: record, rows: rows,
+                    current: queue.currentVersion, stale: stale))
+            }
+            // Current, then upcoming, then parked, then unversioned; the source's order within each.
+            groups += ReleaseGroup.Kind.allCases.flatMap { kind in built.filter { $0.kind == kind } }
+        }
+        if unrecorded > 0 { coverage.append(.unrecorded(count: unrecorded)) }
+        if !queue.refusedReleases.isEmpty { coverage.append(.refused(count: queue.refusedReleases.count)) }
+        self.groups = groups
+        self.coverage = coverage
+    }
+
+    public init(snapshot: CroisquesseinSnapshot, project: String? = nil, query: WorkQuery = WorkQuery()) {
+        self.init(list: ProjectsListModel(snapshot: snapshot, project: project, query: query), queue: snapshot.queue)
+    }
+
+    /// The group keyed `key`, for its drill-down, or nil when the filters or the queue no longer
+    /// hold it.
+    public func group(_ key: ReleaseKey?) -> ReleaseGroup? {
+        key.flatMap { key in groups.first { $0.key == key } }
+    }
+
+    private static func group(
+        _ key: ReleaseKey, record: ReleaseRecord?, rows: [ProjectsListModel.Row], current: String?, stale: Bool
+    ) -> ReleaseGroup {
+        let kind: ReleaseGroup.Kind
+        if key.isUnversioned {
+            kind = .unversioned
+        } else if let state = record?.state {
+            kind = switch state {
+            case .current: .current
+            case .upcoming: .upcoming
+            case .parked: .parked
+            }
+        } else {
+            kind = key.version == current ? .current : .upcoming
+        }
+        guard let record else {
+            return ReleaseGroup(key: key, kind: kind, history: key.isUnversioned ? .none : .unavailable, progress: nil,
+                                features: [], slices: [], rows: rows, stale: stale)
+        }
+        // Counted from the slices, each once: a feature is never a slice, and a slice two
+        // features share lands once.
+        let landed = Set(record.slices.filter { $0.state == .landed }.map(\.id))
+        let progress = ReleaseGroup.Progress(
+            total: record.slices.count, landed: landed.count, parked: record.slices.filter { $0.state == .parked }.count)
+        let features = record.features.map { feature in
+            ReleaseGroup.Feature(id: feature.id, title: feature.title, total: feature.slices.count,
+                                 landed: feature.slices.filter(landed.contains).count)
+        }
+        return ReleaseGroup(key: key, kind: kind, history: record.vouchedHistory == .complete ? .complete : .partial,
+                            progress: progress, features: features, slices: record.slices, rows: rows, stale: stale)
+    }
+}

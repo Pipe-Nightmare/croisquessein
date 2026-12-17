@@ -236,7 +236,7 @@ private final class Responses: @unchecked Sendable {
         let relaunched = Navigation()
         relaunched.attach(host: "Studio", store: store)
         #expect(relaunched.place.tab == .lanes && relaunched.place.filters == ["kind=2"])
-        #expect(ProjectsView.tabs == [.queue, .lanes])
+        #expect(ProjectsView.tabs == [.queue, .lanes, .roadmap])
     }
 
     // MARK: The source

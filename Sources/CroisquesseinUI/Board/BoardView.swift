@@ -406,6 +406,8 @@ public struct ProjectsView: View {
     @State private var showsItemReview = false
     /// The lane opened from the Lanes tab (S-135), or nil for every lane.
     @State private var openLane: LaneKey?
+    /// The release opened from the Roadmap tab (S-136), or nil for every release.
+    @State private var openRelease: ReleaseKey?
     @FocusState private var searchFocused: Bool
     @Environment(\.navigation) private var navigation
     @Environment(\.captureMemory) private var captureMemory
@@ -417,6 +419,7 @@ public struct ProjectsView: View {
     @Environment(\.boardActions) private var boardActions
     @Environment(\.captureTrace) private var captureTrace
     @Environment(\.captureLane) private var captureLane
+    @Environment(\.captureRelease) private var captureRelease
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -500,20 +503,22 @@ public struct ProjectsView: View {
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
         .onChange(of: navigation?.item) { showsList = false }
-        .onChange(of: memory.project) { openLane = nil }
+        .onChange(of: memory.project) {
+            openLane = nil
+            openRelease = nil
+        }
     }
 
-    // MARK: Queue and Lanes (S-135)
+    // MARK: Queue, Lanes and Roadmap (S-135, S-136)
 
-    /// The tab the open project shows: Queue, or Lanes. Roadmap is drawn with its own slice, so a
-    /// place that remembers it shows the queue meanwhile.
-    private var tab: ProjectTab { place.tab == .lanes ? .lanes : .queue }
+    /// The tab the open project shows, as its place remembers it.
+    private var tab: ProjectTab { place.tab }
 
-    /// The tabs drawn today, in order.
-    static let tabs: [ProjectTab] = [.queue, .lanes]
+    /// The tabs drawn, in order.
+    static let tabs: [ProjectTab] = [.queue, .lanes, .roadmap]
 
-    /// Queue / Lanes, the open one underlined, above a fine rule. The choice is kept in the
-    /// project's place; changing it closes an opened lane.
+    /// Queue / Lanes / Roadmap, the open one underlined, above a fine rule. The choice is kept in
+    /// the project's place; changing it closes an opened lane or release.
     private var tabStrip: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom, spacing: 24) {
@@ -521,6 +526,7 @@ public struct ProjectsView: View {
                     let selected = item == tab
                     Button {
                         openLane = nil
+                        openRelease = nil
                         navigation?.updatePlace { $0.tab = item }
                     } label: {
                         VStack(spacing: 7) {
@@ -547,10 +553,99 @@ public struct ProjectsView: View {
     }
 
     @ViewBuilder private func tabColumn(_ model: ProjectsListModel) -> some View {
-        if tab == .lanes {
-            lanesColumn(model)
-        } else {
-            listColumn(model)
+        switch tab {
+        case .lanes: lanesColumn(model)
+        case .roadmap: roadmapColumn(model)
+        case .queue: listColumn(model)
+        }
+    }
+
+    /// Every release, or the opened one's slices and open rows with Back to roadmap. A release the
+    /// filters or a refresh no longer hold shows every release again.
+    private func roadmapColumn(_ model: ProjectsListModel) -> some View {
+        let roadmap = ProjectRoadmapModel(list: model, queue: snapshot.queue)
+        let opened = roadmap.group(drawsForCapture ? captureRelease : openRelease)
+        let selected = drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item
+        let navigation = navigation
+        let handlers = ReleaseCardHandlers(
+            open: drawsForCapture ? nil : { openRelease = $0 },
+            select: drawsForCapture ? nil : { navigation?.item = $0 })
+        return VStack(alignment: .leading, spacing: 12) {
+            if let opened {
+                Button {
+                    openRelease = nil
+                } label: {
+                    Label(WorkspaceStrings.text("workspace.release.back"), systemImage: "chevron.left")
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                if drawsForCapture {
+                    releaseDetail(opened, model: model, selected: selected, handlers: handlers)
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView {
+                        releaseDetail(opened, model: model, selected: selected, handlers: handlers)
+                            .padding(.bottom, 12)
+                    }
+                }
+            } else if roadmap.groups.isEmpty {
+                noMatches
+            } else {
+                let content = VStack(alignment: .leading, spacing: 10) {
+                    if !roadmap.coverage.isEmpty {
+                        RoadmapCoverageCallout(gaps: roadmap.coverage, projects: model.projects)
+                    }
+                    ForEach(roadmap.groups) { group in
+                        ReleaseCard(group: group, showsProject: model.project == nil, projects: model.projects,
+                                    narrowed: model.query.narrows, selected: selected, opens: true, handlers: handlers)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(WorkspaceStrings.text("workspace.roadmap.list"))
+                if drawsForCapture {
+                    content
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView {
+                        content
+                            .padding(.bottom, 12)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// An opened release: its card, its recorded slices by state, then its open rows, which select
+    /// like the queue's.
+    private func releaseDetail(
+        _ group: ReleaseGroup, model: ProjectsListModel, selected: String?, handlers: ReleaseCardHandlers
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ReleaseCard(group: group, showsProject: model.project == nil, projects: model.projects,
+                        narrowed: model.query.narrows, selected: selected, opens: false, handlers: handlers)
+            if !group.slices.isEmpty {
+                ReleaseSliceList(slices: group.slices)
+            }
+            if !group.rows.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(WorkspaceStrings.queued(group.queued))
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                    ForEach(group.rows) { row in
+                        Button {
+                            handlers.select?(row.id)
+                        } label: {
+                            ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
+                                       selected: row.id == selected)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(row.id == selected ? .isSelected : [])
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(WorkspaceStrings.releaseName(group.key))
+            }
         }
     }
 
@@ -2218,6 +2313,413 @@ extension WorkspaceStrings {
         case .refused(let count):
             String(format: text("workspace.lanes.coverage.refused", bundle: bundle), locale: locale, count)
         }
+    }
+}
+
+// MARK: Roadmap (S-136)
+
+/// What a release card does in the window. A capture passes none: everything is drawn, nothing acts.
+struct ReleaseCardHandlers {
+    /// Opens the release's slices and rows.
+    var open: ((ReleaseKey) -> Void)?
+    /// Selects a row, which the inspector then shows.
+    var select: ((String) -> Void)?
+}
+
+/// One release: its version, where it stands and its project; its recorded slices as landed,
+/// parked and open, read from the source and never from the queue; how much history that is; its
+/// features; then the open queue's share, kept apart, and its next candidate or why there is none.
+struct ReleaseCard: View {
+    let group: ReleaseGroup
+    let showsProject: Bool
+    let projects: [String]
+    let narrowed: Bool
+    let selected: String?
+    /// Whether the card opens its release: the overview's cards do, the opened release's own does not.
+    let opens: Bool
+    let handlers: ReleaseCardHandlers
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: WorkspaceStrings.releaseName(group.key))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                if group.kind != .unversioned {
+                    Label(WorkspaceStrings.releaseKind(group.kind), systemImage: Self.symbol(group.kind))
+                        .typeStyle(.detail)
+                        .foregroundStyle(group.kind == .current ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
+                        .lineLimit(1)
+                }
+                if showsProject {
+                    Label(ProjectName.short(group.key.repository, among: projects), systemImage: "folder")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if opens {
+                    Button {
+                        handlers.open?(group.key)
+                    } label: {
+                        Label(WorkspaceStrings.text("workspace.lane.open.short"), systemImage: "chevron.right")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(WorkspaceQuietStyle())
+                    .accessibilityLabel(WorkspaceStrings.releaseOpen(group.key))
+                }
+            }
+            if let progress = group.progress {
+                ReleaseProgressBar(progress: progress)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(WorkspaceStrings.releaseSlices(progress.total))
+                        .foregroundStyle(Palette.textPrimary)
+                    Label(WorkspaceStrings.releaseLanded(progress.landed), systemImage: StatusRole.landed.symbol)
+                        .foregroundStyle(Palette.textSecondary)
+                    Label(WorkspaceStrings.releaseParked(progress.parked), systemImage: "pause.circle")
+                        .foregroundStyle(Palette.textSecondary)
+                    Label(WorkspaceStrings.releaseOpenCount(progress.open), systemImage: "circle.dashed")
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .typeStyle(.body)
+                .lineLimit(1)
+            }
+            if let history = WorkspaceStrings.releaseHistory(group.history) {
+                attention(history, symbol: "clock.badge.questionmark")
+            }
+            if group.stale {
+                attention(WorkspaceStrings.text("workspace.release.stale"), symbol: StatusRole.attention.symbol)
+            }
+            ForEach(group.features, id: \.id) { feature in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: [feature.id, feature.title].compactMap { $0 }.joined(separator: " "))
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(WorkspaceStrings.releaseFeature(feature))
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
+                .typeStyle(.detail)
+                .accessibilityElement(children: .combine)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(WorkspaceStrings.queued(group.queued))
+                    .foregroundStyle(Palette.textSecondary)
+                Label(WorkspaceStrings.ready(group.ready), systemImage: BoardStatus.eligible.symbol)
+                    .foregroundStyle(Palette.textSecondary)
+                Label(WorkspaceStrings.waiting(group.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            .typeStyle(.body)
+            .lineLimit(1)
+            next
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.releaseSummary(
+            group, project: showsProject ? ProjectName.short(group.key.repository, among: projects) : nil,
+            narrowed: narrowed))
+    }
+
+    static func symbol(_ kind: ReleaseGroup.Kind) -> String {
+        switch kind {
+        case .current: "flag.fill"
+        case .upcoming: "calendar"
+        case .parked: "pause.circle"
+        case .unversioned: "tray"
+        }
+    }
+
+    private func attention(_ text: String, symbol: String) -> some View {
+        Label(text, systemImage: symbol)
+            .typeStyle(.body)
+            .foregroundStyle(StatusRole.attention.role)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The first eligible row in source order, which opens in the inspector; or why there is none.
+    @ViewBuilder private var next: some View {
+        if let row = group.next {
+            Button {
+                handlers.select?(row.id)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "arrow.forward.circle")
+                        .foregroundStyle(StatusRole.landed.role)
+                    Text(WorkspaceStrings.laneNext(row))
+                        .foregroundStyle(Palette.textPrimary)
+                        .fontWeight(row.id == selected ? .semibold : .regular)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .typeStyle(.body)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(WorkspaceStrings.laneNext(row))
+            .accessibilityAddTraits(row.id == selected ? .isSelected : [])
+        } else if let reason = group.noNext(narrowed: narrowed) {
+            Label(WorkspaceStrings.releaseNoNext(reason), systemImage: "minus.circle")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(2)
+        }
+    }
+}
+
+/// A release's slices as one bar: landed in green, parked in lavender, open as an outline. The
+/// words beside it carry the same counts.
+struct ReleaseProgressBar: View {
+    let progress: ReleaseGroup.Progress
+
+    var body: some View {
+        GeometryReader { proxy in
+            let total = max(1, progress.total)
+            let unit = proxy.size.width / CGFloat(total)
+            HStack(spacing: 0) {
+                Rectangle().fill(StatusRole.landed.role).frame(width: unit * CGFloat(progress.landed))
+                Rectangle().fill(StatusRole.waiting.role).frame(width: unit * CGFloat(progress.parked))
+                Spacer(minLength: 0)
+            }
+            .clipShape(Capsule())
+            .background(Capsule().strokeBorder(Palette.textSecondary, lineWidth: 1))
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
+}
+
+/// An opened release's recorded slices, each with its state in words and a symbol.
+struct ReleaseSliceList: View {
+    let slices: [SliceRecord]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(WorkspaceStrings.text("workspace.release.slices.header"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+            ForEach(slices, id: \.id) { slice in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: Self.symbol(slice.state))
+                        .foregroundStyle(slice.state == .landed ? StatusRole.landed.role : Palette.textSecondary)
+                    Text(verbatim: slice.shownID)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: slice.title ?? "")
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    Text(WorkspaceStrings.sliceState(slice.state))
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .typeStyle(.body)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(WorkspaceStrings.sliceSummary(slice))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    static func symbol(_ state: SliceRecord.State) -> String {
+        switch state {
+        case .landed: StatusRole.landed.symbol
+        case .parked: "pause.circle"
+        case .open: "circle.dashed"
+        }
+    }
+}
+
+/// What the roadmap cannot vouch for: repositories that send no release records, versions with no
+/// record and release entries that could not be read.
+struct RoadmapCoverageCallout: View {
+    let gaps: [RoadmapCoverageGap]
+    let projects: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(WorkspaceStrings.text("workspace.roadmap.coverage"))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+            } icon: {
+                Image(systemName: StatusRole.attention.symbol)
+                    .foregroundStyle(StatusRole.attention.role)
+            }
+            .typeStyle(.body)
+            ForEach(gaps, id: \.self) { gap in
+                Text(WorkspaceStrings.roadmapCoverage(gap, among: projects))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension WorkspaceStrings {
+    /// S-136's keys in the `Workspace` table: the Roadmap tab, each release's parts and the gaps.
+    public static let releaseKeys = [
+        "workspace.tab.roadmap", "workspace.roadmap.list", "workspace.release.unversioned",
+        "workspace.release.kind.current", "workspace.release.kind.upcoming", "workspace.release.kind.parked",
+        "workspace.release.withKind", "workspace.release.count.slices", "workspace.release.count.landed",
+        "workspace.release.count.parked", "workspace.release.count.open", "workspace.release.count.queued",
+        "workspace.release.feature", "workspace.release.history.partial", "workspace.release.history.unavailable",
+        "workspace.release.stale", "workspace.release.next.stale", "workspace.release.next.empty",
+        "workspace.release.next.parked", "workspace.release.next.filtered", "workspace.release.next.notReady",
+        "workspace.release.open", "workspace.release.back", "workspace.release.slices.header",
+        "workspace.release.slice.landed", "workspace.release.slice.open", "workspace.release.slice.parked",
+        "workspace.release.slice.summary", "workspace.release.progress", "workspace.release.queueLine",
+        "workspace.release.summary",
+        "workspace.roadmap.coverage", "workspace.roadmap.coverage.notSupplied", "workspace.roadmap.coverage.unrecorded",
+        "workspace.roadmap.coverage.refused",
+    ]
+
+    /// The release's version as the source gives it, or "No version" for work with none.
+    public static func releaseName(_ key: ReleaseKey, bundle: Bundle? = nil) -> String {
+        key.isUnversioned ? text("workspace.release.unversioned", bundle: bundle) : key.version
+    }
+
+    /// "Current release", "Upcoming", "Parked"; unversioned work has its name instead.
+    public static func releaseKind(_ kind: ReleaseGroup.Kind, bundle: Bundle? = nil) -> String {
+        kind == .unversioned ? text("workspace.release.unversioned", bundle: bundle)
+            : text("workspace.release.kind.\(kind.rawValue)", bundle: bundle)
+    }
+
+    /// "No slices recorded", "1 slice", "7 slices".
+    public static func releaseSlices(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.release.count.slices", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None landed", "4 landed".
+    public static func releaseLanded(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.release.count.landed", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None parked", "1 parked".
+    public static func releaseParked(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.release.count.parked", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None open", "2 open".
+    public static func releaseOpenCount(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.release.count.open", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Nothing in the queue", "3 in the queue": the open rows, apart from the release's progress.
+    public static func queued(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.release.count.queued", bundle: bundle), locale: locale, count)
+    }
+
+    /// A feature's slices: "4 slices, 2 landed".
+    public static func releaseFeature(
+        _ feature: ReleaseGroup.Feature, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        String(format: text("workspace.release.feature", bundle: bundle),
+               releaseSlices(feature.total, bundle: bundle, locale: locale),
+               releaseLanded(feature.landed, bundle: bundle, locale: locale))
+    }
+
+    /// What the group cannot show of its history, or nil when it can show all of it.
+    public static func releaseHistory(_ history: ReleaseGroup.History, bundle: Bundle? = nil) -> String? {
+        switch history {
+        case .complete, .none: nil
+        case .partial: text("workspace.release.history.partial", bundle: bundle)
+        case .unavailable: text("workspace.release.history.unavailable", bundle: bundle)
+        }
+    }
+
+    /// Why a group offers no next candidate.
+    public static func releaseNoNext(_ reason: ReleaseGroup.NoNext, bundle: Bundle? = nil) -> String {
+        text("workspace.release.next.\(reason)", bundle: bundle)
+    }
+
+    /// The open action's spoken name: "Open release v1.4.0".
+    public static func releaseOpen(_ key: ReleaseKey, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.release.open", bundle: bundle), releaseName(key, bundle: bundle))
+    }
+
+    /// "Landed", "Open", "Parked".
+    public static func sliceState(_ state: SliceRecord.State, bundle: Bundle? = nil) -> String {
+        text("workspace.release.slice.\(state.rawValue)", bundle: bundle)
+    }
+
+    /// A recorded slice's spoken line: "S-135 Browse lanes: Landed".
+    public static func sliceSummary(_ slice: SliceRecord, bundle: Bundle? = nil) -> String {
+        let name = [slice.shownID, slice.title].compactMap { $0 }.joined(separator: " ")
+        return String(format: text("workspace.release.slice.summary", bundle: bundle), name, sliceState(slice.state, bundle: bundle))
+    }
+
+    /// The progress in words: "7 slices, 4 landed, 1 parked, 2 open".
+    public static func releaseProgress(
+        _ progress: ReleaseGroup.Progress, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        String(format: text("workspace.release.progress", bundle: bundle),
+               releaseSlices(progress.total, bundle: bundle, locale: locale),
+               releaseLanded(progress.landed, bundle: bundle, locale: locale),
+               releaseParked(progress.parked, bundle: bundle, locale: locale),
+               releaseOpenCount(progress.open, bundle: bundle, locale: locale))
+    }
+
+    /// A release's spoken summary, sentence by sentence: "v1.4.0, Current release in alpha. 7 slices,
+    /// 4 landed, 1 parked, 2 open. 3 in the queue, None ready, 3 waiting. Nothing here is ready…".
+    public static func releaseSummary(
+        _ group: ReleaseGroup, project: String? = nil, narrowed: Bool = false, bundle: Bundle? = nil,
+        locale: Locale = .current
+    ) -> String {
+        var title = releaseName(group.key, bundle: bundle)
+        if group.kind != .unversioned {
+            title = String(format: text("workspace.release.withKind", bundle: bundle), title, releaseKind(group.kind, bundle: bundle))
+        }
+        if let project { title = String(format: text("workspace.row.project", bundle: bundle), title, project) }
+        let queue = String(format: text("workspace.release.queueLine", bundle: bundle),
+                           queued(group.queued, bundle: bundle, locale: locale), ready(group.ready, bundle: bundle, locale: locale),
+                           waiting(group.waiting, bundle: bundle, locale: locale))
+        let next = group.next.map { laneNext($0, bundle: bundle) }
+            ?? group.noNext(narrowed: narrowed).map { releaseNoNext($0, bundle: bundle) }
+        let parts = [title, group.progress.map { releaseProgress($0, bundle: bundle, locale: locale) },
+                     releaseHistory(group.history, bundle: bundle),
+                     group.stale ? text("workspace.release.stale", bundle: bundle) : nil, queue, next].compactMap { $0 }
+        return parts.dropFirst().reduce(parts[0]) { String(format: text("workspace.release.summary", bundle: bundle), $0, $1) }
+    }
+
+    /// One roadmap coverage gap in words.
+    public static func roadmapCoverage(
+        _ gap: RoadmapCoverageGap, among projects: [String] = [], bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        switch gap {
+        case .notSupplied(let repository):
+            String(format: text("workspace.roadmap.coverage.notSupplied", bundle: bundle),
+                   ProjectName.short(repository, among: projects))
+        case .unrecorded(let count):
+            String(format: text("workspace.roadmap.coverage.unrecorded", bundle: bundle), locale: locale, count)
+        case .refused(let count):
+            String(format: text("workspace.roadmap.coverage.refused", bundle: bundle), locale: locale, count)
+        }
+    }
+}
+
+private struct CaptureReleaseKey: EnvironmentKey {
+    static let defaultValue: ReleaseKey? = nil
+}
+
+extension EnvironmentValues {
+    /// The release a capture draws opened from the Roadmap tab (S-136); nil for every release.
+    public var captureRelease: ReleaseKey? {
+        get { self[CaptureReleaseKey.self] }
+        set { self[CaptureReleaseKey.self] = newValue }
     }
 }
 

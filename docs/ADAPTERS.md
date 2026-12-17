@@ -953,6 +953,30 @@ The work-source adapter runs a command the user sets that prints one repository'
   repositories declare no lanes, how many lanes and items are undeclared or unassigned, and how many
   entries were refused. A failed read keeps the last good lanes with the rows; a new command drops
   them. See [workspace-135.json](../Tests/Fixtures/state/workspace-135.json).
+- **Release records** (S-136). The queue may include a top-level `releases` array: the history the
+  open queue cannot hold. Each entry names a `repository` and a `version` (text, not blank) and may
+  give a `state` (`current`, `upcoming` or `parked`), a `history` claim (`complete`; anything else,
+  or none, reads as `partial`), its `slices` and its `features`. A slice is
+  `{"id": "alpha/S-135", "displayID": "S-135", "title": "…", "state": "landed"}`, its `id` the stable
+  queue key its row carries while open and its `state` one of `landed`, `open` or `parked`. A feature
+  is `{"id": "F-39", "title": "…", "slices": ["alpha/S-132", "alpha/S-135"]}`, naming slices of the
+  same release by `id`. Projects → Roadmap groups each repository's releases as current, upcoming
+  and parked, in the source's order, then rows with a blank or `-` version as **No version**. A
+  release's progress counts its recorded slices as landed, parked and open, each slice once however
+  many features name it; a feature's own row is open work, never a slice. The open queue's rows,
+  ready and waiting counts and first eligible row in source order are shown apart, so a release with
+  nothing ready still shows what landed and what is parked. Without a `state`, the queue's
+  `currentVersion` is current and any other version upcoming. A slice or feature entry that cannot
+  be used, a repeated slice and a feature naming a slice the release does not list are dropped and
+  make that release's history partial; the rest of it is kept. A release entry that is not an object,
+  misses or blanks a required field, gives an unknown `state` or a `slices` or `features` that is not
+  a list, or repeats an earlier repository and version, is listed in `refusedReleases` with its
+  position and reason. A `releases` that is not a list records nothing and is refused whole; no
+  release entry ever costs a row. A version rows name with no record shows its open rows with
+  **History unavailable**, and the tab says which repositories send no release records, how many
+  versions have none and how many entries were refused. A failed read keeps the last good records
+  and marks every count as from that read, with no next candidate; a new command drops them. See
+  [workspace-136.json](../Tests/Fixtures/state/workspace-136.json).
 - **Rank order.** Croisquessein sorts the items stably: `first` rows, then by class, then `lastAlone` rows. A
   command that already ranks its rows, dependencies included, keeps its order within each class.
 - **Project-local numbers** (S-131). Format 1 still requires unique `id`s, so a wrapper merging
