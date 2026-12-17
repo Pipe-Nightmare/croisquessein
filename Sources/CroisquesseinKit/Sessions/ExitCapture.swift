@@ -131,10 +131,12 @@ public struct ExitCapture: Sendable {
     /// worktree is snapshotted first (a no-op when S-20's exit snapshot already holds it), so the
     /// diffstat runs from `baseCommit` to exactly what the session left, untracked files included.
     /// The record's end is the clock's time now. `lease` and `runaway` are what a runaway monitor
-    /// saw (S-23): the strongest lease use and the rule that stopped the session.
+    /// saw (S-23): the strongest lease use and the rule that stopped the session; `tokenChecks` its
+    /// token total at each check (B-25), kept only when there was one.
     public func capture(
         item: String, account: Provider, worktree: URL, baseCommit: String?, events: [SessionEvent], lines: [String],
-        exit: ExitClass, startedAt: Date, lease: LeaseRecord? = nil, runaway: RunawayStop? = nil
+        exit: ExitClass, startedAt: Date, lease: LeaseRecord? = nil, runaway: RunawayStop? = nil,
+        tokenChecks: [TokenCheck] = []
     ) async throws -> SessionRecord {
         let endedAt = clock.now
         let summary = Self.summarize(events: events, lines: lines, settings: settings)
@@ -147,7 +149,8 @@ public struct ExitCapture: Sendable {
             worktree: worktree.path, baseCommit: baseCommit, tail: summary.tail,
             lastOutput: summary.lastOutput, tokens: summary.tokens,
             configCommit: config.tool(account)?.target?.commit ?? config.render?.commit, lease: lease,
-            runaway: runaway, toolCalls: summary.toolCalls, refusedPush: refusedPush)
+            runaway: runaway, toolCalls: summary.toolCalls, refusedPush: refusedPush,
+            tokenChecks: tokenChecks.isEmpty ? nil : tokenChecks)
         for case .usage(let usage) in events { record.attemptUsage = usage }
         let observedUsage = events.contains { if case .tokens = $0 { true } else { false } }
         let identity: AttemptIdentity

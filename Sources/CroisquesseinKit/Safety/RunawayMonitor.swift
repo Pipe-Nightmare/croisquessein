@@ -344,7 +344,8 @@ public final class RunawaySupervision: Sendable {
                 item: item, account: adapter.provider, worktree: worktree, baseCommit: baseCommit, events: events,
                 lines: session.transcript?.lines ?? [],
                 exit: RunawaySupervision.exitClass(events, adapter: adapter, stopRequested: watch.stopping, fired: fired),
-                startedAt: startedAt, lease: watch.lease, runaway: fired)
+                startedAt: startedAt, lease: watch.lease, runaway: fired,
+                tokenChecks: watch.checks.map { TokenCheck(at: $0.at, tokens: $0.tokens) })
             var parked: ParkedItem?
             if let fired {
                 let snapshot = try? await Snapshotter(git: monitor.capture.git, clock: clock).latest(item, in: worktree)
