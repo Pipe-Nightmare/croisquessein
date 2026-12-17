@@ -216,6 +216,7 @@ actor RunHost {
     }
 
     private func checkAvailable(for request: RunRequest) throws {
+        if let problem = request.scope?.problem { throw RunHostError(problem) }
         if state.running, let run = state.run { throw RunHostError("\(run) is already running") }
         if state.pending != nil { throw RunHostError("a reset schedule is already pending") }
     }

@@ -12,6 +12,8 @@ public final class RunControlModel {
     public private(set) var active: HostedRunState?
     public private(set) var ready: Bool
     public private(set) var busy = false
+    /// The selected run under review (S-140), or nil. It holds no claim: cancelling it starts nothing.
+    public private(set) var review: RunReview?
     private var requestProblem: String?
 
     @ObservationIgnored private let client: ServiceClient?
@@ -21,7 +23,7 @@ public final class RunControlModel {
         self.init(client: client, clock: clock, state: .init())
     }
 
-    init(capture state: RunControlState, now: Date?, run: HostedRunState? = nil) {
+    init(capture state: RunControlState, now: Date?, run: HostedRunState? = nil, review: RunReview? = nil) {
         let clock = now.map { ScenarioClock(now: $0) as any CroisquesseinClock } ?? SystemClock()
         client = nil
         self.clock = clock
@@ -32,6 +34,7 @@ public final class RunControlModel {
         pending = state.pending
         active = run
         ready = true
+        self.review = review
     }
 
     private init(client: ServiceClient, clock: any CroisquesseinClock, state: RunControlState) {
@@ -99,6 +102,38 @@ public final class RunControlModel {
         guard canStartSelected else { return }
         let runMode: RunMode = mode == .attended ? .attended : .unattended
         await send(.schedule(RunRequest(mode: runMode, bound: bound), at: reset))
+    }
+
+    /// The mode a reviewed selection starts in: attended when chosen, otherwise unattended.
+    public var reviewMode: RunMode { mode == .attended ? .attended : .unattended }
+
+    /// Reviews a run of `scope` over `queue`, the rows the window shows, under the service's worker
+    /// limit (S-140). `unavailable` names the rows the window shows running, parked or settled.
+    public func review(_ scope: RunScope, in queue: QueueState, unavailable: [String: RunReview.Unavailable] = [:]) async {
+        var settings = WorkerPoolSettings()
+        if let client {
+            do {
+                settings = try await client.state().workerPoolSettings ?? settings
+            } catch {
+                requestProblem = String(describing: error)
+                return
+            }
+        }
+        requestProblem = nil
+        review = RunReview(queue: queue, scope: scope, poolLimit: settings.limit, unavailable: unavailable)
+    }
+
+    /// Closes the review; nothing was claimed, so nothing is undone.
+    public func dismissReview() { review = nil }
+
+    /// Whether the reviewed selection may start now.
+    public var canStartReviewed: Bool { review != nil && canStart }
+
+    /// Starts the reviewed selection: the run keeps to it at every claim and stops when it is empty.
+    public func startReviewed() async {
+        guard let review, canStartReviewed else { return }
+        await send(.start(RunRequest(mode: reviewMode, bound: bound, scope: review.scope)))
+        if requestProblem == nil { self.review = nil }
     }
 
     public func cancel() async {

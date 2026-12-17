@@ -276,6 +276,13 @@ public enum ViewCatalog {
             CatalogEntry("workspace-139-remote-ci") { workspace139($0, .remoteCI) },
             CatalogEntry("workspace-139-started") { workspace139($0, .started) },
             CatalogEntry("workspace-139-changed") { workspace139($0, .changed) },
+            // S-140: a run kept to its selection: the WORKSPACE lane's review with one row to take
+            // and the rest left out; the same review once that row has its outcome; the run
+            // stopped with the other lanes untouched; and a release narrowed to one kind.
+            CatalogEntry("workspace-140") { workspace140($0, .lane) },
+            CatalogEntry("workspace-140-empty") { workspace140($0, .empty) },
+            CatalogEntry("workspace-140-stopped") { workspace140($0, .stopped) },
+            CatalogEntry("workspace-140-release") { workspace140($0, .release) },
             CatalogEntry("accounts", placement: .sidebar(title: { AccountsStrings.string("accounts.title") }, symbol: "gauge.with.dots.needle.67percent")) { AccountsView(snapshot: $0) },
             CatalogEntry("sessions", placement: .sidebar(title: { SessionsStrings.string("sessions.title") }, symbol: "waveform.path.ecg")) { SessionsView(snapshot: $0) },
             CatalogEntry("inbox", placement: .sidebar(title: { InboxStrings.string("inbox.title") },
@@ -374,6 +381,51 @@ public enum ViewCatalog {
                 model: DispatchReviewModel(preview: preview, projects: projects), shownOutcome: outcome,
                 expanded: state != .started && state != .changed)
                 .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        }
+    }
+
+    /// One designed state of the `workspace-140` selected run.
+    enum Run140 {
+        case lane, empty, stopped, release
+    }
+
+    /// A `workspace-140` capture: alpha's Lanes tab with WORKSPACE open, or its Roadmap with
+    /// v1.4.0 open and the Slice kind filter, and over it the review of a run of that selection
+    /// or, once the run has stopped, the run control with its reason.
+    private static func workspace140(_ snapshot: CroisquesseinSnapshot, _ state: Run140) -> some View {
+        let project = "example/alpha"
+        let lane = LaneKey(repository: project, lane: "WORKSPACE")
+        let release = ReleaseKey(repository: project, version: "v1.4.0")
+        let place = state == .release
+            ? ProjectPlace(tab: .roadmap, filters: ["kind=\(QueueItem.ItemClass.slice.rawValue)"])
+            : ProjectPlace(tab: .lanes)
+        let shownLane = state == .stopped || state == .release ? nil : lane
+        let scope = ProjectsView.runScope(
+            project: project, filters: WorkFilters(names: place.filters), lane: shownLane,
+            release: state == .release ? release : nil) ?? RunScope(repository: project)
+        let unavailable: [String: RunReview.Unavailable] = state == .empty ? ["alpha/S-140": .settled] : [:]
+        let review = RunReview(queue: snapshot.queue, scope: scope, poolLimit: 2, unavailable: unavailable)
+        let projects = Array(Set(snapshot.queue.items.map(\.repository))).sorted()
+        return ZStack(alignment: state == .stopped ? .topTrailing : .center) {
+            workspace136(snapshot, place, project: project, release: state == .release ? release : nil)
+                .environment(\.captureLane, shownLane)
+            Color.black.opacity(0.28)
+            Group {
+                if state == .stopped {
+                    RunControl(model: RunControlModel(capture: snapshot.runControl ?? .init(), now: snapshot.now,
+                                                      run: snapshot.hostedRun),
+                               ledger: snapshot.ledger)
+                        .padding(14)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+                        .padding(.top, 64)
+                        .padding(.trailing, 21)
+                } else {
+                    RunScopeReviewView(
+                        model: RunScopeReviewModel(review: review, mode: .unattended, bound: .items(3), projects: projects),
+                        canStart: !review.candidates.isEmpty)
+                }
+            }
+            .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
         }
     }
 

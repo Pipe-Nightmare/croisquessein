@@ -8,7 +8,8 @@ public struct WorkerPoolSettings: Codable, Equatable, Sendable {
         self.allowThirdWorker = allowThirdWorker
     }
 
-    var limit: Int { allowThirdWorker ? 3 : 2 }
+    /// How many workers a run may have at once.
+    public var limit: Int { allowThirdWorker ? 3 : 2 }
 }
 
 extension Store {
@@ -60,16 +61,20 @@ struct WorkerPool {
         active.contains { $0.dispatch.item.id == id }
     }
 
-    func waitReason(for row: QueueItem, settings: WorkerPoolSettings) -> String? {
+    /// Why `row` may not start beside the active workers, or nil when it may. A selected run's
+    /// own worker limit (S-140) applies when it is stricter than the settings'.
+    func waitReason(for row: QueueItem, settings: WorkerPoolSettings, scope: RunScope? = nil) -> String? {
         for worker in active {
             let item = worker.dispatch.item
             if let reason = CollisionTest.reason(row, against: item) {
                 return "waiting on \(item.id): \(reason)"
             }
         }
-        guard count >= settings.limit else { return nil }
+        let limit = scope?.workerLimit(within: settings.limit) ?? settings.limit
+        guard count >= limit else { return nil }
         let names = active.map { $0.dispatch.item.id }.joined(separator: ", ")
-        return "waiting on \(names): the \(settings.limit)-worker limit is full"
+        let whose = limit < settings.limit ? "the selection's" : "the"
+        return "waiting on \(names): \(whose) \(limit)-worker limit is full"
     }
 
     mutating func start(_ worker: Active) { active.append(worker) }
