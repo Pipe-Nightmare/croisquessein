@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "now": "2026-12-17T10:00:00Z",
+  "inbox": {
+    "entries": [
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:10:00Z",
+        "reason": "Three slices need a ruling on how long unattended runs keep their receipts.",
+        "lastOutput": "Retention suite passed. The default awaits D-70.",
+        "snapshotDiff": "RetentionTests.swift | 12 ++++++++++++",
+        "blockedItems": 3,
+        "attempt": "00000000-0000-4000-8000-000000000142"
+      },
+      {
+        "id": "digest:run-7:2",
+        "kind": "gateDigest",
+        "subject": "run-7",
+        "at": "2026-12-17T09:40:00Z",
+        "reason": "Milestone interval reached after 5 items.",
+        "lastOutput": "5 items taken. 1 item awaits acceptance.",
+        "snapshotDiff": "RunSummary.swift | 8 ++++++--"
+      },
+      {
+        "id": "item:alpha/S-41",
+        "kind": "built",
+        "subject": "alpha/S-41",
+        "title": "Results preview",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:20:00Z",
+        "reason": "The worker finished the preview and is waiting for acceptance.",
+        "lastOutput": "18 tests passed. Preview built successfully.",
+        "snapshotDiff": "ResultsPreview.swift | 24 ++++++++++++++++++++++++",
+        "blockedItems": 1,
+        "attempt": "00000000-0000-4000-8000-000000000241"
+      },
+      {
+        "id": "item:alpha/S-23",
+        "kind": "runawayStop",
+        "subject": "alpha/S-23",
+        "title": "Session watchdog",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:05:00Z",
+        "reason": "repetition · The same tool call ran five times without advancing.",
+        "lastOutput": "Swift compiler exited with status 1.",
+        "snapshotDiff": "Watchdog.swift | 5 +++--",
+        "blockedItems": 1
+      },
+      {
+        "id": "item:beta/S-50",
+        "kind": "handoffLimit",
+        "subject": "beta/S-50",
+        "title": "Resume policy",
+        "repository": "example/beta",
+        "at": "2026-12-17T08:50:00Z",
+        "reason": "hand-off limit: the item has used its three hand-offs.",
+        "lastOutput": "Account cooling until 12:00 UTC.",
+        "attempt": "00000000-0000-4000-8000-000000000450"
+      },
+      {
+        "id": "item:beta/S-61",
+        "kind": "tierFailure",
+        "subject": "beta/S-61",
+        "title": "Ledger import",
+        "repository": "example/beta",
+        "at": "2026-12-17T09:30:00Z",
+        "reason": "failed twice at tier 3 · No higher tier",
+        "lastOutput": "Import test timed out after 120 seconds.",
+        "snapshotDiff": "LedgerImport.swift | 31 ++++++++++++++++++-------------"
+      },
+      {
+        "id": "canary:codex",
+        "kind": "failedCanary",
+        "subject": "Codex",
+        "at": "2026-12-17T08:40:00Z",
+        "reason": "The CLI replied without the value from its rendered rules.",
+        "lastOutput": "I couldn’t read the rendered rules."
+      },
+      {
+        "id": "improvement:2026-12-17T09:00:00Z:picker",
+        "kind": "improvementCandidate",
+        "subject": "Account picker",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:00:00Z",
+        "reason": "Name the account a worker was given in its first line.",
+        "lastOutput": "alpha/S-12 · Picked an account without saying which\n\nalpha/S-19 · Picked an account without saying which",
+        "sightingCount": 3
+      },
+      {
+        "id": "item:alpha/S-77",
+        "kind": "awaitingMerge",
+        "subject": "alpha/S-77",
+        "title": "Badge counts",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:45:00Z",
+        "reason": "Pull request #212 passed its checks and needs the maintainer to enable auto-merge.",
+        "lastOutput": "All checks passed on #212.",
+        "snapshotDiff": "Badge.swift | 6 ++++--",
+        "attempt": "00000000-0000-4000-8000-000000000277"
+      },
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:12:00Z",
+        "reason": "A second listing of the same ruling.",
+        "blockedItems": 1
+      }
+    ]
+  },
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000123",
+        "repository": "example/alpha",
+        "item": "alpha/S-23",
+        "run": "run-7",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:30:00Z",
+        "endedAt": "2026-12-17T09:04:00Z",
+        "exit": "runaway"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000241",
+        "repository": "example/alpha",
+        "item": "alpha/S-41",
+        "run": "run-7",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:45:00Z",
+        "endedAt": "2026-12-17T09:19:00Z",
+        "exit": "completed",
+        "reported": "built",
+        "step": "held for acceptance",
+        "reason": "The worker finished the preview and is waiting for acceptance."
+      }
+    ]
+  }
+}

@@ -196,7 +196,7 @@ public struct MainWindow: View {
                         ForEach(SidebarItem.items(for: section, memory: navigation.memory)) { item in
                             switch item {
                             case .destination(let entry):
-                                SidebarRow(entry: entry).tag(entry.name)
+                                SidebarRow(entry: entry, badge: entry.badge?(snapshot) ?? 0).tag(entry.name)
                             case .pins(let count):
                                 PinsHeader(count: count, collapsed: navigation.pinsCollapsed) {
                                     navigation.pinsCollapsed.toggle()
@@ -321,7 +321,8 @@ public struct MainWindow: View {
                         ForEach(SidebarItem.items(for: section, memory: memory)) { item in
                             Group {
                                 switch item {
-                                case .destination(let entry): SidebarRow(entry: entry)
+                                case .destination(let entry):
+                                    SidebarRow(entry: entry, badge: entry.badge?(snapshot) ?? 0, drawsBadge: true)
                                 case .pins(let count): PinsHeader(count: count, collapsed: memory.pinsCollapsed) {}
                                 case .pin(let project): PinRow(project: project, among: memory.pinned)
                                 }
@@ -636,13 +637,40 @@ private struct PinRow: View {
     }
 }
 
-private struct SidebarRow: View {
+/// A destination's line, with its badge when it counts something (S-142): the list's own badge in
+/// the window, drawn by hand in a capture, which has no list.
+struct SidebarRow: View {
     let entry: CatalogEntry
+    var badge = 0
+    var drawsBadge = false
 
     var body: some View {
         if case let .sidebar(title, symbol) = entry.placement {
-            Label(title(), systemImage: symbol)
+            Group {
+                if drawsBadge {
+                    HStack(spacing: 6) {
+                        Label(title(), systemImage: symbol)
+                        Spacer(minLength: 0)
+                        if badge > 0 {
+                            Text(verbatim: "\(badge)")
+                                .typeStyle(.detail)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                } else {
+                    Label(title(), systemImage: symbol).badge(badge)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(badge > 0 ? Self.spoken(badge, entry: entry.name) : "")
         }
+    }
+
+    /// The badge's spoken value: the Inbox's distinct requests, or the bare count.
+    static func spoken(_ count: Int, entry: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        entry == Navigation.inbox ? InboxStrings.requests(count, bundle: bundle, locale: locale) : String(count)
     }
 }
 

@@ -20,6 +20,9 @@ public enum InboxActionStatus: Codable, Equatable, Sendable {
 
 public enum InboxActionError: Error, Equatable, CustomStringConvertible {
     case staleEntry
+    /// The request is listed, but does not offer the action now (S-142): it was submitted against
+    /// an older kind of the same request, or the request never offered it.
+    case notOffered
     case missingRuling
     case decisionToolNotSet
     case invalidDecisionTool
@@ -32,6 +35,7 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .staleEntry: "The current work source does not list this entry."
+        case .notOffered: "This request no longer offers that action."
         case .missingRuling: "Enter the ruling before answering."
         case .decisionToolNotSet: "Set the decision tool command in Settings."
         case .invalidDecisionTool: "Use {repository}, {decision}, and {ruling} once each as separate command arguments."
@@ -97,6 +101,7 @@ public struct InboxActions: Sendable {
         guard let entry = entries.first(where: { $0.id == entryID }), let repository = entry.repository else {
             throw InboxActionError.staleEntry
         }
+        guard entry.offers(action) else { throw InboxActionError.notOffered }
         switch action {
         case .answer(let ruling):
             guard entry.kind == .deferredDecision, queue.decisionsRead.status == .fresh else {

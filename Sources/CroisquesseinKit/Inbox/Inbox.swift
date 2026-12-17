@@ -55,20 +55,34 @@ public struct Inbox: Sendable {
             default: continue
             }
             entries.append(try await entry(for: action.item, kind: kind, at: action.at, reason: action.reason,
-                                           rows: rows, repository: action.repository))
+                                           rows: rows, repository: action.repository, attempt: action.execution))
         }
         for park in latestParks.values {
             if let outcome = outcomeByItem[park.item], outcome.at > park.parkedAt { continue }
             let kind: InboxItem.Kind = park.reason == Tiers.parkReason ? .tierFailure : .runawayStop
             let reason = [park.reason, park.detail].filter { !$0.isEmpty }.joined(separator: " · ")
+            // The park names no execution. The item's latest outcome before it does, when one does.
+            let attempt = outcomeByItem[park.item].flatMap { $0.at <= park.parkedAt ? $0.execution : nil }
             entries.append(try await entry(for: park.item, kind: kind, at: park.parkedAt, reason: reason,
-                                           rows: rows, park: park))
+                                           rows: rows, park: park, attempt: attempt))
         }
 
-        var decisionIDs: Set<String> = []
+        // A decision the source lists more than once is one request (S-142): the first listing's
+        // title, with every item any listing cites.
+        var decisions: [OwedDecision] = []
+        var decisionIndex: [String: Int] = [:]
         for decision in queue.decisions {
             let id = "decision:\(decision.repository):\(decision.id)"
-            guard decisionIDs.insert(id).inserted else { continue }
+            if let index = decisionIndex[id] {
+                let cited = decisions[index].citedBy
+                decisions[index].citedBy = cited + decision.citedBy.filter { !cited.contains($0) }
+            } else {
+                decisionIndex[id] = decisions.count
+                decisions.append(decision)
+            }
+        }
+        for decision in decisions {
+            let id = "decision:\(decision.repository):\(decision.id)"
             let related = outcomes.filter {
                 $0.decision == decision.id && $0.outcome == .deferred && $0.cause == nil
                     && (rows[$0.item].map { $0.repository == decision.repository } ?? decision.citedBy.contains($0.item))
@@ -81,7 +95,7 @@ public struct Inbox: Sendable {
                 id: id, kind: .deferredDecision, subject: decision.id,
                 title: reason == decision.title ? nil : decision.title, repository: decision.repository, at: at,
                 reason: reason, lastOutput: proof.output, snapshotDiff: proof.diff,
-                blockedItems: Set(decision.citedBy).count))
+                blockedItems: Set(decision.citedBy).count, attempt: related?.execution))
         }
 
         for digest in digests {
@@ -121,14 +135,14 @@ public struct Inbox: Sendable {
 
     private func entry(
         for item: String, kind: InboxItem.Kind, at: Date, reason: String, rows: [String: QueueItem],
-        park: ParkedItem? = nil, repository: String? = nil
+        park: ParkedItem? = nil, repository: String? = nil, attempt: String? = nil
     ) async throws -> InboxItem {
         let proof = try await evidence(for: item, at: at, park: park)
         let row = rows[item]
         return InboxItem(
             id: "item:\(item)", kind: kind, subject: item, title: row?.title, repository: row?.repository ?? repository,
             at: at, reason: reason, lastOutput: proof.output, snapshotDiff: proof.diff,
-            blockedItems: rows.values.count { $0.waitsOnItems.contains(item) })
+            blockedItems: rows.values.count { $0.waitsOnItems.contains(item) }, attempt: attempt)
     }
 
     private func evidence(
