@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "now": "2026-12-18T10:00:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-41", "displayID": "S-41", "title": "Results preview", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "acceptance": ["accept", "return"] },
+      { "id": "alpha/S-42", "displayID": "S-42", "title": "Results filter", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "waitsOnItems": ["alpha/S-41"], "acceptance": ["accept", "return"] },
+      { "id": "beta/S-50", "displayID": "S-50", "title": "Ledger export", "repository": "example/beta", "class": 2,
+        "version": "v1.4.0", "lane": "LEDGER", "tier": 2, "landing": "merge-queue", "skill": "do-slice" },
+      { "id": "alpha/S-77", "displayID": "S-77", "title": "Badge counts", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 1, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "beta/S-61", "displayID": "S-61", "title": "Ledger import", "repository": "example/beta", "class": 2,
+        "version": "v1.4.0", "lane": "LEDGER", "tier": 3, "landing": "merge-queue", "skill": "do-slice" },
+      { "id": "alpha/S-200", "displayID": "S-200", "title": "Name the account in a worker's first line",
+        "repository": "example/alpha", "class": 3, "version": "v1.4.0", "lane": "LOOP", "tier": 1,
+        "landing": "origin/master", "skill": "fix-issue" }
+    ]
+  },
+  "inbox": {
+    "entries": [
+      { "id": "item:alpha/S-41", "kind": "built", "subject": "alpha/S-41", "title": "Results preview",
+        "repository": "example/alpha", "at": "2026-12-18T09:20:00Z",
+        "reason": "dependents may build on slice/41-results-preview, never land first",
+        "lastOutput": "18 tests passed. Preview built successfully.",
+        "snapshotDiff": " ResultsPreview.swift | 42 ++++++++++++++\n 1 file changed, 42 insertions(+)",
+        "blockedItems": 1, "attempt": "00000000-0000-4000-8000-000000000241",
+        "branch": "slice/41-results-preview", "acceptance": ["accept", "return"] },
+      { "id": "item:alpha/S-42", "kind": "built", "subject": "alpha/S-42", "title": "Results filter",
+        "repository": "example/alpha", "at": "2026-12-18T09:35:00Z",
+        "reason": "dependents may build on slice/42-results-filter, never land first",
+        "lastOutput": "9 tests passed. Built stacked on slice/41-results-preview.",
+        "snapshotDiff": " ResultsFilter.swift | 17 +++++++++\n 1 file changed, 17 insertions(+)",
+        "attempt": "00000000-0000-4000-8000-000000000242", "branch": "slice/42-results-filter",
+        "acceptance": ["accept", "return"], "builtDependencies": ["alpha/S-41"] },
+      { "id": "item:beta/S-50", "kind": "built", "subject": "beta/S-50", "title": "Ledger export",
+        "repository": "example/beta", "at": "2026-12-18T09:10:00Z",
+        "reason": "dependents may build on slice/50-ledger-export, never land first",
+        "lastOutput": "Exported 3 fixture ledgers.", "snapshotDiff": " LedgerExport.swift | 8 ++++----",
+        "attempt": "00000000-0000-4000-8000-000000000450", "branch": "slice/50-ledger-export" },
+      { "id": "item:alpha/S-77", "kind": "awaitingMerge", "subject": "alpha/S-77", "title": "Badge counts",
+        "repository": "example/alpha", "at": "2026-12-18T09:45:00Z",
+        "reason": "pull request #212 needs auto-merge; open, checks passed",
+        "lastOutput": "All checks passed on #212.", "attempt": "00000000-0000-4000-8000-000000000277",
+        "branch": "slice/77-badge-counts", "pullRequest": 212 },
+      { "id": "item:beta/S-61", "kind": "tierFailure", "subject": "beta/S-61", "title": "Ledger import",
+        "repository": "example/beta", "at": "2026-12-18T09:30:00Z",
+        "reason": "failed twice at tier 3 · No higher tier", "lastOutput": "Import test timed out after 120 seconds." },
+      { "id": "improvement:2026-12-18T09:00:00Z:picker", "kind": "improvementCandidate", "subject": "Account picker",
+        "repository": "example/alpha", "at": "2026-12-18T09:00:00Z",
+        "reason": "Name the account a worker was given in its first line.",
+        "lastOutput": "alpha/S-12 · Picked an account without saying which\n\nalpha/S-14 · Picked an account without saying which",
+        "sightingCount": 2 }
+    ]
+  },
+  "results": {
+    "results": [
+      { "execution": "00000000-0000-4000-8000-000000000241", "repository": "example/alpha", "item": "alpha/S-41",
+        "run": "run-9", "attempt": 1, "startedAt": "2026-12-18T08:45:00Z", "endedAt": "2026-12-18T09:19:00Z",
+        "exit": "completed", "reported": "built", "step": "held for acceptance",
+        "reason": "dependents may build on slice/41-results-preview, never land first",
+        "branch": "slice/41-results-preview", "evidence": "18 tests passed. Preview built successfully." },
+      { "execution": "00000000-0000-4000-8000-000000000242", "repository": "example/alpha", "item": "alpha/S-42",
+        "run": "run-9", "attempt": 1, "startedAt": "2026-12-18T09:20:00Z", "endedAt": "2026-12-18T09:34:00Z",
+        "exit": "completed", "reported": "built", "step": "held for acceptance",
+        "reason": "dependents may build on slice/42-results-filter, never land first",
+        "branch": "slice/42-results-filter", "evidence": "9 tests passed." },
+      { "execution": "00000000-0000-4000-8000-000000000450", "repository": "example/beta", "item": "beta/S-50",
+        "run": "run-9", "attempt": 1, "startedAt": "2026-12-18T08:40:00Z", "endedAt": "2026-12-18T09:09:00Z",
+        "exit": "completed", "reported": "built", "step": "held for acceptance",
+        "branch": "slice/50-ledger-export", "evidence": "Exported 3 fixture ledgers." },
+      { "execution": "00000000-0000-4000-8000-000000000277", "repository": "example/alpha", "item": "alpha/S-77",
+        "run": "run-9", "attempt": 1, "startedAt": "2026-12-18T09:00:00Z", "endedAt": "2026-12-18T09:44:00Z",
+        "exit": "completed", "reported": "pull request", "step": "awaiting merge",
+        "reason": "pull request #212 needs auto-merge; open, checks passed", "pullRequest": 212,
+        "branch": "slice/77-badge-counts", "evidence": "All checks passed on #212." }
+    ]
+  },
+  "improvements": {
+    "checks": [
+      { "fingerprint": "brief:Sources/Picker.swift", "rowID": "S-200", "repository": "example/alpha",
+        "category": "brief", "target": "Sources/Picker.swift", "acceptedAt": 819216000,
+        "verdict": "waiting for the change", "canMarkLanded": false }
+    ]
+  }
+}

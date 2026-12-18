@@ -13,6 +13,12 @@ public enum InboxAction: Codable, Equatable, Sendable {
     case discuss(String)
     /// Stops the discussion's reply on its way (S-145). The question stays open.
     case stopDiscussion
+    /// Accepts a built result where its project's policy allows it (S-146): the item goes back to
+    /// the queue so the next worker lands its branch.
+    case acceptResult
+    /// Returns a built result where its project's policy allows it (S-146), saying why: the item goes
+    /// back to the queue for another attempt.
+    case returnResult(String)
 }
 
 public enum InboxActionStatus: Codable, Equatable, Sendable {
@@ -39,6 +45,14 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
     case missingPrompt
     /// A reply to this question's discussion is still on its way (S-145).
     case discussionUnderway
+    /// The project's policy does not let the Mac take this disposition on the built result (S-146).
+    case notAllowedByPolicy
+    /// A built result waits on these built items, not yet landed (S-146), so its landing would be refused.
+    case acceptanceBlocked([String])
+    /// A return with nothing said about why (S-146).
+    case missingReturnReason
+    /// A retier to the tier the item already has (S-146).
+    case sameTier
     case command(CommandFailure)
 
     public var description: String {
@@ -54,6 +68,11 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
         case .filingAlreadySubmitted: "The filing command was already submitted for this candidate."
         case .missingPrompt: "Write what you want to ask first."
         case .discussionUnderway: "A reply is still on its way. Wait for it or stop it first."
+        case .notAllowedByPolicy: "This project's policy leaves that to its repository owner. The request stays open."
+        case .acceptanceBlocked(let items):
+            "Accepting waits on \(items.joined(separator: ", ")), built and not landed. The request stays open."
+        case .missingReturnReason: "Say why the result goes back before returning it."
+        case .sameTier: "The item already has that tier."
         case .command(let failure): failure.description
         }
     }
@@ -105,7 +124,7 @@ public struct InboxActions: Sendable {
             guard !reason.isEmpty else { throw InboxActionError.missingDropReason }
             try await inbox.store.dropCandidate(entryID: entryID, reason: reason, at: clock.now)
             return nil
-        case .answer, .requeue, .retier, .drop: break
+        case .answer, .requeue, .retier, .drop, .acceptResult, .returnResult: break
         case .discuss, .stopDiscussion:
             // The service's discussions own these (S-145); here they would answer nothing.
             throw InboxActionError.notOffered
@@ -114,6 +133,18 @@ public struct InboxActions: Sendable {
         let entries = try await inbox.state(queue: queue).entries
         guard let entry = entries.first(where: { $0.id == entryID }), let repository = entry.repository else {
             throw InboxActionError.staleEntry
+        }
+        if entry.kind == .built {
+            // Why a built result's disposition is refused, in its own words (S-146): missing
+            // authority first, then a dependency that would refuse its landing.
+            switch action {
+            case .acceptResult where !entry.acceptance.contains(.accept),
+                 .returnResult where !entry.acceptance.contains(.return):
+                throw InboxActionError.notAllowedByPolicy
+            case .acceptResult where !entry.builtDependencies.isEmpty:
+                throw InboxActionError.acceptanceBlocked(entry.builtDependencies)
+            default: break
+            }
         }
         guard entry.offers(action) else { throw InboxActionError.notOffered }
         switch action {
@@ -141,6 +172,15 @@ public struct InboxActions: Sendable {
             }
         case .acceptCandidate, .dropCandidate, .discuss, .stopDiscussion:
             throw InboxActionError.staleEntry
+        case .acceptResult, .returnResult:
+            var reason = "accepted by the person at the Mac; the next worker lands its branch"
+            if case .returnResult(let why) = action {
+                let why = why.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !why.isEmpty else { throw InboxActionError.missingReturnReason }
+                reason = "returned by the person at the Mac: \(why)"
+            }
+            try await inbox.store.resolveBuiltResult(entry, reason: reason, at: clock.now)
+            return nil
         case .requeue, .retier, .drop:
             guard entry.id == "item:\(entry.subject)",
                   let row = queue.items.first(where: { $0.id == entry.subject && $0.repository == repository }) else {
@@ -296,7 +336,7 @@ extension Store {
             let kind: Decision.Kind
             let reason: String
             switch action {
-            case .answer, .acceptCandidate, .dropCandidate, .discuss, .stopDiscussion:
+            case .answer, .acceptCandidate, .dropCandidate, .discuss, .stopDiscussion, .acceptResult, .returnResult:
                 throw InboxActionError.staleEntry
             case .requeue:
                 override.parked = false
@@ -306,6 +346,8 @@ extension Store {
                 reason = "requeued by the person at the Mac"
             case .retier(let tier):
                 guard QueueItem.Tier.allowed.contains(tier) else { throw OverrideError.badTier(tier) }
+                // Only another tier is a change (S-146): the same one would log a move that is none.
+                guard old.applied(to: row).tier != .tier(tier) else { throw InboxActionError.sameTier }
                 override.tier = tier
                 kind = .tierChange
                 reason = "changed from \(old.applied(to: row).tier) to tier \(tier) by the person at the Mac"
@@ -318,6 +360,26 @@ extension Store {
             try recordDecision(Decision(
                 at: at, run: "inbox", item: row.id, repository: row.repository, kind: kind, account: nil, reason: reason,
                 inputs: DecisionInputs(mode: .byHand, item: ItemInputs(old.applied(to: row), override: old))))
+        }
+    }
+
+    /// Sends a built result back to the queue (S-146), accepted or returned with `reason`, in one
+    /// transaction with its decision. Refused when the item's latest outcome is no longer the built
+    /// result the request was read from, so a stale request changes nothing.
+    fileprivate func resolveBuiltResult(_ entry: InboxItem, reason: String, at: Date) throws {
+        try inboxTransaction {
+            guard let built = try latestOutcome(item: entry.subject), built.step == .heldForAcceptance,
+                  built.execution == entry.attempt else {
+                throw InboxActionError.staleEntry
+            }
+            var action = OutcomeAction(
+                item: built.item, outcome: built.outcome, step: .requeued, reason: reason, branch: built.branch,
+                repository: built.repository ?? entry.repository, at: at)
+            action.execution = built.execution
+            try insertOutcome(action)
+            try recordDecision(Decision(
+                at: at, run: "inbox", item: built.item, repository: entry.repository ?? "", kind: .outcome,
+                account: nil, reason: reason))
         }
     }
 

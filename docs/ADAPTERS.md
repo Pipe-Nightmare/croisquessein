@@ -919,6 +919,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 | `landing` | yes | Where and how it lands, compared as text (`origin/master`, `merge-queue`) |
 | `placement` | no | `first` (a broken master, a change to the gate or landing tools) or `lastAlone` (timing work) |
 | `brief`, `skill` | one of them | The brief the worker opens, and the skill it runs. `brief` is a locator: Croisquessein shows it as the source and never reads it as prose |
+| `acceptance` | no | What the project's policy lets the person at the Mac do with the item's built result (S-146): a list of `accept` (the item goes back to the queue so the next worker lands its branch) and `return` (back to the queue for another attempt, with a reason). Absent, `null` or empty: neither, and the result stays with the repository owner. Not a list of words: neither, with `acceptanceWarning` `malformedAcceptance`. An unknown word is left out with `unknownDisposition`. Never refuses the row |
 | `detail` | no | The item's full brief at `sourceRevision` (S-133): `revision` (required, equal to the row's `sourceRevision`), `brief` (prose), `doneWhen` (a list of criteria) and `source` (a URL or repository path). Absent or `null` supplies nothing |
 
 - **Routing advice.** In these four fields, omitted, null and `-` mean absent. A missing
@@ -1237,7 +1238,7 @@ parked with that reason, never guessed.
 | --- | --- | --- |
 | landed | A current Lockkeeper observation for the repository confirms the branch at `landed` with status code 0. For an unconfigured repository, `git fetch --quiet origin` and `git rev-list --count origin/master..HEAD` in the worktree confirm a zero count. A positive count is a failed landing (S-43 counts two), and a failed check leaves it unconfirmed | `closed`, `failed landing`, `landing unconfirmed` |
 | queued | `Outcomes.followQueue()` closes a verified landing, makes a repair for a rejection or conflict, or parks a withdrawal or a branch needing intervention. An unconfigured repository follows up only by checking the remote for the branch's commits | `following the merge queue`, then `closed`, `repair` or `parked` |
-| built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed | `held for acceptance`; the dependent's `landing refused` |
+| built | Held for acceptance. `stackBase(for:)` gives a row waiting on exactly one built item that item's branch, so it builds stacked on it (S-19); a dependent's landed claim is refused while a built item it waits on has not landed. From the Inbox (S-146) the person at the Mac may accept or return it only where the row's `acceptance` allows, and accept only while no built item it waits on is still held; either records `requeued` on the same execution with the reason, so the item goes again | `held for acceptance`; the dependent's `landing refused`; `requeued` |
 | blocked | Waits on the blocker the line names | `waiting on its blocker` |
 | deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
 | escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
@@ -1645,6 +1646,10 @@ command owns any tracker write. Exit nonzero and use stderr to explain a refusal
 The candidate stays in the Inbox with that error, where Accept can be retried.
 A timeout, signal or missing ID leaves the submission uncertain and prevents a
 duplicate request. Once filed, the fingerprint stops raising a candidate.
+
+Croisquessein claims an Accept while it is on its way, so a second tap sends nothing
+(S-146). The Inbox lists the most recently filed rows below the candidates, each opening
+its row in Projects.
 
 Drop takes a reason and mutes the fingerprint for the configured number of days
 (30 by default). After expiry it can open again when new sightings alone meet

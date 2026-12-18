@@ -364,6 +364,25 @@ public enum ViewCatalog {
                     "Codex cannot take work now: paused by the person at the Mac.")))
             },
             CatalogEntry("workspace-145-record") { workspace145($0, .record) },
+            // S-146 over Tests/Fixtures/state/workspace-146.json: a built result reviewed in the Inbox
+            // with its branch, evidence and the dispositions its project allows; one held back by the
+            // built result it is stacked on; one whose project leaves it to its repository owner; a
+            // merge waiting for the forge's confirmation; a tier failure offering only the other
+            // tiers; a candidate beside the improvement filed earlier; the return's reason written,
+            // the disposition on its way and refused; and the merge-bound attempt open in Results.
+            CatalogEntry("workspace-146") { workspace146($0, .inbox(review146)) },
+            CatalogEntry("workspace-146-blocked") { workspace146($0, .inbox("item:alpha/S-42")) },
+            CatalogEntry("workspace-146-owner") { workspace146($0, .inbox("item:beta/S-50")) },
+            CatalogEntry("workspace-146-merge") { workspace146($0, .inbox("item:alpha/S-77")) },
+            CatalogEntry("workspace-146-tier") { workspace146($0, .inbox("item:beta/S-61")) },
+            CatalogEntry("workspace-146-filed") { workspace146($0, .filed) },
+            CatalogEntry("workspace-146-return") { workspace146($0, .returning) },
+            CatalogEntry("workspace-146-sending") { workspace146($0, .status(review146, .answering)) },
+            CatalogEntry("workspace-146-refused") {
+                workspace146($0, .status("item:alpha/S-42", .refused(
+                    InboxActionError.acceptanceBlocked(["alpha/S-41"]).description)))
+            },
+            CatalogEntry("workspace-146-results") { workspace146($0, .results) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -742,6 +761,51 @@ public enum ViewCatalog {
             discussions: snapshot.inbox.discussions.filter { $0.entry != entry }
                 + [QuestionDiscussion(entry: entry, turns: earlier + [turn])])
         return snapshot
+    }
+
+    /// The `workspace-146` states (S-146): one request in the Inbox, the candidate beside the filed
+    /// improvement, a return's reason written, a request with a status, or a result in Projects.
+    enum Review146 {
+        case inbox(String)
+        case filed
+        case returning
+        case status(String, InboxActionStatus)
+        case results
+    }
+
+    /// The built result the `workspace-146` fixture accepts or returns.
+    static let review146 = "item:alpha/S-41"
+
+    /// A `workspace-146` capture: the window on the Inbox with only the request a state concerns, so
+    /// it fits, or Projects' Results on the merge-bound attempt.
+    @ViewBuilder private static func workspace146(_ snapshot: CroisquesseinSnapshot, _ state: Review146) -> some View {
+        let only = { (ids: Set<String>, status: [String: InboxActionStatus], filed: Bool) -> CroisquesseinSnapshot in
+            var shown = snapshot
+            shown.inbox = InboxState(entries: snapshot.inbox.entries.filter { ids.contains($0.id) }, actionStatus: status)
+            if !filed { shown.improvements = nil }
+            return shown
+        }
+        switch state {
+        case .inbox(let id):
+            MainWindow.workspaceCapture(only([id], [:], false), selection: Navigation.inbox, run: .idle)
+                .environment(\.navigation, Navigation(view: Navigation.inbox, item: id))
+        case .filed:
+            let candidate = snapshot.inbox.entries.first { $0.kind == .improvementCandidate }?.id ?? ""
+            MainWindow.workspaceCapture(only([candidate], [:], true), selection: Navigation.inbox, run: .idle)
+        case .returning:
+            InboxView.returnEditorCapture(
+                only([review146], [:], false), reason: "The preview drops the attempt number on narrow windows.")
+                .environment(\.navigation, Navigation(view: Navigation.inbox, item: review146))
+        case .status(let id, let status):
+            MainWindow.workspaceCapture(only([id], [id: status], false), selection: Navigation.inbox, run: .idle)
+                .environment(\.navigation, Navigation(view: Navigation.inbox, item: id))
+        case .results:
+            MainWindow.workspaceCapture(
+                snapshot, selection: Navigation.projects, run: .idle,
+                memory: .capture132(ProjectPlace(
+                    selection: Navigation.resultKey("00000000-0000-4000-8000-000000000277"), results: true),
+                    project: "example/alpha"))
+        }
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.

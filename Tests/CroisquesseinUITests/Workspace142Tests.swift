@@ -207,7 +207,8 @@ private struct Opened: Equatable {
         #expect(opened["canary:codex"] == Opened(Navigation.configuration, "Codex", nil, false))
         #expect(opened["improvement:2026-12-17T09:00:00Z:picker"]
             == Opened(Navigation.inbox, "improvement:2026-12-17T09:00:00Z:picker", nil, false))
-        #expect(opened["item:alpha/S-77"] == Opened(Navigation.projects, "alpha/S-77", nil, false))
+        // Since S-146 a merge-bound result opens its own attempt in Results, as a built one does.
+        #expect(opened["item:alpha/S-77"] == Opened(Navigation.projects, result(277), alpha, true))
 
         // A project already open moves to the request's own project; all projects stay all.
         let navigation = Navigation()

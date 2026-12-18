@@ -665,7 +665,13 @@ public struct ProjectsView: View {
                 case .openItem:
                     if let item = result.item { navigation.showsResults = false; navigation.item = item }
                 case .results: navigation.showsResults = true
-                case .inbox: navigation.show("inbox")
+                case .inbox:
+                    // A built result opens its own acceptance request (S-146); a question the Inbox.
+                    if result.destination == .inboxAcceptance, let item = result.item {
+                        navigation.open(request: "item:\(item)")
+                    } else {
+                        navigation.show("inbox")
+                    }
                 case .sessions: navigation.show(Navigation.sessions)
                 case .history: if let item = result.item { navigation.openHistory(item: item) }
                 }

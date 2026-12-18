@@ -21,11 +21,22 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
     /// The execution the request speaks of (S-142), when its source names one: the attempt its
     /// target opens. Nil for a request about no single attempt, or a source that keeps none.
     public let attempt: String?
+    /// The branch a built or merge-bound result is on (S-146), as its outcome names it.
+    public let branch: String?
+    /// What the project's policy lets the Mac do with a built result (S-146), from its queue row at
+    /// the read. Empty without a row or a policy: the result stays with the repository owner.
+    public let acceptance: [QueueItem.Disposition]
+    /// The built items, not yet landed, that a built result waits on (S-146): while any is listed it
+    /// cannot be accepted, since its landing would be refused.
+    public let builtDependencies: [String]
+    /// The pull request a merge-bound result waits on (S-146).
+    public let pullRequest: Int?
 
     public init(
         id: String, kind: Kind, subject: String, title: String? = nil, repository: String? = nil, at: Date? = nil,
         reason: String, lastOutput: String? = nil, snapshotDiff: String? = nil, blockedItems: Int = 0,
-        sightingCount: Int? = nil, attempt: String? = nil
+        sightingCount: Int? = nil, attempt: String? = nil, branch: String? = nil,
+        acceptance: [QueueItem.Disposition] = [], builtDependencies: [String] = [], pullRequest: Int? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -39,10 +50,15 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
         self.blockedItems = blockedItems
         self.sightingCount = sightingCount
         self.attempt = attempt
+        self.branch = branch
+        self.acceptance = acceptance
+        self.builtDependencies = builtDependencies
+        self.pullRequest = pullRequest
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, kind, subject, title, repository, at, reason, lastOutput, snapshotDiff, blockedItems, sightingCount, attempt
+        case branch, acceptance, builtDependencies, pullRequest
     }
 
     public init(from decoder: any Decoder) throws {
@@ -61,7 +77,11 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
             snapshotDiff: try container.decodeIfPresent(String.self, forKey: .snapshotDiff),
             blockedItems: try container.decodeIfPresent(Int.self, forKey: .blockedItems) ?? 0,
             sightingCount: try container.decodeIfPresent(Int.self, forKey: .sightingCount),
-            attempt: try container.decodeIfPresent(String.self, forKey: .attempt))
+            attempt: try container.decodeIfPresent(String.self, forKey: .attempt),
+            branch: try container.decodeIfPresent(String.self, forKey: .branch),
+            acceptance: try container.decodeIfPresent([QueueItem.Disposition].self, forKey: .acceptance) ?? [],
+            builtDependencies: try container.decodeIfPresent([String].self, forKey: .builtDependencies) ?? [],
+            pullRequest: try container.decodeIfPresent(Int.self, forKey: .pullRequest))
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -78,6 +98,10 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
         try container.encode(blockedItems, forKey: .blockedItems)
         try container.encodeIfPresent(sightingCount, forKey: .sightingCount)
         try container.encodeIfPresent(attempt, forKey: .attempt)
+        try container.encodeIfPresent(branch, forKey: .branch)
+        if !acceptance.isEmpty { try container.encode(acceptance, forKey: .acceptance) }
+        if !builtDependencies.isEmpty { try container.encode(builtDependencies, forKey: .builtDependencies) }
+        try container.encodeIfPresent(pullRequest, forKey: .pullRequest)
     }
 
     /// Where the request is handled (S-142), from the workspace design's intervention table.
@@ -93,6 +117,12 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
         // A local discussion (S-145) about the question; the service also checks it has no options.
         case (.deferredDecision, .discuss), (.deferredDecision, .stopDiscussion): repository != nil
         case (.improvementCandidate, .acceptCandidate), (.improvementCandidate, .dropCandidate): true
+        // A built result (S-146): only what the project's policy allows, and acceptance only while no
+        // built dependency would refuse its landing.
+        case (.built, .acceptResult):
+            repository != nil && id == "item:\(subject)" && acceptance.contains(.accept) && builtDependencies.isEmpty
+        case (.built, .returnResult):
+            repository != nil && id == "item:\(subject)" && acceptance.contains(.return)
         // Requeue, retier and drop act on the queue row, and resolve a stop or a limit. A built or
         // merge-bound result is not resolved by them: its next step is on its own surface.
         case (.runawayStop, .requeue), (.runawayStop, .retier), (.runawayStop, .drop),
@@ -116,7 +146,8 @@ extension InboxItem.Kind {
         case .tierFailure: .item
         case .failedCanary: .toolHealth
         case .improvementCandidate: .improvements
-        case .awaitingMerge: .landing
+        // Since S-146 a merge-bound result opens its attempt in Results, beside the built ones.
+        case .awaitingMerge: .result
         }
     }
 }
@@ -129,7 +160,7 @@ public struct InboxTarget: Equatable, Hashable, Sendable {
         case question
         /// Sessions → Run review.
         case runReview
-        /// Projects → Result: the attempt awaiting acceptance.
+        /// Projects → Result: the attempt awaiting acceptance or a merge (S-146).
         case result
         /// Sessions → Stopped attempt.
         case stoppedAttempt

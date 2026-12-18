@@ -21,7 +21,11 @@ struct ServiceInboxActions: Sendable {
             guard let claim = Self.claim(action, entryID: entryID, client: client) else {
                 return try await send(action, entryID: entryID)
             }
-            guard await Self.sending.claim(claim) else { return .answering }
+            guard await Self.sending.claim(claim) else {
+                // A filing already on its way reads as filing; anything else as sending (S-146).
+                if case .acceptCandidate = action { return .filing }
+                return .answering
+            }
             do {
                 let status = try await send(action, entryID: entryID)
                 await Self.sending.release(claim)
@@ -47,10 +51,16 @@ struct ServiceInboxActions: Sendable {
         }
     }
 
-    /// The key a ruling claims while it is sent, or nil for any other action.
-    private static func claim(_ action: InboxAction, entryID: String, client: ServiceClient) -> String? {
-        guard case .answer = action else { return nil }
-        return "\(ObjectIdentifier(client))|\(entryID)"
+    /// The key an action that must reach the service once claims while it is sent: a ruling, an
+    /// improvement's filing (S-146) and a built result's acceptance or return (S-146). Nil for any
+    /// other action.
+    static func claim(_ action: InboxAction, entryID: String, client: ServiceClient) -> String? {
+        switch action {
+        case .answer, .acceptCandidate, .acceptResult, .returnResult:
+            return "\(ObjectIdentifier(client))|\(entryID)"
+        case .requeue, .retier, .drop, .dropCandidate, .discuss, .stopDiscussion:
+            return nil
+        }
     }
 
     func answerCheckpoint(run: String, number: Int, answer: RunCheckpoint.Answer) async -> String? {
@@ -68,7 +78,7 @@ struct ServiceInboxActions: Sendable {
     }
 }
 
-/// The rulings this process is sending (S-144). The service's own claim still refuses a second
+/// The rulings, filings and dispositions this process is sending (S-144, S-146). The service's own claim still refuses a second
 /// submission from anywhere else; this keeps a double tap from reaching it at all.
 actor SendingAnswers {
     private var claimed: Set<String> = []

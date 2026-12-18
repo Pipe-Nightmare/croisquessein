@@ -46,6 +46,11 @@ public struct InboxView: View {
         Self(snapshot: snapshot, captureDraft: (.improvementCandidate, "The picker is being replaced."))
     }
 
+    /// The Inbox with a built result's return reason drawn in its field (S-146).
+    static func returnEditorCapture(_ snapshot: CroisquesseinSnapshot, reason: String) -> Self {
+        Self(snapshot: snapshot, captureDraft: (.built, reason))
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -94,7 +99,8 @@ public struct InboxView: View {
                     target: target, open: (drawsForCapture || navigation != nil) ? { navigation?.open(target) } : nil,
                     question: model.question(entry),
                     showInDecisions: (drawsForCapture || navigation != nil) ? { navigation?.open(question: entry.id) } : nil,
-                    discussion: inbox.discussion(entry.id))
+                    discussion: inbox.discussion(entry.id), review: model.review(entry),
+                    retierChoices: model.retierChoices(entry))
                     .id(entry.id)
                     .overlay {
                         if focused == entry.id {
@@ -104,10 +110,60 @@ public struct InboxView: View {
                         }
                     }
             }
+            if !model.filed.isEmpty {
+                FiledWorkList(
+                    filed: model.filed,
+                    open: (drawsForCapture || navigation != nil) ? { navigation?.reveal($0.item, in: $0.project) } : nil)
+            }
         }
         .padding(.horizontal, 22)
         .padding(.bottom, 22)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The improvements filed from the Inbox (S-146), the most recent first, each opening its row in
+/// Projects. Filing removes the candidate; this is where its work is followed.
+struct FiledWorkList: View {
+    let filed: [FiledWork]
+    let open: ((FiledWork) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(ReviewStrings.filed(filed.count))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(filed) { work in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: [work.row, work.title].compactMap(\.self).joined(separator: " · "))
+                                .typeStyle(.body)
+                            Text(ReviewStrings.filedAt(work))
+                                .typeStyle(.detail)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                    } icon: {
+                        Image(systemName: "lightbulb").foregroundStyle(StatusRole.built.role)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    if let open {
+                        Button { open(work) } label: {
+                            Label(ReviewStrings.text("workspace.filed.open"), systemImage: "arrow.right.circle")
+                        }
+                        .buttonStyle(InboxButtonStyle())
+                        .accessibilityLabel(ReviewStrings.openSpoken(work))
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -131,6 +187,10 @@ struct InboxRow: View {
     var discussion: QuestionDiscussion? = nil
     /// What a capture draws in the discussion's field (S-145).
     var discussionDraft: String? = nil
+    /// A built or merge-bound result's review (S-146).
+    var review: ResultReviewModel? = nil
+    /// The tiers a retier offers (S-146): every allowed tier but the item's own.
+    var retierChoices: [Int] = Array(QueueItem.Tier.allowed)
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var editing = false
     @State private var ruling = ""
@@ -183,6 +243,7 @@ struct InboxRow: View {
                 Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
                     .typeStyle(.body)
                 if let question { QuestionPanel(question: question) }
+                if let review { ResultReviewPanel(review: review) }
                 if showsChanges {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 16) {
@@ -213,6 +274,8 @@ struct InboxRow: View {
             if showActions {
                 if offered.contains(.accept) {
                     candidateActions
+                } else if offered.contains(.acceptResult) || offered.contains(.returnResult) {
+                    resultActions
                 } else if offered.contains(.answer) {
                     // A question without options can be talked through first (S-145).
                     if let question, question.isFreeText {
@@ -310,6 +373,53 @@ struct InboxRow: View {
         }
     }
 
+    /// A built result's dispositions (S-146): only those its project's policy allows. Returning
+    /// asks why first; nothing is sent until the reason is written.
+    @ViewBuilder private var resultActions: some View {
+        switch status ?? answerStatus {
+        case .answering, .filing:
+            Label(ReviewStrings.text("workspace.acceptance.sending"), systemImage: "clock")
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+        default:
+            let showsEditor = editing || captureDraft != nil
+            if showsEditor {
+                actionField(title: ReviewStrings.text("workspace.acceptance.returnReason"), capturedText: captureDraft)
+            }
+            HStack {
+                if showsEditor {
+                    Button(ReviewStrings.text("workspace.acceptance.returnSend")) { submit(.returnResult(ruling)) }
+                        .buttonStyle(InboxButtonStyle(prominent: true))
+                        .disabled((captureDraft ?? ruling).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(InboxStrings.string("inbox.answer.cancel")) {
+                        editing = false
+                        ruling = ""
+                        error = nil
+                    }
+                    .buttonStyle(InboxButtonStyle())
+                } else {
+                    if offered.contains(.acceptResult) {
+                        Button { submit(.acceptResult) } label: {
+                            Label(ReviewStrings.text("workspace.acceptance.accept"), systemImage: "checkmark.circle")
+                        }
+                        .buttonStyle(InboxButtonStyle(prominent: true))
+                    }
+                    if offered.contains(.returnResult) {
+                        Button {
+                            editing = true
+                            error = nil
+                        } label: {
+                            Label(ReviewStrings.text("workspace.acceptance.return"), systemImage: "arrow.uturn.backward")
+                        }
+                        .buttonStyle(InboxButtonStyle())
+                    }
+                }
+                if running { ProgressView().controlSize(.small) }
+            }
+            .disabled(running)
+        }
+    }
+
     @ViewBuilder private var candidateActions: some View {
         switch status ?? answerStatus {
         case .filing:
@@ -349,8 +459,11 @@ struct InboxRow: View {
     }
 
     private func actionField(_ key: String, capturedText: String? = nil) -> some View {
+        actionField(title: InboxStrings.string(key), capturedText: capturedText)
+    }
+
+    private func actionField(title: String, capturedText: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            let title = InboxStrings.string(key)
             Text(title)
                 .typeStyle(.detail)
                 .foregroundStyle(Palette.textSecondary)
@@ -395,7 +508,7 @@ struct InboxRow: View {
                         .buttonStyle(InboxButtonStyle())
                 } else {
                     Menu {
-                        ForEach([1, 2, 3], id: \.self) { tier in
+                        ForEach(retierChoices, id: \.self) { tier in
                             Button(String(tier)) { submit(.retier(tier)) }
                         }
                     } label: {
@@ -1184,5 +1297,110 @@ public enum DiscussionStrings {
 
     private static func name(_ provider: Provider?, bundle: Bundle?) -> String {
         provider?.displayName ?? text("workspace.discussion.account", bundle: bundle)
+    }
+}
+
+/// A built or merge-bound result's review in its Inbox row (S-146): the branch, what holds it back
+/// and the project's policy before any disposition; or the pull request whose merge the forge
+/// confirms. Opening the request changes nothing.
+struct ResultReviewPanel: View {
+    let review: ResultReviewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Label(ReviewStrings.text("workspace.acceptance.branch"), systemImage: "arrow.triangle.branch")
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                Text(verbatim: review.branch ?? ReviewStrings.text("workspace.acceptance.noBranch"))
+                    .typeStyle(.detail)
+                    .monospaced(review.branch != nil)
+                    .foregroundStyle(review.branch == nil ? Palette.textSecondary : Palette.textPrimary)
+            }
+            .accessibilityElement(children: .combine)
+            if let number = review.pullRequest {
+                Label(ReviewStrings.pullRequest(number), systemImage: "arrow.triangle.pull")
+                    .typeStyle(.body)
+                Label(ReviewStrings.text("workspace.acceptance.mergeWait"), systemImage: StatusRole.waiting.symbol)
+                    .typeStyle(.detail)
+                    .foregroundStyle(StatusRole.waiting.role)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if review.waitsForMerge {
+                Label(ReviewStrings.text("workspace.acceptance.mergeWait"), systemImage: StatusRole.waiting.symbol)
+                    .typeStyle(.detail)
+                    .foregroundStyle(StatusRole.waiting.role)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label(ReviewStrings.waits(review.dependencies.count),
+                      systemImage: review.dependencies.isEmpty ? "checkmark.circle" : StatusRole.waiting.symbol)
+                    .typeStyle(.detail)
+                    .foregroundStyle(review.dependencies.isEmpty ? Palette.textSecondary : StatusRole.waiting.role)
+                ForEach(review.dependencies, id: \.self) { item in
+                    Label(item, systemImage: StatusRole.built.symbol)
+                        .typeStyle(.detail)
+                        .padding(.leading, 18)
+                }
+                if review.acceptanceBlocked {
+                    Text(ReviewStrings.text("workspace.acceptance.blocked"))
+                        .typeStyle(.detail)
+                        .foregroundStyle(StatusRole.waiting.role)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if review.keptWithOwner {
+                    Label(ReviewStrings.text("workspace.acceptance.owner"), systemImage: "person.crop.circle.badge.checkmark")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label(ReviewStrings.allowed(review.allowed), systemImage: "checkmark.shield")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The words of a result's review and of filed improvements (S-146), in the Workspace table.
+public enum ReviewStrings {
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    /// "Nothing built holds it back", "Waits on 1 built item", "Waits on 2 built items".
+    public static func waits(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.acceptance.waits", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Project policy allows: Accept, Return".
+    public static func allowed(_ dispositions: [QueueItem.Disposition], bundle: Bundle? = nil) -> String {
+        let words = dispositions.map { text("workspace.acceptance.disposition.\($0.rawValue)", bundle: bundle) }
+        return String(format: text("workspace.acceptance.allowed", bundle: bundle), words.joined(separator: ", "))
+    }
+
+    /// "Pull request #212".
+    public static func pullRequest(_ number: Int, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.acceptance.pullRequest", bundle: bundle), String(number))
+    }
+
+    /// "No filed improvements", "1 filed improvement", "3 filed improvements".
+    public static func filed(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.filed.count", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Filed in example/alpha on 17 Dec".
+    public static func filedAt(_ work: FiledWork, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let when = work.filedAt.formatted(Date.FormatStyle(locale: locale).day().month())
+        return String(format: text("workspace.filed.at", bundle: bundle), work.project ?? "—", when)
+    }
+
+    /// "Open S-200 in Projects": a filed row's spoken link.
+    public static func openSpoken(_ work: FiledWork, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.filed.openSpoken", bundle: bundle), work.row)
     }
 }
