@@ -360,11 +360,20 @@ private struct WorkerCard: View {
                 .typeStyle(.title)
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1)
-            Text(row.accountText())
-                .typeStyle(.body)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.textSecondary)
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                // S-38: while the item travels, an arrow in the destination's hue leads the words.
+                if let destination = row.handoffTo {
+                    Image(systemName: "arrow.right.circle.fill")
+                        .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                        .foregroundStyle(destination.hue)
+                }
+                Text(row.accountText())
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             Button(action: controls.stop) {
                 Label(SessionsStrings.string("sessions.action.stop"), systemImage: "stop.circle")
