@@ -104,6 +104,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case notifications
     /// Confirm that the app's notifier posted these notification IDs (S-90, D-60).
     case markNotificationsPosted([String])
+    /// Judge `run`'s logged decisions again from their recorded inputs under `settings` (S-151), with
+    /// the developer command's engine. Reads the decision log only: nothing is stored, no setting
+    /// changes and no work starts, so a reconnect may send it again.
+    case replay(run: String, settings: ReplaySettings)
 }
 
 /// Which engine answered: one per agent process, so two clients that read the same `id` share
@@ -248,6 +252,8 @@ public enum ServiceResponse: Codable, Equatable, Sendable {
     case markImprovementLanded(Bool)
     /// The agent's pending, due and posted notifications (S-90).
     case notifications(NotificationsState)
+    /// A run's decisions judged again, the answer to `.replay` (S-151).
+    case replay(ReplayReport)
     /// The request could not be read, e.g. from a client of another version.
     case refused(String)
 }

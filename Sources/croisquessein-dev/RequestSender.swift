@@ -39,6 +39,8 @@ enum RequestSender {
             answer = try encoder.encode(try await client.notifications())
         case .markNotificationsPosted(let ids):
             answer = try encoder.encode(try await client.markNotificationsPosted(ids))
+        case .replay(let run, let settings):
+            answer = try Replay.encode(try await client.replay(run: run, settings: settings))
         default:
             answer = try encoder.encode(try await client.send(request))
         }

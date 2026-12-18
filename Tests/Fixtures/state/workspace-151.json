@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:20:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-161",
+        "displayID": "S-161",
+        "title": "Compare a run's choices under another reserve",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-161.md",
+        "skill": "do-slice"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T09:18:00Z"
+    }
+  },
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-17T07:00:00Z",
+        "run": "run-20261217T070000Z",
+        "item": "alpha/S-159",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "tier 2, cheapest eligible in the cost order; Claude Code passed over: later in the cost order"
+      },
+      {
+        "at": "2026-12-17T07:52:00Z",
+        "run": "run-20261217T070000Z",
+        "item": "alpha/S-159",
+        "repository": "example/alpha",
+        "kind": "outcome",
+        "reason": "landed → closed (origin/master..HEAD counts 0 after a fetch)"
+      },
+      {
+        "at": "2026-12-18T08:00:00Z",
+        "run": "run-20261218T080000Z",
+        "item": "alpha/S-160",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "account": "claude-code",
+        "reason": "tier 2, cheapest eligible in the cost order; Codex passed over: reserve: five-hour window at 75% is above the 70% reserve"
+      },
+      {
+        "at": "2026-12-18T08:20:00Z",
+        "run": "run-20261218T080000Z",
+        "item": "alpha/S-161",
+        "repository": "example/alpha",
+        "kind": "wait",
+        "reason": "tier 2, no account may take it; Claude Code passed over: paused; Codex passed over: reserve: five-hour window at 88% is above the 70% reserve; held until 2026-12-18T11:00:00Z for codex"
+      },
+      {
+        "at": "2026-12-18T08:40:00Z",
+        "run": "run-20261218T080000Z",
+        "item": "beta/B-30",
+        "repository": "example/beta",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "chosen by hand"
+      },
+      {
+        "at": "2026-12-18T08:50:00Z",
+        "run": "run-20261218T080000Z",
+        "item": "beta/B-31",
+        "repository": "example/beta",
+        "kind": "dispatch",
+        "account": "codex",
+        "reason": "tier 1, cheapest eligible in the cost order; Claude Code passed over: later in the cost order"
+      },
+      {
+        "at": "2026-12-18T09:10:00Z",
+        "run": "run-20261218T080000Z",
+        "item": "alpha/S-160",
+        "repository": "example/alpha",
+        "kind": "outcome",
+        "reason": "landed → closed (origin/master..HEAD counts 0 after a fetch)"
+      }
+    ]
+  },
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000004",
+        "repository": "example/beta",
+        "item": "beta/B-31",
+        "run": "run-20261218T080000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T08:50:00Z",
+        "endedAt": "2026-12-18T09:14:00Z",
+        "exit": "completed",
+        "reported": "built",
+        "step": "held",
+        "reason": "the branch waits on the chart lane's landing",
+        "branch": "fix/b31-legend",
+        "evidence": "B-31/run-20261218T080000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000003",
+        "repository": "example/alpha",
+        "item": "alpha/S-160",
+        "run": "run-20261218T080000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T08:00:00Z",
+        "endedAt": "2026-12-18T09:05:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch",
+        "branch": "slice/160-replay",
+        "evidence": "S-160/run-20261218T080000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000002",
+        "repository": "example/beta",
+        "item": "beta/B-30",
+        "run": "run-20261218T080000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T08:40:00Z",
+        "endedAt": "2026-12-18T09:00:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch",
+        "branch": "fix/b30-tide",
+        "evidence": "B-30/run-20261218T080000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000001",
+        "repository": "example/alpha",
+        "item": "alpha/S-159",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:00:00Z",
+        "endedAt": "2026-12-17T07:50:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch",
+        "branch": "slice/159-activity",
+        "evidence": "S-159/run-20261217T070000Z/session.jsonl"
+      }
+    ]
+  }
+}

@@ -434,6 +434,27 @@ public enum ViewCatalog {
                 workspace150(withoutHistory150($0), filter: DecisionLogFilter(run: run150))
             },
             CatalogEntry("workspace-150-none") { _ in workspace150(CroisquesseinSnapshot()) },
+            // S-151 over Tests/Fixtures/state/workspace-151.json: the run's events offering Replay run;
+            // its replay as recorded, waiting, with Codex's reserve raised to 80%, and refused; a run
+            // logged before inputs were recorded; a run with no decisions; and Back to event.
+            CatalogEntry("workspace-151") { workspace151($0, filter: DecisionLogFilter(run: run151)) },
+            CatalogEntry("workspace-151-recorded") { workspace151($0, replay: replay151($0, change: nil)) },
+            CatalogEntry("workspace-151-loading") {
+                workspace151($0, replay: replay151($0, change: change151, answered: false))
+            },
+            CatalogEntry("workspace-151-reserve") { workspace151($0, replay: replay151($0, change: change151)) },
+            CatalogEntry("workspace-151-refused") {
+                workspace151($0, replay: replay151($0, change: change151, refusal: refusal151))
+            },
+            CatalogEntry("workspace-151-legacy") {
+                workspace151($0, replay: replay151($0, change: nil, origin: "alpha/S-159"))
+            },
+            CatalogEntry("workspace-151-none") {
+                workspace151($0, replay: replay151($0, change: nil, recorded: []))
+            },
+            CatalogEntry("workspace-151-returned") {
+                workspace151($0, filter: DecisionLogFilter(run: run151), focus: origin151($0))
+            },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -476,6 +497,105 @@ public enum ViewCatalog {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.activity, run: .idle)
             .environment(\.decisionLogFilter, filter)
             .environment(\.activitySelection, selection)
+    }
+
+    // MARK: workspace-151
+
+    /// The run the `workspace-151` captures replay.
+    static let run151 = "run-20261218T080000Z"
+
+    /// The alternative the `workspace-151` captures compare: Codex's reserve raised from 70% to 80%.
+    static let change151 = ActivityReplay.Change(account: .codex, reserve: 80)
+
+    /// Why the `workspace-151-refused` capture's comparison could not run.
+    static let refusal151 = "the background service refused the request: the background service's store is unavailable"
+
+    /// The `workspace-151` decisions as the store records them: the snapshot's log, which carries no
+    /// inputs, with what each automatic choice of the replayed run was made from. Codex at 75% and
+    /// 88% of its five-hour window against a 70% reserve; Claude Code at 40% and, later, paused. A
+    /// choice by hand, an outcome and the earlier run's decisions recorded none.
+    static func recorded151(_ snapshot: CroisquesseinSnapshot) -> [Decision] {
+        snapshot.decisions.decisions.map { logged in
+            Decision(
+                at: logged.at, run: logged.run, item: logged.item, repository: logged.repository, kind: logged.kind,
+                account: logged.account, reason: logged.reason, inputs: inputs151(logged))
+        }
+    }
+
+    private static func inputs151(_ logged: LoggedDecision) -> DecisionInputs? {
+        guard logged.run == run151 else { return nil }
+        switch (logged.item, logged.kind) {
+        case ("alpha/S-160", .dispatch): return automatic151(logged, codexUsed: 75, claude: [])
+        case ("alpha/S-161", .wait): return automatic151(logged, codexUsed: 88, claude: [.paused])
+        case ("beta/B-30", .dispatch): return DecisionInputs(mode: .byHand, item: ItemInputs(id: logged.item, tier: 1))
+        default: return nil
+        }
+    }
+
+    private static func automatic151(_ logged: LoggedDecision, codexUsed: Double, claude: [WorkRefusal]) -> DecisionInputs {
+        let reset = Date(timeIntervalSince1970: 1_797_591_600) // 2026-12-18T11:00:00Z
+        func window(_ used: Double) -> [UsageWindowReading] {
+            [UsageWindowReading(
+                kind: .fiveHour, figure: UsageWindow(kind: .fiveHour, usedPercent: used, resetsAt: reset),
+                source: .reported, observedAt: logged.at)]
+        }
+        var rules = AccountRules()
+        rules[.claudeCode] = AccountRule(reservePercent: 85, weeklyPacing: false)
+        rules[.codex] = AccountRule(reservePercent: 70, weeklyPacing: false)
+        return DecisionInputs(
+            mode: .automatic, item: ItemInputs(id: logged.item, tier: 2, itemClass: .slice),
+            accounts: [
+                AccountInputs(provider: .claudeCode, refusals: claude, windows: window(40), nextReset: reset),
+                AccountInputs(
+                    provider: .codex, refusals: [.reserve(window: .fiveHour, usedPercent: codexUsed, reservePercent: 70)],
+                    windows: window(codexUsed), nextReset: reset),
+            ],
+            settings: SettingsInputs(
+                accountRules: rules, accountOrder: .standard, tierRules: SettingsInputs.tierRules { _, _ in true }))
+    }
+
+    /// The `workspace-151` event a replay opens from: `item`'s dispatch or wait in the run.
+    static func origin151(_ snapshot: CroisquesseinSnapshot, item: String = "alpha/S-160") -> String? {
+        ActivityModel(snapshot: snapshot).events.first { event in
+            event.item == item && ActivityReplay(opening: event) != nil
+        }?.id
+    }
+
+    /// The `workspace-151` replay opened from `origin`'s choice, answered by the replay engine from
+    /// `recorded` (the fixture's decisions with their inputs) as recorded and then with `change`, or
+    /// left waiting for it, or refused with `refusal`.
+    static func replay151(
+        _ snapshot: CroisquesseinSnapshot, change: ActivityReplay.Change?, origin: String = "alpha/S-160",
+        recorded: [Decision]? = nil, answered: Bool = true, refusal: String? = nil
+    ) -> ActivityReplay? {
+        let model = ActivityModel(snapshot: snapshot)
+        guard let id = origin151(snapshot, item: origin), let event = model.events.first(where: { $0.id == id }),
+              var replay = ActivityReplay(opening: event) else { return nil }
+        let decisions = (recorded ?? recorded151(snapshot)).filter { $0.run == replay.run }
+        replay.receive(Replay.compare(decisions), for: nil)
+        guard let change else { return replay }
+        replay.choose(change.account)
+        replay.adjust(by: (change.reserve - (replay.reserve ?? change.reserve)) / ActivityReplay.step)
+        replay.request(change)
+        if let refusal {
+            replay.fail(refusal, for: change)
+        } else if answered {
+            let settings = (try? change.settings()) ?? ReplaySettings()
+            replay.receive(Replay.compare(decisions, settings: settings), for: change)
+        }
+        return replay
+    }
+
+    /// A `workspace-151` capture: Activity filtered to `filter`, with `replay` open over it, or
+    /// returned from one to the event `focus`.
+    private static func workspace151(
+        _ snapshot: CroisquesseinSnapshot, filter: DecisionLogFilter = .none, replay: ActivityReplay? = nil,
+        focus: String? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.activity, run: .idle)
+            .environment(\.decisionLogFilter, filter)
+            .environment(\.activityReplay, replay)
+            .environment(\.activityFocus, focus)
     }
 
     /// A `workspace-133` capture: all projects with `selection` open in the inspector.

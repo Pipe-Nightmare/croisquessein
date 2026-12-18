@@ -546,18 +546,45 @@ public struct ActivityModel: Equatable, Sendable {
 
 /// Where the user is in Activity (S-150): the filters, the selected attempt and the events whose
 /// technical evidence is open. Resetting the filters leaves the selection and open evidence alone,
-/// so the attempt being read is still selected when it shows again.
+/// so the attempt being read is still selected when it shows again. Since S-151 also the replay
+/// open over it, which leaves all of that alone and returns to the event it was opened from.
 public struct ActivityPlace: Equatable, Sendable {
     public var filter: DecisionLogFilter
     /// The selected attempt, by execution.
     public var selection: String?
     /// The events whose evidence is open, by id.
     public var expanded: Set<String>
+    /// The replay shown instead of the events, or nil (S-151).
+    public var replay: ActivityReplay?
+    /// The event to bring into view: the one a replay was opened from, once it closes (S-151).
+    public var focus: String?
 
-    public init(filter: DecisionLogFilter = .none, selection: String? = nil, expanded: Set<String> = []) {
+    public init(
+        filter: DecisionLogFilter = .none, selection: String? = nil, expanded: Set<String> = [],
+        replay: ActivityReplay? = nil
+    ) {
         self.filter = filter
         self.selection = selection
         self.expanded = expanded
+        self.replay = replay
+    }
+
+    /// Opens a replay of `event`'s run, or does nothing for an event that made no account choice.
+    /// The filters, selection and open evidence stay as they are underneath.
+    @discardableResult
+    public mutating func openReplay(_ event: ActivityModel.Event) -> ActivityReplay? {
+        guard let replay = ActivityReplay(opening: event) else { return nil }
+        self.replay = replay
+        focus = nil
+        return replay
+    }
+
+    /// Closes the replay and returns to the event it was opened from, its evidence open.
+    public mutating func closeReplay() {
+        guard let origin = replay?.origin else { return }
+        replay = nil
+        expanded.insert(origin)
+        focus = origin
     }
 
     /// Clears every filter; the selection and open evidence stay.
@@ -700,5 +727,274 @@ public enum ActivityStrings {
         case .noDecisions: "workspace.activity.empty"
         case .noMatch: "workspace.activity.noMatch"
         }
+    }
+}
+
+// MARK: - Replay (S-151)
+
+/// How Activity asks for a replay (S-151): the background service judges a run's logged decisions
+/// again with the developer command's engine (`croisquessein-dev replay`). It reads only.
+public protocol ReplayActions: Sendable {
+    func replay(run: String, settings: ReplaySettings) async throws -> ReplayReport
+}
+
+extension ServiceClient: ReplayActions {}
+
+/// A replay opened from one Activity event (S-151; docs/WORKSPACE.md, Metrics → Replay): the run's
+/// decisions judged first with the settings each recorded, then with one account's reserve changed.
+/// Nothing is applied: the change lives here, and Back returns to the event.
+public struct ActivityReplay: Equatable, Sendable {
+    /// One alternative: `account`'s reserve at `reserve` percent, every other setting as recorded.
+    public struct Change: Equatable, Sendable {
+        public var account: Provider
+        public var reserve: Int
+
+        public init(account: Provider, reserve: Int) {
+            self.account = account
+            self.reserve = reserve
+        }
+
+        /// The settings sent; an out-of-range reserve is refused here, before anything is asked.
+        public func settings() throws -> ReplaySettings {
+            try ReplaySettings.reserve(reserve, for: account)
+        }
+    }
+
+    public enum Phase: Equatable, Sendable {
+        /// Waiting for the answer to this change, or to the recorded settings when nil.
+        case loading(Change?)
+        /// The answer to the change compared, or to the recorded settings when nil.
+        case shown(ReplayReport, Change?)
+        /// Why the comparison could not run; nothing is shown in its place.
+        case failed(String, Change?)
+    }
+
+    /// How far one press of the reserve's step moves it.
+    public static let step = 5
+
+    /// The event it was opened from, which Back returns to.
+    public let origin: String
+    public let run: String
+    public let item: String
+    public let at: Date
+    /// The account whose reserve is changed.
+    public private(set) var account: Provider
+    /// The reserve to compare, or nil until the run's recorded settings are read.
+    public private(set) var reserve: Int?
+    /// Each account's reserve as the origin decision recorded it, from the first answer.
+    public private(set) var recordedReserve: [Provider: Int] = [:]
+    public private(set) var phase: Phase
+
+    /// A replay of `event`'s run, opened from a dispatch or wait it logged; nil for any other event,
+    /// which chose no account.
+    public init?(opening event: ActivityModel.Event) {
+        guard case .routing(let kind) = event.kind, kind == .dispatch || kind == .wait, let run = event.run else {
+            return nil
+        }
+        origin = event.id
+        self.run = run
+        item = event.item
+        at = event.at
+        account = event.account ?? Provider.allCases[0]
+        phase = .loading(nil)
+    }
+
+    /// The change the controls hold, or nil before the recorded reserve is known.
+    public var change: Change? { reserve.map { Change(account: account, reserve: $0) } }
+
+    /// The change last asked for or shown; nil for the recorded settings.
+    public var compared: Change? {
+        switch phase {
+        case .loading(let change), .shown(_, let change), .failed(_, let change): change
+        }
+    }
+
+    public var isLoading: Bool {
+        if case .loading = phase { return true }
+        return false
+    }
+
+    /// The answer shown, if any.
+    public var report: ReplayReport? {
+        if case .shown(let report, _) = phase { return report }
+        return nil
+    }
+
+    /// Whether the controls hold the recorded reserve, so comparing would reproduce the record.
+    public var holdsRecorded: Bool { reserve != nil && reserve == recordedReserve[account] }
+
+    /// Changes the account: its reserve starts from what the origin decision recorded.
+    public mutating func choose(_ account: Provider) {
+        self.account = account
+        reserve = recordedReserve[account] ?? reserve
+    }
+
+    /// Moves the reserve by `steps` steps, within 0 to 100.
+    public mutating func adjust(by steps: Int) {
+        guard let reserve else { return }
+        self.reserve = min(100, max(0, reserve + steps * Self.step))
+    }
+
+    /// Asks for `change`, or the recorded settings when nil; answers to anything earlier are ignored.
+    public mutating func request(_ change: Change?) {
+        phase = .loading(change)
+    }
+
+    /// The answer to `change`. The first answer gives the recorded reserves, and the account the
+    /// origin decision refused for its reserve, if any, is chosen.
+    public mutating func receive(_ report: ReplayReport, for change: Change?) {
+        guard phase == .loading(change) else { return }
+        phase = .shown(report, change)
+        guard recordedReserve.isEmpty else { return }
+        let origin = report.decisions.first { $0.recorded.item == item && $0.recorded.at == at }
+            ?? report.decisions.first { $0.recorded.inputs?.settings != nil }
+        guard let inputs = origin?.recorded.inputs, let settings = inputs.settings else { return }
+        for provider in Provider.allCases {
+            recordedReserve[provider] = settings.accountRules[provider].reservePercent
+        }
+        if let refused = inputs.accounts.first(where: { $0.refusals.contains(where: Self.isReserve) }) {
+            account = refused.provider
+        }
+        reserve = recordedReserve[account]
+    }
+
+    /// Why the comparison for `change` could not run.
+    public mutating func fail(_ reason: String, for change: Change?) {
+        guard phase == .loading(change) else { return }
+        phase = .failed(reason, change)
+    }
+
+    private static func isReserve(_ refusal: WorkRefusal) -> Bool {
+        if case .reserve = refusal { return true }
+        return false
+    }
+}
+
+/// A replay's answer as Activity draws it (S-151): each decision of the run, its recorded choice
+/// and reason exactly as logged, and beside it the alternative choice and its reason when the
+/// change moves it, or why the decision cannot be judged again. Nothing is filled in for a
+/// decision whose inputs were not recorded.
+public struct ReplayModel: Equatable, Sendable {
+    /// One account choice: where the item went, or that it waited, and why.
+    public struct Choice: Equatable, Sendable {
+        public let kind: Decision.Kind
+        public let account: Provider?
+        public let reason: String
+    }
+
+    public struct Row: Identifiable, Equatable, Sendable {
+        /// The decision's place in the run.
+        public let id: Int
+        public let at: Date
+        public let item: String
+        public let status: ReplayEntry.Status
+        public let recorded: Choice
+        /// The choice with the change, only when it differs.
+        public let alternative: Choice?
+        /// Why the decision cannot be judged again, as the engine gave it.
+        public let detail: String?
+        /// Whether this is the decision the replay was opened from.
+        public let isOrigin: Bool
+    }
+
+    public let rows: [Row]
+    public let changed: Int
+    public let unchanged: Int
+    public let notReplayable: Int
+    /// The engine's note on what a replay judges; the same as the developer command prints.
+    public let header: String
+
+    public init(report: ReplayReport, origin: (item: String, at: Date)? = nil) {
+        rows = report.decisions.enumerated().map { index, entry in
+            let recorded = entry.recorded
+            return Row(
+                id: index, at: recorded.at, item: recorded.item, status: entry.status,
+                recorded: Choice(kind: recorded.kind, account: recorded.account, reason: recorded.reason),
+                alternative: entry.status == .changed
+                    ? entry.replayed.map { Choice(kind: $0.kind, account: $0.account, reason: $0.reason) } : nil,
+                detail: entry.status == .notReplayable ? entry.detail : nil,
+                isOrigin: origin.map { recorded.item == $0.item && recorded.at == $0.at } ?? false)
+        }
+        changed = rows.filter { $0.status == .changed }.count
+        unchanged = rows.filter { $0.status == .unchanged }.count
+        notReplayable = rows.filter { $0.status == .notReplayable }.count
+        header = report.header
+    }
+
+    public init(_ replay: ActivityReplay) {
+        self.init(report: replay.report ?? ReplayReport(header: "", decisions: []), origin: (replay.item, replay.at))
+    }
+}
+
+/// The replay's words (S-151), in the `Workspace` table.
+public enum ReplayStrings {
+    public static let keys = [
+        "workspace.replay.open", "workspace.replay.title", "workspace.replay.note", "workspace.replay.back",
+        "workspace.replay.account", "workspace.replay.reserve", "workspace.replay.reserve.value",
+        "workspace.replay.reserve.less", "workspace.replay.reserve.more", "workspace.replay.compare",
+        "workspace.replay.recordedSettings", "workspace.replay.changedSettings", "workspace.replay.recorded",
+        "workspace.replay.alternative", "workspace.replay.status.unchanged", "workspace.replay.status.changed",
+        "workspace.replay.status.notReplayable", "workspace.replay.loading", "workspace.replay.failed",
+        "workspace.replay.empty", "workspace.replay.origin", "workspace.replay.count.decisions",
+        "workspace.replay.count.changed", "workspace.replay.count.notReplayable",
+    ]
+
+    /// The keys whose text is a plural selector.
+    public static let counted = [
+        "workspace.replay.count.decisions", "workspace.replay.count.changed", "workspace.replay.count.notReplayable",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    /// "70%", as each locale writes a percentage.
+    public static func reserve(_ percent: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.replay.reserve.value", bundle: bundle), locale: locale, percent)
+    }
+
+    /// The settings a replay compares: "Recorded settings", or "Claude Code reserve at 80%".
+    public static func settings(_ change: ActivityReplay.Change?, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let change else { return text("workspace.replay.recordedSettings", bundle: bundle) }
+        return String(
+            format: text("workspace.replay.changedSettings", bundle: bundle), locale: locale, change.account.displayName,
+            reserve(change.reserve, bundle: bundle, locale: locale))
+    }
+
+    /// "Same choice", "Different choice", "Not replayable".
+    public static func status(_ status: ReplayEntry.Status, bundle: Bundle? = nil) -> String {
+        switch status {
+        case .unchanged: text("workspace.replay.status.unchanged", bundle: bundle)
+        case .changed: text("workspace.replay.status.changed", bundle: bundle)
+        case .notReplayable: text("workspace.replay.status.notReplayable", bundle: bundle)
+        }
+    }
+
+    static func symbol(_ status: ReplayEntry.Status) -> String {
+        switch status {
+        case .unchanged: "equal.circle"
+        case .changed: "arrow.triangle.swap"
+        case .notReplayable: "questionmark.circle"
+        }
+    }
+
+    /// "Replay could not run: <why>".
+    public static func failed(_ reason: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.replay.failed", bundle: bundle), reason)
+    }
+
+    /// "No decisions", "1 decision", "4 decisions".
+    public static func decisions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.replay.count.decisions", bundle: bundle), locale: locale, count)
+    }
+
+    /// "No choice changes", "1 choice changes", "2 choices change".
+    public static func changed(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.replay.count.changed", bundle: bundle), locale: locale, count)
+    }
+
+    /// "All replayable", "1 not replayable", "2 not replayable".
+    public static func notReplayable(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.replay.count.notReplayable", bundle: bundle), locale: locale, count)
     }
 }
