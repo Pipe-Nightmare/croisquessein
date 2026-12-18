@@ -505,8 +505,11 @@ private func generated(_ count: Int, from base: CroisquesseinSnapshot) -> Croisq
         }
     }
 
-    // MARK: Scale, opt-in
+}
 
+/// S-163 at scale, outside the gate and outside scoped coverage, which refuses a skipped test:
+/// `CROISQUESSEIN_SOAK=1 swift test --filter Workspace163SoakTests`.
+@Suite @MainActor struct Workspace163SoakTests {
     /// 2,125 generated rows across three projects, outside the gate: `CROISQUESSEIN_SOAK=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CROISQUESSEIN_SOAK"] == "1"))
     func twoThousandRowsFindTheLastAndReturnFromABlockerInPlace() throws {

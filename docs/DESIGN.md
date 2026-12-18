@@ -219,7 +219,7 @@ parts in tests; nothing records in the apps. The scale check over 2,125 generate
 with `CROISQUESSEIN_SOAK=1`:
 
 ```sh
-CROISQUESSEIN_SOAK=1 swift test --filter Workspace163Tests
+CROISQUESSEIN_SOAK=1 swift test --filter Workspace163SoakTests
 ```
 
 Captures: `workspace-163`, `-traced`, `-saved`, `-result`, `-list` and `-stale` at 700x640 and
