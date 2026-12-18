@@ -1,0 +1,312 @@
+import CroisquesseinKit
+import Foundation
+
+/// Overview (S-161): which projects need attention, what is running or scheduled, the service's
+/// health, the accounts available, the last refresh and the morning summary, all projected once
+/// from one snapshot. Exceptions come first. Every count names the list it opens, and that list
+/// holds exactly what was counted: the same snapshot, the same filters, the same period.
+public struct OverviewModel: Sendable {
+    /// How current the window's reading of the service is. A service never reached, a reading that
+    /// has gone stale and a current one are three states, never one.
+    public enum Health: Equatable, Sendable {
+        /// The service has not answered this window yet.
+        case missing
+        /// The last refresh failed; what shows is from `since`, and changes are off.
+        case stale(since: Date)
+        /// The service answered at `at`.
+        case current(at: Date)
+    }
+
+    /// Where a count or an exception leads.
+    public enum Link: Hashable, Sendable {
+        /// Every open request, each once.
+        case inbox
+        /// The open human decisions.
+        case decisions
+        /// Running and scheduled work.
+        case sessions
+        /// Every account's availability.
+        case accounts
+        /// Projects on `project` (nil for all), showing only rows in `state`, or every row.
+        case list(project: String?, state: BoardStatus?)
+        /// Projects on `project` at its own place: its filters, sort and row as it was left.
+        case project(String)
+        /// One stored attempt, in its project's Results.
+        case result(execution: String, project: String?)
+        /// An item's history in Activity, when no attempt of it is stored.
+        case history(item: String)
+    }
+
+    /// One line of the morning summary and the record it opens, if any. A count heads the lines
+    /// that follow it, which are exactly what it counted, each opening its own record.
+    public struct SummaryLine: Equatable, Sendable {
+        public let line: MorningSummaryText.Line
+        public let link: Link?
+    }
+
+    /// One project with what holds it, in Overview's order.
+    public struct Project: Identifiable, Equatable, Sendable {
+        public let repository: String
+        /// Its open requests, each counted once.
+        public let requests: Int
+        /// Each state that holds rows back, with how many, worst first: parked, rejected, waiting on
+        /// a decision, waiting on an item. States with no rows are left out.
+        public let held: [Held]
+        public let ready: Int
+        public let total: Int
+        /// The project last open in Projects, which Overview keeps marked on return.
+        public let isLast: Bool
+
+        public var id: String { repository }
+        /// Whether anything in it waits on a person or holds work back.
+        public var needsAttention: Bool { requests > 0 || !held.isEmpty }
+        /// How much it holds back: its requests and its held rows.
+        public var weight: Int { requests + held.map(\.count).reduce(0, +) }
+    }
+
+    /// Rows held in one state.
+    public struct Held: Equatable, Sendable, Identifiable {
+        public let state: BoardStatus
+        public let count: Int
+        public var id: BoardStatus { state }
+    }
+
+    /// The states that hold work back, in the order Overview names them.
+    public static let heldStates: [BoardStatus] = [.parked, .rejected, .waitingOnDecision, .waitingOnItem]
+
+    public let health: Health
+    /// Every open request, each once: the Inbox badge's count.
+    public let requests: Int
+    /// The open human decisions among them, each once whether the decisions read, the Inbox or both list it.
+    public let decisions: Int
+    /// Sessions whose process is live.
+    public let running: Int
+    /// When a scheduled run starts, or nil for none.
+    public let scheduled: Date?
+    /// Rows nothing holds back, across every project.
+    public let ready: Int
+    /// Accounts that may take work now.
+    public let available: Int
+    /// Every account the service knows.
+    public let accounts: Int
+    /// Accounts with no usage reading: unknown, never counted as available or as zero.
+    public let unread: Int
+    /// Projects needing attention first, heaviest first; then the rest in queue order.
+    public let projects: [Project]
+    /// The project last open in Projects, or nil for all projects.
+    public let lastProject: String?
+    /// The morning summary these records give, or nil when the history cannot be read.
+    public let summary: MorningSummary?
+    /// The stored attempts up to the summary's cutoff, oldest first, which its items open.
+    private let attempts: [ItemResult]
+
+    public init(
+        snapshot: CroisquesseinSnapshot, status: WorkspaceStatus?, lastProject: String? = nil,
+        morningMinute: Int = NotificationSettings.defaultMorningSummaryMinute, calendar: Calendar = .autoupdatingCurrent
+    ) {
+        health = Self.health(status, at: snapshot.now)
+        let inbox = InboxViewModel(snapshot: snapshot).entries
+        requests = inbox.count
+        // A decision listed by both the decisions read and the Inbox is one request.
+        let decisionIDs = Set(inbox.filter { $0.kind == .deferredDecision }.map(\.id))
+            .union(snapshot.queue.decisions.map(\.inboxID))
+        decisions = decisionIDs.count
+        running = snapshot.sessions.running.count
+        scheduled = (snapshot.hostedRun?.pending ?? snapshot.runControl?.pending)?.reset.at
+
+        let list = ProjectsListModel(snapshot: snapshot)
+        ready = list.ready
+        let usage = Dictionary(snapshot.ledger.accounts.map { ($0.provider, $0) }, uniquingKeysWith: { first, _ in first })
+        accounts = snapshot.accounts.accounts.count
+        available = snapshot.accounts.accounts.filter { account in
+            !account.paused && usage[account.provider]?.eligibility.mayTakeWork == true
+        }.count
+        unread = snapshot.accounts.accounts.filter { usage[$0.provider] == nil }.count
+
+        self.lastProject = lastProject
+        var seen: Set<String> = []
+        let repositories = (list.projects + inbox.compactMap(\.repository)).filter { seen.insert($0).inserted }
+        let rows = repositories.map { repository in
+            let rows = list.rows.filter { $0.repository == repository }
+            let held = Self.heldStates.compactMap { state -> Held? in
+                let count = rows.filter { $0.status == state }.count
+                return count > 0 ? Held(state: state, count: count) : nil
+            }
+            return Project(
+                repository: repository, requests: inbox.filter { $0.repository == repository }.count, held: held,
+                ready: rows.filter { $0.status == .eligible }.count, total: rows.count, isLast: repository == lastProject)
+        }
+        let attention = rows.enumerated().filter { $0.element.needsAttention }.sorted { left, right in
+            left.element.weight != right.element.weight ? left.element.weight > right.element.weight : left.offset < right.offset
+        }.map(\.element)
+        projects = attention + rows.filter { !$0.needsAttention }
+        let summary = snapshot.morningSummary(minute: morningMinute, calendar: calendar)
+        self.summary = summary
+        attempts = summary.map { summary in (snapshot.results?.results ?? []).filter { $0.endedAt <= summary.cutoff } } ?? []
+    }
+
+    /// Nothing running, scheduled, owed or held, on a current reading: clean idle, which is not
+    /// the same as a service that never answered or a reading gone stale.
+    public var isCleanIdle: Bool {
+        guard case .current = health else { return false }
+        return requests == 0 && running == 0 && scheduled == nil && !projects.contains(where: \.needsAttention)
+    }
+
+    /// The projects needing attention, in Overview's order.
+    public var exceptions: [Project] { projects.filter(\.needsAttention) }
+    /// The projects nothing holds, in queue order.
+    public var quiet: [Project] { projects.filter { !$0.needsAttention } }
+
+    /// The morning summary's lines, each with what it opens: a landed or parked item its stored
+    /// attempt (else its history), the Inbox count the Inbox, a cooling account Accounts.
+    public var summaryLines: [SummaryLine] {
+        guard let summary else { return [] }
+        return MorningSummaryText.lines(summary).map { line in
+            switch line {
+            case .landedItem(let item): SummaryLine(line: line, link: Self.record(item, step: .closed, in: attempts))
+            case .parkedItem(let parked): SummaryLine(line: line, link: Self.record(parked.item, step: .parked, in: attempts))
+            case .inbox: SummaryLine(line: line, link: .inbox)
+            case .reset: SummaryLine(line: line, link: .accounts)
+            case .quiet, .landed, .parked, .tokens: SummaryLine(line: line, link: nil)
+            }
+        }
+    }
+
+    /// The newest attempt at `item` that ended in `step` before the summary's cutoff, else its history.
+    static func record(_ item: MorningSummary.Item, step: OutcomeAction.Step, in attempts: [ItemResult]) -> Link {
+        let match = attempts.last { attempt in
+            attempt.item == item.id && attempt.step == step && (item.repository == nil || attempt.repository == item.repository)
+        }
+        guard let match else { return .history(item: item.id) }
+        return .result(execution: match.execution, project: match.repository)
+    }
+
+    static func health(_ status: WorkspaceStatus?, at now: Date?) -> Health {
+        guard let status else { return now.map { .current(at: $0) } ?? .missing }
+        guard let last = status.lastRefresh else { return .missing }
+        return status.failure == nil ? .current(at: last) : .stale(since: last)
+    }
+
+    /// Opens what `link` names in the window. Nothing without one, as in a capture.
+    @MainActor public static func open(_ link: Link, in navigation: Navigation?) {
+        guard let navigation else { return }
+        switch link {
+        case .inbox: navigation.show(Navigation.inbox)
+        case .decisions: navigation.show(Navigation.questions)
+        case .sessions: navigation.show(Navigation.sessions)
+        case .accounts: navigation.show(OverviewModel.accountsView)
+        case let .list(project, state): navigation.openList(project: project, state: state)
+        case .project(let project): navigation.open(project: project)
+        case let .result(execution, project): navigation.open(result: execution, project: project)
+        case .history(let item): navigation.openHistory(item: item)
+        }
+    }
+
+    /// Accounts' catalog name.
+    static let accountsView = "accounts"
+}
+
+/// Overview's words, in the `Workspace` table (S-161).
+public enum OverviewStrings {
+    public static let keys = [
+        "workspace.overview.title", "workspace.overview.health.missing", "workspace.overview.health.stale",
+        "workspace.overview.health.current", "workspace.overview.health.idle", "workspace.overview.requests",
+        "workspace.overview.decisions", "workspace.overview.running", "workspace.overview.scheduled",
+        "workspace.overview.scheduled.none", "workspace.overview.accounts", "workspace.overview.accounts.unread",
+        "workspace.overview.projects", "workspace.overview.projects.quiet", "workspace.overview.projects.none",
+        "workspace.overview.project.last", "workspace.overview.project.open", "workspace.overview.project.held",
+        "workspace.overview.project.requests", "workspace.overview.continue", "workspace.overview.summary",
+        "workspace.overview.summary.period", "workspace.overview.summary.unavailable", "workspace.overview.work",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    static func count(_ key: String, _ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, count)
+    }
+
+    /// "Nothing needs you", "1 request needs you", "3 requests need you".
+    public static func requests(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        Self.count("workspace.overview.requests", count, bundle: bundle, locale: locale)
+    }
+
+    /// "No open decisions", "1 open decision", "2 open decisions".
+    public static func decisions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        Self.count("workspace.overview.decisions", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Nothing running", "1 session running", "2 sessions running".
+    public static func running(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        Self.count("workspace.overview.running", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Run scheduled for 18 Dec, 14:00", or "No run scheduled".
+    public static func scheduled(
+        _ date: Date?, bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        guard let date else { return text("workspace.overview.scheduled.none", bundle: bundle) }
+        let style = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).hour().minute()
+        return String(format: text("workspace.overview.scheduled", bundle: bundle), locale: locale, date.formatted(style))
+    }
+
+    /// "Accounts available: 1 of 2".
+    public static func accounts(_ available: Int, of total: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.overview.accounts", bundle: bundle), locale: locale, available, total)
+    }
+
+    /// "1 account has no usage reading", or nothing for none.
+    public static func unread(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        Self.count("workspace.overview.accounts.unread", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Waiting on an item: 2", one held state's count. `boardBundle` holds the state words.
+    public static func held(
+        _ held: OverviewModel.Held, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let word = boardBundle.map { held.state.word(bundle: $0) } ?? held.state.word
+        return String(format: text("workspace.overview.project.held", bundle: bundle), locale: locale, held.count, word)
+    }
+
+    /// "No requests", "1 request", "2 requests".
+    public static func projectRequests(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        Self.count("workspace.overview.project.requests", count, bundle: bundle, locale: locale)
+    }
+
+    /// A project row's spoken name: "Open alpha".
+    public static func openProject(_ name: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.overview.project.open", bundle: bundle), name)
+    }
+
+    /// The way back to the last project: "Continue in alpha".
+    public static func continueIn(_ name: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.overview.continue", bundle: bundle), name)
+    }
+
+    /// The service's state in words: "Service not reached yet", "Last refresh failed; showing 09:27",
+    /// "Up to date at 09:30".
+    public static func health(
+        _ health: OverviewModel.Health, bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        func time(_ date: Date) -> String {
+            date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
+        }
+        switch health {
+        case .missing: return text("workspace.overview.health.missing", bundle: bundle)
+        case .stale(let since):
+            return String(format: text("workspace.overview.health.stale", bundle: bundle), locale: locale, time(since))
+        case .current(let at):
+            return String(format: text("workspace.overview.health.current", bundle: bundle), locale: locale, time(at))
+        }
+    }
+
+    /// The summary's period: "17 Dec, 08:00 to 18 Dec, 08:00".
+    public static func period(
+        _ summary: MorningSummary, bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        let style = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).hour().minute()
+        return String(format: text("workspace.overview.summary.period", bundle: bundle), locale: locale,
+                      summary.since.formatted(style), summary.cutoff.formatted(style))
+    }
+}

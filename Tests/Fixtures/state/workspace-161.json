@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:30:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "ledger": {
+    "accounts": [
+      { "provider": "claude-code", "readAt": "2026-12-18T09:25:00Z", "nextReset": "2026-12-18T13:00:00Z" },
+      { "provider": "codex", "readAt": "2026-12-18T09:20:00Z", "nextReset": "2026-12-18T14:00:00Z",
+        "cooldown": { "window": "five-hour", "since": "2026-12-18T07:30:00Z", "until": "2026-12-18T14:00:00Z", "basis": "stated" } }
+    ]
+  },
+  "hostedRun": {
+    "run": "run-20261218T090000Z", "request": { "mode": "unattended", "bound": { "items": 3 } },
+    "running": true, "stopping": false,
+    "items": [
+      { "item": "alpha/S-41", "accounts": ["claude-code"], "step": "working", "reason": "first eligible item" }
+    ],
+    "pending": { "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D61", "request": { "mode": "unattended", "bound": { "items": 2 } },
+                 "reset": { "provider": "codex", "at": 819295200 } }
+  },
+  "runControl": {
+    "mode": "unattended", "boundKind": "items", "itemCount": 2,
+    "pending": { "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D61", "request": { "mode": "unattended", "bound": { "items": 2 } },
+                 "reset": { "provider": "codex", "at": 819295200 } }
+  },
+  "sessions": {
+    "sessions": [
+      { "item": "alpha/S-41", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T09:05:00Z",
+        "tokens": 64210, "tail": ["Reading ResultsPreview.swift", "Running ResultsPreviewTests"],
+        "lease": { "state": "holding", "kind": "build" }, "worktree": "/fixtures/worktrees/alpha-S-41",
+        "run": "run-20261218T090000Z", "repository": "example/alpha" },
+      { "item": "B-25", "provider": "codex", "status": "finished", "startedAt": "2026-12-17T14:00:00Z",
+        "endedAt": "2026-12-17T15:00:00Z", "tokens": 48200, "tail": ["Landed on origin/main"],
+        "lease": { "state": "none" }, "worktree": "/fixtures/worktrees/beta-B-25",
+        "run": "run-20261217T140000Z", "repository": "example/beta" },
+      { "item": "S-37", "provider": "claude-code", "status": "finished", "startedAt": "2026-12-16T11:00:00Z",
+        "endedAt": "2026-12-16T12:00:00Z", "tokens": 9900, "tail": ["Landed on origin/master"],
+        "lease": { "state": "none" }, "worktree": "/fixtures/worktrees/alpha-S-37",
+        "run": "run-20261216T110000Z", "repository": "example/alpha" }
+    ]
+  },
+  "results": {
+    "results": [
+      { "execution": "00000000-0000-4000-8000-000000001601", "repository": "example/alpha", "item": "S-37",
+        "run": "run-20261216T110000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-16T11:00:00Z",
+        "endedAt": "2026-12-16T12:00:00Z", "exit": "completed", "step": "closed", "reason": "confirmed on origin/master" },
+      { "execution": "00000000-0000-4000-8000-000000001611", "repository": "example/beta", "item": "B-25",
+        "run": "run-20261217T140000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-17T14:00:00Z",
+        "endedAt": "2026-12-17T15:00:00Z", "exit": "completed", "step": "closed", "reason": "confirmed on origin/main" },
+      { "execution": "00000000-0000-4000-8000-000000001612", "repository": "example/beta", "item": "S-18",
+        "run": "run-20261217T140000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-17T21:00:00Z",
+        "endedAt": "2026-12-17T22:00:00Z", "exit": "killed", "step": "parked",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes" },
+      { "execution": "00000000-0000-4000-8000-000000001613", "repository": "example/alpha", "item": "S-39",
+        "run": "run-20261218T080000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-18T08:05:00Z",
+        "endedAt": "2026-12-18T08:30:00Z", "exit": "completed", "step": "closed", "reason": "confirmed on origin/master" }
+    ]
+  },
+  "decisions": {
+    "decisions": [
+      { "at": "2026-12-17T18:00:00Z", "run": "run-20261217T140000Z", "item": "S-36", "repository": "example/alpha",
+        "kind": "park", "reason": "parked by hand: waits for the new icon set" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-41", "displayID": "S-41", "title": "Results preview", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-42", "displayID": "S-42", "title": "Ledger export", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-43", "displayID": "S-43", "title": "Receipt retention", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "LOOP", "tier": 1, "waitsOnDecisions": ["D-70"], "landing": "origin/master", "skill": "do-slice" },
+      { "id": "beta/S-19", "displayID": "S-19", "title": "Tide table import", "repository": "example/beta", "class": 2,
+        "version": "v2.1.0", "lane": "FORECAST", "tier": 2, "landing": "origin/main", "skill": "do-slice" },
+      { "id": "beta/S-20", "displayID": "S-20", "title": "Tide tables refresh before the summary", "repository": "example/beta",
+        "class": 2, "version": "v2.1.0", "lane": "FORECAST", "tier": 1, "waitsOnItems": ["beta/S-19"],
+        "landing": "origin/main", "skill": "do-slice" },
+      { "id": "beta/B-26", "displayID": "B-26", "title": "The harbour chart forgets its zoom after a refresh",
+        "repository": "example/beta", "class": 1, "version": "v2.1.0", "lane": "CHART", "tier": 2,
+        "waitsOnItems": ["beta/S-20"], "landing": "origin/main", "skill": "fix-issue" },
+      { "id": "beta/S-21", "displayID": "S-21", "title": "Choose the chart datum", "repository": "example/beta", "class": 2,
+        "version": "v2.1.0", "lane": "CHART", "tier": 2, "waitsOnDecisions": ["D-04"], "landing": "origin/main", "skill": "do-slice" },
+      { "id": "gamma/S-7", "displayID": "S-7", "title": "Export the reading list", "repository": "example/gamma", "class": 2,
+        "version": "v0.3.0", "lane": "LIBRARY", "tier": 1, "landing": "origin/main", "skill": "do-slice" },
+      { "id": "gamma/S-8", "displayID": "S-8", "title": "Shelve a finished book", "repository": "example/gamma", "class": 2,
+        "version": "v0.3.0", "lane": "LIBRARY", "tier": 1, "landing": "origin/main", "skill": "do-slice" }
+    ],
+    "decisions": [
+      { "id": "D-70", "title": "Choose how long receipts are kept", "repository": "example/alpha", "citedBy": ["alpha/S-43"] },
+      { "id": "D-04", "title": "Which chart datum to use", "repository": "example/beta", "citedBy": ["beta/S-21"] }
+    ],
+    "queueRead": { "isSet": true, "readAt": "2026-12-18T09:29:30Z" },
+    "decisionsRead": { "isSet": true, "readAt": "2026-12-18T09:29:30Z" }
+  },
+  "inbox": {
+    "entries": [
+      { "id": "decision:example/alpha:D-70", "kind": "deferredDecision", "subject": "D-70",
+        "title": "Choose how long receipts are kept", "repository": "example/alpha", "at": "2026-12-18T07:00:00Z",
+        "reason": "Receipt retention waits on a ruling.", "blockedItems": 1 },
+      { "id": "decision:example/beta:D-04", "kind": "deferredDecision", "subject": "D-04",
+        "title": "Which chart datum to use", "repository": "example/beta", "at": "2026-12-17T16:00:00Z",
+        "reason": "The chart datum decides two slices.", "blockedItems": 1 },
+      { "id": "item:beta/S-18", "kind": "runawayStop", "subject": "S-18", "title": "Tide gauge sync",
+        "repository": "example/beta", "at": "2026-12-17T22:00:00Z",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "lastOutput": "Stopped by Croisquessein",
+        "attempt": "00000000-0000-4000-8000-000000001612" },
+      { "id": "decision:example/alpha:D-70", "kind": "deferredDecision", "subject": "D-70",
+        "title": "Choose how long receipts are kept", "repository": "example/alpha", "at": "2026-12-18T07:00:00Z",
+        "reason": "Receipt retention waits on a ruling.", "blockedItems": 1 }
+    ]
+  }
+}

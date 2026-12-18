@@ -205,6 +205,7 @@ public final class MenuBarModel {
             improvementSettings = answer.improvementSettings
             if let notificationSettings = answer.notificationSettings {
                 self.notificationSettings = notificationSettings
+                window.morningSummaryMinute = notificationSettings.morningSummaryMinute
             }
         }
     }
@@ -422,6 +423,8 @@ public final class MenuBarModel {
     @discardableResult
     public func setNotificationSettings(_ settings: NotificationSettings) -> Task<Void, Never> {
         notificationSettings = settings
+        // Overview's summary follows the time at once (S-161).
+        window.morningSummaryMinute = settings.morningSummaryMinute
         return write(.setNotificationSettings(settings)) {}
     }
 

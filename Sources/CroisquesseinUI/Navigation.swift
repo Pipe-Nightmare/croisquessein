@@ -424,6 +424,34 @@ public final class Navigation {
 
     nonisolated private static let filterPrefix = "filter:"
 
+    // MARK: Overview (S-161)
+
+    /// Overview's catalog name: what needs attention, what runs, and the morning summary.
+    nonisolated public static let overview = "overview"
+
+    /// The project Overview returns to: the one last open in Projects, kept per host, so leaving
+    /// for another destination and coming back finds it still marked. Nil for all projects.
+    public var lastProject: String? { memory.project }
+
+    /// Opens Projects' queue on `project` (nil for all projects) showing exactly the rows a count
+    /// named: those in `state`, or every row with none. The search, every other filter and the
+    /// Results filter are cleared, so the list holds what was counted and nothing else; the
+    /// project's sort and selected row stay. Every other project's place stays as it was.
+    public func openList(project: String?, state: BoardStatus? = nil) {
+        trail.removeAll()
+        remember { memory in
+            memory.project = project
+            var place = memory.places[memory.placeKey, default: ProjectPlace()]
+            place.tab = .queue
+            place.search = nil
+            place.filters = state.map { ["\(WorkFilters.Dimension.state.rawValue)=\($0.rawValue)"] } ?? []
+            place.results = nil
+            memory.places[memory.placeKey] = place
+        }
+        view = Self.projects
+        item = place.selection
+    }
+
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
         var next = memory
         change(&next)
@@ -612,6 +640,19 @@ private struct CaptureMetricsKey: EnvironmentKey {
 
 private struct CaptureActivityReturnKey: EnvironmentKey {
     static let defaultValue: String? = nil
+}
+
+private struct MorningSummaryMinuteKey: EnvironmentKey {
+    static let defaultValue = NotificationSettings.defaultMorningSummaryMinute
+}
+
+extension EnvironmentValues {
+    /// When the morning summary is due, in minutes past midnight (S-161): Settings → Notifications'
+    /// time in the window, the default elsewhere. Overview's summary covers the day before it.
+    public var morningSummaryMinute: Int {
+        get { self[MorningSummaryMinuteKey.self] }
+        set { self[MorningSummaryMinuteKey.self] = newValue }
+    }
 }
 
 extension EnvironmentValues {

@@ -83,6 +83,20 @@ public enum ViewCatalog {
             CatalogEntry("empty") { MainWindow.CaptureBody(snapshot: $0) },
             CatalogEntry("specimen") { _ in Specimen() },
             CatalogEntry("motion") { _ in MotionSpecimen() },
+            // S-161: the first local destination, exceptions first; every count opens its list.
+            CatalogEntry(Navigation.overview, placement: .sidebar(
+                title: { OverviewStrings.text("workspace.overview.title") }, symbol: "square.grid.2x2")) {
+                OverviewView(snapshot: $0)
+            },
+            // S-161 over Tests/Fixtures/state/workspace-161.json (capture at 1280x1100): Overview with
+            // two projects needing attention, the heaviest first, beta last opened, a run and a
+            // schedule, one account cooling and the morning summary; the same reading gone stale;
+            // the service never reached; clean idle; and Projects opened from beta's blocked count.
+            CatalogEntry("workspace-161") { Workspace161.overview($0, .attention) },
+            CatalogEntry("workspace-161-stale") { Workspace161.overview($0, .stale) },
+            CatalogEntry("workspace-161-missing") { Workspace161.overview($0, .missing) },
+            CatalogEntry("workspace-161-idle") { Workspace161.overview($0, .idle) },
+            CatalogEntry("workspace-161-blocked") { Workspace161.blocked($0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1401,7 +1415,7 @@ public enum ViewCatalog {
     /// Each sidebar group's destinations, in order (S-130). A destination keeps its current name
     /// until the slice that gives it its final one lands; one no group names goes under Management.
     static let groupOrder: [SidebarGroup: [String]] = [
-        .workspace: [Navigation.projects, Navigation.sessions],
+        .workspace: [Navigation.overview, Navigation.projects, Navigation.sessions],
         .attention: ["inbox", Navigation.questions, "decisions"],
         .management: ["accounts", "metrics", "config", Navigation.settings],
     ]
@@ -1729,5 +1743,56 @@ enum Workspace160 {
         MainWindow.workspaceCapture(snapshot, selection: Navigation.activity, run: .idle)
             .environment(\.decisionLogFilter, DecisionLogFilter(account: .claudeCode))
             .environment(\.captureActivityReturn, Navigation.metrics)
+    }
+}
+
+/// The `workspace-161` captures (S-161): Overview in the window in each designed state, and the
+/// list one of its counts opens.
+@MainActor
+enum Workspace161 {
+    /// The project the captures last opened, which Overview keeps marked.
+    nonisolated static let last = "example/beta"
+
+    enum State { case attention, stale, missing, idle }
+
+    static func overview(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let memory = WorkspaceMemory(view: Navigation.overview, project: last)
+        switch state {
+        case .attention:
+            return AnyView(MainWindow.workspaceCapture(snapshot, selection: Navigation.overview, run: .running, memory: memory))
+        case .stale:
+            return AnyView(MainWindow.workspaceCapture(
+                snapshot, selection: Navigation.overview, run: .running, failed: true, memory: memory))
+        case .missing:
+            let status = WorkspaceStatus(host: "Studio", lastRefresh: nil, failure: "the background service did not answer")
+            return AnyView(MainWindow.CaptureBody(
+                snapshot: .empty, selection: Navigation.overview, status: status, runControl: nil, memory: WorkspaceMemory()))
+        case .idle:
+            return AnyView(MainWindow.workspaceCapture(idle(snapshot), selection: Navigation.overview, run: .idle))
+        }
+    }
+
+    /// Projects on beta, only its rows waiting on an item: what that count on Overview opens.
+    static func blocked(_ snapshot: CroisquesseinSnapshot) -> some View {
+        let navigation = Navigation()
+        navigation.openList(project: last, state: .waitingOnItem)
+        return MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .running, memory: navigation.memory)
+    }
+
+    /// The fixture with nothing owed, held, running or scheduled: clean idle.
+    nonisolated static func idle(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.inbox = InboxState()
+        state.queue.decisions = []
+        state.queue.items = state.queue.items.map { item in
+            var item = item
+            item.waitsOnItems = []
+            item.waitsOnDecisions = []
+            return item
+        }
+        state.sessions = SessionsState(sessions: state.sessions.sessions.filter { $0.status == .finished })
+        state.hostedRun = nil
+        state.runControl?.pending = nil
+        return state
     }
 }
