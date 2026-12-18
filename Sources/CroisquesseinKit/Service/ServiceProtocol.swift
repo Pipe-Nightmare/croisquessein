@@ -84,6 +84,10 @@ public enum ServiceRequest: Codable, Equatable, Sendable {
     case work(WorkAction, requestID: UUID)
     /// Stop the session now on this account. A reconnect reuses the first answer.
     case stopSession(item: String, provider: Provider, requestID: UUID)
+    /// Stop cleanly the one execution a Sessions read showed (S-149), by its identity: a replacement
+    /// session of the same item has another, so a stale row never stops it. A reconnect reuses the
+    /// first answer.
+    case stopExecution(String, requestID: UUID)
     /// Start, schedule or stop work owned by the background agent.
     case runControl(HostedRunAction, requestID: UUID)
     /// Answer the current attended run's open gate or digest (S-88). Names the run and checkpoint

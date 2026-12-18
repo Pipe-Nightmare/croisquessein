@@ -21,7 +21,15 @@ public struct SessionsView: View {
     @Environment(\.worktreeOpener) private var opener
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.navigation) private var navigation
+    @Environment(\.accountActions) private var accountActions
+    @Environment(\.runControlModel) private var runControl
+    @Environment(\.inboxActionHandler) private var act
+    @Environment(\.sessionStopChoice) private var capturedChoice
     @State private var stopping: Set<String> = []
+    /// The stop or pause pressed and awaiting confirmation (S-149).
+    @State private var pending: SessionStops.Choice?
+    /// A request action's refusal, said beside the request.
+    @State private var requestProblem: String?
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -31,10 +39,24 @@ public struct SessionsView: View {
         let item = navigation?.view == Navigation.sessions ? navigation?.item : nil
         let reviews = GateReviewFocus(snapshot: snapshot, focus: item)
         let model = SessionRunsModel(snapshot: snapshot, focus: reviews.focusedRun == nil ? item : nil)
-        let content = SessionRunsList(model: model, projects: projects, navigation: navigation, reviews: reviews) { attempt in
+        let stops = SessionStops(snapshot: snapshot, sessions: model)
+        let shown = pending ?? (drawsForCapture ? capturedChoice : nil)
+        let request = SessionStops.request(in: snapshot, focus: item, opened: navigation?.request)
+        let controls = StopControls(
+            stops: stops, pending: shown, enabled: { enabled($0) }, choose: { choose($0) },
+            confirm: { confirm($0) }, cancel: { pending = nil },
+            request: request, requestProblem: requestProblem,
+            canAct: act != nil || drawsForCapture, act: { perform($0, on: $1) })
+        let content = SessionRunsList(model: model, projects: projects, navigation: navigation, reviews: reviews,
+                                      controls: controls) { attempt in
             WorkerActions(
                 canStop: actions != nil || drawsForCapture, stopping: stopping.contains(attempt.id),
-                stop: { stop(attempt.row) }, open: { SessionsViewModel.openWorktree(attempt.row, with: opener) })
+                stop: {
+                    // A row whose account this Mac does not know offers no stop rather than another's.
+                    guard let provider = Provider(rawValue: attempt.row.provider.rawValue) else { return }
+                    choose(.worker(execution: attempt.row.id, item: attempt.row.item, provider: provider))
+                },
+                open: { SessionsViewModel.openWorktree(attempt.row, with: opener) })
         }
         .padding(SessionsLayout.margin)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -65,15 +87,83 @@ public struct SessionsView: View {
         Array(Set(snapshot.sessions.sessions.compactMap(\.repository))).sorted()
     }
 
-    /// One press, one stop: the button is disabled until the stop returns.
-    private func stop(_ row: SessionRowModel) {
-        guard let actions, !stopping.contains(row.id) else { return }
-        stopping.insert(row.id)
-        Task { @MainActor in
-            await SessionsViewModel.stop(row, with: actions)
-            stopping.remove(row.id)
+    /// Whether `choice` can be sent from this window: a capture draws every control as live.
+    private func enabled(_ choice: SessionStops.Choice) -> Bool {
+        if drawsForCapture { return true }
+        switch choice {
+        case .worker(let execution, _, _): return actions != nil && !stopping.contains(execution)
+        case .afterCurrent, .now: return runControl.map { !$0.busy } ?? false
+        case .pause, .resume: return accountActions != nil
         }
     }
+
+    /// A stop that ends work is confirmed first, its target and consequence on screen; a pause is
+    /// sent at once, since it stops nothing.
+    private func choose(_ choice: SessionStops.Choice) {
+        guard enabled(choice) else { return }
+        if choice.confirms {
+            pending = choice
+        } else {
+            confirm(choice)
+        }
+    }
+
+    /// Sends `choice` once: one worker by its execution, the run through its control, or every
+    /// account's pause.
+    private func confirm(_ choice: SessionStops.Choice) {
+        pending = nil
+        guard !drawsForCapture else { return }
+        switch choice {
+        case .worker(let execution, let item, let provider):
+            guard let actions, !stopping.contains(execution) else { return }
+            stopping.insert(execution)
+            Task { @MainActor in
+                await actions.stopCleanly(execution: execution, item: item, provider: provider)
+                stopping.remove(execution)
+            }
+        case .afterCurrent(let run):
+            guard let runControl else { return }
+            Task { @MainActor in await runControl.stop(run: run, now: false) }
+        case .now(let run):
+            guard let runControl else { return }
+            Task { @MainActor in await runControl.stop(run: run, now: true) }
+        case .pause, .resume:
+            guard let accountActions else { return }
+            let pause = PauseAll(accounts: snapshot.accounts)
+            Task { @MainActor in
+                for provider in pause.providers { await accountActions.setPaused(choice == .pause, for: provider) }
+            }
+        }
+    }
+
+    /// Retry or drop the request that opened this attempt, through the Inbox's own handler.
+    private func perform(_ action: InboxAction, on request: InboxItem) {
+        guard let act, !drawsForCapture else { return }
+        requestProblem = nil
+        Task { @MainActor in
+            do {
+                if case .refused(let reason) = try await act(action, request.id) { requestProblem = reason }
+            } catch {
+                requestProblem = String(describing: error)
+            }
+        }
+    }
+}
+
+/// The stop and pause controls Sessions draws (S-149), and the runaway or hand-off limit request a
+/// link came from, with the window's handlers behind them.
+struct StopControls {
+    let stops: SessionStops
+    /// The choice awaiting confirmation.
+    let pending: SessionStops.Choice?
+    let enabled: (SessionStops.Choice) -> Bool
+    let choose: (SessionStops.Choice) -> Void
+    let confirm: (SessionStops.Choice) -> Void
+    let cancel: () -> Void
+    let request: InboxItem?
+    let requestProblem: String?
+    let canAct: Bool
+    let act: (InboxAction, InboxItem) -> Void
 }
 
 /// The title and running count, a booked start, what a link opened, then each run's workers, or
@@ -83,6 +173,7 @@ struct SessionRunsList: View {
     let projects: [String]
     let navigation: Navigation?
     var reviews = GateReviewFocus()
+    var controls: StopControls?
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
 
     var body: some View {
@@ -97,6 +188,7 @@ struct SessionRunsList: View {
                     .accessibilityIdentifier("sessions.running")
                 Spacer(minLength: 0)
             }
+            if let controls, !controls.stops.isEmpty { StopPanel(controls: controls) }
             if let scheduled = model.scheduled { ScheduledStart(scheduled: scheduled) }
             if let review = reviews.pending {
                 PendingReview(review: review, focused: reviews.focusedRun == review.run).id(review.id)
@@ -104,6 +196,7 @@ struct SessionRunsList: View {
             if let run = reviews.focusedRun, !reviews.logged.isEmpty {
                 LoggedMilestones(run: run, entries: reviews.logged).id(GateReviewFocus.loggedID(run))
             }
+            if let controls, let request = controls.request { LinkedRequest(request: request, controls: controls) }
             switch model.focus {
             case .stored(let result): StoredAttempt(result: result, navigation: navigation)
             case .missing: FocusMissing(navigation: navigation)
@@ -114,7 +207,7 @@ struct SessionRunsList: View {
             }
             ForEach(model.runs) { group in
                 RunSection(group: group, focus: model.focus, projects: projects, navigation: navigation,
-                           actions: actions)
+                           controls: controls, actions: actions)
             }
         }
     }
@@ -243,6 +336,7 @@ private struct RunSection: View {
     let focus: SessionRunsModel.Focus?
     let projects: [String]
     let navigation: Navigation?
+    let controls: StopControls?
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
 
     var body: some View {
@@ -266,7 +360,8 @@ private struct RunSection: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             ForEach(group.workers) { worker in
-                WorkerCard(worker: worker, focus: focus, projects: projects, navigation: navigation, actions: actions)
+                WorkerCard(worker: worker, focus: focus, projects: projects, navigation: navigation,
+                           controls: controls, actions: actions)
                     .id(worker.id)
             }
         }
@@ -298,6 +393,7 @@ private struct WorkerCard: View {
     let focus: SessionRunsModel.Focus?
     let projects: [String]
     let navigation: Navigation?
+    let controls: StopControls?
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
     @Environment(\.motionPhase) private var phase
 
@@ -317,6 +413,9 @@ private struct WorkerCard: View {
                             .foregroundStyle(Palette.textPrimary)
                     }
                     Spacer(minLength: 0)
+                }
+                if let controls, let choice = SessionStops.choice(for: worker), controls.pending == choice {
+                    ConfirmStop(choice: choice, running: 0, controls: controls)
                 }
                 figures
                 TailLines(label: SessionsStrings.string("sessions.label.output"), lines: row.tail)
@@ -381,6 +480,9 @@ private struct WorkerCard: View {
             .buttonStyle(SessionLinkStyle())
             .disabled(!controls.canStop || !row.canStop || controls.stopping)
             .accessibilityLabel(Text(SessionsStrings.stopLabel(item: row.item, account: row.name)))
+            .accessibilityHint(Text(SessionStops.choice(for: worker).map {
+                SessionStopsStrings.consequence($0, running: 0)
+            } ?? ""))
             Button(action: controls.open) {
                 Label(SessionsStrings.string("sessions.action.open"), systemImage: "folder")
             }
@@ -582,6 +684,200 @@ private struct ResultLink: View {
     }
 }
 
+/// Stop and pause (S-149): how a stopping or ended run stands, then each control with its target and
+/// what it does, the run's stops apart from pausing new work. A stop that ends work is confirmed
+/// here, or in its worker's card for one worker, before it is sent.
+private struct StopPanel: View {
+    let controls: StopControls
+
+    private var stops: SessionStops { controls.stops }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(SessionStopsStrings.text("workspace.stops.title"))
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                if stops.paused {
+                    Label(SessionStopsStrings.text("workspace.stops.paused"), systemImage: "pause.circle.fill")
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(StatusRole.waiting.role)
+                        .accessibilityIdentifier("sessions.stops.paused")
+                }
+                Spacer(minLength: 0)
+            }
+            if let run = stops.run, let request = run.request {
+                Label(SessionStopsStrings.stopping(request), systemImage: "stop.circle")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(StatusRole.waiting.role)
+                    .accessibilityIdentifier("sessions.stops.stopping")
+            }
+            if let ended = stops.ended {
+                Label(SessionStopsStrings.ended(ended), systemImage: "flag.checkered")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("sessions.stops.ended")
+            }
+            ForEach(stops.runChoices, id: \.self) { choice in
+                row(choice, running: stops.run?.running ?? 0)
+            }
+            if let pause = stops.pauseChoice {
+                row(pause, running: stops.running)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sessions.stops")
+    }
+
+    @ViewBuilder private func row(_ choice: SessionStops.Choice, running: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Button { controls.choose(choice) } label: {
+                    Label(SessionStopsStrings.label(choice), systemImage: StopPanel.symbol(choice))
+                }
+                .buttonStyle(SessionLinkStyle())
+                .disabled(!controls.enabled(choice) || controls.pending == choice)
+                .accessibilityLabel(Text(SessionStopsStrings.spoken(choice)))
+                .accessibilityHint(Text(SessionStopsStrings.consequence(choice, running: running)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SessionStopsStrings.target(choice))
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text(SessionStopsStrings.consequence(choice, running: running))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            if controls.pending == choice {
+                ConfirmStop(choice: choice, running: running, controls: controls)
+            }
+        }
+    }
+
+    static func symbol(_ choice: SessionStops.Choice) -> String {
+        switch choice {
+        case .worker, .afterCurrent: "stop.circle"
+        case .now: "xmark.octagon"
+        case .pause: "pause.circle"
+        case .resume: "play.circle"
+        }
+    }
+}
+
+/// The confirmation a stop waits on: what it stops, what follows, then the stop itself beside Cancel.
+private struct ConfirmStop: View {
+    let choice: SessionStops.Choice
+    let running: Int
+    let controls: StopControls
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(SessionStopsStrings.confirmation(choice), systemImage: "exclamationmark.triangle")
+                .typeStyle(.body)
+                .fontWeight(.bold)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(SessionStopsStrings.consequence(choice, running: running))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button { controls.confirm(choice) } label: {
+                    Label(SessionStopsStrings.label(choice), systemImage: StopPanel.symbol(choice))
+                }
+                .buttonStyle(SessionLinkStyle())
+                .disabled(!controls.enabled(choice))
+                .accessibilityLabel(Text(SessionStopsStrings.spoken(choice)))
+                Button(SessionStopsStrings.text("workspace.stops.cancel"), action: controls.cancel)
+                    .buttonStyle(SessionLinkStyle())
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.raised, padding: 12)
+        .overlay {
+            RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                .strokeBorder(StatusRole.waiting.role, lineWidth: 2)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sessions.stops.confirm")
+    }
+}
+
+/// The runaway stop or hand-off limit request a link came from: its reason and last output beside
+/// the attempt, and the retry or drop it allows.
+private struct LinkedRequest: View {
+    let request: InboxItem
+    let controls: StopControls
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Label(SessionStopsStrings.request(request.kind), systemImage: request.kind.symbol)
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(request.kind.role)
+                Text(verbatim: request.subject)
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                Spacer(minLength: 0)
+            }
+            Text(SessionRunsStrings.reason(request.reason))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let output = request.lastOutput {
+                TailLines(label: SessionRunsStrings.text("workspace.sessions.lastOutput"),
+                          lines: output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
+            }
+            let actions = SessionStops.actions(for: request)
+            if !actions.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                        Button { controls.act(action, request) } label: {
+                            Label(SessionStopsStrings.action(action),
+                                  systemImage: action == .drop ? "trash" : "arrow.clockwise")
+                        }
+                        .buttonStyle(SessionLinkStyle())
+                        .disabled(!controls.canAct)
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text(SessionStopsStrings.text("workspace.stops.request.note"))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let problem = controls.requestProblem {
+                Label(problem, systemImage: "exclamationmark.triangle")
+                    .typeStyle(.body)
+                    .foregroundStyle(StatusRole.failed.role)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
+        .overlay {
+            RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                .strokeBorder(Palette.account5, lineWidth: 3)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sessions.request")
+    }
+}
+
 /// A start booked for an account's reset: a calendar, when, the mode and bound, and that no worker
 /// runs until then.
 private struct ScheduledStart: View {
@@ -718,7 +1014,7 @@ private struct HistoryButton: View {
 }
 
 /// A capsule on `raised`, drawn by SwiftUI so a capture draws it too.
-private struct SessionLinkStyle: ButtonStyle {
+struct SessionLinkStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -740,6 +1036,10 @@ private struct SessionActionsKey: EnvironmentKey {
     static let defaultValue: (any SessionActions)? = nil
 }
 
+private struct SessionStopChoiceKey: EnvironmentKey {
+    static let defaultValue: SessionStops.Choice? = nil
+}
+
 private struct WorktreeOpenerKey: EnvironmentKey {
     static let defaultValue: any WorktreeOpener = FinderWorktreeOpener()
 }
@@ -750,6 +1050,12 @@ extension EnvironmentValues {
     public var sessionActions: (any SessionActions)? {
         get { self[SessionActionsKey.self] }
         set { self[SessionActionsKey.self] = newValue }
+    }
+
+    /// The stop a capture draws awaiting confirmation (S-149). Read only while drawing for capture.
+    var sessionStopChoice: SessionStops.Choice? {
+        get { self[SessionStopChoiceKey.self] }
+        set { self[SessionStopChoiceKey.self] = newValue }
     }
 
     /// What Open worktree calls: Finder unless a test or the window passes another.

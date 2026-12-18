@@ -287,11 +287,20 @@ public actor RunService {
             }
             return .state(await state())
         }
+        if case .stopExecution(let execution, let requestID) = request {
+            guard let workEngine, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            if let reason = await workEngine.stopSession(execution: execution, requestID: requestID) {
+                return .refused(reason)
+            }
+            return .state(await state())
+        }
         var refusal: String?
         if let store, storeStatus == .open {
             do {
                 switch request {
-                case .state, .snapshot, .work, .stopSession, .runControl, .answerCheckpoint, .inboxAction,
+                case .state, .snapshot, .work, .stopSession, .stopExecution, .runControl, .answerCheckpoint, .inboxAction,
                      .markImprovementLanded, .notifications, .markNotificationsPosted: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
