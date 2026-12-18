@@ -23,6 +23,8 @@ work.
 
 ## Verification
 
+For v1.5.0 use the [polish handoff and scoped checks](docs/SLICE-CHECKS.md).
+
 `./test/run.sh` is the single entry point, here and in CI. Before the app exists it runs the
 planning checks; the first code slice extends it to build and test the app through the build
 lease when `~/.claude/scripts/build-lease.sh` exists, and plainly when it does not. Use the

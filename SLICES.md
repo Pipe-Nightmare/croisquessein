@@ -191,6 +191,17 @@ Each successor waits for the previous change to land, except within the
 
 <!-- tracker-records: docs/slices/v1.4.0/S-*.md bodies -->
 
+## v1.5.0 — Everyday usability and polish
+
+[Records](docs/slices/v1.5.0/) · [Concurrent lanes](LANES.md#everyday-usability-and-polish)
+· [Live checks](docs/POLISH.md#evidence). Start with Change host. Preserve older queues.
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+<!-- tracker-records: docs/slices/v1.5.0/S-*.md rows -->
+
+<!-- tracker-records: docs/slices/v1.5.0/S-*.md bodies -->
+
 ## Parked
 
 Slices deliberately not being built. Invisible to `/do-slice` and `/work-slices`.

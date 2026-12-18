@@ -615,6 +615,13 @@ explains events and routing. Review the exact scope locally before starting work
 scope across every refresh and stop when exhausted. Source extensions are optional and
 backwards compatible. Keep [remote actions](#remote-actions) unchanged on both clients.
 
+### Everyday usability and polish
+
+For v1.5.0 the [usability contract](docs/POLISH.md) refines the workspace above.
+Only a visible, identified target can offer work. Distinguish queue eligibility from
+verified capacity, preserve context through recovery and keep the current remote
+connection until a replacement succeeds. Existing authority and safety checks apply.
+
 ### Main window
 
 | View | Shows | Actions |
