@@ -49,13 +49,14 @@ private struct WorkerBench: Sendable {
         /// loop: without it the shell carries on when its `sleep` has just exited, and the stop then
         /// waits on a grace period the bench's clock never lets pass (B-30).
         case ends
-        /// It carries on, as the held worker did once under load (B-30).
+        /// It carries on, as the held worker did once under load (B-30), and notes each interrupt
+        /// in its home folder, so a test sees the clean stop begin however late it looks (B-32).
         case survives
 
-        var trap: String {
+        func trap(_ executable: String) -> String {
             switch self {
             case .ends: "trap 'trap - INT; kill -INT $$' INT"
-            case .survives: "trap '' INT"
+            case .survives: "trap ': >> \"$HOME/\(executable)-interrupted\"' INT"
             }
         }
     }
@@ -82,8 +83,9 @@ private struct WorkerBench: Sendable {
             let wrapper = bin.appendingPathComponent(executable)
             let script = """
                 #!/bin/sh
-                \(interrupt.trap)
+                \(interrupt.trap(executable))
                 if [ "${1:-}" != "--version" ]; then
+                    : > "$HOME/\(executable)-held"
                     while [ ! -f "$HOME/release-worker" ]; do
                         /bin/sleep 0.025
                     done
@@ -119,6 +121,18 @@ private struct WorkerBench: Sendable {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
+    /// Whether `provider`'s worker has set its trap and holds. An interrupt that comes sooner finds
+    /// the shell's default and ends the worker, however it was told to take one (B-32).
+    func holds(_ provider: Provider) -> Bool { marked(provider, "held") }
+
+    /// Whether a `.survives` worker of `provider` has taken an interrupt.
+    func wasInterrupted(_ provider: Provider) -> Bool { marked(provider, "interrupted") }
+
+    private func marked(_ provider: Provider, _ marker: String) -> Bool {
+        FileManager.default.fileExists(
+            atPath: repo.folder.appendingPathComponent("home/\(provider.executableName)-\(marker)").path)
+    }
+
     /// Runs `body`, then releases the workers and stops the service, whether `body` returned, threw
     /// or was cancelled. A cancellation, such as an overrun time limit, releases the workers at once,
     /// so a start or clean stop waiting on one of them returns and the serialized suite goes on to
@@ -152,16 +166,13 @@ private struct WorkerBench: Sendable {
     }
 }
 
-/// Whether `condition` holds within `limit` of wall time, read every 20 ms.
-@MainActor private func within(
-    _ limit: Duration, _ condition: @MainActor () async throws -> Bool
-) async throws -> Bool {
-    let deadline = ContinuousClock.now + limit
-    while ContinuousClock.now < deadline {
-        if try await condition() { return true }
+/// Returns once `condition` holds, read every 20 ms. It has no wall-clock bound of its own, which a
+/// loaded machine can outrun (B-32): the test's time limit bounds it, and the cancellation of an
+/// overrun ends the wait by throwing `CancellationError`.
+@MainActor private func until(_ condition: @MainActor () async throws -> Bool) async throws {
+    while try await !condition() {
         try await Task.sleep(for: .milliseconds(20))
     }
-    return try await condition()
 }
 
 /// Raised once, from another task.
@@ -377,27 +388,68 @@ private struct RunBench {
         // The worker carries on after the interrupt, and the bench's clock never lets the stop's grace
         // period pass, so only the cancellation can end this stop: as an overrun time limit must.
         let bench = try await WorkerBench.make(interrupt: .survives)
-        let grace = 17.0
-        _ = try await bench.client.send(.setStopSettings(StopSettings(gracePeriod: grace)))
+        _ = try await bench.client.send(.setStopSettings(StopSettings(gracePeriod: 17)))
+        let failures = Failures()
         let stopping = Task { @MainActor in
             try await bench.run {
                 try await bench.start("S-901", on: .codex)
                 let row = try worker("S-901", in: try await bench.snapshot(running: ["S-901"])).current.row
-                await SessionsViewModel.stop(row, with: ServiceSessionActions(client: bench.client) { _ in })
+                // A running row can come before the worker's shell has set its trap, and an interrupt
+                // then ends the worker, so the stop never waits on it (B-32): stop once it holds.
+                try await until { bench.holds(.codex) }
+                await SessionsViewModel.stop(
+                    row, with: ServiceSessionActions(client: bench.client) { await failures.add($0) })
             }
         }
-        // Cancel once the clean stop has interrupted the worker and waits out its grace period.
-        let interrupted = try await within(.seconds(30)) {
-            bench.clock.isSleeping(until: bench.clock.now.addingTimeInterval(grace))
-        }
-        #expect(interrupted, "the clean stop never began")
-        stopping.cancel()
         let ended = Flag()
         Task { _ = await stopping.result; await ended.raise() }
-        let returned = try await within(.seconds(10)) { await ended.raised }
-        #expect(returned, "ten seconds after its cancellation the stop still waited on its worker")
-        if !returned { try? bench.release() } // never leave the suite held
-        _ = await stopping.result
+        // What the stop and its worker had done, for an issue that says why.
+        let state: @MainActor () async -> String = {
+            let outcome: String
+            if await ended.raised {
+                switch await stopping.result {
+                case .success: outcome = "returned"
+                case .failure(let error): outcome = "threw \(error)"
+                }
+            } else {
+                outcome = "still running"
+            }
+            let reported = await failures.reported.map { $0 ?? "none" }
+            let exits = ((try? await bench.store.sessions(item: "S-901")) ?? []).map { "\($0.exit)" }
+            return "the stop \(outcome); failures reported \(reported); worker held \(bench.holds(.codex)), "
+                + "interrupted \(bench.wasInterrupted(.codex)); \(bench.clock.sleeperCount) asleep on the clock; "
+                + "session exits \(exits)"
+        }
+        // Cancel once the clean stop has interrupted the worker and sleeps out its grace period. Both
+        // signals stay set once given, so a loaded machine reaches them late but cannot miss them;
+        // only the time limit bounds the wait, and an overrun cancels the stop with the test (B-32).
+        do {
+            try await until {
+                if bench.wasInterrupted(.codex), bench.clock.sleeperCount > 0 { return true }
+                return await ended.raised
+            }
+        } catch {
+            Issue.record(Comment(rawValue: "the clean stop never began: \(await state())"))
+            stopping.cancel()
+            _ = await stopping.result
+            throw error
+        }
+        if await ended.raised {
+            Issue.record(Comment(rawValue: "the stop ended without the clean stop beginning: \(await state())"))
+            return
+        }
+        stopping.cancel()
+        // The cancelled stop returns. Were it to wait on its worker instead, as before B-30, the time
+        // limit ends the test: say so, then release the worker so the suite is never held.
+        do {
+            try await until { await ended.raised }
+        } catch {
+            let state = await state()
+            Issue.record(Comment(rawValue: "when the time limit cancelled the test, the stop still waited on its worker: \(state)"))
+            try? bench.release()
+            _ = await stopping.result
+            throw error
+        }
         #expect(try await bench.store.sessions(item: "S-901").count == 1)
     }
 
