@@ -1,14 +1,18 @@
 import CroisquesseinKit
 import SwiftUI
 
-/// Remote CI beside the accounts: each runner kind's queued and running jobs and oldest wait, a
+/// Remote builds below the accounts (S-152, formerly beside them): each runner kind's running and
+/// waiting jobs, the capacity above which no new item starts there and the oldest wait, a
 /// saturated kind marked with the waiting role's symbol and the word, and the reading's source and
-/// age, or "no data". It has no hue, no anchor and no actions, so it is never taken for an account.
+/// age, or "no data". With no command set it hides the capacity details and offers the setup in
+/// Configuration instead. It has no hue and no anchor, so it is never taken for an account.
 struct RemoteCICard: View {
     let card: RemoteCICardModel
     let now: Date?
+    var enabled = false
+    var onSetUp: () -> Void = {}
 
-    static let width: CGFloat = 300
+    static let kindWidth: CGFloat = 240
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -17,7 +21,7 @@ struct RemoteCICard: View {
                     Image(systemName: "server.rack")
                         .font(.system(size: TypeScale.body + 3, weight: .semibold))
                         .foregroundStyle(Palette.textSecondary)
-                    Text(AccountsStrings.string("accounts.remoteCI.title"))
+                    Text(verbatim: WorkspaceStrings.text("workspace.remote.title"))
                         .typeStyle(.title)
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
@@ -26,12 +30,29 @@ struct RemoteCICard: View {
                 }
                 StatusLineText(card: card, now: now)
             }
-            ForEach(card.kinds) { kind in
-                RunnerKindRow(kind: kind)
+            if case .noData(.notSet) = card.freshness {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: WorkspaceStrings.text("workspace.remote.setup.detail"))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(action: onSetUp) {
+                        Label(WorkspaceStrings.text("workspace.remote.setup"), systemImage: "server.rack")
+                    }
+                    .buttonStyle(AccountButtonStyle())
+                    .disabled(!enabled)
+                }
+            } else if !card.kinds.isEmpty {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.kindWidth), spacing: 12, alignment: .top)],
+                          alignment: .leading, spacing: 12) {
+                    ForEach(card.kinds) { kind in
+                        RunnerKindRow(kind: kind, threshold: card.threshold)
+                    }
+                }
             }
         }
         .padding(AccountCardStyle.padding)
-        .frame(width: Self.width, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("remote-ci")
@@ -86,9 +107,11 @@ private struct StatusLineText: View {
     }
 }
 
-/// One runner kind on `raised`: its name, saturation mark, queued and running jobs, oldest wait.
+/// One runner kind on `raised`: its name, saturation mark, running and waiting jobs, the capacity
+/// above which no new item starts there, and the oldest wait.
 private struct RunnerKindRow: View {
     let kind: RemoteCIKindModel
+    let threshold: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -109,17 +132,24 @@ private struct RunnerKindRow: View {
                         .lineLimit(1)
                 }
             }
-            Text(AccountsStrings.jobsQueued(kind.queued))
+            Text(AccountsStrings.jobsRunning(kind.running))
                 .typeStyle(.title)
                 .monospacedDigit()
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1)
-            Text(AccountsStrings.jobsRunning(kind.running))
+            Text(verbatim: WorkspaceStrings.remoteWaiting(kind.queued))
                 .typeStyle(.body)
+                .fontWeight(.semibold)
                 .foregroundStyle(Palette.textPrimary)
-            Text(AccountsStrings.oldestWait(kind))
+            Text(verbatim: WorkspaceStrings.remoteCapacity(threshold))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if kind.oldestWait != nil { // "Nothing waiting" is already said above
+                Text(AccountsStrings.oldestWait(kind))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

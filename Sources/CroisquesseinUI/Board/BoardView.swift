@@ -946,7 +946,7 @@ public struct ProjectsView: View {
         return ItemTraceHandlers(
             follow: { navigation?.trace(to: $0) },
             openRequest: { navigation?.open(request: $0) },
-            openAccounts: { navigation?.show("accounts") },
+            openAccount: { $0.open(in: navigation) },
             perform: boardActions.flatMap { actions in
                 trace.map { trace in { action in await trace.actions.perform(action, with: actions) } }
             },
@@ -1640,14 +1640,8 @@ public struct ItemTraceModel: Equatable, Sendable {
         case cycle([String])
     }
 
-    /// Why one account cannot start work now.
-    public enum AccountReason: Equatable, Sendable {
-        case paused
-        /// Cooling after a limit error, for `remaining` seconds when the snapshot says.
-        case cooling(remaining: TimeInterval?)
-        /// Its setup check failed, or has not passed since the last render: it gets no work.
-        case unconfigured
-    }
+    /// Why one account cannot start work now: the reasons its Accounts card gives (S-152).
+    public typealias AccountReason = AccountReadinessReason
 
     public struct AccountBlock: Equatable, Sendable {
         public let provider: Provider
@@ -1698,15 +1692,9 @@ public struct ItemTraceModel: Equatable, Sendable {
             nextStep = nil
         }
         if status == .eligible {
+            // S-152: each account's first reason from its card, so Projects and Accounts agree.
             let blocks = AccountsViewModel(snapshot: snapshot).cards.map { card -> AccountBlock? in
-                if card.paused { return AccountBlock(provider: card.provider, reason: .paused) }
-                if let cooling = card.cooling {
-                    return AccountBlock(provider: card.provider, reason: .cooling(remaining: cooling.remaining))
-                }
-                switch card.config {
-                case .unconfigured, .due: return AccountBlock(provider: card.provider, reason: .unconfigured)
-                case .configured, .notRun: return nil
-                }
+                card.readiness.first.map { AccountBlock(provider: card.provider, reason: $0) }
             }
             noAccount = !blocks.isEmpty && blocks.allSatisfy { $0 != nil } ? blocks.compactMap { $0 } : nil
         } else {
@@ -1885,6 +1873,16 @@ extension WorkspaceStrings {
             return String(format: text("workspace.accounts.cooling.unknown", bundle: bundle), name)
         case .unconfigured:
             return String(format: text("workspace.accounts.unconfigured", bundle: bundle), name)
+        case .reserve(let window, let used, let reserve):
+            return String(format: text("workspace.accounts.reserve", bundle: bundle), locale: locale, name,
+                          AccountsStrings.percent(used, locale: locale),
+                          AccountsStrings.percent(Double(reserve), locale: locale),
+                          WorkspaceStrings.windowName(window, bundle: bundle))
+        case .pacing(let used, let pace):
+            return String(format: text("workspace.accounts.pacing", bundle: bundle), locale: locale, name,
+                          AccountsStrings.percent(used, locale: locale), AccountsStrings.percent(pace, locale: locale))
+        case .unreadable:
+            return String(format: text("workspace.accounts.unreadable", bundle: bundle), name)
         }
     }
 
@@ -1910,7 +1908,8 @@ struct ItemTraceHandlers {
     var follow: ((String) -> Void)?
     /// Opens an Inbox request, such as an owed ruling.
     var openRequest: ((String) -> Void)?
-    var openAccounts: (() -> Void)?
+    /// S-152: opens one blocker, its account's card or its setup check, with Projects keeping the row.
+    var openAccount: ((AccountLink) -> Void)?
     /// Sends an action for the open row and gives back what the service answered.
     var perform: ((ItemActionsModel.Action) async -> String?)?
     /// S-138: the landing page's links.
@@ -1950,10 +1949,11 @@ struct ItemTraceCallout: View {
                 }
             }
         } else if let blocks = trace.noAccount {
+            // S-152: each blocker is its own link, to the account's card or its setup check.
             callout(symbol: StatusRole.waiting.symbol, title: WorkspaceStrings.text("workspace.accounts.none"),
-                    lines: blocks.map { WorkspaceStrings.accountBlock($0) }) {
-                TraceActionButton(WorkspaceStrings.text("workspace.accounts.open"), symbol: "gauge.with.dots.needle.67percent") {
-                    handlers.openAccounts?()
+                    lines: []) {
+                ForEach(blocks, id: \.provider) { block in
+                    AccountBlockLink(block: block) { handlers.openAccount?($0) }
                 }
             }
         }
@@ -2160,6 +2160,34 @@ struct ItemTraceActions: View {
         Task { @MainActor in
             if let answer = await perform(action) { result = answer }
         }
+    }
+}
+
+/// S-152: one account's reason it cannot start the item, as a link that wraps: to the account's
+/// card, or to its setup check when that is the reason. Its spoken hint says where it goes.
+struct AccountBlockLink: View {
+    let block: ItemTraceModel.AccountBlock
+    let open: (AccountLink) -> Void
+
+    var body: some View {
+        let link = AccountLink(block)
+        Button { open(link) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: link.symbol)
+                    .foregroundStyle(Color.accentColor)
+                Text(verbatim: WorkspaceStrings.accountBlock(block))
+                    .foregroundStyle(Palette.textPrimary)
+                    .underline()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .typeStyle(.body)
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text(verbatim: WorkspaceStrings.accountLink(link)))
+        .accessibilityIdentifier("blocker.\(block.provider.rawValue)")
     }
 }
 

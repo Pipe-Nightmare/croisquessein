@@ -9,6 +9,12 @@ import SwiftUI
 /// child agents) are listed, an unset limit reading "not set". Pause or Resume, Set rules and Run
 /// canary close the card (S-57); Run canary is disabled inside S-13's 30-minute limit and says when
 /// the next one is allowed.
+///
+/// S-152: under its name the card says who the account is (a verified label, or the provider with
+/// its identity unknown), then whether it can take the next item and every reason it cannot, with
+/// the next reset. Under the windows it says how the usage was read and that a missing reading is
+/// not zero, then each window's capacity profile. Weekly pacing joins the rules, and a setup check
+/// that has not passed links to Configuration.
 struct AccountCard: View {
     let card: AccountCardModel
     let now: Date?
@@ -17,6 +23,8 @@ struct AccountCard: View {
     var onPause: () -> Void = {}
     var onSetRules: () -> Void = {}
     var onRunCanary: () -> Void = {}
+    /// S-152: opens the tool's setup check in Configuration.
+    var onOpenSetup: () -> Void = {}
 
     static let ringWidth = AccountCardStyle.ringWidth
 
@@ -25,12 +33,18 @@ struct AccountCard: View {
     /// Mac's own.
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            AccountHeader(card: card)
+            VStack(alignment: .leading, spacing: 4) {
+                AccountHeader(card: card)
+                IdentityLine(card: card)
+            }
+            ReadinessPanel(card: card, now: now)
             if !card.config.getsWork {
-                ConfigNote(config: card.config)
+                ConfigNote(config: card.config, enabled: actionsEnabled, onOpenSetup: onOpenSetup)
             }
             AccountCapacityBody(card: card.capacity, now: now,
                                 reserve: (mark: card.reserveMark, percent: card.rule.reservePercent))
+            UsageNote(card: card, now: now)
+            ProfileList(card: card)
             RulesList(card: card)
             ActionsRow(
                 card: card, now: now, enabled: actionsEnabled, onPause: onPause, onSetRules: onSetRules,
@@ -65,12 +79,15 @@ private struct AccountHeader: View {
     }
 }
 
-/// Why a tool without a passed canary gets no work, and the failure's reason when there is one.
+/// Why a tool without a passed canary gets no work, the failure's reason when there is one, and
+/// (S-152) the link to its setup check in Configuration.
 private struct ConfigNote: View {
     let config: AccountConfigStatus
+    let enabled: Bool
+    let onOpenSetup: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(AccountsStrings.string("accounts.config.getsNoWork"))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
@@ -80,6 +97,138 @@ private struct ConfigNote: View {
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: onOpenSetup) {
+                Label(WorkspaceStrings.text("workspace.account.setup"), systemImage: "wrench.and.screwdriver")
+            }
+            .buttonStyle(AccountButtonStyle())
+            .disabled(!enabled)
+            .accessibilityLabel(Text(verbatim: WorkspaceStrings.text("workspace.account.setup.label")))
+        }
+    }
+}
+
+/// S-152: the verified label the adapter supplied, or the provider with its identity unknown.
+private struct IdentityLine: View {
+    let card: AccountCardModel
+
+    var body: some View {
+        Label {
+            Text(verbatim: WorkspaceStrings.identity(card))
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: card.identity == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle.badge.checkmark")
+        }
+        .typeStyle(.body)
+        .foregroundStyle(Palette.textSecondary)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// S-152: whether the account can take the next item, as symbol, colour and words, every reason
+/// it cannot in full, and the next reset, on `raised`.
+private struct ReadinessPanel: View {
+    let card: AccountCardModel
+    let now: Date?
+
+    var body: some View {
+        let ready = card.readiness.canTakeNext
+        let role = ready ? StatusRole.landed : StatusRole.waiting
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(verbatim: WorkspaceStrings.readiness(card.readiness))
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: ready ? "checkmark.circle.fill" : role.symbol)
+                    .foregroundStyle(role.role)
+            }
+            .typeStyle(.body)
+            ForEach(Array(card.readiness.reasons.enumerated()), id: \.offset) { _, reason in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: "•")
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: WorkspaceStrings.reason(reason, workers: card.workersInUse))
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .typeStyle(.body)
+            }
+            Text(verbatim: WorkspaceStrings.nextReset(card, now: now))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("\(card.anchor.name).readiness")
+    }
+}
+
+/// S-152: how the usage was read, the source's own words when there are any, and, beside a window
+/// with no data, that a missing reading is not zero.
+private struct UsageNote: View {
+    let card: AccountCardModel
+    let now: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                switch card.usage {
+                case .failed, .unavailable:
+                    Image(systemName: StatusRole.attention.symbol)
+                        .foregroundStyle(StatusRole.attention.role)
+                default:
+                    EmptyView()
+                }
+                Text(verbatim: WorkspaceStrings.usage(card.usage, now: now))
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .typeStyle(.body)
+            if let detail = WorkspaceStrings.usageDetail(card.usage) {
+                Text(verbatim: detail)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if card.explainsMissing {
+                Text(verbatim: WorkspaceStrings.missing())
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// S-152: each window's capacity and what it rests on, and the tokens spent in it.
+private struct ProfileList: View {
+    let card: AccountCardModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: WorkspaceStrings.text("workspace.account.profile"))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+            ForEach(card.profile) { line in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: WorkspaceStrings.profile(line))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: WorkspaceStrings.spent(line))
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -92,6 +241,16 @@ private struct RulesList: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
             line("accounts.rules.reserve", AccountsStrings.percent(Double(card.rule.reservePercent)), set: true)
+            GridRow { // S-152: weekly pacing beside the reserve it works with
+                Text(verbatim: WorkspaceStrings.text("workspace.account.rules.pacing"))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                Text(verbatim: WorkspaceStrings.toggle(card.rule.weeklyPacing))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+            }
+            .accessibilityElement(children: .combine)
             line("accounts.rules.maxLength", AccountsStrings.maxLength(card.limits), set: card.limits.maxMinutes != nil)
             line("accounts.rules.maxTurns", AccountsStrings.maxTurns(card.limits), set: card.limits.maxTurns != nil)
             line("accounts.rules.childAgents", AccountsStrings.childAgents(card.limits),
