@@ -3,7 +3,9 @@ import Foundation
 /// The sessions Croisquessein has started, as the views read them. S-39 adds the least the menu bar
 /// needs, each session's item, account and status ([D-41](DECISIONS.md)); S-35 adds the rest of a
 /// Sessions row to `LiveSession`: its start and end, tokens, output tail, diffstat, lease state and
-/// worktree. S-38 adds the hand-off a session is part of.
+/// worktree. S-38 adds the hand-off a session is part of. S-147 adds the run and project a worker
+/// belongs to, why it ended, the checkpoint it left and the attempts it replaced, so Sessions can
+/// group workers by run and follow an interrupted attempt to its replacement.
 public struct SessionsState: Codable, Equatable, Sendable {
     /// Newest first, as the engine lists them.
     public var sessions: [LiveSession]
@@ -20,6 +22,12 @@ public struct SessionsState: Codable, Equatable, Sendable {
     /// The sessions Croisquessein stopped and parked for a human (S-23's runaway stops).
     public var parked: [LiveSession] {
         sessions.filter { $0.status == .parked }
+    }
+
+    /// The sessions still on the page (S-147): every one that has not finished on its own. A stopped
+    /// or parked session stays until its worker moves on, so its reason can be read.
+    public var active: [LiveSession] {
+        sessions.filter { $0.status != .finished }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -68,11 +76,31 @@ public struct LiveSession: Codable, Equatable, Sendable {
     /// The hand-off S-22 recorded for this session, moving its item to another account (S-38).
     /// Nil when the session is not being handed off.
     public var handoff: SessionHandoff?
+    /// The run folder's name the worker belongs to (S-147), as the store names the run. Nil for a
+    /// session recorded before S-147 or started outside a run.
+    public var run: String?
+    /// The repository the item belongs to (S-147). Nil when not recorded.
+    public var repository: String?
+    /// How the session ended, as `ExitClass.name` (`limit reached`, `killed`, `crashed`, `failed`,
+    /// `completed`) (S-147). Nil while it runs.
+    public var exit: String?
+    /// Why Croisquessein stopped or parked it, in the engine's words (S-147): the runaway rule and
+    /// its detail, or the CLI's own failure. Nil when nothing more was said.
+    public var reason: String?
+    /// The commit the session's checkout stood at when it ended (S-147): what a replacement resumes
+    /// from. On a replacement, the checkpoint it resumed from. Nil when not recorded.
+    public var checkpoint: String?
+    /// The attempts this worker replaced in the same execution, newest first (S-147): an
+    /// interrupted session handed off or resumed keeps its own output here, never in the
+    /// replacement's tail.
+    public var earlier: [LiveSession]
 
     public init(
         item: String, provider: Provider, status: Status, startedAt: Date? = nil, endedAt: Date? = nil,
         tokens: Int? = nil, tail: [String] = [], diffstat: SessionDiffstat? = nil,
-        lease: SessionLease = .none, worktree: String? = nil, handoff: SessionHandoff? = nil
+        lease: SessionLease = .none, worktree: String? = nil, handoff: SessionHandoff? = nil,
+        run: String? = nil, repository: String? = nil, exit: String? = nil, reason: String? = nil,
+        checkpoint: String? = nil, earlier: [LiveSession] = []
     ) {
         self.item = item
         self.provider = provider
@@ -85,10 +113,17 @@ public struct LiveSession: Codable, Equatable, Sendable {
         self.lease = lease
         self.worktree = worktree
         self.handoff = handoff
+        self.run = run
+        self.repository = repository
+        self.exit = exit
+        self.reason = reason
+        self.checkpoint = checkpoint
+        self.earlier = earlier
     }
 
     private enum CodingKeys: String, CodingKey {
         case item, provider, status, startedAt, endedAt, tokens, tail, diffstat, lease, worktree, handoff
+        case run, repository, exit, reason, checkpoint, earlier
     }
 
     /// `item`, `provider` and `status` are required; the rest is optional, so S-39's state files
@@ -110,6 +145,12 @@ public struct LiveSession: Codable, Equatable, Sendable {
         lease = try container.decodeIfPresent(SessionLease.self, forKey: .lease) ?? .none
         worktree = try container.decodeIfPresent(String.self, forKey: .worktree)
         handoff = try container.decodeIfPresent(SessionHandoff.self, forKey: .handoff)
+        run = try container.decodeIfPresent(String.self, forKey: .run)
+        repository = try container.decodeIfPresent(String.self, forKey: .repository)
+        exit = try container.decodeIfPresent(String.self, forKey: .exit)
+        reason = try container.decodeIfPresent(String.self, forKey: .reason)
+        checkpoint = try container.decodeIfPresent(String.self, forKey: .checkpoint)
+        earlier = try container.decodeIfPresent([LiveSession].self, forKey: .earlier) ?? []
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -125,6 +166,12 @@ public struct LiveSession: Codable, Equatable, Sendable {
         if lease != .none { try container.encode(lease, forKey: .lease) }
         try container.encodeIfPresent(worktree, forKey: .worktree)
         try container.encodeIfPresent(handoff, forKey: .handoff)
+        try container.encodeIfPresent(run, forKey: .run)
+        try container.encodeIfPresent(repository, forKey: .repository)
+        try container.encodeIfPresent(exit, forKey: .exit)
+        try container.encodeIfPresent(reason, forKey: .reason)
+        try container.encodeIfPresent(checkpoint, forKey: .checkpoint)
+        if !earlier.isEmpty { try container.encode(earlier, forKey: .earlier) }
     }
 }
 

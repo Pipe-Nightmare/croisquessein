@@ -22,6 +22,8 @@ public final class MainWindowModel {
     public let host: String
     private(set) var sessionActionFailure: String?
     private(set) var checkpointActionFailure: String?
+    /// The run reviews answered from this window, through the Inbox or Sessions (S-148).
+    private(set) var reviewAnswers = GateReviewAnswers()
 
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let clock: any CroisquesseinClock
@@ -46,7 +48,8 @@ public final class MainWindowModel {
     /// arrived, says why, and turns every write off until the service answers again.
     public func reload() async {
         do {
-            snapshot = try await client.snapshot()
+            // The run's pending review is listed in the Inbox as well as drawn in Sessions (S-148).
+            snapshot = try await client.snapshot().listingPendingReview()
             runControl?.observe(snapshot.hostedRun, ledger: snapshot.ledger)
             lastRefresh = clock.now
             unavailable = nil
@@ -92,12 +95,25 @@ public final class MainWindowModel {
         return ServiceMetricsActions(client: client) { [weak self] in await self?.reload() }
     }
 
-    func answerCheckpoint(_ answer: RunCheckpoint.Answer) async {
-        guard let actions = inboxActions,
-              let run = snapshot.hostedRun?.run,
-              let checkpoint = snapshot.runCheckpoint else { return }
+    /// Answers `review`, named by the run and number it was read from, once: whichever of the
+    /// Inbox and Sessions answers first claims it (S-148). The service refuses an answer whose
+    /// review is already settled, so one read from an earlier review never releases a later gate.
+    func answerCheckpoint(_ answer: RunCheckpoint.Answer, for review: GateReview) async {
+        guard let actions = inboxActions, reviewAnswers.claim(review) else { return }
         checkpointActionFailure = await actions.answerCheckpoint(
-            run: run, number: checkpoint.number, answer: answer)
+            run: review.run, number: review.number, answer: answer)
+        if checkpointActionFailure != nil { reviewAnswers.release(review) }
+        await reload()
+    }
+
+    /// How the window's views answer a run review, or nil while writes are off.
+    var reviewAnswering: GateReviewAnswering? {
+        guard inboxActions != nil else { return nil }
+        return GateReviewAnswering(
+            answered: { [weak self] review in self?.reviewAnswers.answered(review) ?? false },
+            answer: { [weak self] review, answer in
+                Task { await self?.answerCheckpoint(answer, for: review) }
+            })
     }
 
     private func completedSessionAction(failure: String?) async {
@@ -215,7 +231,8 @@ public struct MainWindow: View {
             VStack(spacing: 0) {
                 WorkspaceHeader(status: status)
                 if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
-                if navigation.view == Navigation.sessions, let reason = model?.sessionActionFailure {
+                if navigation.view == Navigation.sessions,
+                   let reason = model?.sessionActionFailure ?? model?.checkpointActionFailure {
                     Text(reason)
                         .typeStyle(.body)
                         .padding(8)
@@ -246,32 +263,14 @@ public struct MainWindow: View {
         .environment(\.sessionActions, model?.sessionActions)
         .environment(\.inboxActionHandler, model?.inboxActions?.handler)
         .environment(\.metricsActions, model?.metricsActions)
-        .sheet(item: presentedCheckpoint) { presented in
-            switch presented.checkpoint.content {
-            case .gate(let gate):
-                GateSheet(gate: gate) { answer in
-                    Task { await model?.answerCheckpoint(answer) }
-                }
-                .interactiveDismissDisabled()
-            case .digest(let digest):
-                DigestSheet(digest: digest) { answer in
-                    Task { await model?.answerCheckpoint(answer) }
-                }
-                .interactiveDismissDisabled()
+        .environment(\.gateReviewAnswering, model?.reviewAnswering)
+        // A run review opens in Sessions, where the Inbox opens it too (S-148): no sheet holds
+        // the window while a run waits.
+        .onChange(of: model?.snapshot.pendingReview?.id) { _, opened in
+            if opened != nil, let run = model?.snapshot.pendingReview?.run {
+                navigation.show(Navigation.sessions, item: run)
             }
         }
-    }
-
-    private var presentedCheckpoint: Binding<PresentedCheckpoint?> {
-        Binding(
-            get: {
-                guard model != nil,
-                      let run = snapshot.hostedRun?.run,
-                      let checkpoint = snapshot.runCheckpoint else { return nil }
-                return PresentedCheckpoint(run: run, checkpoint: checkpoint)
-            },
-            set: { _ in }
-        )
     }
 
     private var sidebarSelection: Binding<String?> {
@@ -672,13 +671,6 @@ struct SidebarRow: View {
     static func spoken(_ count: Int, entry: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         entry == Navigation.inbox ? InboxStrings.requests(count, bundle: bundle, locale: locale) : String(count)
     }
-}
-
-private struct PresentedCheckpoint: Identifiable {
-    let run: String
-    let checkpoint: RunCheckpoint
-
-    var id: String { "\(run)-\(checkpoint.number)" }
 }
 
 private struct Detail: View {

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "now": "2026-12-18T11:00:00Z",
+  "hostedRun": {
+    "run": "run-20261218T110000Z",
+    "request": {
+      "mode": "attended",
+      "bound": {
+        "items": 3
+      }
+    },
+    "running": true,
+    "stopping": false,
+    "items": []
+  },
+  "runCheckpoint": {
+    "number": 1,
+    "content": {
+      "gate": {
+        "_0": {
+          "decisions": [
+            {
+              "id": "D-90",
+              "title": "Which watcher interval is the default?",
+              "repository": "example/alpha",
+              "citedBy": [
+                "S-14",
+                "S-15"
+              ]
+            }
+          ],
+          "maintainerRows": [
+            {
+              "id": "B-91",
+              "title": "Confirm the hardware target",
+              "repository": "example/alpha",
+              "nextAction": "Choose the device for the first native run."
+            }
+          ],
+          "plan": [
+            {
+              "id": "S-901",
+              "title": "Index the audit records",
+              "repository": "example/alpha"
+            },
+            {
+              "id": "S-902",
+              "title": "Show waits on the board",
+              "repository": "example/alpha"
+            },
+            {
+              "id": "S-903",
+              "title": "Record manual hand-offs",
+              "repository": "example/beta"
+            }
+          ],
+          "bound": {
+            "items": 3
+          }
+        }
+      }
+    }
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "digest:run-20261217T200000Z:2",
+        "kind": "gateDigest",
+        "subject": "run-20261217T200000Z",
+        "at": "2026-12-17T22:10:00Z",
+        "reason": "Milestone interval reached after 5 items. No work remains in v1.3.0."
+      },
+      {
+        "id": "digest:run-20261217T200000Z:1",
+        "kind": "gateDigest",
+        "subject": "run-20261217T200000Z",
+        "at": "2026-12-17T21:05:00Z",
+        "reason": "Milestone interval reached after 5 items."
+      }
+    ]
+  }
+}

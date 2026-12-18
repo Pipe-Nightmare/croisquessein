@@ -33,16 +33,33 @@ public actor LiveSessions {
         SessionsState(sessions: newestFirst.compactMap { entries[$0]?.snapshot })
     }
 
+    /// Starts showing `session` under `id`. A worker that already has a row under `id` has ended
+    /// that session: an interrupted one handed off or resumed, or an implementation followed by its
+    /// finish. Its row moves into the new row's `earlier`, with its own output, and the new row
+    /// starts with none, so the replacement never shows the old session's tail as its own (S-147).
     func begin(
         id: UUID, session: AgentSession, supervision: RunawaySupervision, provider: Provider,
-        startedAt: Date, worktree: URL, tailLength: Int
+        startedAt: Date, worktree: URL, tailLength: Int, run: String? = nil, repository: String? = nil
     ) {
-        var handoff = entries[id]?.row.handoff
+        let previous = entries[id]
+        var handoff = previous?.row.handoff
         handoff?.state = .arrived
+        var earlier: [LiveSession] = []
+        if let previous {
+            var ended = previous.snapshot
+            if previous.active != nil { ended.status = .finished }
+            ended.handoff = handoff
+            ended.lease = .none
+            earlier = ended.earlier
+            ended.earlier = []
+            earlier.insert(ended, at: 0)
+        }
         entries[id] = Entry(
             row: LiveSession(
                 item: session.item, provider: provider, status: .running, startedAt: startedAt,
-                worktree: worktree.path, handoff: handoff),
+                worktree: worktree.path, handoff: handoff, run: run ?? previous?.row.run,
+                repository: repository ?? previous?.row.repository, checkpoint: previous?.row.checkpoint,
+                earlier: earlier),
             active: Active(session: session, supervision: supervision, tailLength: tailLength))
         newestFirst.removeAll { $0 == id }
         newestFirst.insert(id, at: 0)
@@ -88,8 +105,10 @@ public actor LiveSessions {
         entries[id]?.row.handoff = SessionHandoff(to: provider, state: .travelling, startedAt: time)
     }
 
-    func park(id: UUID, record: SessionRecord) {
+    /// Parks the session for a human, with `reason` when Croisquessein stopped it (S-147).
+    func park(id: UUID, record: SessionRecord, reason: String? = nil) {
         close(id: id, record: record, status: .parked)
+        if let reason { entries[id]?.row.reason = reason }
         if entries[id]?.row.handoff?.state == .travelling { entries[id]?.row.handoff?.state = .failed }
     }
 
@@ -106,6 +125,12 @@ public actor LiveSessions {
         entry.row.lease = .none
         entry.row.tokens = record.tokens.total
         entry.row.tail = record.tail
+        entry.row.exit = record.exit.name
+        switch record.exit {
+        case .failed(let reason), .crashed(let reason): entry.row.reason = reason
+        case .completed, .limitReached, .killed: entry.row.reason = nil
+        }
+        entry.row.checkpoint = record.checkpointHead
         entry.active = nil
         entries[id] = entry
     }
