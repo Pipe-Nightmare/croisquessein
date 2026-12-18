@@ -400,6 +400,19 @@ public enum ViewCatalog {
             CatalogEntry("workspace-148-milestone") { workspace148($0, .milestone) },
             CatalogEntry("workspace-148-replanned") { workspace148($0, .replanned) },
             CatalogEntry("workspace-148-unattended") { workspace148($0, .unattended) },
+            // S-149 over Tests/Fixtures/state/workspace-149.json: a run's two workers with the run's
+            // stops and the pause of new work, each with its target and consequence; one worker's
+            // clean stop waiting on its confirmation; that worker stopped while its peer and the
+            // run's stops carry on; new work paused with both workers still running; the run
+            // stopping after its current work with Stop now still offered; the run ended by Stop now
+            // with its reason; and a runaway stop opened from the Inbox with its retry and drop.
+            CatalogEntry("workspace-149") { workspace149($0, .running) },
+            CatalogEntry("workspace-149-confirm") { workspace149($0, .confirm) },
+            CatalogEntry("workspace-149-stopped") { workspace149($0, .stopped) },
+            CatalogEntry("workspace-149-paused") { workspace149($0, .paused) },
+            CatalogEntry("workspace-149-after-current") { workspace149($0, .afterCurrent) },
+            CatalogEntry("workspace-149-ended") { workspace149($0, .ended) },
+            CatalogEntry("workspace-149-runaway") { workspace149($0, .runaway) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -961,6 +974,95 @@ public enum ViewCatalog {
         }
         shown.runCheckpoint = nil
         return shown
+    }
+
+    enum Sessions149 {
+        case running, confirm, stopped, paused, afterCurrent, ended, runaway
+    }
+
+    /// The `workspace-149` worker whose clean stop the captures confirm and then show.
+    static let stopped149 = "alpha/S-42"
+    /// The runaway stop the `workspace-149` Inbox opens in Sessions.
+    static let runaway149 = "item:alpha/S-38"
+
+    /// A `workspace-149` capture: Sessions with its stop and pause controls in one of their states.
+    @ViewBuilder private static func workspace149(_ snapshot: CroisquesseinSnapshot, _ state: Sessions149) -> some View {
+        switch state {
+        case .running:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.sessions, run: .running)
+        case .confirm:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.sessions, run: .running)
+                .environment(\.sessionStopChoice, workerStop149(snapshot))
+        case .stopped:
+            MainWindow.workspaceCapture(stoppedWorker149(snapshot), selection: Navigation.sessions, run: .running)
+        case .paused:
+            MainWindow.workspaceCapture(paused149(snapshot), selection: Navigation.sessions, run: .running)
+        case .afterCurrent:
+            MainWindow.workspaceCapture(stopping149(snapshot, .afterCurrent), selection: Navigation.sessions,
+                                        run: .running)
+        case .ended:
+            MainWindow.workspaceCapture(ended149(snapshot), selection: Navigation.sessions, run: .running)
+        case .runaway:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.sessions, run: .running)
+                .environment(\.navigation, request149(snapshot, runaway149))
+        }
+    }
+
+    /// The clean stop of the fixture's `stopped149` worker, by its execution.
+    static func workerStop149(_ snapshot: CroisquesseinSnapshot) -> SessionStops.Choice? {
+        SessionRunsModel(snapshot: snapshot).workers.first { $0.item == stopped149 }.flatMap(SessionStops.choice(for:))
+    }
+
+    /// The fixture once `stopped149` has been stopped cleanly: its session ended, killed, while its
+    /// peer runs on and the run is still running.
+    static func stoppedWorker149(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.sessions.sessions = snapshot.sessions.sessions.map { session in
+            guard session.item == stopped149 else { return session }
+            var stopped = session
+            stopped.status = .stopped
+            stopped.endedAt = snapshot.now
+            stopped.exit = ExitClass.killed.name
+            stopped.lease = .none
+            stopped.tail = Array(session.tail.suffix(2)) + ["Stopped cleanly"]
+            return stopped
+        }
+        return shown
+    }
+
+    /// The fixture with new work paused on every account; both workers still run.
+    static func paused149(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.accounts.accounts = snapshot.accounts.accounts.map { Account(provider: $0.provider, paused: true) }
+        return shown
+    }
+
+    /// The fixture with `request` asked of its run, which is still running.
+    static func stopping149(_ snapshot: CroisquesseinSnapshot, _ request: RunStopRequest) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.hostedRun?.stopping = true
+        shown.hostedRun?.stopRequest = request
+        return shown
+    }
+
+    /// The fixture after Stop now: the run has ended with its reason and its workers have left.
+    static func ended149(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.hostedRun?.running = false
+        shown.hostedRun?.stopping = false
+        shown.hostedRun?.stopRequest = .now
+        shown.hostedRun?.stop = RunStop(
+            kind: .maintainer, reason: "the maintainer stopped the run", at: snapshot.now ?? Date(timeIntervalSince1970: 0),
+            taken: 2)
+        shown.sessions = SessionsState()
+        return shown
+    }
+
+    /// Sessions as the Inbox opens the request `id`.
+    static func request149(_ snapshot: CroisquesseinSnapshot, _ id: String) -> Navigation {
+        let navigation = Navigation(view: Navigation.inbox)
+        if let entry = snapshot.inbox.entries.first(where: { $0.id == id }) { navigation.open(entry.target) }
+        return navigation
     }
 
     private static func gate148(_ snapshot: CroisquesseinSnapshot) -> RunGate? {

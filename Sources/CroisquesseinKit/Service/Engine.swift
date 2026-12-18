@@ -288,6 +288,25 @@ actor Engine {
         return await task.value
     }
 
+    /// Stops the one execution the Mac's Sessions named (S-149), through the same clean stop as a
+    /// remote client's. A retry keeps the original answer; an execution that has ended, or that a
+    /// replacement session has taken over, is refused and nothing else is stopped.
+    func stopSession(execution: String, requestID: UUID) async -> String? {
+        if let previous = stopAnswers[requestID] { return await previous.value }
+        let sessions = live.sessions
+        let stop = cleanStop { await sessions.stop(execution: execution) }
+        let task = Task<String?, Never> {
+            switch await stop.value {
+            case .stopped: nil
+            case .noSession: "that session is no longer running"
+            case .noExit: "the session did not exit during clean stop"
+            case .notReleased: "the session stopped, but its worker could not finish capture or release its lease"
+            }
+        }
+        stopAnswers[requestID] = task
+        return await task.value
+    }
+
     /// Stops the one execution a remote client named (S-105), through the same clean stop, capture
     /// and lease release as the Mac's own Stop cleanly. The caller has claimed the request, so a
     /// repeat never reaches here.

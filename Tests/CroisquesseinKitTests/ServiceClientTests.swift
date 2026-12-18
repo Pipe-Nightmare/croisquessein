@@ -137,7 +137,7 @@ import Testing
             let answer = try await client.send(request)
             #expect(answer == (await service.state()), "\(request)")
             switch request {
-            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .runControl, .answerCheckpoint,
+            case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .stopExecution, .runControl, .answerCheckpoint,
                  .inboxAction, .markImprovementLanded, .notifications, .markNotificationsPosted: break
             case .runCanary(let provider):
                 #expect(answer.config.tool(provider) == nil)

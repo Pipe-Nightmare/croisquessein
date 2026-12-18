@@ -194,6 +194,12 @@ public final class RunControlModel {
         await send(.stop(run: run, now: now))
     }
 
+    /// Stops the run Sessions confirmed by name (S-149). The service refuses a name that is not its
+    /// current run, so a confirmation read from a run that has since ended never stops the next.
+    public func stop(run: String, now: Bool) async {
+        await send(.stop(run: run, now: now))
+    }
+
     private func send(_ action: HostedRunAction) async {
         guard let client, !busy else { return }
         busy = true

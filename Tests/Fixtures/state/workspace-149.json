@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "now": "2026-12-18T12:00:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "hostedRun": {
+    "run": "run-20261218T110000Z", "request": { "mode": "unattended", "bound": { "items": 3 } },
+    "running": true, "stopping": false,
+    "items": [
+      { "item": "alpha/S-41", "accounts": ["claude-code"], "step": "working", "reason": "first eligible item" },
+      { "item": "alpha/S-42", "accounts": ["codex"], "step": "working", "reason": "second eligible item" }
+    ]
+  },
+  "sessions": {
+    "sessions": [
+      { "item": "alpha/S-42", "provider": "codex", "status": "running", "startedAt": "2026-12-18T11:20:00Z",
+        "tokens": 64210, "tail": ["Reading LedgerExport.swift", "Writing LedgerExportTests", "Running LedgerExportTests"],
+        "diffstat": { "files": 2, "insertions": 61, "deletions": 4 }, "lease": { "state": "holding", "kind": "build" },
+        "worktree": "/fixtures/worktrees/alpha-S-42", "run": "run-20261218T110000Z", "repository": "example/alpha" },
+      { "item": "alpha/S-41", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T11:05:00Z",
+        "tokens": 182340, "tail": ["Building CroisquesseinUI", "Compiling ResultsPreview.swift", "Running ResultsPreviewTests"],
+        "diffstat": { "files": 4, "insertions": 156, "deletions": 12 }, "lease": { "state": "waiting", "kind": "ui-gate" },
+        "worktree": "/fixtures/worktrees/alpha-S-41", "run": "run-20261218T110000Z", "repository": "example/alpha" }
+    ]
+  },
+  "results": {
+    "results": [
+      { "execution": "00000000-0000-4000-8000-000000000381", "repository": "example/alpha", "item": "alpha/S-38",
+        "run": "run-20261218T090000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-18T09:02:00Z",
+        "endedAt": "2026-12-18T09:30:00Z", "exit": "killed", "step": "parked",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "branch": "slice/38-badge-counts",
+        "evidence": "alpha-S-38/run-20261218T090000Z/session.jsonl" },
+      { "execution": "00000000-0000-4000-8000-000000000391", "repository": "example/alpha", "item": "alpha/S-39",
+        "run": "run-20261218T090000Z", "stage": "handoff", "attempt": 3, "startedAt": "2026-12-18T10:10:00Z",
+        "endedAt": "2026-12-18T10:40:00Z", "exit": "limit reached", "step": "parked",
+        "reason": "hand-off limit: 2 of 2 hand-offs taken", "branch": "slice/39-ledger-import",
+        "evidence": "alpha-S-39/run-20261218T090000Z/handoff.jsonl" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-41", "displayID": "S-41", "title": "Results preview", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-42", "displayID": "S-42", "title": "Ledger export", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-38", "displayID": "S-38", "title": "Badge counts", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 1, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-39", "displayID": "S-39", "title": "Ledger import", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" }
+    ]
+  },
+  "inbox": {
+    "entries": [
+      { "id": "item:alpha/S-38", "kind": "runawayStop", "subject": "alpha/S-38", "title": "Badge counts",
+        "repository": "example/alpha", "at": "2026-12-18T09:30:00Z",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes",
+        "lastOutput": "Retrying BadgeCountTests\nRetrying BadgeCountTests\nStopped by Croisquessein",
+        "attempt": "00000000-0000-4000-8000-000000000381" },
+      { "id": "item:alpha/S-39", "kind": "handoffLimit", "subject": "alpha/S-39", "title": "Ledger import",
+        "repository": "example/alpha", "at": "2026-12-18T10:40:00Z",
+        "reason": "hand-off limit: 2 of 2 hand-offs taken", "lastOutput": "Usage limit reached for this account",
+        "attempt": "00000000-0000-4000-8000-000000000391" }
+    ]
+  }
+}

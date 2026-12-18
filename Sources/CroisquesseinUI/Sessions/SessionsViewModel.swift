@@ -9,6 +9,16 @@ import Foundation
 public protocol SessionActions: Sendable {
     /// Stops the item's live session cleanly: S-18's clean stop, through its account's adapter.
     func stopCleanly(item: String, provider: Provider) async
+    /// Stops the one execution a Sessions row showed (S-149), named by its identity, so a request
+    /// read from a replaced session never reaches its replacement. Without an identity to send, the
+    /// item's session on that account.
+    func stopCleanly(execution: String, item: String, provider: Provider) async
+}
+
+extension SessionActions {
+    public func stopCleanly(execution: String, item: String, provider: Provider) async {
+        await stopCleanly(item: item, provider: provider)
+    }
 }
 
 /// The stop on the engine's own parts: the live session for an item and its account's adapter,
@@ -68,7 +78,7 @@ extension SessionsViewModel {
     /// is left alone.
     public static func stop(_ row: SessionRowModel, with actions: any SessionActions) async {
         guard row.canStop, let provider = Provider(rawValue: row.provider.rawValue) else { return }
-        await actions.stopCleanly(item: row.item, provider: provider)
+        await actions.stopCleanly(execution: row.id, item: row.item, provider: provider)
     }
 
     /// Reveals `row`'s worktree through `opener`. A row with no worktree recorded does nothing.

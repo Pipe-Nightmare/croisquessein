@@ -8,6 +8,13 @@ public enum HostedRunAction: Codable, Equatable, Sendable {
     case stop(run: String, now: Bool)
 }
 
+/// Which stop the maintainer asked of a run (S-149): after its current work, admitting nothing
+/// more, or now, signalling the work under way. A request for now overrides one for after current.
+public enum RunStopRequest: String, Codable, Equatable, Sendable {
+    case afterCurrent = "after current"
+    case now
+}
+
 /// The agent's latest run and its durable reset schedule.
 public struct HostedRunState: Codable, Equatable, Sendable {
     public struct Item: Codable, Equatable, Sendable {
@@ -22,6 +29,9 @@ public struct HostedRunState: Codable, Equatable, Sendable {
     public var pending: ScheduledRun?
     public var running = false
     public var stopping = false
+    /// The stop the maintainer asked for (S-149), kept once the run has ended beside its `stop`, so
+    /// Sessions can say how it ended and why. Nil when nobody stopped it.
+    public var stopRequest: RunStopRequest?
     public var items: [Item] = []
     public var stop: RunStop?
     public var problem: String?
@@ -317,6 +327,7 @@ actor RunHost {
     private func requestStop(now: Bool) async {
         state.stopping = true
         immediateStop = immediateStop || now
+        state.stopRequest = immediateStop ? .now : .afterCurrent
         await execution?.requestStop(now: immediateStop)
         if let waiter = checkpointWaiter {
             checkpoint = nil
