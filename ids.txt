@@ -30,3 +30,4 @@ B-28	2026-12-17T21:39:15Z	gregsMacStudio-92469-2225328911	team-sign local Mac bu
 B-29	2026-12-18T00:05:13Z	gregsMacStudio-63846-911130706	
 B-30	2026-12-18T12:07:27Z	gregsMacStudio-14546-184643719	
 B-31	2026-12-18T13:01:33Z	gregsMacStudio-60309-17783108	B-30 sibling: fixture wait loops survive SIGINT in EngineTests/Workspace139/140
+B-32	2026-12-18T14:03:50Z	gregsMacStudio-53301-57776972	
