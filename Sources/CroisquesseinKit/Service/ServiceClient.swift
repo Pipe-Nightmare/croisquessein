@@ -64,7 +64,7 @@ public actor ServiceClient {
     public func send(_ request: ServiceRequest) async throws -> ServiceState {
         switch try await exchange(request) {
         case .state(let state): return state
-        case .snapshot, .work, .inboxAction, .markImprovementLanded, .notifications:
+        case .snapshot, .work, .inboxAction, .markImprovementLanded, .notifications, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a service state")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
@@ -78,7 +78,7 @@ public actor ServiceClient {
     public func snapshot() async throws -> CroisquesseinSnapshot {
         switch try await exchange(.snapshot) {
         case .snapshot(let snapshot): return snapshot
-        case .state, .work, .inboxAction, .markImprovementLanded, .notifications:
+        case .state, .work, .inboxAction, .markImprovementLanded, .notifications, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a snapshot")
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
         }
@@ -89,7 +89,7 @@ public actor ServiceClient {
         switch try await exchange(.work(action, requestID: requestID)) {
         case .work(let answer): return answer
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .inboxAction, .markImprovementLanded, .notifications:
+        case .state, .snapshot, .inboxAction, .markImprovementLanded, .notifications, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a work answer")
         }
     }
@@ -110,7 +110,7 @@ public actor ServiceClient {
         switch try await exchange(.inboxAction(action, entryID: entryID, requestID: requestID)) {
         case .inboxAction(let answer): return answer.status
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .work, .markImprovementLanded, .notifications:
+        case .state, .snapshot, .work, .markImprovementLanded, .notifications, .replay:
             throw ServiceConnectionError.unreadableResponse("expected an inbox action answer")
         }
     }
@@ -123,8 +123,19 @@ public actor ServiceClient {
         switch try await exchange(.markImprovementLanded(fingerprint: fingerprint, requestID: requestID)) {
         case .markImprovementLanded(let marked): return marked
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .work, .inboxAction, .notifications:
+        case .state, .snapshot, .work, .inboxAction, .notifications, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a mark-landed answer")
+        }
+    }
+
+    /// `run`'s decisions judged again under `settings` (S-151). Reads only, so it is sent again on
+    /// reconnect; a refusal, such as the store not being open, is thrown.
+    public func replay(run: String, settings: ReplaySettings = ReplaySettings()) async throws -> ReplayReport {
+        switch try await exchange(.replay(run: run, settings: settings)) {
+        case .replay(let report): return report
+        case .refused(let reason): throw ServiceConnectionError.refused(reason)
+        case .state, .snapshot, .work, .inboxAction, .markImprovementLanded, .notifications:
+            throw ServiceConnectionError.unreadableResponse("expected a replay")
         }
     }
 
@@ -133,7 +144,7 @@ public actor ServiceClient {
         switch try await exchange(.notifications) {
         case .notifications(let state): return state
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .work, .inboxAction, .markImprovementLanded:
+        case .state, .snapshot, .work, .inboxAction, .markImprovementLanded, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a notifications state")
         }
     }
@@ -144,7 +155,7 @@ public actor ServiceClient {
         switch try await exchange(.markNotificationsPosted(ids)) {
         case .notifications(let state): return state
         case .refused(let reason): throw ServiceConnectionError.refused(reason)
-        case .state, .snapshot, .work, .inboxAction, .markImprovementLanded:
+        case .state, .snapshot, .work, .inboxAction, .markImprovementLanded, .replay:
             throw ServiceConnectionError.unreadableResponse("expected a notifications state")
         }
     }

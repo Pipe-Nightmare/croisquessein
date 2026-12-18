@@ -278,6 +278,18 @@ public actor RunService {
             }
             return .notifications(await notificationHost.markPosted(ids))
         }
+        if case .replay(let run, let settings) = request {
+            guard let store, storeStatus == .open else {
+                return .refused("the background service's store is unavailable")
+            }
+            // S-151: the log as stored, judged by the developer command's engine; nothing is written.
+            do {
+                let decisions = try await store.decisions().filter { $0.run == run }
+                return .replay(Replay.compare(decisions, settings: settings))
+            } catch {
+                return .refused("the decision log could not be read: \(error)")
+            }
+        }
         if case .stopSession(let item, let provider, let requestID) = request {
             guard let workEngine, storeStatus == .open else {
                 return .refused("the background service's store is unavailable")
@@ -301,7 +313,7 @@ public actor RunService {
             do {
                 switch request {
                 case .state, .snapshot, .work, .stopSession, .stopExecution, .runControl, .answerCheckpoint, .inboxAction,
-                     .markImprovementLanded, .notifications, .markNotificationsPosted: break
+                     .markImprovementLanded, .notifications, .markNotificationsPosted, .replay: break
                 case .setPaused(let provider, let paused): try await store.setPaused(paused, for: provider)
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)

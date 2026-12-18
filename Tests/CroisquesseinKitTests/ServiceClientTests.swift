@@ -138,7 +138,7 @@ import Testing
             #expect(answer == (await service.state()), "\(request)")
             switch request {
             case .state, .snapshot, .renderConfig, .runCanaries, .work, .stopSession, .stopExecution, .runControl, .answerCheckpoint,
-                 .inboxAction, .markImprovementLanded, .notifications, .markNotificationsPosted: break
+                 .inboxAction, .markImprovementLanded, .notifications, .markNotificationsPosted, .replay: break
             case .runCanary(let provider):
                 #expect(answer.config.tool(provider) == nil)
             case .setAccountRule(let provider, let rule, let limits):

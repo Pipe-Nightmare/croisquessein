@@ -3,12 +3,31 @@ import Foundation
 /// Changes are relative to each decision's settings. An omitted account, rule field or tier
 /// rule keeps the recorded value. Sizing stays as recorded because the session history and
 /// capacity profiles that produced the assessment are not part of the decision log.
-public struct ReplaySettings: Decodable, Sendable {
-    private struct UsageChange: Decodable, Sendable {
+///
+/// Encodable since S-151, so Activity can send the same changes to the background service; a
+/// reserve outside 0 to 100 is refused when built (`reserve(_:for:)`) or read.
+public struct ReplaySettings: Codable, Equatable, Sendable {
+    /// Why an alternative cannot be replayed: it is refused rather than compared.
+    public enum Invalid: Error, Equatable, CustomStringConvertible {
+        case reserve(Int)
+
+        public var description: String {
+            switch self {
+            case .reserve(let percent): "reserve must be between 0 and 100, not \(percent)"
+            }
+        }
+    }
+
+    private struct UsageChange: Codable, Equatable, Sendable {
         var reservePercent: Int?
         var weeklyPacing: Bool?
 
         private enum CodingKeys: String, CodingKey { case reservePercent, weeklyPacing }
+
+        init(reservePercent: Int? = nil, weeklyPacing: Bool? = nil) {
+            self.reservePercent = reservePercent
+            self.weeklyPacing = weeklyPacing
+        }
 
         init(from decoder: any Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -26,7 +45,19 @@ public struct ReplaySettings: Decodable, Sendable {
     private var tierRules: [TierRule]?
     fileprivate var removeAllowance: [Provider]?
 
+    /// No change: every decision is judged again under its own recorded settings.
     public init() {}
+
+    /// Only `provider`'s reserve changed, to `percent`; everything else as recorded (S-151).
+    public static func reserve(_ percent: Int, for provider: Provider) throws -> ReplaySettings {
+        guard (0...100).contains(percent) else { throw Invalid.reserve(percent) }
+        var settings = ReplaySettings()
+        settings.accountRules = [provider.rawValue: UsageChange(reservePercent: percent)]
+        return settings
+    }
+
+    /// Whether nothing is changed, so a replay reproduces the recorded choices.
+    public var isRecorded: Bool { self == ReplaySettings() }
 
     private enum CodingKeys: String, CodingKey { case accountRules, accountOrder, tierRules, removeAllowance }
 
@@ -69,19 +100,25 @@ public struct ReplaySettings: Decodable, Sendable {
     }
 }
 
-public struct ReplayReport: Encodable, Sendable {
+/// Decodable since S-151: the background service answers Activity's replay with it.
+public struct ReplayReport: Codable, Equatable, Sendable {
     public let header: String
     public let decisions: [ReplayEntry]
+
+    public init(header: String, decisions: [ReplayEntry]) {
+        self.header = header
+        self.decisions = decisions
+    }
 }
 
-public struct ReplayEntry: Encodable, Sendable {
-    public enum Status: String, Encodable, Sendable {
+public struct ReplayEntry: Codable, Equatable, Sendable {
+    public enum Status: String, Codable, Sendable {
         case unchanged
         case changed
         case notReplayable = "not replayable"
     }
 
-    public struct Choice: Encodable, Sendable {
+    public struct Choice: Codable, Equatable, Sendable {
         public let kind: Decision.Kind
         public let account: Provider?
         public let reason: String

@@ -95,6 +95,12 @@ public final class MainWindowModel {
         return ServiceMetricsActions(client: client) { [weak self] in await self?.reload() }
     }
 
+    /// Activity's replay (S-151): it only reads, but needs the service answering and its store open.
+    var replayActions: (any ReplayActions)? {
+        guard status.writesEnabled, snapshot.accounts.store == .open else { return nil }
+        return client
+    }
+
     /// Answers `review`, named by the run and number it was read from, once: whichever of the
     /// Inbox and Sessions answers first claims it (S-148). The service refuses an answer whose
     /// review is already settled, so one read from an earlier review never releases a later gate.
@@ -263,6 +269,7 @@ public struct MainWindow: View {
         .environment(\.sessionActions, model?.sessionActions)
         .environment(\.inboxActionHandler, model?.inboxActions?.handler)
         .environment(\.metricsActions, model?.metricsActions)
+        .environment(\.replayActions, model?.replayActions)
         .environment(\.gateReviewAnswering, model?.reviewAnswering)
         // A run review opens in Sessions, where the Inbox opens it too (S-148): no sheet holds
         // the window while a run waits.
