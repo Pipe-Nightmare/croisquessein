@@ -129,7 +129,9 @@ public struct RemoteScene: View {
                              stale: model.status == .stale, chosen: pane, permitted: model.destinations,
                              accountControl: model.control(for:), sessionStop: model.stopControl(for:),
                              stopNotices: model.stopNotices, dispatches: model.dispatchEntries,
-                             followed: model.followNotices, showSessions: { model.destination = .sessions }) {
+                             followed: model.followNotices,
+                             selected: Binding(get: { model.selectedItem }, set: { model.selectedItem = $0 }),
+                             review: model.dispatchControl(for:), showSessions: { model.destination = .sessions }) {
                 model.disconnect()
             }
         } else if preview {
@@ -350,6 +352,13 @@ struct RemoteBoardPanel: View {
     let permitted: [RemoteDestination]?
     /// Opens Sessions from a started Dispatch when the sidebar owns the choice (S-157).
     let showSessions: (() -> Void)?
+    /// The item whose review is open (S-158); nil browses.
+    let selected: Binding<String?>?
+    /// Each row's Dispatch, for browsing and reviewing one item (S-158). With it the column searches
+    /// every item and a Dispatch is sent only from that item's review; nil keeps the plain column.
+    let review: (@MainActor (RemoteBoardState.Row) -> DispatchControl)?
+    /// The search over the Board's items, titles and lanes (S-158).
+    @State var query: String
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
@@ -357,7 +366,8 @@ struct RemoteBoardPanel: View {
          accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil,
          sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
          dispatches: [DispatchEntry]? = nil, followed: [RemoteBoardState.Execution] = [],
-         showSessions: (() -> Void)? = nil, changeHost: @escaping () -> Void) {
+         selected: Binding<String?>? = nil, review: (@MainActor (RemoteBoardState.Row) -> DispatchControl)? = nil,
+         query: String = "", showSessions: (() -> Void)? = nil, changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -372,6 +382,9 @@ struct RemoteBoardPanel: View {
         self.chosen = chosen
         self.permitted = permitted
         self.showSessions = showSessions
+        self.selected = selected
+        self.review = review
+        _query = State(initialValue: query)
         self.changeHost = changeHost
     }
 
@@ -427,7 +440,7 @@ struct RemoteBoardPanel: View {
                     } else {
                         BoardView(remote: board)
                     }
-                    if dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
+                    if review != nil || dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
                         dispatchColumn
                     }
                 }
@@ -461,16 +474,16 @@ struct RemoteBoardPanel: View {
     /// (B-18); a capture draws its top, as the window first shows it.
     @ViewBuilder private var dispatchColumn: some View {
         let column = VStack(alignment: .leading, spacing: 24) {
-            if let dispatches {
-                DispatchList(entries: dispatches, followed: followed) {
-                    if let showSessions { showSessions() } else { pane = .sessions }
-                }
+            if let review {
+                browse(review)
+            } else if let dispatches {
+                DispatchList(entries: dispatches, followed: followed) { openSessions() }
             } else {
                 FollowedList(executions: followed)
             }
             if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
         }
-        .frame(width: 250, alignment: .leading)
+        .frame(width: review == nil ? 250 : 300, alignment: .leading)
         .padding(20)
         Group {
             if drawsForCapture {
@@ -482,6 +495,27 @@ struct RemoteBoardPanel: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Palette.surface)
+    }
+
+    private func openSessions() {
+        if let showSessions { showSessions() } else { pane = .sessions }
+    }
+
+    /// Browse or review (S-158): the search and every matching item with Review, or the selected
+    /// item's review in their place, with Back to the same search.
+    @ViewBuilder private func browse(_ control: @escaping @MainActor (RemoteBoardState.Row) -> DispatchControl) -> some View {
+        let model = RemoteBoardPresentation(board, selected: selected?.wrappedValue, query: query)
+        if let row = model.selection {
+            RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
+                                                  control: control(row)),
+                             back: { selected?.wrappedValue = nil }, showSession: openSessions)
+        } else {
+            let onBoard = Set(board.rows.map(\.id))
+            BrowseList(entries: model.matches.map { DispatchEntry(id: $0.id, title: $0.title, control: control($0)) },
+                       gone: (dispatches ?? []).filter { !onBoard.contains($0.id) }, followed: followed,
+                       query: $query, capture: drawsForCapture, review: { selected?.wrappedValue = $0 },
+                       showSession: openSessions)
+        }
     }
 
     /// The Board with a Dispatch column longer than the window (B-18): `count` eligible cards.
@@ -837,5 +871,158 @@ enum Workspace157 {
              "clients":["1B2C3D4E-0000-4000-8000-000000000157","9F8E7D6C-0000-4000-8000-000000000157"]}
             """.utf8))
         return HostPanel(preview: true, state: status)
+    }
+}
+
+/// S-158's capture states over `Tests/Fixtures/state/workspace-158.json`: the Mac's remote client
+/// browsing and searching the Studio's queue, then one item's review in each state its Dispatch can
+/// reach; the iPad's review beside its queue, alone with Back at a compact width, and its search.
+@MainActor
+enum Workspace158 {
+    enum Variant: String, CaseIterable {
+        /// Every item with Review, nothing selected.
+        case browse
+        /// A search that keeps one item.
+        case search
+        /// A search that keeps none.
+        case none
+        /// S-82's review, fresh and ready.
+        case review
+        /// S-82 sent, no answer yet.
+        case pending
+        /// S-82's reply was lost: unknown until the Studio's record arrives.
+        case unknown
+        /// S-82 started on the account the Studio chose, its session listed.
+        case started
+        /// The Studio turned S-82 down: nothing started.
+        case refused
+        /// S-83's review: it waits on S-81, so no Dispatch.
+        case waiting
+        /// S-84's review: its source gives no revision, so the Studio offers no target.
+        case notarget
+        /// S-82's review after the link dropped: shown, Dispatch off.
+        case stale
+    }
+
+    nonisolated static let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+    nonisolated static let execution = "5e158a0c2b7d4e81"
+
+    /// The three reads the Studio would send from `snapshot`, through its own projections.
+    nonisolated static func reads(_ snapshot: CroisquesseinSnapshot)
+        -> (board: RemoteBoardState, sessions: RemoteSessionsState, accounts: RemoteAccountsState) {
+        (RemoteBoardState(snapshot: snapshot, host: host), RemoteSessionsState(snapshot: snapshot, host: host),
+         RemoteAccountsState(snapshot: snapshot, host: host))
+    }
+
+    static func selected(_ variant: Variant) -> String? {
+        switch variant {
+        case .browse, .search, .none: nil
+        case .waiting: "S-83"
+        case .notarget: "S-84"
+        default: "S-82"
+        }
+    }
+
+    static func query(_ variant: Variant) -> String {
+        switch variant {
+        case .search: "b-26"
+        case .none: "Z-99"
+        default: ""
+        }
+    }
+
+    static func outcome(_ variant: Variant) -> BoardDispatch.Outcome? {
+        switch variant {
+        case .pending: .pending
+        case .unknown: .unknown
+        case .started: .started(account: .codex, execution: execution)
+        case .refused: .refused(.alreadyStarted)
+        default: nil
+        }
+    }
+
+    /// The Dispatch a client's model would give `row` in `variant`.
+    static func control(_ row: RemoteBoardState.Row, _ variant: Variant) -> DispatchControl {
+        let mine = row.id == "S-82" ? outcome(variant) : nil
+        return DispatchControl(enabled: variant != .stale, dispatchable: row.status == .eligible && row.target != nil,
+                               outcome: mine, sessionListed: variant == .started && row.id == "S-82") {}
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ variant: Variant) -> some View {
+        let read = reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: read.board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: variant == .stale,
+                             chosen: .board, permitted: permitted, selected: .constant(selected(variant)),
+                             review: { control($0, variant) }, query: query(variant), changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad: S-82's review under its queue in landscape (capture at 1194x834), the review alone
+    /// with Back at a compact width (capture at 390x844), or a search over the queue.
+    enum Pad { case wide, compact, search }
+
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ layout: Pad) -> some View {
+        let read = reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        let query = layout == .search ? "client" : ""
+        let model = RemoteBoardPresentation(read.board, selected: layout == .search ? nil : "S-82", query: query)
+        return Group {
+            if layout == .compact, let row = model.selection {
+                VStack(alignment: .leading, spacing: 0) {
+                    RemoteReviewView(review: RemoteReview(row: row, host: host.name, dependents: model.dependents,
+                                                          control: control(row, .review)), back: {})
+                        .padding(14)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ClientSidebar(permitted: permitted, shown: .projects, width: 320) { _ in }
+                    Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Label(host.name, systemImage: "desktopcomputer").font(.headline)
+                            if layout == .search {
+                                Label(query, systemImage: "magnifyingglass")
+                                    .padding(8).frame(maxWidth: 420, alignment: .leading)
+                                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8))
+                                Text(ReviewText.matches(model.matches.count))
+                                    .font(.headline).foregroundStyle(Palette.textSecondary)
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                                Text(BoardStrings.itemCount(read.board.rows.count)).foregroundStyle(Palette.textSecondary)
+                            }
+                            HStack(alignment: .top, spacing: 16) {
+                                ForEach(0..<3, id: \.self) { column in
+                                    VStack(alignment: .leading, spacing: 12) {
+                                        ForEach(Array(model.matches.enumerated()).filter { $0.offset % 3 == column },
+                                                id: \.element.id) {
+                                            ItemCard(card: $0.element, emphasis: $0.element.id == model.selection?.id
+                                                     ? .focused : .none)
+                                        }
+                                    }
+                                    .frame(width: 246, alignment: .leading)
+                                }
+                            }
+                        }
+                        .padding(24)
+                        Spacer(minLength: 0)
+                        if let row = model.selection {
+                            PadSelection(row: row, dependents: model.dependents, dispatch: control(row, .review),
+                                         host: host.name, close: {})
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 }

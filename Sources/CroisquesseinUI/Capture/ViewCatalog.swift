@@ -536,6 +536,25 @@ public enum ViewCatalog {
             CatalogEntry("workspace-157-pad-collapsed") { Workspace157.pad($0, .collapsed) },
             CatalogEntry("workspace-157-pad-settings") { Workspace157.pad($0, .settings) },
             CatalogEntry("workspace-157-host") { _ in Workspace157.hostPanel() },
+            // S-158 over Tests/Fixtures/state/workspace-158.json: the Mac's remote client browsing the
+            // Studio's queue, a search keeping one item and none, then one item's review ready, pending,
+            // unknown after a lost reply, started on the Studio's account, refused, waiting on another
+            // item, offered no target and stale; the iPad's review under its queue and its search
+            // (capture those at 1194x834), and the review alone with Back (capture at 390x844).
+            CatalogEntry("workspace-158") { Workspace158.mac($0, .browse) },
+            CatalogEntry("workspace-158-search") { Workspace158.mac($0, .search) },
+            CatalogEntry("workspace-158-none") { Workspace158.mac($0, .none) },
+            CatalogEntry("workspace-158-review") { Workspace158.mac($0, .review) },
+            CatalogEntry("workspace-158-pending") { Workspace158.mac($0, .pending) },
+            CatalogEntry("workspace-158-unknown") { Workspace158.mac($0, .unknown) },
+            CatalogEntry("workspace-158-started") { Workspace158.mac($0, .started) },
+            CatalogEntry("workspace-158-refused") { Workspace158.mac($0, .refused) },
+            CatalogEntry("workspace-158-waiting") { Workspace158.mac($0, .waiting) },
+            CatalogEntry("workspace-158-notarget") { Workspace158.mac($0, .notarget) },
+            CatalogEntry("workspace-158-stale") { Workspace158.mac($0, .stale) },
+            CatalogEntry("workspace-158-pad") { Workspace158.pad($0, .wide) },
+            CatalogEntry("workspace-158-pad-search") { Workspace158.pad($0, .search) },
+            CatalogEntry("workspace-158-pad-compact") { Workspace158.pad($0, .compact) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
