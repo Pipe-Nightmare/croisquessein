@@ -32,3 +32,4 @@ B-30	2026-12-18T12:07:27Z	gregsMacStudio-14546-184643719
 B-31	2026-12-18T13:01:33Z	gregsMacStudio-60309-17783108	B-30 sibling: fixture wait loops survive SIGINT in EngineTests/Workspace139/140
 B-32	2026-12-18T14:03:50Z	gregsMacStudio-53301-57776972	
 B-33	2026-12-18T14:42:54Z	gregsMacStudio-6535-265076761	
+B-34	2026-12-18T23:51:05Z	gregsMacStudio-45121-2632824318	Workspace146 flake, work-project run 20261218
