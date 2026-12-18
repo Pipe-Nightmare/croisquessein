@@ -197,11 +197,11 @@ struct CoolingBanner: View {
                 .typeStyle(.body)
                 .fontWeight(.bold)
                 .foregroundStyle(Palette.textPrimary)
+            // S-159: when it returns is read whole, wrapping in a narrow card rather than cut.
             Text(AccountCapacityStrings.returns(cooling, now: now))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
@@ -277,10 +277,11 @@ struct WindowFigureView: View {
                 .frame(height: Self.barHeight)
                 .accessibilityLabel(Text(barLabel))
             if figure.hasData {
+                // S-159: a reset label is never cut; a narrow window or a long translation wraps it.
                 Text(AccountCapacityStrings.reset(figure, now: now))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
