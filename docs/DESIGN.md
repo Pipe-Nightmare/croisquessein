@@ -276,8 +276,8 @@ or Resume, Set rules and Run canary close the card as calm capsules on `raised`,
 fit side by side. Inside S-13's 30-minute limit Run canary is dimmed and the line under it reads "Next canary at 14:30,
 in 18 minutes". Set rules opens a sheet on `surface` with the reserve, weekly pacing, both capacity guesses, the
 maximum length in minutes (lease waits not counted), the maximum turns and the child-agent limit, and a note that
-changes apply from the next eligibility decision and never stop a running session. It edits the same stored values as
-Settings → Account rules, and the session limits S-24 keeps in `runaway.settings`
+changes apply from the next eligibility decision and never stop a running session. It is the one editor of those
+values: the card's Set rules and Accounts → Rules' Edit rules both open it (S-153), with the session limits S-24 keeps in `runaway.settings`
 ([D-52](../DECISIONS.md)). The buttons call the window's `accountActions`; without them they are dimmed. A state file
 names the rules in its `rules` part, and `rules.sheet` draws that account's sheet open over the dimmed cards, since a
 capture cannot press a button.

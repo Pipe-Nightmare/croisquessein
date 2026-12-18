@@ -2,19 +2,50 @@ import CroisquesseinKit
 import Foundation
 import SwiftUI
 
-/// Settings → Account order: each account's place in the cost order, 1 the cheapest (S-37,
-/// [D-08](DECISIONS.md)). Dispatch sends an item to the first eligible account in this order; two
-/// accounts on one place are told apart by how much of their tightest window is left. It edits an
-/// `AccountOrder` value and stores nothing itself; `SettingsView` binds it to the store.
+/// Accounts → Rules → Selection order (S-153; S-37's Settings → Account order until then): each
+/// account's place in the cost order, 1 the cheapest ([D-08](DECISIONS.md)). Automatic selection
+/// sends an item to the first eligible account in this order; two accounts on one place are told
+/// apart by how much of their tightest window is left. It shows the stored order and hands each
+/// change to `onChange`, storing nothing itself; a capture, which draws AppKit controls blank, draws
+/// each place in a field-shaped box.
 public struct AccountOrderSection: View {
-    @Binding private var order: AccountOrder
+    public let order: AccountOrder
+    let enabled: Bool
+    let onChange: (AccountOrder) -> Void
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.locale) private var locale
 
-    public init(order: Binding<AccountOrder>) {
-        _order = order
+    public init(order: AccountOrder, enabled: Bool = true, onChange: @escaping (AccountOrder) -> Void) {
+        self.order = order
+        self.enabled = enabled
+        self.onChange = onChange
     }
 
     /// The places an account may take: one per account, so every order, ties included, can be set.
     public static let places = Array(1...Provider.allCases.count)
+
+    /// The accounts in the order automatic selection tries them: by place, a tie in the order the
+    /// accounts are listed (the dispatcher breaks it on the window left, which only it knows).
+    public nonisolated static func ranked(_ order: AccountOrder) -> [Provider] {
+        Provider.allCases.enumerated()
+            .sorted { (order[$0.element], $0.offset) < (order[$1.element], $1.offset) }
+            .map(\.element)
+    }
+
+    /// The account automatic selection tries first, or nil when the first place is shared: then
+    /// the dispatcher picks between them on the window left, which only it knows.
+    public nonisolated static func first(_ order: AccountOrder) -> Provider? {
+        let ranked = ranked(order)
+        guard let first = ranked.first else { return nil }
+        let sharing = ranked.dropFirst().contains { order[$0] == order[first] }
+        return sharing ? nil : first
+    }
+
+    /// How many accounts share their place with another: 0 with no tie.
+    public nonisolated static func tied(_ order: AccountOrder) -> Int {
+        let counts = Dictionary(grouping: Provider.allCases, by: { order[$0] }).values.map(\.count)
+        return counts.filter { $0 > 1 }.reduce(0, +)
+    }
 
     /// Strings in the `AccountOrderSettings` table, `Resources/AccountOrderSettings.xcstrings`.
     public enum Strings {
@@ -36,18 +67,55 @@ public struct AccountOrderSection: View {
     }
 
     public var body: some View {
-        Section {
-            ForEach(Provider.allCases, id: \.self) { provider in
-                Picker(provider.displayName, selection: $order[provider]) {
-                    ForEach(Self.places, id: \.self) { place in
-                        Text(Strings.place(place)).tag(place)
-                    }
+        RulesBlock(title: WorkspaceStrings.text("workspace.rules.order")) {
+            ForEach(Self.ranked(order), id: \.self) { provider in
+                HStack(alignment: .center, spacing: 16) {
+                    AccountNameLine(name: provider.displayName, hue: AccountCardModel.hue(provider))
+                    Spacer(minLength: 8)
+                    placeField(provider)
+                        .frame(width: FieldBox.width, alignment: .trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let first = Self.first(order) {
+                Text(verbatim: WorkspaceStrings.orderFirst(first))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            let tied = Self.tied(order)
+            if tied > 0 {
+                Text(verbatim: WorkspaceStrings.tied(tied, locale: locale))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(Strings.string(Strings.footerKey))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private func placeField(_ provider: Provider) -> some View {
+        if drawsForCapture {
+            FieldBox(text: Strings.place(order[provider], locale: locale))
+        } else {
+            Picker(provider.displayName, selection: Binding(
+                get: { order[provider] },
+                set: { place in
+                    var changed = order
+                    changed[provider] = place
+                    if changed != order { onChange(changed) }
+                })) {
+                ForEach(Self.places, id: \.self) { place in
+                    Text(Strings.place(place, locale: locale)).tag(place)
                 }
             }
-        } header: {
-            Text(Strings.string(Strings.titleKey))
-        } footer: {
-            Text(Strings.string(Strings.footerKey))
+            .labelsHidden()
+            .disabled(!enabled)
+            .accessibilityLabel(Text(verbatim: provider.displayName))
         }
     }
 }

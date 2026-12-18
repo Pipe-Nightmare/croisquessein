@@ -122,6 +122,14 @@ public actor LiveState {
         if started { readLedger(force: true) }
     }
 
+    /// S-153: the account rules changed, so the ledger judges every account again under them now
+    /// rather than at the next heartbeat, and the snapshot after the write shows the new
+    /// eligibility. It judges the figures already read and reads no source: a full read can take
+    /// minutes over a large Codex sessions folder, and the write waits for this.
+    public func rulesChanged() async {
+        await ledger?.reassess()
+    }
+
     /// The run service's heartbeat: reads the ledger again once `ledgerInterval` has passed since
     /// its last read. The read runs on its own task, so the heartbeat never waits on it.
     public func tick() {

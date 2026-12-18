@@ -17,6 +17,27 @@ struct ServiceAccountActions: AccountActions {
         await send(.runCanary(provider), for: provider, action: "run the canary of")
     }
 
+    /// S-153: Accounts → Rules' order and usage sources, which name no one account.
+    func setAccountOrder(_ order: AccountOrder) async {
+        await send(.setAccountOrder(order), action: "set the account order")
+    }
+
+    func setUsageSources(_ sources: UsageSettings) async {
+        await send(.setUsageSettings(sources), action: "set the usage sources")
+    }
+
+    private func send(_ request: ServiceRequest, action: String) async {
+        do {
+            let state = try await client.send(request)
+            guard state.accounts.store == .open else {
+                throw ServiceConnectionError.refused("the account store is unavailable")
+            }
+        } catch {
+            AccountLog.log(AccountLog.failedRules(action, error))
+        }
+        await refresh()
+    }
+
     private func send(_ request: ServiceRequest, for provider: Provider, action: String) async {
         do {
             let state = try await client.send(request)

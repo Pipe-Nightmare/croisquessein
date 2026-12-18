@@ -8,13 +8,19 @@ import SwiftUI
 /// the window passes in (S-57); without them they are drawn but cannot be pressed, as D-35's
 /// Config buttons are. A capture of a state that names `rules.sheet` draws that account's rules
 /// sheet open over the cards.
+///
+/// S-153: Accounts → Rules sits below remote builds with the usage sources, limits and selection
+/// order Settings used to hold. Its Edit rules and a card's Set rules open the same one editor.
 public struct AccountsView: View {
     public let snapshot: CroisquesseinSnapshot
     public let sessions: [AccountSession]
+    /// A capture's sheet with an edit already in it (S-153), drawn in place of the state's own.
+    var captureDraft: AccountRulesDraft?
     @Environment(\.accountActions) private var actions
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.navigation) private var navigation
-    @State private var editing: RulesSheetTarget?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editing: AccountRulesEditor?
 
     public init(snapshot: CroisquesseinSnapshot, sessions: [AccountSession]? = nil) {
         self.snapshot = snapshot
@@ -23,8 +29,15 @@ public struct AccountsView: View {
         }
     }
 
+    init(snapshot: CroisquesseinSnapshot, captureDraft: AccountRulesDraft) {
+        self.init(snapshot: snapshot)
+        self.captureDraft = captureDraft
+    }
+
     public var body: some View {
         let model = AccountsViewModel(snapshot: snapshot, sessions: sessions)
+        let rules = AccountRulesModel(accounts: model, rules: snapshot.rules)
+        let enabled = actions != nil || drawsForCapture
         let content = VStack(alignment: .leading, spacing: AccountsLayout.sectionGap) {
             Text(AccountsStrings.string("accounts.title"))
                 .typeStyle(.title)
@@ -34,9 +47,9 @@ public struct AccountsView: View {
             HStack(alignment: .top, spacing: Surfaces.gap) {
                 ForEach(model.cards) { card in
                     AccountCard(
-                        card: card, now: model.now, actionsEnabled: actions != nil || drawsForCapture,
+                        card: card, now: model.now, actionsEnabled: enabled,
                         onPause: { act { await $0.setPaused(!card.paused, for: card.provider) } },
-                        onSetRules: { editing = RulesSheetTarget(provider: card.provider) },
+                        onSetRules: { edit(card.provider, from: .card) },
                         onRunCanary: { act { await $0.runCanary(card.provider) } },
                         onOpenSetup: { AccountLink.setup(card.provider).open(in: navigation) })
                         .frame(maxWidth: .infinity, alignment: .top)
@@ -59,6 +72,13 @@ public struct AccountsView: View {
             // Publishing no anchor: nothing is dropped on remote builds.
             RemoteCICard(card: model.remoteCI, now: model.now, enabled: navigation != nil || drawsForCapture,
                          onSetUp: { navigation?.show(Navigation.configuration, item: "integrations") })
+            // S-153: below remote builds, so the cards and remote builds keep their place.
+            AccountRulesPanel(
+                model: rules, enabled: enabled,
+                onEdit: { edit($0, from: .rules) },
+                onOrder: { order in act { await $0.setAccountOrder(order) } },
+                onSources: { sources in act { await $0.setUsageSources(sources) } })
+                .id(AccountRulesPanel.anchor)
         }
         .padding(AccountsLayout.margin)
         Group {
@@ -69,17 +89,22 @@ public struct AccountsView: View {
                     content.fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                ScrollView { content }
+                ScrollViewReader { reader in
+                    ScrollView { content }
+                        // The Settings shortcut opens Accounts at Rules (S-153).
+                        .onAppear { reveal(in: reader) }
+                        .onChange(of: navigation?.item) { _, _ in reveal(in: reader) }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
         .overlay {
             // A capture cannot present a sheet, so it draws the one the state names over the cards.
-            if drawsForCapture, let provider = model.sheet, let card = model.card(provider) {
+            if drawsForCapture, let provider = captureDraft?.provider ?? model.sheet, let card = model.card(provider) {
                 ZStack {
                     Rectangle().fill(Palette.ground.opacity(0.72))
-                    AccountRulesSheet(card: card, onCancel: {}, onSave: { _ in })
+                    AccountRulesSheet(card: card, draft: captureDraft, onCancel: {}, onSave: { _ in })
                 }
             }
         }
@@ -93,17 +118,23 @@ public struct AccountsView: View {
         }
     }
 
+    /// Opens `provider`'s one rules editor from `entry`, keeping one already open.
+    private func edit(_ provider: Provider, from entry: AccountRulesEntry) {
+        editing = AccountRulesEditor.open(provider, from: entry, over: editing)
+    }
+
+    private func reveal(in reader: ScrollViewProxy) {
+        guard navigation?.item == AccountRulesPanel.anchor else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            reader.scrollTo(AccountRulesPanel.anchor, anchor: .top)
+        }
+    }
+
     /// Calls `body` with the window's actions, if it has them.
     private func act(_ body: @escaping @Sendable (any AccountActions) async -> Void) {
         guard let actions else { return }
         Task { await body(actions) }
     }
-}
-
-/// The account whose rules sheet the window shows.
-private struct RulesSheetTarget: Identifiable {
-    let provider: Provider
-    var id: String { provider.rawValue }
 }
 
 private struct AccountActionsKey: EnvironmentKey {

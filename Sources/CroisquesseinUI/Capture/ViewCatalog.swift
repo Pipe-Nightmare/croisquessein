@@ -471,6 +471,17 @@ public enum ViewCatalog {
                     .environment(\.navigation, Navigation(view: "accounts", item: AccountAnchor(provider: .codex).name))
             },
             CatalogEntry("workspace-152-projects") { workspace133($0, selection: "beta/B-26") },
+            // S-153 over Tests/Fixtures/state/workspace-153.json: Accounts with Rules below remote
+            // builds (Claude Code first in the selection order, Codex's limits set and its sessions
+            // read from its own folder); Rules alone; Codex's one rules editor, opened from Rules or
+            // its card; a typed reserve of 120 refused with 85% kept; and both accounts on place 1.
+            CatalogEntry("workspace-153") { AccountsView(snapshot: $0) },
+            CatalogEntry("workspace-153-rules") { Workspace153.rules($0) },
+            CatalogEntry("workspace-153-sheet") { AccountsView(snapshot: Workspace153.sheet($0)) },
+            CatalogEntry("workspace-153-refused") {
+                AccountsView(snapshot: $0, captureDraft: Workspace153.refused($0))
+            },
+            CatalogEntry("workspace-153-tied") { Workspace153.rules(Workspace153.tied($0)) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -1363,6 +1374,43 @@ extension CroisquesseinSnapshot {
 }
 
 /// The `workspace-152` capture variants (S-152), each a change to the fixture's snapshot.
+/// S-153's capture variants over `workspace-153.json`.
+@MainActor enum Workspace153 {
+    /// Accounts → Rules alone on the ground, as the window draws it below remote builds.
+    static func rules(_ snapshot: CroisquesseinSnapshot) -> some View {
+        AccountRulesPanel(
+            model: AccountRulesModel(snapshot: snapshot), enabled: true,
+            onEdit: { _ in }, onOrder: { _ in }, onSources: { _ in })
+            .padding(AccountsLayout.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Palette.ground)
+    }
+
+    /// Codex's rules editor open.
+    static func sheet(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.rules.sheet = .codex
+        return state
+    }
+
+    /// Codex's editor after "120" was typed as its reserve: refused, 85% kept.
+    static func refused(_ snapshot: CroisquesseinSnapshot) -> AccountRulesDraft {
+        let card = AccountRulesModel(snapshot: snapshot).card(.codex)
+            ?? AccountCardModel(provider: .codex, hue: AccountCardModel.hue(.codex), anchor: AccountAnchor(provider: .codex),
+                                windows: [], cooling: nil, config: .notRun, workersInUse: 0)
+        var draft = AccountRulesDraft(card)
+        draft.enterReserve("120")
+        return draft
+    }
+
+    /// Both accounts on place 1.
+    static func tied(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.rules.order = AccountOrder(places: [.claudeCode: 1, .codex: 1])
+        return state
+    }
+}
+
 enum Workspace152 {
     /// Claude Code ready, its pacing off and nothing refused; Codex resumed and cooling after a
     /// five-hour limit until 11:30.

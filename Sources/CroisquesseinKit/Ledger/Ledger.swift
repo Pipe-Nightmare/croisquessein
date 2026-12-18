@@ -188,6 +188,12 @@ public actor Ledger {
         return ResetSchedule.wait(judged, at: clock.now)
     }
 
+    /// Judges every account again under the stored rules, from the figures already read (S-153).
+    /// Reads no source, so it is quick whatever the sources hold.
+    public func reassess() async {
+        await assessAll()
+    }
+
     /// Names each item's tier, for counting the items completed in each window by tier (S-29).
     /// The work loop sets it from the queue; an item it does not name counts as untiered.
     public func setItemTiers(_ tiers: [String: QueueItem.Tier]) async {

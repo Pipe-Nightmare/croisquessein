@@ -186,6 +186,10 @@ public protocol AccountActions: Sendable {
     /// Asks the tool's canary now: S-13's `CanaryChecker.check(_:)`, which launches nothing inside
     /// its 30-minute limit.
     func runCanary(_ provider: Provider) async
+    /// S-153: stores the order automatic selection tries the accounts in, from Accounts → Rules.
+    func setAccountOrder(_ order: AccountOrder) async
+    /// S-153: stores where each account's usage figures are read from, from Accounts → Rules.
+    func setUsageSources(_ sources: UsageSettings) async
 }
 
 /// The card's actions on the engine's own parts: the store, which Settings → Account rules (S-28)
@@ -217,6 +221,22 @@ public struct AccountEngineActions: AccountActions {
             log(AccountLog.rules(provider, from: before, to: (rule, limits)))
         } catch {
             log(AccountLog.failed("set the rules of", provider, error))
+        }
+    }
+
+    public func setAccountOrder(_ order: AccountOrder) async {
+        do {
+            try await store.setAccountOrder(order)
+        } catch {
+            log(AccountLog.failedRules("set the account order", error))
+        }
+    }
+
+    public func setUsageSources(_ sources: UsageSettings) async {
+        do {
+            try await store.setUsageSettings(sources)
+        } catch {
+            log(AccountLog.failedRules("set the usage sources", error))
         }
     }
 

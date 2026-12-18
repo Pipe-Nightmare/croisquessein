@@ -344,9 +344,9 @@ views read is `LedgerState` in the snapshot's `ledger`.
 
 | | |
 | --- | --- |
-| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. Settings → Usage edits them (S-78), each with its default shown |
+| **Paths** | Both are settings, stored as JSON under `usage.settings` in the `settings` table: the Claude Code status file (default `~/.claude/croisquessein-status.json`) and Codex's sessions folder (default `~/.codex/sessions`). Empty means no source. Accounts → Rules edits them (S-78, moved from Settings by S-153), each with its default shown |
 | **Runs** | Nothing. The ledger only reads files |
-| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. The background agent owns one (S-78, `Service/LiveState.swift`): it reads when the agent starts, on every Settings → Usage write, and once a minute on the run service's heartbeat. A snapshot never waits on a read; it carries the last good figures, with any failure beside them |
+| **When** | Whenever the ledger's owner calls `Ledger.refresh()`. The background agent owns one (S-78, `Service/LiveState.swift`): it reads when the agent starts, on every usage sources write from Accounts → Rules, and once a minute on the run service's heartbeat. A snapshot never waits on a read; it carries the last good figures, with any failure beside them |
 | **Store** | The `usage_windows` table: one row per window of each snapshot, with provider, source, the time it was seen (Unix milliseconds), the percentage in hundredths and the reset |
 | **Output** | Per account, each window's percentage, reset, source (`reported` from these sources) and time, or `no data` |
 
@@ -472,8 +472,8 @@ nothing, and a window with no figure, or a weekly window with no reset, refuses 
 gives the usage reasons, judged under the stored rules each time it is asked, and `AccountUsage.eligibility` keeps the
 last answer (exported as `eligibility` and, when refused, `refusals`). `Ledger.accountEligibility(for:)` adds the pause
 and canary from the store; a store it cannot read refuses the account with `unreadable: <why>`. Nothing here stops a
-running session: crossing the reserve refuses only new work. Settings → Account rules sets each account's reserve and
-pacing, stored as JSON under `usage.rules` in the `settings` table; a rule changed there counts at the next answer.
+running session: crossing the reserve refuses only new work. Accounts → Rules sets each account's reserve and
+pacing, through the account's one rules editor (S-153), stored as JSON under `usage.rules` in the `settings` table; a rule changed there counts at the next answer, and the agent judges every account again at once so the cards show it.
 
 **Next reset and holding** (S-30, `Ledger/ResetSchedule.swift`, [D-33](../DECISIONS.md)). Each account's
 `nextReset` is the earliest reset still ahead among its windows, the cooled window's included, kept with its
@@ -509,7 +509,7 @@ measured against. With no better figure the window reads `estimated`: its tokens
   window rolls and the estimate states no reset.
 - **Items.** Items with a session that completed in the window are counted once each, by tier (`tier 1`,
   `untiered`), from the tiers `Ledger.setItemTiers(_:)` was last given.
-- **Capacity.** The newest learned value, else Settings → Account rules' guess for the window (stored in each
+- **Capacity.** The newest learned value, else the guess Accounts → Rules shows for the window (stored in each
   account's rule as `fiveHourCapacityGuess` and `weeklyCapacityGuess`), else none, and no estimate. A limit error
   fixes it at the tokens spent in the window up to the error. A new reported figure above 0% with tokens spent in its
   window calibrates it to those tokens over that share, so a reported 50% after 600,000 tokens gives 1,200,000. A
@@ -1121,7 +1121,7 @@ to answer, through the decision tool above, with the person's own words.
 | | |
 |---|---|
 | **Request** | The inbox action `discuss(<text>)` for the request, or `stopDiscussion`. The service refuses a request the Inbox no longer lists, one that is not a human decision, a question whose source offers options, blank text, and a second turn while a reply is on its way |
-| **Account** | A follow-up uses the account its conversation began on. A first turn takes the first account in Settings → Account order whose CLI the locator finds, that can discuss, and that passes the checks dispatch uses ([eligibility](#eligibility): pause, canary, cooling, reserve, pacing). None passing records the turn as refused with each account's reason, and starts nothing |
+| **Account** | A follow-up uses the account its conversation began on. A first turn takes the first account in Accounts → Rules' selection order whose CLI the locator finds, that can discuss, and that passes the checks dispatch uses ([eligibility](#eligibility): pause, canary, cooling, reserve, pacing). None passing records the turn as refused with each account's reason, and starts nothing |
 | **Folder** | `<store folder>/Discussions/<request id, percent-encoded>`: one per request, so two projects' questions with the same id never share a folder or a conversation, and the same for every turn so the CLI finds its conversation again. It is outside every repository. No `--add-dir` is passed |
 | **Claude Code** | First turn `--permission-mode plan -p --output-format stream-json --verbose <prompt>`; follow-up `--resume <session id>` before the same. `plan` is Claude Code's read-only mode, never the dispatched sessions' `bypassPermissions` ([D-63](decisions/D-63.md)) |
 | **Codex** | First turn `exec --json --skip-git-repo-check --sandbox read-only <prompt>`; follow-up `exec resume --json --skip-git-repo-check -c sandbox_mode="read-only" <thread id> <prompt>`, as `exec resume` takes no `--sandbox` (`codex exec resume --help`, 0.173.0, read 2026-12-17) |

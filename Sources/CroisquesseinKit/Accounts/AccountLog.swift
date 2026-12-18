@@ -58,6 +58,11 @@ public enum AccountLog {
         "Could not \(action) \(provider.displayName) from its card: \(error)"
     }
 
+    /// "Could not set the account order from Accounts: <error>" (S-153).
+    public static func failedRules(_ action: String, _ error: any Error) -> String {
+        "Could not \(action) from Accounts: \(error)"
+    }
+
     /// Writes `line` to the unified log.
     public static func log(_ line: String) {
         logger.notice("\(line, privacy: .public)")

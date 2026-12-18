@@ -318,6 +318,7 @@ public actor RunService {
                 case .setAccountRule(let provider, let rule, let limits):
                     let before = try await store.updateAccountRule(rule, limits: limits, for: provider)
                     if let limits { AccountLog.log(AccountLog.rules(provider, from: before, to: (rule, limits))) }
+                    await live.rulesChanged() // S-153: the cards' eligibility follows at once
                 case .runCanary(let provider):
                     let result = try await runCanary(provider, store: store)
                     AccountLog.log(AccountLog.canary(provider, result))
@@ -343,7 +344,9 @@ public actor RunService {
                 case .setUsageSettings(let settings):
                     try await store.setUsageSettings(settings)
                     await live.updateUsage(settings, store: store) // S-78
-                case .setAccountRules(let rules): try await store.setAccountRules(rules)
+                case .setAccountRules(let rules):
+                    try await store.setAccountRules(rules)
+                    await live.rulesChanged()
                 case .setCaptureSettings(let settings): try await store.setCaptureSettings(settings)
                 case .setPromptSettings(let settings): try await store.setPromptSettings(settings)
                 case .setOutcomeSettings(let settings):
@@ -722,7 +725,10 @@ public actor RunService {
                 }
             }
         }
-        let rules = AccountRulesState(usage: state.accountRules, limits: state.runawaySettings.accounts)
+        // S-153: Accounts → Rules reads the order and usage sources from the same snapshot as the cards.
+        let rules = AccountRulesState(
+            usage: state.accountRules, limits: state.runawaySettings.accounts, order: state.accountOrder,
+            sources: state.usageSettings)
         let checkpoint = storeStatus == .open ? await runHost?.openCheckpoint() : nil
         let digests = storeStatus == .open ? (await runHost?.unattendedDigests() ?? []) : []
         let currentQueue = await live.queueState
