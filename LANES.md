@@ -8,7 +8,7 @@ Keep the six [parked slices](SLICES.md#parked) out of this run.
 ## Concurrency
 
 ```yaml
-lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS, WORKSPACE]
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS, WORKSPACE, CLIENTS, PROJECTS, SHELL, SETUP, FOLLOWUP]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # disjoint changes may run together
@@ -27,7 +27,7 @@ never_together: two items driving the real pointer or a real CLI, or two owners 
 2. Before each claim, check open issues, pull requests, branches and worktrees.
    Compare **Owns**, tests, fixtures, resources and any file moves against live changes,
    including work in another version. One worker per lane. Use one branch per item except
-   for the [Sessions pilot](docs/lanes/WORKSPACE.md#sessions-pilot) within one assignment.
+   for assignments explicitly allowed by the [landing rules](CLAUDE.md#landing).
    Confirm the claim as in [Contributing](CONTRIBUTING.md). Leave occupied items
    with their owner. Agree any transfer in the item's issue.
 3. Run disjoint changes together. Arrows below mean the earlier change lands first.
@@ -134,6 +134,24 @@ The item records own dependencies. This is the ownership and handoff plan.
 Select [v1.4.0](SLICES.md#v140--workspace-redesign) explicitly for [WORKSPACE](docs/lanes/WORKSPACE.md).
 One worker follows the dependency chain from S-130 to S-163. Read current readiness from the records.
 This leaves the active remote milestone and all existing issue assignments in place.
+
+## Everyday usability and polish
+
+Select [v1.5.0](docs/slices/v1.5.0/) explicitly. Take S-164 first and run S-167 alongside it.
+The other independent starts are S-173 and S-175. Read live dependencies from records,
+including prerequisites in other lanes. Keep installed proof owners and parked work separate.
+
+- [CLIENTS](docs/lanes/CLIENTS.md) — Own both client shells and shared remote presentation.
+- [PROJECTS](docs/lanes/PROJECTS.md) — Own queue actions, navigation memory and project totals.
+- [SHELL](docs/lanes/SHELL.md) — Own Mac window geometry and launch recovery.
+- [SETUP](docs/lanes/SETUP.md) — Own Configuration, Settings and Accounts.
+- [FOLLOWUP](docs/lanes/FOLLOWUP.md) — Own ResultsView after S-167, then Activity, Metrics, Inbox, Sessions and Decisions.
+
+Navigation changes have one writer. Prioritise PROJECTS selection, then SETUP field routes.
+For later overlaps give the next available turn to SHELL, PROJECTS, FOLLOWUP in that order,
+skipping blocked work. Refresh after each handoff. The same rule covers MainWindow.
+Keep additions to the capture catalogue small and follow [hub rules](#hub-files).
+Only the [landing rules](CLAUDE.md#landing) can combine assignments.
 
 ## Hub files
 

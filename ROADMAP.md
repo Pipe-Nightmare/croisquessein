@@ -1,6 +1,6 @@
 ---
 roadmap:
-  updated: 2026-12-15
+  updated: 2026-12-18
   milestone: "v1.2.0 — Native remote control"
   state: in-progress
   target: null
@@ -110,6 +110,24 @@ independently of the current milestone. The parked worker features stay parked.
 | ~~Account readiness and installation controls~~ | F-44; Explain capacity and give each existing editor one home. | F-44: 5/5 slices; acceptance: not-required |
 | Native clients with limited controls | F-45; Use the permitted Studio views and actions on Mac and iPad. | F-45: 0/3 slices; acceptance: not-required |
 | Linked summaries and system shortcuts | F-46; Open underlying records from Metrics, Overview, menu and notifications across accessible layouts. | F-46: 0/4 slices; acceptance: not-required |
+
+## v1.5.0 — Everyday usability and polish
+
+[Keep the next action clear](SPEC.md#everyday-usability-and-polish) across both Mac modes and iPad.
+Start with safe host changes and visible selection. Select [these lanes](LANES.md#everyday-usability-and-polish)
+explicitly. Installed dispatch proof and parked work retain their existing scope.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| Safe host switching and one remote queue | F-47; Keep the active connection through cancellation, search one board and review on Mac or iPad. | F-47: 0/3 slices; acceptance: not-required |
+| Actions that follow the visible item | F-48; Separate selections by tab, reveal filtered matches, preserve trails and read the full supplied brief. | F-48: 0/4 slices; acceptance: not-required |
+| An honest start review | F-49; See blockers before review and confirm exactly what a bounded run includes. | F-49: 0/2 slices; acceptance: not-required |
+| A stable window with a way back | F-50; Keep usable window sizes and recover lost selections, absent sources or interrupted service. | F-50: 0/2 slices; acceptance: not-required |
+| Configuration and account recovery | F-51; Reach the right setting, compare effective worker choices and see why an account can take work. | F-51: 0/3 slices; acceptance: not-required |
+| One history per item | F-52; Group results and activity by item and follow a metric to its exact contributors. | F-52: 0/3 slices; acceptance: not-required |
+| Requests and workers at a glance | F-53; Recover stopped attempts, identify waits and read questions at compact sizes. | F-53: 0/3 slices; acceptance: not-required |
+| Counts that explain themselves | F-54; Distinguish partial planning data, current states and questions the user can answer. | F-54: 0/2 slices; acceptance: not-required |
+| Consistent navigation at every size | F-55; Finish the full keyboard and touch routes with legible controls in light and dark. | F-55: 0/1 slices; acceptance: not-required |
 
 ## Unversioned backlog
 
