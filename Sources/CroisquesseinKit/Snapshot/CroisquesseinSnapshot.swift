@@ -232,3 +232,56 @@ public struct SnapshotDecodingError: Error, Equatable, CustomStringConvertible {
         return path
     }
 }
+
+// MARK: Overview (S-161)
+
+extension CroisquesseinSnapshot {
+    /// The morning summary this snapshot's own records give (S-161), for the latest scheduled time
+    /// `minute` past midnight at or before `now`, covering the day before it. The same arithmetic
+    /// as the notification (`MorningSummary`), over the records the window already holds: stored
+    /// attempts and their outcomes, the decision log's parks, the Inbox, each account's cooldown and
+    /// the sessions on the page. Nil without a moment, with a minute outside the day, or while the
+    /// store's attempts cannot be read, so a missing history never reads as nothing landed.
+    public func morningSummary(minute: Int, calendar: Calendar = .autoupdatingCurrent) -> MorningSummary? {
+        guard let now, (0..<1440).contains(minute), let results, results.failure == nil,
+              let cutoff = Self.scheduled(minute, atOrBefore: now, calendar: calendar),
+              let since = calendar.date(byAdding: .day, value: -1, to: cutoff) else { return nil }
+        let outcomes = results.results.compactMap { result -> OutcomeAction? in
+            guard let step = result.step else { return nil }
+            return OutcomeAction(
+                item: result.item, outcome: result.reported, exit: result.exit, step: step, reason: result.reason ?? "",
+                branch: result.branch, decision: result.decision, repository: result.repository, at: result.endedAt)
+        }
+        let parks = decisions.decisions.filter { $0.kind == .park }.map { logged in
+            Decision(at: logged.at, run: logged.run, item: logged.item, repository: logged.repository, kind: logged.kind,
+                     account: logged.account, reason: logged.reason)
+        }
+        var cooldowns: [Provider: Cooldown] = [:]
+        for account in ledger.accounts {
+            if let cooldown = account.cooldown { cooldowns[account.provider] = cooldown }
+        }
+        let ended = sessions.sessions.compactMap { session -> SessionRecord? in
+            guard let startedAt = session.startedAt, let endedAt = session.endedAt else { return nil }
+            return SessionRecord(
+                item: session.item, account: session.provider, startedAt: startedAt, endedAt: endedAt, exit: .completed,
+                worktree: session.worktree ?? "", tokens: TokenCounts(output: session.tokens ?? 0))
+        }
+        let input = MorningSummaryInput(
+            outcomes: outcomes, decisions: parks, inbox: inbox, cooldowns: cooldowns, sessions: ended)
+        return MorningSummary(since: since, cutoff: cutoff, input: input)
+    }
+
+    /// `minute` past midnight on the day of `now`, or on the day before when that is still ahead.
+    static func scheduled(_ minute: Int, atOrBefore now: Date, calendar: Calendar) -> Date? {
+        let today = calendar.startOfDay(for: now)
+        func at(_ day: Date) -> Date? {
+            calendar.nextDate(
+                after: day.addingTimeInterval(-1),
+                matching: DateComponents(hour: minute / 60, minute: minute % 60, second: 0),
+                matchingPolicy: .nextTime, repeatedTimePolicy: .first)
+        }
+        guard let todays = at(today) else { return nil }
+        if todays <= now { return todays }
+        return calendar.date(byAdding: .day, value: -1, to: today).flatMap(at)
+    }
+}

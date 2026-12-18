@@ -63,10 +63,10 @@ private final class WorkspaceConnection: ServiceConnector, ServiceConnection, @u
     // MARK: Opening Projects
 
     @Test func aSingleClickOpensProjectsAndARowSelectsByKeyboardOrPointer() throws {
-        // The sidebar leads with Projects, under Workspace.
+        // Projects sits under Workspace, after Overview (S-161).
         let sections = ViewCatalog.sidebarSections
         #expect(sections.map(\.group) == [.workspace, .attention, .management])
-        #expect(sections.first?.entries.map(\.name) == [Navigation.projects, Navigation.sessions])
+        #expect(sections.first?.entries.map(\.name) == [Navigation.overview, Navigation.projects, Navigation.sessions])
         #expect(sections.flatMap(\.entries).map(\.name).sorted() == ViewCatalog.mainViews.map(\.name).sorted())
 
         // One sidebar selection opens Projects, clearing the previous destination's row.

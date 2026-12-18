@@ -40,6 +40,9 @@ public final class MainWindowModel {
     /// S-156: the installation's settings, which the Settings destination draws as the Settings
     /// command does. The app holds them; nil for a window with no app behind it.
     @ObservationIgnored public weak var installation: InstallationSettings?
+    /// S-161: when the morning summary is due, from Settings → Notifications, so Overview's summary
+    /// covers the same period as the notification. The menu model keeps it current.
+    public internal(set) var morningSummaryMinute = NotificationSettings.defaultMorningSummaryMinute
 
     public init(
         client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
@@ -293,6 +296,7 @@ public struct MainWindow: View {
         .environment(\.metricsActions, model?.metricsActions)
         .environment(\.replayActions, model?.replayActions)
         .environment(\.gateReviewAnswering, model?.reviewAnswering)
+        .environment(\.morningSummaryMinute, model?.morningSummaryMinute ?? NotificationSettings.defaultMorningSummaryMinute)
         // A run review opens in Sessions, where the Inbox opens it too (S-148): no sheet holds
         // the window while a run waits.
         .onChange(of: model?.snapshot.pendingReview?.id) { _, opened in

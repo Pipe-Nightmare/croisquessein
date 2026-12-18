@@ -53,7 +53,7 @@ public struct NotificationMessage: Codable, Equatable, Sendable {
     }
     public static func morningSummary(_ summary: MorningSummary, occurredAt: Date? = nil) -> Self {
         .init(id: "morning-summary:\(summary.cutoff.timeIntervalSinceReferenceDate)", kind: .morningSummary,
-              destination: .init(view: "decisions"), subject: nil, summary: summary, occurredAt: occurredAt)
+              destination: .init(view: "overview"), subject: nil, summary: summary, occurredAt: occurredAt)
     }
 }
 

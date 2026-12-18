@@ -217,11 +217,11 @@ private func refreshed(_ snapshot: CroisquesseinSnapshot, _ ids: [String]) -> Cr
             }.sorted()
         }
 
-        #expect(lines().first == [Navigation.projects, "pins", "pin:example/alpha", "pin:example/beta", Navigation.sessions])
+        #expect(lines().first == [Navigation.overview, Navigation.projects, "pins", "pin:example/alpha", "pin:example/beta", Navigation.sessions])
         #expect(reachable() == destinations)
 
         navigation.pinsCollapsed = true
-        #expect(lines().first == [Navigation.projects, "pins", Navigation.sessions])
+        #expect(lines().first == [Navigation.overview, Navigation.projects, "pins", Navigation.sessions])
         #expect(reachable() == destinations)
         #expect(store.hosts["Studio"]?.pinsCollapsed == true, "folding is remembered")
         // An open pinned project whose shortcut is folded away highlights Projects.
@@ -229,7 +229,7 @@ private func refreshed(_ snapshot: CroisquesseinSnapshot, _ ids: [String]) -> Cr
         #expect(navigation.sidebarTag == Navigation.projects)
         // The header selects nothing; a shortcut selects its project.
         let items = SidebarItem.items(for: try #require(ViewCatalog.sidebarSections.first), memory: navigation.memory)
-        #expect(items.map(\.tag) == [Navigation.projects, nil, Navigation.sessions])
+        #expect(items.map(\.tag) == [Navigation.overview, Navigation.projects, nil, Navigation.sessions])
 
         // With nothing pinned there is no header.
         let bare = ViewCatalog.sidebarSections.map { SidebarItem.items(for: $0, memory: WorkspaceMemory()).map(\.id) }
