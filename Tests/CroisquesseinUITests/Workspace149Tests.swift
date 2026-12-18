@@ -40,15 +40,33 @@ private func quoted(_ text: String) -> String {
 /// The isolated harness of WORKSPACE.md for live workers: the service in process over a temporary
 /// repository, with fixture CLIs for both accounts that hold until released, so two workers run at
 /// once and a stop reaches a real session, its capture and its lease.
-private struct WorkerBench {
+private struct WorkerBench: Sendable {
     static let repository = "example/alpha"
+
+    /// How a fixture worker takes the clean stop's interrupt.
+    enum Interrupt: Sendable {
+        /// It ends, as both CLIs do. The trap ends the wrapper however the interrupt finds its wait
+        /// loop: without it the shell carries on when its `sleep` has just exited, and the stop then
+        /// waits on a grace period the bench's clock never lets pass (B-30).
+        case ends
+        /// It carries on, as the held worker did once under load (B-30).
+        case survives
+
+        var trap: String {
+            switch self {
+            case .ends: "trap 'trap - INT; kill -INT $$' INT"
+            case .survives: "trap '' INT"
+            }
+        }
+    }
+
     let repo: TempRepo
     let store: Store
     let clock: ManualClock
     let service: RunService
     let client: ServiceClient
 
-    static func make() async throws -> WorkerBench {
+    static func make(interrupt: Interrupt = .ends) async throws -> WorkerBench {
         let repo = try await TempRepo.make()
         let home = repo.folder.appendingPathComponent("home")
         let bin = repo.folder.appendingPathComponent("bin")
@@ -64,6 +82,7 @@ private struct WorkerBench {
             let wrapper = bin.appendingPathComponent(executable)
             let script = """
                 #!/bin/sh
+                \(interrupt.trap)
                 if [ "${1:-}" != "--version" ]; then
                     while [ ! -f "$HOME/release-worker" ]; do
                         /bin/sleep 0.025
@@ -100,6 +119,23 @@ private struct WorkerBench {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
+    /// Runs `body`, then releases the workers and stops the service, whether `body` returned, threw
+    /// or was cancelled. A cancellation, such as an overrun time limit, releases the workers at once,
+    /// so a start or clean stop waiting on one of them returns and the serialized suite goes on to
+    /// its next test instead of holding the run (B-30).
+    @MainActor func run(_ body: @MainActor () async throws -> Void) async throws {
+        let outcome: Result<Void, any Error>
+        do {
+            try await withTaskCancellationHandler(operation: body, onCancel: { try? release() })
+            outcome = .success(())
+        } catch {
+            outcome = .failure(error)
+        }
+        try? release()
+        await service.stop()
+        try outcome.get()
+    }
+
     func start(_ item: String, on account: Provider) async throws {
         let answer = try await client.work(.drop(item: item, repository: Self.repository, account: account))
         guard case .started = answer else { throw RunHostError("could not start \(item): \(answer)") }
@@ -114,6 +150,24 @@ private struct WorkerBench {
         }
         throw RunHostError("the running sessions never became \(items.sorted())")
     }
+}
+
+/// Whether `condition` holds within `limit` of wall time, read every 20 ms.
+@MainActor private func within(
+    _ limit: Duration, _ condition: @MainActor () async throws -> Bool
+) async throws -> Bool {
+    let deadline = ContinuousClock.now + limit
+    while ContinuousClock.now < deadline {
+        if try await condition() { return true }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    return try await condition()
+}
+
+/// Raised once, from another task.
+private actor Flag {
+    private(set) var raised = false
+    func raise() { raised = true }
 }
 
 /// What the window's Stop cleanly reports back, in order.
@@ -151,8 +205,18 @@ private actor HeldExecution: HostedRunExecution {
         self.at = at
     }
 
+    /// Holds until the work is released, stopped now or its task is cancelled.
     func next() async throws -> RunStep {
-        if held { await withCheckedContinuation { gate = $0 } }
+        if held {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    gate = continuation
+                    if Task.isCancelled { finishCurrent() }
+                }
+            } onCancel: {
+                Task { await self.finishCurrent() }
+            }
+        }
         if !after.isEmpty { return after.removeFirst() }
         return .stopped(RunStop(kind: .maintainer, reason: "the maintainer stopped the run", at: at, taken: 1))
     }
@@ -217,7 +281,10 @@ private struct RunBench {
     @Test(.timeLimit(.minutes(2)))
     func aCleanStopEndsOneExecutionAndNeverItsPeerOrALaterReplacement() async throws {
         let bench = try await WorkerBench.make()
-        defer { try? bench.release() }
+        try await bench.run { try await aCleanStopEndsOneExecution(on: bench) }
+    }
+
+    private func aCleanStopEndsOneExecution(on bench: WorkerBench) async throws {
         try await bench.start("S-901", on: .claudeCode)
         try await bench.start("S-902", on: .codex)
         let both = try await bench.snapshot(running: ["S-901", "S-902"])
@@ -257,8 +324,6 @@ private struct RunBench {
         }
         _ = try await bench.snapshot(running: ["S-901", "S-902"])
         #expect(try await bench.store.sessions(item: "S-902").count == 1)
-        try bench.release()
-        await bench.service.stop()
     }
 
     @Test func sessionsAsksForTheRowsExecutionAndAnEngineWithoutOneStopsTheItem() async throws {
@@ -282,7 +347,10 @@ private struct RunBench {
     @Test(.timeLimit(.minutes(2)))
     func pausingNewWorkLeavesTheRunningWorkerAndBarsTheNext() async throws {
         let bench = try await WorkerBench.make()
-        defer { try? bench.release() }
+        try await bench.run { try await pausingLeavesTheRunningWorker(on: bench) }
+    }
+
+    private func pausingLeavesTheRunningWorker(on bench: WorkerBench) async throws {
         try await bench.start("S-901", on: .codex)
         let running = try await bench.snapshot(running: ["S-901"])
         let before = stops(running)
@@ -300,8 +368,37 @@ private struct RunBench {
         let next = try await bench.client.work(.drop(item: "S-902", repository: WorkerBench.repository, account: .claudeCode))
         if case .started = next { Issue.record("a paused account took new work") }
         _ = try await bench.snapshot(running: ["S-901"])
-        try bench.release()
-        await bench.service.stop()
+    }
+
+    // MARK: A cancelled test returns (B-30)
+
+    @Test(.timeLimit(.minutes(1)))
+    func aCancelledCleanStopReleasesItsWorkerAndReturnsInsteadOfHoldingTheSuite() async throws {
+        // The worker carries on after the interrupt, and the bench's clock never lets the stop's grace
+        // period pass, so only the cancellation can end this stop: as an overrun time limit must.
+        let bench = try await WorkerBench.make(interrupt: .survives)
+        let grace = 17.0
+        _ = try await bench.client.send(.setStopSettings(StopSettings(gracePeriod: grace)))
+        let stopping = Task { @MainActor in
+            try await bench.run {
+                try await bench.start("S-901", on: .codex)
+                let row = try worker("S-901", in: try await bench.snapshot(running: ["S-901"])).current.row
+                await SessionsViewModel.stop(row, with: ServiceSessionActions(client: bench.client) { _ in })
+            }
+        }
+        // Cancel once the clean stop has interrupted the worker and waits out its grace period.
+        let interrupted = try await within(.seconds(30)) {
+            bench.clock.isSleeping(until: bench.clock.now.addingTimeInterval(grace))
+        }
+        #expect(interrupted, "the clean stop never began")
+        stopping.cancel()
+        let ended = Flag()
+        Task { _ = await stopping.result; await ended.raise() }
+        let returned = try await within(.seconds(10)) { await ended.raised }
+        #expect(returned, "ten seconds after its cancellation the stop still waited on its worker")
+        if !returned { try? bench.release() } // never leave the suite held
+        _ = await stopping.result
+        #expect(try await bench.store.sessions(item: "S-901").count == 1)
     }
 
     // MARK: The run's stops
