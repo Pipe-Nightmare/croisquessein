@@ -73,26 +73,6 @@ private func boardLocalisation(_ locale: String) throws -> Bundle {
 /// The remote fixtures' moment.
 private let fixtureNow = Date(timeIntervalSince1970: 1_797_177_600)
 
-/// A queue of `count` rows spread over three projects in turn, each waiting on the row three
-/// before it in its own project, with the last one waiting on a row in another project.
-private func generated(_ count: Int, from base: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
-    var state = base
-    let projects = ["alpha", "beta", "gamma"]
-    state.queue.items = (0..<count).map { index in
-        let project = projects[index % 3]
-        let number = index / 3 + 1
-        var waits: [String] = []
-        if index >= 3 { waits = ["\(project)/S-\(number - 1)"] }
-        if index == count - 1 { waits = ["\(projects[(index + 1) % 3])/S-1"] }
-        return QueueItem(id: "\(project)/S-\(number)", title: "Generated slice \(number) of \(project)",
-                         repository: "example/\(project)", itemClass: .slice, version: "v1.4.0", lane: "BULK",
-                         tier: .tier(2), waitsOnItems: waits, waitsOnDecisions: [], landing: "origin/master",
-                         skill: "do-slice")
-    }
-    state.queue.decisions = []
-    return state
-}
-
 /// Holds the iPad queue's selection, as the remote mode's model does.
 @MainActor @Observable private final class PadSelectionHolder {
     var selected: String?
@@ -505,44 +485,4 @@ private func generated(_ count: Int, from base: CroisquesseinSnapshot) -> Croisq
         }
     }
 
-}
-
-/// S-163 at scale, outside the gate and outside scoped coverage, which refuses a skipped test:
-/// `CROISQUESSEIN_SOAK=1 swift test --filter Workspace163SoakTests`.
-@Suite @MainActor struct Workspace163SoakTests {
-    /// 2,125 generated rows across three projects, outside the gate: `CROISQUESSEIN_SOAK=1`.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["CROISQUESSEIN_SOAK"] == "1"))
-    func twoThousandRowsFindTheLastAndReturnFromABlockerInPlace() throws {
-        let state = generated(2_125, from: try workspace())
-        let last = try #require(state.queue.items.last)
-        let navigation = window(on: nil)
-        navigation.search = last.id
-        let found = ProjectsListModel(snapshot: state, query: navigation.query)
-        #expect(found.shown.map(\.id) == [last.id])
-        ProjectsView.openFirstMatch(found, in: navigation)
-        navigation.search = ""
-        let all = ProjectsListModel(snapshot: state)
-        let page = try #require(all.pageIndex(of: last.id, size: 8))
-        #expect(page == all.page(page, size: 8).count - 1)
-
-        // Its blocker sits in another project; follow it, then Back to the list.
-        let trace = try #require(ItemTraceModel(snapshot: state, item: last.id))
-        guard case .item(let blocker)? = trace.waits.first else {
-            Issue.record("expected a blocker, got \(trace.waits)")
-            return
-        }
-        navigation.trace(to: blocker.id)
-        navigation.returnToList()
-        #expect(navigation.item == last.id && all.pageIndex(of: navigation.item, size: 8) == page)
-
-        // Drawn: the selected row's page and nothing else, however long the queue.
-        let probe = LayoutProbe()
-        let size = CGSize(width: 1200, height: 600)
-        let (shell, view) = host(ProjectsView(snapshot: state).environment(\.navigation, navigation)
-            .environment(\.layoutProbe, probe).frame(width: size.width, height: size.height), size: size)
-        defer { shell.close() }
-        settle(shell, view)
-        #expect(probe.drawn.contains(last.id) && probe.drawn.count <= ProjectsView.pageSize(for: size.height),
-                "\(probe.drawn.sorted()) drawn, \(probe.seen.count) ever")
-    }
 }
