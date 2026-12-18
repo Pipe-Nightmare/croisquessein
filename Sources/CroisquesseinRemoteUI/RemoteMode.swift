@@ -59,6 +59,14 @@ package final class RemoteMode {
     package var destination = RemoteDestination.projects
     /// The Board card selected on this host (S-157), cleared with the host's data.
     package var selectedItem: String?
+    /// The host change open over the active connection (S-164); nil when none is. While it is open
+    /// the active host keeps its enrollment, reads, review and open requests.
+    package private(set) var hostChange: HostChange?
+    /// The code being checked, held in memory only so Retry can check it again; never logged.
+    private var candidate: String?
+    /// Each check of a replacement takes the next number, and cancelling takes one too, so a late
+    /// reply to an earlier check is ignored.
+    private var changeRequest = 0
 
     /// The destinations this host's latest authenticated reads permit, in the sidebar's order
     /// (S-157). Before any read, or once a host's data is cleared, only Settings remains.
@@ -125,8 +133,11 @@ package final class RemoteMode {
         await watch()
     }
 
+    /// Reads this enrollment's host until the scene leaves, the data is cleared or another host
+    /// replaces it (S-164): a replaced host's loop ends, and the scene starts one for the new host.
     package func watch(onRead: () -> Void = {}) async {
-        while !Task.isCancelled, enrollment != nil {
+        let watched = enrollment?.client
+        while !Task.isCancelled, let current = enrollment?.client, current == watched {
             await refresh()
             onRead()
             do { try await pause() } catch { return }
@@ -199,6 +210,70 @@ package final class RemoteMode {
             guard generation == request else { return }
             failed(error)
         }
+    }
+
+    /// This client holds an enrollment, whether or not its latest read succeeded.
+    package var paired: Bool { enrollment != nil }
+
+    /// Requests this client sent whose outcome the active host has not settled (S-164). They stay
+    /// with that host: a replacement never receives or replays them.
+    package var openRequests: Int {
+        accountActions.count + sessionStops.values.filter { !$0.outcome.isSettled }.count
+            + boardDispatches.values.filter { !$0.outcome.isSettled }.count
+    }
+
+    /// Opens the host chooser over the active connection (S-164). Nothing else changes: the host
+    /// keeps refreshing, and its review, selection and open requests stay where they are.
+    package func beginHostChange() {
+        if hostChange == nil { hostChange = .choosing }
+    }
+
+    /// Closes the chooser with the active host untouched (S-164): Cancel, Escape, Back and Return.
+    /// A check still under way is ignored when it answers.
+    package func cancelHostChange() {
+        changeRequest += 1
+        candidate = nil
+        hostChange = nil
+    }
+
+    /// Checks `code` as a replacement host while the active one keeps its place (S-164). Only a code
+    /// that parses, a host that authenticates and an enrollment the store saves replace it: then the
+    /// old host's data, review and open requests are cleared before anything of the new host shows,
+    /// and its watch ends so the scene starts one for the new host. Any failure keeps the active host
+    /// and the stored identity, and leaves the chooser open with Retry and Return.
+    package func changeHost(code: String) async {
+        changeRequest += 1
+        let request = changeRequest
+        candidate = code
+        hostChange = .checking
+        let replacement: Enrollment
+        do {
+            replacement = try Enrollment(code: code.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch {
+            hostChange = .failed(error as? RemoteFailure == .invalidAddress ? .invalidAddress : .malformed)
+            return
+        }
+        do {
+            let identity = try await client.connect(replacement)
+            guard request == changeRequest else { return }
+            try storage.write(JSONEncoder().encode(replacement))
+            disconnect()
+            enrollment = replacement
+            host = identity.name
+            updated = now()
+            status = .connected
+            candidate = nil
+            hostChange = nil
+        } catch {
+            guard request == changeRequest else { return }
+            hostChange = .failed(HostChange.Failure(error))
+        }
+    }
+
+    /// Checks the last code again after a failure (S-164).
+    package func retryHostChange() async {
+        guard let candidate else { return }
+        await changeHost(code: candidate)
     }
 
     /// Asks the Studio, once, to pause or resume new work on `account`. The outcome stays open
@@ -529,6 +604,80 @@ package struct SessionStop: Equatable, Sendable {
     package var outcome: Outcome
     /// Orders notices by when they were sent.
     package let sent = ContinuousClock.now
+}
+
+/// A host change open over the active connection (S-164).
+package enum HostChange: Equatable, Sendable {
+    /// The chooser is open and nothing has been checked.
+    case choosing
+    /// A replacement's code is being checked with its host.
+    case checking
+    /// The replacement was not taken: the active host and stored identity are unchanged.
+    case failed(Failure)
+
+    /// Why a replacement was not taken.
+    package enum Failure: String, CaseIterable, Sendable {
+        case malformed, refused, offline, untrusted, incompatible, invalidAddress, unsavable
+
+        init(_ error: Error) {
+            switch error as? RemoteFailure {
+            case .refused: self = .refused
+            case .untrusted: self = .untrusted
+            case .incompatible: self = .incompatible
+            case .invalidAddress: self = .invalidAddress
+            case .storage: self = .unsavable
+            case .unavailable, nil: self = .offline
+            }
+        }
+
+        /// The reason, then what to do about it.
+        package func text(_ bundle: Bundle? = nil) -> String {
+            PolishClientsText.text("polish.clients.failed." + rawValue, bundle: bundle)
+        }
+    }
+
+    package var failure: Failure? {
+        if case .failed(let failure) = self { failure } else { nil }
+    }
+}
+
+/// The host chooser's words and the clients' two ways to connect (S-164), in
+/// `Resources/PolishClients.xcstrings` of this package.
+package enum PolishClientsText {
+    package static let table = "PolishClients"
+    package static let keys = ["polish.clients.title", "polish.clients.current", "polish.clients.unpaired",
+                               "polish.clients.code", "polish.clients.check", "polish.clients.cancel",
+                               "polish.clients.checking", "polish.clients.retry", "polish.clients.retry.label",
+                               "polish.clients.return", "polish.clients.kept", "polish.clients.open",
+                               "polish.clients.reconnectSaved", "polish.clients.connectCode", "polish.clients.pairCode"]
+        + HostChange.Failure.allCases.map { "polish.clients.failed." + $0.rawValue }
+
+    package static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// "Connected to Studio. It keeps refreshing until a new host is checked and saved."
+    package static func current(_ host: String?, bundle: Bundle? = nil) -> String {
+        guard let host else { return text("polish.clients.unpaired", bundle: bundle) }
+        return String(format: text("polish.clients.current", bundle: bundle), host)
+    }
+
+    /// "Return to Studio": Back out of the chooser to the host still connected.
+    package static func back(_ host: String?, bundle: Bundle? = nil) -> String {
+        guard let host else { return text("polish.clients.cancel", bundle: bundle) }
+        return String(format: text("polish.clients.return", bundle: bundle), host)
+    }
+
+    /// "Nothing changed. Studio is still your host."
+    package static func kept(_ host: String, bundle: Bundle? = nil) -> String {
+        String(format: text("polish.clients.kept", bundle: bundle), host)
+    }
+
+    /// The requests still open on the active host, which a switch leaves behind, with each locale's
+    /// zero, one and plural forms.
+    package static func open(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("polish.clients.open", bundle: bundle), locale: locale, count)
+    }
 }
 
 /// A destination a remote client can show (S-157): the Studio's queue, its sessions and its

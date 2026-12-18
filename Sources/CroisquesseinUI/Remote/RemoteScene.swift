@@ -37,6 +37,10 @@ private struct ModeChoice: View {
 public struct RemoteScene: View {
     @State private var model: RemoteMode
     @State private var code = ""
+    /// This window opened the host chooser (S-164): the main window and the Settings window share one
+    /// connection, and only the window asked shows the sheet. Its code stays here, never in the model.
+    @State private var choosing = false
+    @State private var replacement = ""
     @Environment(\.scenePhase) private var phase
     private let session: RemoteSession?
     private let preview: Bool
@@ -82,26 +86,53 @@ public struct RemoteScene: View {
                 await model.connect(code: input ?? "")
                 let summary = "Fixture connection " + model.status.rawValue + " " + (model.host ?? "—") + "\n"
                 FileHandle.standardOutput.write(Data(summary.utf8))
-                await model.watch {
-                    var receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)"
-                        + " destinations \(model.destinations.map(\.rawValue).joined(separator: ","))\n"
-                    if let sessions = model.sessions {
-                        receipt += "Fixture Sessions rows \(sessions.rows.count)" + sessions.rows.map {
-                            " \($0.item) \($0.provider.rawValue) \($0.status.rawValue) lease \($0.lease.state.rawValue)"
-                                + " \($0.lease.kind ?? "-") tokens \($0.tokens.map(String.init) ?? "-")"
-                                + " files \($0.diffstat.map { String($0.files) } ?? "-")"
-                        }.joined(separator: ";") + "\n"
+                // S-164: later lines drive a host change as the chooser's controls do, so a walkthrough
+                // with no pointer can watch real reads across each transition. A code line is never echoed.
+                let commands = Task { @MainActor in
+                    while let line = await Task.detached(operation: { readLine() }).value {
+                        switch line {
+                        case "open": openChooser()
+                        case "cancel": closeChooser()
+                        case "retry": await model.retryHostChange()
+                        case let line where line.hasPrefix("select "): model.selectedItem = String(line.dropFirst(7))
+                        case let line where line.hasPrefix("destination "):
+                            model.destination = RemoteDestination(rawValue: String(line.dropFirst(12))) ?? model.destination
+                        case let line where line.hasPrefix("code "): await model.changeHost(code: String(line.dropFirst(5)))
+                        default: continue
+                        }
+                        let command = line.hasPrefix("code ") ? "code" : line
+                        FileHandle.standardOutput.write(Data(("Fixture command \(command): change "
+                            + "\(model.hostChange.map { String(describing: $0) } ?? "closed") host \(model.host ?? "-")"
+                            + " status \(model.status.rawValue)\n").utf8))
                     }
-                    if let accounts = model.accounts {
-                        receipt += "Fixture Accounts" + accounts.accounts.map { account in
-                            " \(account.provider.rawValue)" + account.windows.map {
-                                " \($0.window.rawValue) \($0.usedPercent.map { String(format: "%.0f", $0) } ?? "-")"
-                                    + " \($0.source?.rawValue ?? "none")"
-                            }.joined() + " paused \(account.paused) cooling \(account.cooling != nil)"
-                                + " workers \(account.workers)"
-                        }.joined(separator: ";") + "\n"
+                }
+                defer { commands.cancel() }
+                // S-164: a host change ends one host's watch; the next host's starts here, one at a time.
+                while model.pollID != nil, !Task.isCancelled {
+                    await model.watch {
+                        var receipt = "Fixture Board \(model.status.rawValue) \(model.host ?? "-")"
+                            + " rows \(model.board?.rows.count ?? 0)"
+                            + " review \(model.selectedItem ?? "-") at \(model.destination.rawValue)"
+                            + " open \(model.openRequests) chooser \(model.hostChange.map { String(describing: $0) } ?? "closed")"
+                            + " destinations \(model.destinations.map(\.rawValue).joined(separator: ","))\n"
+                        if let sessions = model.sessions {
+                            receipt += "Fixture Sessions rows \(sessions.rows.count)" + sessions.rows.map {
+                                " \($0.item) \($0.provider.rawValue) \($0.status.rawValue) lease \($0.lease.state.rawValue)"
+                                    + " \($0.lease.kind ?? "-") tokens \($0.tokens.map(String.init) ?? "-")"
+                                    + " files \($0.diffstat.map { String($0.files) } ?? "-")"
+                            }.joined(separator: ";") + "\n"
+                        }
+                        if let accounts = model.accounts {
+                            receipt += "Fixture Accounts" + accounts.accounts.map { account in
+                                " \(account.provider.rawValue)" + account.windows.map {
+                                    " \($0.window.rawValue) \($0.usedPercent.map { String(format: "%.0f", $0) } ?? "-")"
+                                        + " \($0.source?.rawValue ?? "none")"
+                                }.joined() + " paused \(account.paused) cooling \(account.cooling != nil)"
+                                    + " workers \(account.workers)"
+                            }.joined(separator: ";") + "\n"
+                        }
+                        FileHandle.standardOutput.write(Data(receipt.utf8))
                     }
-                    FileHandle.standardOutput.write(Data(receipt.utf8))
                 }
                 return
             }
@@ -120,6 +151,50 @@ public struct RemoteScene: View {
             // S-157: nothing is read while the app is in the background; its return reads at once.
             await model.scene(active: phase == .active)
         }
+        .onChange(of: model.hostChange == nil) { _, closed in
+            if closed { choosing = false; replacement = "" }
+        }
+        // S-164: the chooser opens over the review, search and scroll, which stay as they were behind it.
+        .sheet(isPresented: chooserShown) {
+            HostChooser(host: model.host, change: model.hostChange ?? .choosing, open: model.openRequests,
+                        code: $replacement) { input in
+                Task { await model.changeHost(code: input) }
+            } retry: {
+                Task { await model.retryHostChange() }
+            } cancel: {
+                closeChooser()
+            }
+            .frame(width: HostChooser.width)
+            .background(Palette.ground)
+        }
+    }
+
+    /// Shown while this window's chooser is open; closing it any other way is Cancel.
+    private var chooserShown: Binding<Bool> {
+        Binding(get: { choosing && model.hostChange != nil }, set: { if !$0 { closeChooser() } })
+    }
+
+    private func openChooser() {
+        choosing = true
+        model.beginHostChange()
+    }
+
+    private func closeChooser() {
+        guard choosing else { return }
+        choosing = false
+        replacement = ""
+        if model.hostChange != nil { model.cancelHostChange() }
+    }
+
+    /// Pairing from Settings: with a host connected, a new code is checked in the chooser first, so a
+    /// failure keeps the host (S-164); without one, or with no code, it connects as before.
+    private func pair(_ input: String) {
+        if model.paired, !input.isEmpty {
+            openChooser()
+            Task { await model.changeHost(code: input) }
+        } else {
+            Task { await model.connect(code: input) }
+        }
     }
 
     @ViewBuilder private var detail: some View {
@@ -132,7 +207,7 @@ public struct RemoteScene: View {
                              followed: model.followNotices,
                              selected: Binding(get: { model.selectedItem }, set: { model.selectedItem = $0 }),
                              review: model.dispatchControl(for:), showSessions: { model.destination = .sessions }) {
-                model.disconnect()
+                openChooser()
             }
         } else if preview {
             // ImageRenderer draws a scroll view blank: a capture draws its top, as the window first shows it.
@@ -148,9 +223,9 @@ public struct RemoteScene: View {
         VStack(alignment: .leading, spacing: 18) {
             ClientSettings(state: model.state, host: model.host, updated: model.updated,
                            permitted: model.destinations, code: $code, capture: preview) { input in
-                Task { await model.connect(code: input) }
+                pair(input)
             } changeHost: {
-                model.disconnect()
+                openChooser()
             }
             ModeChoice(preview: preview ? true : nil)
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -1182,6 +1257,111 @@ enum Workspace159 {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+}
+
+/// S-164's capture states over `Tests/Fixtures/state/polish-164.json`: the host chooser open over
+/// the Mac's review of B-64, whose Dispatch still waits for the Studio, before a check, while one
+/// runs and after the new host did not answer; then the same over the iPad's queue and review.
+@MainActor
+enum Polish164 {
+    enum Variant: String, CaseIterable { case choosing, checking, failed }
+
+    nonisolated static let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+    /// The item whose review stays open behind the chooser.
+    nonisolated static let review = "B-64"
+    nonisolated static let pad = CGSize(width: 1194, height: 834)
+    /// Each registered state and its capture size.
+    nonisolated static let captures: [(String, CGSize)] = [
+        ("polish-164", Renderer.defaultSize), ("polish-164-checking", Renderer.defaultSize),
+        ("polish-164-failed", Renderer.defaultSize), ("polish-164-pad", pad), ("polish-164-pad-failed", pad),
+    ]
+
+    static func change(_ variant: Variant) -> HostChange {
+        switch variant {
+        case .choosing: .choosing
+        case .checking: .checking
+        case .failed: .failed(.offline)
+        }
+    }
+
+    /// The requests the chooser counts: B-64's Dispatch, still pending on the Studio.
+    static func open(_ variant: Variant) -> Int { 1 }
+
+    private static func control(_ row: RemoteBoardState.Row) -> DispatchControl {
+        DispatchControl(enabled: true, dispatchable: row.status == .eligible && row.target != nil,
+                        outcome: row.id == review ? .pending : nil) {}
+    }
+
+    /// The chooser as its sheet draws it, over the dimmed window it leaves untouched.
+    private static func sheet(_ variant: Variant, width: CGFloat) -> some View {
+        HostChooser(host: host.name, change: change(variant), open: open(variant),
+                    code: .constant(variant == .checking ? "code" : ""), capture: true,
+                    submit: { _ in }, retry: {}, cancel: {})
+            .frame(width: width)
+            .background(Palette.ground, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Palette.tier2.opacity(0.4)))
+            .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ variant: Variant) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let board = RemoteBoardState(snapshot: snapshot, host: host)
+        let permitted = RemoteDestination.permitted(board: board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: false,
+                             chosen: .board, permitted: permitted, selected: .constant(review),
+                             review: control, changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay(Color.black.opacity(0.28))
+        .overlay(alignment: .top) { sheet(variant, width: HostChooser.width).padding(.top, 60) }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad in landscape (capture at 1194x834): its queue with B-64's review below, and the
+    /// chooser as a form sheet over both.
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ variant: Variant) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let board = RemoteBoardState(snapshot: snapshot, host: host)
+        let permitted = RemoteDestination.permitted(board: board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects, width: 320) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Label(host.name, systemImage: "desktopcomputer").font(.headline)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                        Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+                    }
+                    HStack(alignment: .top, spacing: 16) {
+                        ForEach(0..<3, id: \.self) { column in
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(Array(board.rows.enumerated()).filter { $0.offset % 3 == column },
+                                        id: \.element.id) {
+                                    ItemCard(card: $0.element, emphasis: $0.element.id == review ? .focused : .none)
+                                }
+                            }
+                            .frame(width: 246, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(24)
+                Spacer(minLength: 0)
+                if let row = board.rows.first(where: { $0.id == review }) {
+                    PadSelection(row: row, dependents: [], dispatch: control(row), host: host.name, close: {})
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .overlay(Color.black.opacity(0.28))
+        .overlay { sheet(variant, width: 540) }
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 }

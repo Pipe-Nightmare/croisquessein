@@ -11,6 +11,9 @@ public struct StudioBoard: View {
     @State private var code = ""
     @State private var restore = true
     @State private var columns = NavigationSplitViewVisibility.automatic
+    /// This scene opened the host chooser (S-164); the code typed into it stays here, never in the model.
+    @State private var choosing = false
+    @State private var replacement = ""
 
     public init() {}
 
@@ -47,6 +50,55 @@ public struct StudioBoard: View {
         .task(id: phase == .active ? model.pollID : nil) {
             await model.scene(active: phase == .active)
         }
+        // S-164: the chooser opens over the queue, review and search, which stay as they were behind it.
+        .onChange(of: model.hostChange == nil) { _, closed in
+            if closed { choosing = false; replacement = "" }
+        }
+        .sheet(isPresented: chooserShown) {
+            ScrollView {
+                HostChooser(host: model.host, change: model.hostChange ?? .choosing, open: model.openRequests,
+                            code: $replacement) { input in
+                    Task { await model.changeHost(code: input) }
+                } retry: {
+                    Task { await model.retryHostChange() }
+                } cancel: {
+                    closeChooser()
+                }
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .foregroundStyle(Palette.textPrimary)
+            .background(Palette.ground)
+        }
+    }
+
+    /// Shown while this scene's chooser is open; a swipe down closes it as Cancel does.
+    private var chooserShown: Binding<Bool> {
+        Binding(get: { choosing && model.hostChange != nil }, set: { if !$0 { closeChooser() } })
+    }
+
+    private func openChooser() {
+        choosing = true
+        model.beginHostChange()
+    }
+
+    private func closeChooser() {
+        guard choosing else { return }
+        choosing = false
+        replacement = ""
+        if model.hostChange != nil { model.cancelHostChange() }
+    }
+
+    /// Pairing from Settings: with a host connected, a new code is checked in the chooser first, so a
+    /// failure keeps the host (S-164); without one, or with no code, it connects as before.
+    private func pair(_ input: String) {
+        if model.paired, !input.isEmpty {
+            openChooser()
+            Task { await model.changeHost(code: input) }
+        } else {
+            Task { await model.connect(code: input) }
+        }
     }
 
     private var destination: Binding<RemoteDestination?> {
@@ -65,7 +117,7 @@ public struct StudioBoard: View {
                      dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
                      followed: model.followNotices, scope: model.destinations,
                      showSession: { model.destination = .sessions }) {
-                model.disconnect()
+                openChooser()
             } refresh: {
                 await model.refresh()
             }
@@ -82,9 +134,9 @@ public struct StudioBoard: View {
             ScrollView {
                 ClientSettings(state: model.state, host: model.host, updated: model.updated,
                                permitted: model.destinations, code: $code) { input in
-                    Task { await model.connect(code: input) }
+                    pair(input)
                 } changeHost: {
-                    model.disconnect()
+                    openChooser()
                 }
                 .padding(24).frame(maxWidth: 620)
             }
@@ -230,15 +282,11 @@ package struct ClientSettings: View {
                      ?? ClientText.text("client.update.never"))
                     .monospacedDigit().foregroundStyle(Palette.textSecondary)
                 ScopeNote(permitted: permitted)
-                HStack(spacing: 12) {
-                    if state.offersReconnect {
-                        Button(ClientText.text("client.reconnect")) { connect("") }
-                            .accessibilityIdentifier("client.reconnect")
-                    }
-                    if host != nil {
-                        Button(RemoteText.changeHost.text(), action: changeHost)
-                            .accessibilityIdentifier("client.changeHost")
-                    }
+                // S-164: the saved pairing and a new code are two labelled ways in, and the buttons
+                // stack rather than clip in a narrow column or a long translation.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { connectionButtons }
+                    VStack(alignment: .leading, spacing: 10) { connectionButtons }
                 }
                 .buttonStyle(ClientButton())
             }
@@ -249,18 +297,19 @@ package struct ClientSettings: View {
                 Text(ClientText.text("client.pair.detail")).foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if capture {
-                    Text(RemoteText.code.text()).foregroundStyle(Palette.textSecondary)
+                    Text(PolishClientsText.text("polish.clients.pairCode")).foregroundStyle(Palette.textSecondary)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
                 } else {
-                    SecureField(RemoteText.code.text(), text: $code)
+                    SecureField(PolishClientsText.text("polish.clients.pairCode"), text: $code)
                         .textFieldStyle(.roundedBorder).autocorrectionDisabled()
                 }
-                Button(RemoteText.connect.text()) {
+                Button(PolishClientsText.text("polish.clients.connectCode")) {
                     let input = code
                     code = ""
                     connect(input)
                 }
+                .accessibilityIdentifier("client.connectCode")
                 .buttonStyle(ClientButton())
                 .disabled(state == .connecting || (!capture && code.isEmpty))
             }
@@ -269,16 +318,165 @@ package struct ClientSettings: View {
         }
         .foregroundStyle(Palette.textPrimary)
     }
+
+    @ViewBuilder private var connectionButtons: some View {
+        if state.offersReconnect {
+            Button(PolishClientsText.text("polish.clients.reconnectSaved")) { connect("") }
+                .accessibilityIdentifier("client.reconnect")
+        }
+        if host != nil {
+            Button(RemoteText.changeHost.text(), action: changeHost)
+                .accessibilityIdentifier("client.changeHost")
+        }
+    }
+}
+
+/// The host chooser both clients open over the active connection (S-164). It names the host still
+/// connected and the requests that stay with it, takes a new code, and checks it with its host
+/// before anything is replaced. A failed check stays here with Retry and Return; Cancel, Escape and
+/// Return close it with the active host, its review and its place unchanged.
+package struct HostChooser: View {
+    let host: String?
+    let change: HostChange
+    let open: Int
+    @Binding var code: String
+    /// Draws the code field as a caption, as a capture must: ImageRenderer draws no text field.
+    let capture: Bool
+    let submit: (String) -> Void
+    let retry: () -> Void
+    let cancel: () -> Void
+    @FocusState private var focused: Bool
+
+    /// The chooser's width on the Mac; on the iPad it fills its sheet.
+    package static let width: CGFloat = 480
+
+    package init(host: String?, change: HostChange, open: Int, code: Binding<String>, capture: Bool = false,
+                 submit: @escaping (String) -> Void, retry: @escaping () -> Void, cancel: @escaping () -> Void) {
+        self.host = host
+        self.change = change
+        self.open = open
+        _code = code
+        self.capture = capture
+        self.submit = submit
+        self.retry = retry
+        self.cancel = cancel
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(PolishClientsText.text("polish.clients.title"), systemImage: "arrow.left.arrow.right")
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            Text(PolishClientsText.current(host))
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if host != nil {
+                Label(PolishClientsText.open(open), systemImage: open == 0 ? "checkmark.circle" : "clock")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("hostChange.open")
+            }
+            if capture {
+                Text(code.isEmpty ? PolishClientsText.text("polish.clients.code") : String(repeating: "•", count: 24))
+                    .foregroundStyle(Palette.textSecondary)
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+            } else {
+                SecureField(PolishClientsText.text("polish.clients.code"), text: $code)
+                    .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                    .focused($focused)
+                    .disabled(change == .checking)
+                    .onSubmit(primary)
+                    .accessibilityIdentifier("hostChange.code")
+            }
+            outcome
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    buttons
+                }
+                VStack(alignment: .trailing, spacing: 10) { buttons }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .buttonStyle(ClientButton())
+        }
+        .padding(24)
+        .foregroundStyle(Palette.textPrimary)
+        .onAppear { focused = true }
+    }
+
+    /// Checking, or why the last check failed and that nothing changed.
+    @ViewBuilder private var outcome: some View {
+        switch change {
+        case .choosing:
+            EmptyView()
+        case .checking:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(PolishClientsText.text("polish.clients.checking"))
+            }
+            .font(.headline)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("hostChange.checking")
+        case .failed(let failure):
+            VStack(alignment: .leading, spacing: 6) {
+                Label(failure.text(), systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline)
+                    .foregroundStyle(StatusRole.attention.role)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let host {
+                    Text(PolishClientsText.kept(host)).foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("hostChange.failed")
+        }
+    }
+
+    /// Cancel, or Return to the host after a failure, on Escape; then Retry or Check and switch on Return.
+    @ViewBuilder private var buttons: some View {
+        Button(change.failure == nil ? PolishClientsText.text("polish.clients.cancel") : PolishClientsText.back(host),
+               action: cancel)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("hostChange.cancel")
+        if change.failure != nil, code.isEmpty {
+            Button(PolishClientsText.text("polish.clients.retry"), action: retry)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(ClientButton(prominent: true))
+                .accessibilityLabel(PolishClientsText.text("polish.clients.retry.label"))
+                .accessibilityIdentifier("hostChange.retry")
+        } else {
+            Button(PolishClientsText.text("polish.clients.check"), action: primary)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(ClientButton(prominent: true))
+                .disabled(change == .checking || (!capture && code.isEmpty))
+                .accessibilityIdentifier("hostChange.check")
+        }
+    }
+
+    private func primary() {
+        guard change != .checking else { return }
+        guard !code.isEmpty else {
+            if change.failure != nil { retry() }
+            return
+        }
+        let input = code
+        code = ""
+        submit(input)
+    }
 }
 
 /// A capsule button both clients' connection settings use, at least 44 points tall for touch.
 private struct ClientButton: ButtonStyle {
+    /// The default action's heavier outline (S-164), so Return's button reads as the primary one.
+    var prominent = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).padding(.horizontal, 16).frame(minHeight: 44)
             .foregroundStyle(Palette.textPrimary)
             .background(Palette.raised, in: Capsule())
-            .overlay(Capsule().stroke(Palette.tier2))
+            .overlay(Capsule().stroke(Palette.tier2, lineWidth: prominent ? 2.5 : 1))
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
             .contentShape(Capsule())
     }
