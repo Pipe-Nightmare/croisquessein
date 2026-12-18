@@ -77,3 +77,320 @@ extension SessionsViewModel {
         opener.open(worktree)
     }
 }
+
+// MARK: Workers by run (S-147)
+
+/// Sessions on the Studio's Mac as the workspace draws them (S-147): workers grouped by the run
+/// they belong to, each worker one execution followed through its interruptions, hand-offs and
+/// resumes, with a start booked for a reset kept apart from the workers, since nothing runs until
+/// then. Built from the snapshot alone; output, folders and checkpoints stay on this Mac.
+public struct SessionRunsModel: Equatable, Sendable {
+    /// One session of an execution: the current one, or one it replaced.
+    public struct Attempt: Identifiable, Equatable, Sendable {
+        /// The display fields, tail and folder, as a Sessions row draws them.
+        public let row: SessionRowModel
+        /// How it ended, as `ExitClass.name`; nil while it runs.
+        public let exit: String?
+        /// Croisquessein's or the CLI's own reason, verbatim; nil when nothing more was said.
+        public let reason: String?
+        /// The commit it left, or for the current session of a resumed worker the one it resumed from.
+        public let checkpoint: String?
+        /// The account it was handed to when it ended in a hand-off.
+        public let handedTo: RemoteSessionsState.Account?
+        /// The stored attempt's execution, for its Results link; nil until the store holds it.
+        public let result: String?
+
+        public var id: String { row.id }
+
+        /// Whether it has stopped: every status but running.
+        public var ended: Bool { row.status != .running }
+    }
+
+    /// One worker: the execution's current session, the project and run it belongs to, and the
+    /// sessions it replaced, newest first. The replacement's tail is its own.
+    public struct Worker: Identifiable, Equatable, Sendable {
+        public let current: Attempt
+        public let repository: String?
+        public let earlier: [Attempt]
+
+        public var id: String { current.id }
+        public var item: String { current.row.item }
+
+        /// The checkpoint the current session resumed from, once an earlier session left one.
+        public var resumedFrom: String? { earlier.isEmpty ? nil : current.checkpoint }
+
+        /// Whether it is one of the active workers: running, or stopped and still listed.
+        public var isRunning: Bool { current.row.status == .running }
+    }
+
+    /// Where a run stands, as its header says it.
+    public enum RunState: String, Equatable, Sendable, CaseIterable {
+        case running, stopping, ended
+        /// The workers were started outside any recorded run.
+        case outside
+    }
+
+    /// The workers of one run, newest first.
+    public struct RunGroup: Identifiable, Equatable, Sendable {
+        /// The run folder's name; nil for workers started outside a run.
+        public let run: String?
+        public let state: RunState
+        public let workers: [Worker]
+
+        public var id: String { run ?? "" }
+        public var runningCount: Int { workers.count(where: \.isRunning) }
+    }
+
+    /// A start booked for an account's reset: shown apart, and never counted as a worker.
+    public struct Scheduled: Equatable, Sendable {
+        public let provider: Provider
+        public let at: Date
+        public let mode: RunMode
+        public let bound: RunBound
+    }
+
+    /// What a link into Sessions opened (S-147): a live worker, one of the sessions it replaced, a
+    /// stored attempt with no live row (after a relaunch), or an attempt no longer anywhere.
+    public enum Focus: Equatable, Sendable {
+        case worker(String)
+        case attempt(String, worker: String)
+        case stored(ItemResult)
+        case missing(String)
+
+        /// The worker the focus scrolls to, when it is live.
+        public var worker: String? {
+            switch self {
+            case .worker(let id), .attempt(_, worker: let id): id
+            case .stored, .missing: nil
+            }
+        }
+    }
+
+    public let runs: [RunGroup]
+    public let scheduled: Scheduled?
+    public let focus: Focus?
+
+    /// - Parameters:
+    ///   - focus: The window's selection in Sessions: `Navigation.resultKey` of an execution, as the
+    ///     Inbox opens a stopped attempt, or a queue key. Nil for none.
+    ///   - tailLines: The most tail lines each session shows, at least 1.
+    public init(snapshot: CroisquesseinSnapshot, focus key: String? = nil,
+                tailLines: Int = SessionsViewModel.defaultTailLines) {
+        let lines = max(1, tailLines)
+        let history = snapshot.results?.results ?? []
+        let sessions = snapshot.sessions.active
+        let rows = RemoteSessionsState.rows(sessions, now: snapshot.now)
+        let workers = zip(sessions, rows).map { session, row in
+            // An earlier session ran on its own account: its hand-off says where the item went
+            // next, never which account it ran on.
+            let earlierRows = RemoteSessionsState.rows(session.earlier.map { earlier in
+                var ran = earlier
+                ran.handoff = nil
+                return ran
+            }, now: snapshot.now)
+            return (session, Worker(
+                current: Self.attempt(session, row: row, tailLines: lines, history: history, parent: session),
+                repository: session.repository,
+                earlier: zip(session.earlier, earlierRows).map {
+                    Self.attempt($0, row: $1, tailLines: lines, history: history, parent: session)
+                }))
+        }
+        var order: [String?] = []
+        var grouped: [String: [Worker]] = [:]
+        for (session, worker) in workers {
+            if !order.contains(session.run) { order.append(session.run) }
+            grouped[session.run ?? "", default: []].append(worker)
+        }
+        let hosted = snapshot.hostedRun
+        runs = order.map { run in
+            let members = grouped[run ?? ""] ?? []
+            let state: RunState
+            if run == nil {
+                state = .outside
+            } else if let hosted, hosted.run == run, hosted.running || hosted.stopping {
+                state = hosted.stopping ? .stopping : .running
+            } else {
+                state = members.contains(where: \.isRunning) ? .running : .ended
+            }
+            return RunGroup(run: run, state: state, workers: members)
+        }
+        if let pending = snapshot.hostedRun?.pending ?? snapshot.runControl?.pending {
+            scheduled = Scheduled(provider: pending.reset.provider, at: pending.reset.at,
+                                  mode: pending.request.mode, bound: pending.request.bound)
+        } else {
+            scheduled = nil
+        }
+        focus = Self.focus(key, workers: workers.map(\.1), history: history)
+    }
+
+    /// Every worker, run by run.
+    public var workers: [Worker] { runs.flatMap(\.workers) }
+
+    /// How many workers are running now.
+    public var runningCount: Int { runs.reduce(0) { $0 + $1.runningCount } }
+
+    /// Nothing on the page: no worker, running or ended, and no start booked. The view says so and
+    /// offers history instead.
+    public var isIdle: Bool { runs.isEmpty && scheduled == nil }
+
+    /// Open result: the stored attempt `execution` in Projects → Results, in its project.
+    @MainActor public static func openResult(_ execution: String, project: String?, in navigation: Navigation?) {
+        navigation?.open(result: execution, project: project)
+    }
+
+    /// Open history: Activity, where earlier runs, their attempts and results are.
+    @MainActor public static func openHistory(in navigation: Navigation?) {
+        navigation?.show(Navigation.activity)
+    }
+
+    private static func attempt(
+        _ session: LiveSession, row: RemoteSessionsState.Row, tailLines: Int, history: [ItemResult],
+        parent: LiveSession
+    ) -> Attempt {
+        let folder = (session.worktree ?? parent.worktree).map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let handedTo = session.status == .running ? nil
+            : session.handoff.flatMap { RemoteSessionsState.Account(rawValue: $0.to.rawValue) }
+        return Attempt(
+            row: SessionRowModel(row, tail: Array(session.tail.suffix(tailLines)), worktree: folder),
+            exit: session.exit, reason: session.reason, checkpoint: session.checkpoint,
+            handedTo: handedTo == row.provider ? nil : handedTo,
+            result: stored(session, repository: session.repository ?? parent.repository,
+                           run: session.run ?? parent.run, in: history)?.execution)
+    }
+
+    /// The stored attempt a session is: the same item, project and run, launched in the same second.
+    /// Nil while the store has not recorded it, which the view says rather than guessing.
+    static func stored(_ session: LiveSession, repository: String?, run: String?, in history: [ItemResult]) -> ItemResult? {
+        guard let started = session.startedAt else { return nil }
+        return history.last { result in
+            result.item == session.item && (repository == nil || result.repository == nil || result.repository == repository)
+                && (run == nil || result.run == run) && abs(result.startedAt.timeIntervalSince(started)) < 1
+        }
+    }
+
+    private static func focus(_ key: String?, workers: [Worker], history: [ItemResult]) -> Focus? {
+        guard let key else { return nil }
+        guard let execution = Navigation.execution(in: key) else {
+            // A queue key: the newest worker on that item.
+            return workers.first { $0.item == key }.map { .worker($0.id) }
+        }
+        for worker in workers {
+            if worker.current.id == execution || worker.current.result == execution { return .worker(worker.id) }
+            if let attempt = worker.earlier.first(where: { $0.id == execution || $0.result == execution }) {
+                return .attempt(attempt.id, worker: worker.id)
+            }
+        }
+        if let result = history.first(where: { $0.execution == execution }) { return .stored(result) }
+        return .missing(execution)
+    }
+}
+
+/// The words of the workspace's Sessions (S-147), in the `Workspace` table.
+public enum SessionRunsStrings {
+    public static let keys = [
+        "workspace.sessions.running", "workspace.sessions.workers", "workspace.sessions.earlier",
+        "workspace.sessions.empty", "workspace.sessions.empty.detail", "workspace.sessions.history",
+        "workspace.sessions.run", "workspace.sessions.run.outside", "workspace.sessions.run.running",
+        "workspace.sessions.run.stopping", "workspace.sessions.run.ended", "workspace.sessions.scheduled",
+        "workspace.sessions.scheduled.at", "workspace.sessions.scheduled.note", "workspace.sessions.project",
+        "workspace.sessions.folder", "workspace.sessions.exit.limit reached", "workspace.sessions.exit.killed",
+        "workspace.sessions.exit.crashed", "workspace.sessions.exit.failed", "workspace.sessions.exit.completed",
+        "workspace.sessions.exit.unknown", "workspace.sessions.reason", "workspace.sessions.handedOff",
+        "workspace.sessions.resumed", "workspace.sessions.resumed.none", "workspace.sessions.checkpoint",
+        "workspace.sessions.lastOutput", "workspace.sessions.result", "workspace.sessions.result.spoken",
+        "workspace.sessions.result.none", "workspace.sessions.stored", "workspace.sessions.stored.detail",
+        "workspace.sessions.missing", "workspace.sessions.attempt",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    private static func format(_ key: String, bundle: Bundle?, locale: Locale, _ arguments: any CVarArg...) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, arguments: arguments)
+    }
+
+    /// "None running", "1 running", "2 running".
+    public static func running(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.running", bundle: bundle, locale: locale, count)
+    }
+
+    /// "No workers", "1 worker", "2 workers".
+    public static func workers(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.workers", bundle: bundle, locale: locale, count)
+    }
+
+    /// "No earlier sessions", "1 earlier session", "2 earlier sessions".
+    public static func earlier(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.earlier", bundle: bundle, locale: locale, count)
+    }
+
+    /// "Run 20261218T090000Z", or "Started outside a run". A run folder's name is `run-`, its
+    /// start stamp and an identity; the heading shows the stamp.
+    public static func run(_ run: String?, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let run else { return text("workspace.sessions.run.outside", bundle: bundle) }
+        return format("workspace.sessions.run", bundle: bundle, locale: locale, shownRun(run))
+    }
+
+    /// `run-20261218T090000Z-3f…` as `20261218T090000Z`; any other name as it is.
+    public static func shownRun(_ run: String) -> String {
+        guard run.hasPrefix("run-") else { return run }
+        let rest = run.dropFirst(4)
+        return String(rest.split(separator: "-", maxSplits: 1).first ?? rest)
+    }
+
+    /// The run's state in words: running, stopping after current work, or ended.
+    public static func state(_ state: SessionRunsModel.RunState, bundle: Bundle? = nil) -> String {
+        state == .outside ? "" : text("workspace.sessions.run." + state.rawValue, bundle: bundle)
+    }
+
+    /// "Starts at Codex's reset, 18 Dec at 06:00".
+    public static func scheduled(_ scheduled: SessionRunsModel.Scheduled, bundle: Bundle? = nil,
+                                 locale: Locale = .current) -> String {
+        format("workspace.sessions.scheduled.at", bundle: bundle, locale: locale, scheduled.provider.displayName,
+               scheduled.at.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)))
+    }
+
+    /// How the session ended, in words: "Reached its account's limit", "Stopped by Croisquessein".
+    public static func exit(_ exit: String?, bundle: Bundle? = nil) -> String {
+        let known = ["limit reached", "killed", "crashed", "failed", "completed"]
+        return text("workspace.sessions.exit." + (exit.flatMap { known.contains($0) ? $0 : nil } ?? "unknown"),
+                    bundle: bundle)
+    }
+
+    /// "Why: token rule: 2,000,000 tokens in 20 minutes", the engine's words kept verbatim.
+    public static func reason(_ reason: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.reason", bundle: bundle, locale: locale, reason)
+    }
+
+    /// "Handed off to Claude Code".
+    public static func handedOff(_ account: RemoteSessionsState.Account, bundle: Bundle? = nil,
+                                 locale: Locale = .current) -> String {
+        format("workspace.sessions.handedOff", bundle: bundle, locale: locale, account.displayName)
+    }
+
+    /// "Resumed from checkpoint 4f2a9c1", or that none was recorded.
+    public static func resumed(_ checkpoint: String?, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let checkpoint else { return text("workspace.sessions.resumed.none", bundle: bundle) }
+        return format("workspace.sessions.resumed", bundle: bundle, locale: locale, short(checkpoint))
+    }
+
+    /// "Checkpoint 4f2a9c1".
+    public static func checkpoint(_ checkpoint: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.checkpoint", bundle: bundle, locale: locale, short(checkpoint))
+    }
+
+    /// "Open the result of S-41 in Results", for VoiceOver.
+    public static func resultSpoken(_ item: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.result.spoken", bundle: bundle, locale: locale, item)
+    }
+
+    /// "Attempt 2 · ended 18 Dec at 09:40": a stored attempt's place.
+    public static func stored(_ result: ItemResult, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("workspace.sessions.stored.detail", bundle: bundle, locale: locale, result.attempt,
+               result.endedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)))
+    }
+
+    /// A commit as the views show it: its first seven characters.
+    public static func short(_ commit: String) -> String { String(commit.prefix(7)) }
+}

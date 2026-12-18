@@ -383,6 +383,18 @@ public enum ViewCatalog {
                     InboxActionError.acceptanceBlocked(["alpha/S-41"]).description)))
             },
             CatalogEntry("workspace-146-results") { workspace146($0, .results) },
+            // S-147 over Tests/Fixtures/state/workspace-147.json: a running run's workers, one resumed
+            // on another account after its first session reached its limit and one parked by a
+            // runaway rule; the moment of that interruption, before the replacement starts; the
+            // parked attempt and a stored one opened from the Inbox; the resumed worker's final
+            // result in Results; an idle page offering history; and a booked start on its own.
+            CatalogEntry("workspace-147") { workspace147($0, .running) },
+            CatalogEntry("workspace-147-interrupted") { workspace147($0, .interrupted) },
+            CatalogEntry("workspace-147-stopped") { workspace147($0, .focus(stopped147)) },
+            CatalogEntry("workspace-147-stored") { workspace147($0, .focus(stored147)) },
+            CatalogEntry("workspace-147-result") { workspace147($0, .result) },
+            CatalogEntry("workspace-147-idle") { workspace147($0, .idle) },
+            CatalogEntry("workspace-147-scheduled") { workspace147($0, .scheduled) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -806,6 +818,72 @@ public enum ViewCatalog {
                     selection: Navigation.resultKey("00000000-0000-4000-8000-000000000277"), results: true),
                     project: "example/alpha"))
         }
+    }
+
+    /// The `workspace-147` states (S-147): Sessions as the fixture has it, at the interruption, with
+    /// an attempt opened from the Inbox, the resumed worker's result in Results, idle, or idle with
+    /// a booked start.
+    enum Sessions147 {
+        case running
+        case interrupted
+        case focus(String)
+        case result
+        case idle
+        case scheduled
+    }
+
+    /// The parked attempt the `workspace-147` Inbox opens in Sessions, by its stored execution.
+    static let stopped147 = Navigation.resultKey("00000000-0000-4000-8000-000000000477")
+    /// A stopped attempt only the store still holds, from an earlier run.
+    static let stored147 = Navigation.resultKey("00000000-0000-4000-8000-000000000460")
+    /// The resumed worker's final attempt.
+    static let final147 = "00000000-0000-4000-8000-000000000451"
+
+    /// A `workspace-147` capture: Sessions on the fixture's run, or Projects' Results on the
+    /// resumed worker's final attempt once it has finished and left Sessions.
+    @ViewBuilder private static func workspace147(_ snapshot: CroisquesseinSnapshot, _ state: Sessions147) -> some View {
+        let idle = { () -> CroisquesseinSnapshot in
+            var shown = snapshot
+            shown.sessions = SessionsState()
+            return shown
+        }
+        switch state {
+        case .running:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.sessions, run: .running)
+        case .interrupted:
+            MainWindow.workspaceCapture(interrupted147(snapshot), selection: Navigation.sessions, run: .running)
+        case .focus(let key):
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.sessions, run: .running)
+                .environment(\.navigation, Navigation(view: Navigation.sessions, item: key))
+        case .result:
+            MainWindow.workspaceCapture(
+                finished147(snapshot), selection: Navigation.projects, run: .running,
+                memory: .capture132(ProjectPlace(selection: Navigation.resultKey(final147), results: true),
+                                    project: "example/beta"))
+        case .idle:
+            MainWindow.workspaceCapture(idle(), selection: Navigation.sessions, run: .idle)
+        case .scheduled:
+            MainWindow.workspaceCapture(idle(), selection: Navigation.sessions, run: .scheduled)
+        }
+    }
+
+    /// The fixture at the interruption: the resumed worker's first session has stopped at its
+    /// account's limit and is on its way to Codex, with no replacement yet.
+    static func interrupted147(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.sessions.sessions = snapshot.sessions.sessions.map { session in
+            guard session.item == "beta/S-50", var first = session.earlier.first else { return session }
+            first.handoff?.state = .travelling
+            return first
+        }
+        return shown
+    }
+
+    /// The fixture after the resumed worker finished: its row has left Sessions.
+    static func finished147(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.sessions.sessions.removeAll { $0.item == "beta/S-50" }
+        return shown
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.

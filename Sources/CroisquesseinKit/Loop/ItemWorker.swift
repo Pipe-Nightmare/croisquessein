@@ -143,11 +143,12 @@ public struct ItemWorker: Sendable {
                 lease: settings.leaseAdapter(runner: runner, clock: clock, home: home), interval: interval)
             let outcome = try await supervise(
                 session, adapter: current, monitor: monitor, worktree: worktree,
-                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID, stopControl: stopControl)
+                baseCommit: dispatched.worktree.baseCommit, startedAt: startedAt, liveID: liveID, stopControl: stopControl,
+                run: dispatched.lease.run, repository: item.repository)
             let record = outcome.record
             worked.sessions.append(record)
             if let stop = outcome.stop {
-                await liveSessions?.park(id: liveID, record: record)
+                await liveSessions?.park(id: liveID, record: record, reason: "\(stop.rule): \(stop.detail)")
                 // The monitor has parked it; it is not requeued and its outcome is not acted on.
                 worked.step = "park"
                 worked.reason = "\(stop.rule): \(stop.detail)"
@@ -426,7 +427,8 @@ public struct ItemWorker: Sendable {
     /// Runs `session` under `monitor` to its end, handing the supervision to `watch` while it runs.
     private func supervise(
         _ session: AgentSession, adapter: any AgentAdapter, monitor: RunawayMonitor, worktree: URL,
-        baseCommit: String?, startedAt: Date, liveID: UUID, stopControl: RunSessionStops?
+        baseCommit: String?, startedAt: Date, liveID: UUID, stopControl: RunSessionStops?,
+        run: String? = nil, repository: String? = nil
     ) async throws -> RunawayOutcome {
         let supervision = monitor.supervise(
             session, adapter: adapter, worktree: worktree, baseCommit: baseCommit, startedAt: startedAt)
@@ -434,7 +436,8 @@ public struct ItemWorker: Sendable {
         if let liveSessions {
             await liveSessions.begin(
                 id: liveID, session: session, supervision: supervision, provider: adapter.provider,
-                startedAt: startedAt, worktree: worktree, tailLength: monitor.capture.settings.tailLength)
+                startedAt: startedAt, worktree: worktree, tailLength: monitor.capture.settings.tailLength,
+                run: run, repository: repository)
             watcher = Task {
                 await liveSessions.observe(id: liveID, supervision: supervision, worktree: worktree, baseCommit: baseCommit)
             }
