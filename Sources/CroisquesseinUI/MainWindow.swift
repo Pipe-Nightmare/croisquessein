@@ -37,6 +37,9 @@ public final class MainWindowModel {
     /// S-155: the app's stored settings, which Configuration's Execution, Landing and Integrations
     /// edit. Nil for a window with no app behind it.
     @ObservationIgnored public weak var runSettings: (any RunSettingsEditor)?
+    /// S-156: the installation's settings, which the Settings destination draws as the Settings
+    /// command does. The app holds them; nil for a window with no app behind it.
+    @ObservationIgnored public weak var installation: InstallationSettings?
 
     public init(
         client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
@@ -282,6 +285,7 @@ public struct MainWindow: View {
         .environment(\.accountActions, model?.accountActions)
         .environment(\.configActions, model?.configActions)
         .environment(\.runSettingsEditor, model?.runSettings)
+        .environment(\.installationSettings, model?.installation)
         .environment(\.dispatchActions, model?.workActions)
         .environment(\.boardActions, model?.workActions)
         .environment(\.sessionActions, model?.sessionActions)

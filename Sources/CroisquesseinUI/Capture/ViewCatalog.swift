@@ -512,6 +512,15 @@ public enum ViewCatalog {
                 ConfigView(snapshot: $0, part: .landing, capture: Workspace155.refused)
             },
             CatalogEntry("workspace-155-reopened") { ConfigView(snapshot: Workspace155.reopened($0), part: .all) },
+            // S-156 over Tests/Fixtures/state/workspace-156.json: Settings open in the window while a run
+            // works, the service running but not registered to start at login, then registered; quiet
+            // hours across midnight with notifications refused; the service unreachable, connection
+            // setup still there; and the Settings command's window, the same form.
+            CatalogEntry("workspace-156") { Workspace156.window($0, .unregistered) },
+            CatalogEntry("workspace-156-registered") { Workspace156.window($0, .registered) },
+            CatalogEntry("workspace-156-quiet") { Workspace156.window($0, .quiet) },
+            CatalogEntry("workspace-156-offline") { Workspace156.window($0, .offline, failed: true) },
+            CatalogEntry("workspace-156-command") { _ in Workspace156.command(.quiet) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -529,6 +538,11 @@ public enum ViewCatalog {
             CatalogEntry("digest") { DigestSheet.capture($0) },
             CatalogEntry("metrics", placement: .sidebar(title: { MetricsStrings.string("metrics.title") },
                                                         symbol: "chart.bar.xaxis")) { MetricsView(snapshot: $0) },
+            // S-156: the Settings command's controls, the same object in the window.
+            CatalogEntry(Navigation.settings, placement: .sidebar(
+                title: { WorkspaceStrings.text("workspace.settings") }, symbol: "gearshape")) { _ in
+                InstallationSettingsPage()
+            },
             CatalogEntry("runcontrol") { RunControl.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
@@ -1324,7 +1338,7 @@ public enum ViewCatalog {
     static let groupOrder: [SidebarGroup: [String]] = [
         .workspace: [Navigation.projects, Navigation.sessions],
         .attention: ["inbox", Navigation.questions, "decisions"],
-        .management: ["accounts", "metrics", "config"],
+        .management: ["accounts", "metrics", "config", Navigation.settings],
     ]
 
     /// The sidebar: each group that has destinations, with them in the group's order.
@@ -1467,6 +1481,51 @@ enum Workspace154 {
 }
 
 /// S-155's capture variants over `workspace-155.json`.
+/// S-156: the Settings states the `workspace-156` captures draw.
+@MainActor
+enum Workspace156 {
+    /// The service as the fixture's moment found it: running since 07:00.
+    static func running(_ snapshot: CroisquesseinSnapshot) -> ServiceStatus {
+        let now = snapshot.now ?? Date(timeIntervalSince1970: 0)
+        return .running(EngineIdentity(
+            id: UUID(uuidString: "00000000-0000-4000-8000-000000000156") ?? UUID(), processID: 4156,
+            startedAt: now.addingTimeInterval(-7200)))
+    }
+
+    /// Quiet from 22:30 until 06:15 the next morning, with the all-cooling alert let through.
+    static let overnight = NotificationSettings(
+        quietHoursEnabled: true, startMinute: 22 * 60 + 30, endMinute: 6 * 60 + 15,
+        allowedDuringQuietHours: [.allAccountsCooling], morningSummaryMinute: 7 * 60 + 45)
+
+    enum Variant { case unregistered, registered, quiet, offline }
+
+    static func state(_ variant: Variant, snapshot: CroisquesseinSnapshot = .empty) -> InstallationCaptureState {
+        switch variant {
+        case .unregistered:
+            InstallationCaptureState(service: running(snapshot), login: .notRegistered, startsAtLogin: false)
+        case .registered:
+            InstallationCaptureState(service: running(snapshot), login: .enabled)
+        case .quiet:
+            InstallationCaptureState(service: running(snapshot), login: .enabled, permission: .denied, notifications: overnight)
+        case .offline:
+            InstallationCaptureState(
+                service: .unavailable("the connection to the background service was interrupted"), login: .enabled,
+                notifications: overnight)
+        }
+    }
+
+    /// The window on Settings, with the fixture's run still working.
+    static func window(_ snapshot: CroisquesseinSnapshot, _ variant: Variant, failed: Bool = false) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.settings, run: .running, failed: failed)
+            .environment(\.installationCapture, state(variant, snapshot: snapshot))
+    }
+
+    /// The Settings command's window: the same form, alone. Capture it at the window's size.
+    static func command(_ variant: Variant) -> some View {
+        InstallationSettingsCapture(state: state(variant))
+    }
+}
+
 enum Workspace155 {
     /// The folder typed for example/alpha's merge queue: relative, so it is refused before it is sent.
     static let refusedFolder = "lockkeeper/alpha"

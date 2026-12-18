@@ -37,8 +37,8 @@ struct CroisquesseinApp: App {
         Settings {
             if let menuBar {
                 if notifications.fixture == nil {
+                    // S-156: the same controls, and connected devices, as the sidebar's Settings.
                     SettingsView(model: menuBar, notifications: notifications)
-                        .safeAreaInset(edge: .bottom) { RemoteSettings() }
                 } else {
                     NotificationFixtureSettings(notifications: notifications)
                 }

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:00:00Z",
+  "inbox": {
+    "entries": [
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:10:00Z",
+        "reason": "Three slices need a ruling on how long unattended runs keep their receipts.",
+        "lastOutput": "Retention suite passed. The default awaits D-70.",
+        "snapshotDiff": "RetentionTests.swift | 12 ++++++++++++",
+        "blockedItems": 3
+      },
+      {
+        "id": "digest:run-7:2",
+        "kind": "gateDigest",
+        "subject": "run-7",
+        "at": "2026-12-17T09:40:00Z",
+        "reason": "Milestone interval reached after 5 items.",
+        "lastOutput": "5 items taken. 1 item awaits acceptance.",
+        "snapshotDiff": "RunSummary.swift | 8 ++++++--"
+      }
+    ]
+  },
+  "hostedRun": {
+    "run": "run-156",
+    "request": {
+      "mode": "unattended",
+      "bound": {
+        "items": 3
+      }
+    },
+    "running": true,
+    "stopping": false,
+    "items": [
+      {
+        "item": "S-50",
+        "accounts": [
+          "codex"
+        ],
+        "step": "working",
+        "reason": "first eligible item"
+      }
+    ]
+  },
+  "runControl": {
+    "mode": "unattended",
+    "boundKind": "items",
+    "itemCount": 3
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "beta/S-50",
+        "provider": "codex",
+        "status": "running",
+        "startedAt": "2026-12-18T08:40:00Z",
+        "tokens": 20410,
+        "tail": [
+          "Running LedgerExportTests",
+          "12 of 31 tests passed"
+        ],
+        "worktree": "/fixtures/worktrees/beta-S-50",
+        "run": "run-156",
+        "repository": "example/beta"
+      }
+    ]
+  }
+}
