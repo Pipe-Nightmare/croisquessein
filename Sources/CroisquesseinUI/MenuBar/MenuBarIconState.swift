@@ -131,6 +131,61 @@ public struct MenuBarGlance: Equatable, Sendable {
     }
 }
 
+/// Where one of the menu's lines opens in the window (S-162): the same exact records the Mac
+/// notifications open, by key, so a line and the notification for the same thing land together.
+public struct MenuBarLink: Equatable, Sendable {
+    /// The destination's catalog name.
+    public let view: String
+    /// The item, account anchor or queue key selected there, or nil for the destination alone.
+    public let item: String?
+
+    public init(view: String, item: String? = nil) {
+        self.view = view
+        self.item = item
+    }
+
+    /// Accounts' catalog name: where the cooling notification and each account line lead.
+    public static let accounts = "accounts"
+
+    /// The Inbox count: every open request.
+    public static let inbox = MenuBarLink(view: Navigation.inbox)
+    /// The sessions line: Sessions.
+    public static let sessions = MenuBarLink(view: Navigation.sessions)
+
+    /// An account's line, or the best account: that account's card in Accounts.
+    public static func account(_ provider: Provider) -> MenuBarLink {
+        MenuBarLink(view: accounts, item: AccountAnchor(provider: provider).name)
+    }
+
+    /// A parked session: its item's newest worker in Sessions.
+    public static func parked(_ session: LiveSession) -> MenuBarLink {
+        MenuBarLink(view: Navigation.sessions, item: session.item)
+    }
+
+    /// An unconfigured tool's warning: its health in Configuration.
+    public static func tool(_ provider: Provider) -> MenuBarLink {
+        MenuBarLink(view: Navigation.configuration, item: provider.rawValue)
+    }
+}
+
+extension MenuBarGlance {
+    /// Where the state line opens: what needs attention first (the Inbox, else a parked session,
+    /// else the unconfigured tool), Accounts while every account cools, Sessions while one runs,
+    /// and Overview when idle.
+    public func stateLink(config: ConfigState = ConfigState()) -> MenuBarLink {
+        switch state {
+        case .needsAttention:
+            if inboxCount > 0 { return .inbox }
+            if let session = parked.first { return .parked(session) }
+            if let tool = config.unconfigured.first { return .tool(tool.provider) }
+            return .inbox
+        case .allCooling: return MenuBarLink(view: MenuBarLink.accounts)
+        case .running: return .sessions
+        case .idle: return MenuBarLink(view: Navigation.overview)
+        }
+    }
+}
+
 /// The menu's Pause all: one press pauses every account, and a press while every account is
 /// paused resumes them all. Each press is logged.
 public struct PauseAll: Equatable, Sendable {

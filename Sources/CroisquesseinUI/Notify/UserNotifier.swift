@@ -3,10 +3,10 @@ import UserNotifications
 
 /// The application's native delivery boundary. Construction does not ask for permission.
 public final class UserNotifier: NSObject, Notifier, UNUserNotificationCenterDelegate {
-    private let open: @MainActor @Sendable (NotificationMessage.Destination) -> Void
+    private let open: @MainActor @Sendable (NotificationMessage.Destination) async -> Void
 
     public init(
-        open: @escaping @MainActor @Sendable (NotificationMessage.Destination) -> Void
+        open: @escaping @MainActor @Sendable (NotificationMessage.Destination) async -> Void
     ) {
         self.open = open
         super.init()
@@ -22,8 +22,7 @@ public final class UserNotifier: NSObject, Notifier, UNUserNotificationCenterDel
         content.title = NotifyStrings.string("notify.title.\(message.kind.rawValue)")
         content.body = NotifyStrings.body(message)
         content.sound = .default
-        content.userInfo = ["view": message.destination.view]
-        if let item = message.destination.item { content.userInfo["item"] = item }
+        content.userInfo = Self.userInfo(message.destination)
         try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil))
     }
 
@@ -37,9 +36,37 @@ public final class UserNotifier: NSObject, Notifier, UNUserNotificationCenterDel
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let userInfo = response.notification.request.content.userInfo
-        guard let view = userInfo["view"] as? String else { return }
-        await open(.init(view: view, item: userInfo["item"] as? String))
+        // The keys the notification was posted with, never its title (S-162).
+        guard let destination = Self.destination(response.notification.request.content.userInfo) else { return }
+        await open(destination)
+    }
+
+    /// What a posted notification carries to find its work again (S-162): the destination and,
+    /// for an Inbox request, its durable target by key. Plain property-list values only.
+    static func userInfo(_ destination: NotificationMessage.Destination) -> [String: String] {
+        var info = ["view": destination.view]
+        info["item"] = destination.item
+        if let target = destination.target {
+            info["surface"] = target.surface
+            info["subject"] = target.subject
+            info["project"] = target.project
+            info["attempt"] = target.attempt
+        }
+        return info
+    }
+
+    /// The destination a clicked notification names, read back from its `userInfo`; nil without a
+    /// view. One posted before S-162 has no target and opens its request as before.
+    static func destination(_ userInfo: [AnyHashable: Any]) -> NotificationMessage.Destination? {
+        guard let view = userInfo["view"] as? String else { return nil }
+        let target = (userInfo["surface"] as? String).flatMap { surface in
+            (userInfo["subject"] as? String).map { subject in
+                NotificationMessage.Destination.Target(
+                    surface: surface, project: userInfo["project"] as? String, subject: subject,
+                    attempt: userInfo["attempt"] as? String)
+            }
+        }
+        return .init(view: view, item: userInfo["item"] as? String, target: target)
     }
 }
 

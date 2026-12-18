@@ -16,12 +16,15 @@ public struct MenuBarContent: View {
     let bestAccount: Provider?
     let setPaused: (Provider, Bool) -> Void
     private let runControl: RunControlModel?
+    /// S-162: opens a line's exact record in the window, closed or not. Nil draws the lines as text.
+    private let open: (@MainActor (MenuBarLink) -> Void)?
     @Environment(\.openWindow) private var openWindow
 
     public init(
         accounts: AccountsState, clis: [CLIEntry], service: ServiceStatus, config: ConfigState = ConfigState(),
         ledger: LedgerState = LedgerState(), sessions: SessionsState = SessionsState(), now: Date? = nil,
-        inbox: InboxState = InboxState(), runControl: RunControlModel? = nil, setPaused: @escaping (Provider, Bool) -> Void
+        inbox: InboxState = InboxState(), runControl: RunControlModel? = nil,
+        open: (@MainActor (MenuBarLink) -> Void)? = nil, setPaused: @escaping (Provider, Bool) -> Void
     ) {
         self.accounts = accounts
         self.clis = clis
@@ -31,6 +34,20 @@ public struct MenuBarContent: View {
         bestAccount = ledger.bestAccount
         self.setPaused = setPaused
         self.runControl = runControl
+        self.open = open
+    }
+
+    /// A line that opens `link` when the menu can open the window, otherwise plain text.
+    @ViewBuilder private func line(_ text: String, systemImage: String? = nil, _ link: MenuBarLink) -> some View {
+        if let open {
+            Button { open(link) } label: {
+                if let systemImage { Label(text, systemImage: systemImage) } else { Text(text) }
+            }
+        } else if let systemImage {
+            Label(text, systemImage: systemImage)
+        } else {
+            Text(text)
+        }
     }
 
     func startUnattended() async { await runControl?.startUnattended() }
@@ -44,16 +61,21 @@ public struct MenuBarContent: View {
         Text(Strings.serviceLine(service))
         // S-39: the state, each account's usage and next reset, the session count and Pause all.
         Divider()
-        Label(Strings.state(glance.state), systemImage: glance.state.symbol)
-        ForEach(glance.parked, id: \.item) { Text(Strings.parked($0)) }
-        ForEach(glance.accounts) { line in
-            Text(Strings.accountName(line))
-            Text(Strings.usage(line))
-            Text(Strings.nextReset(line, now: glance.now))
+        // S-162: each line opens its exact record, as the notification for the same thing does.
+        line(Strings.state(glance.state), systemImage: glance.state.symbol, glance.stateLink(config: config))
+        ForEach(glance.parked, id: \.item) { session in line(Strings.parked(session), .parked(session)) }
+        ForEach(glance.accounts) { account in
+            line(Strings.accountName(account), .account(account.provider))
+            Text(Strings.usage(account))
+            Text(Strings.nextReset(account, now: glance.now))
         }
-        Label(InboxStrings.count(glance.inboxCount), systemImage: "tray")
-        Text(Strings.sessions(glance.runningSessions))
-        Text(Strings.bestAccount(bestAccount))
+        line(InboxStrings.count(glance.inboxCount), systemImage: "tray", .inbox)
+        line(Strings.sessions(glance.runningSessions), .sessions)
+        if let bestAccount {
+            line(Strings.bestAccount(bestAccount), .account(bestAccount))
+        } else {
+            Text(Strings.bestAccount(nil))
+        }
         Button(Strings.pauseAll(glance.pauseAll)) {
             glance.pauseAll.press(setPaused: setPaused)
         }
@@ -73,7 +95,7 @@ public struct MenuBarContent: View {
             Divider()
             ForEach(config.unconfigured, id: \.provider) { tool in
                 let lines = Strings.unconfiguredLines(tool)
-                Label(lines[0], systemImage: "exclamationmark.triangle.fill")
+                line(lines[0], systemImage: "exclamationmark.triangle.fill", .tool(tool.provider))
                 ForEach(lines.dropFirst(), id: \.self) { Text($0) }
             }
         }

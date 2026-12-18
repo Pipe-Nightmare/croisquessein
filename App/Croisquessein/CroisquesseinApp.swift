@@ -59,7 +59,9 @@ struct CroisquesseinApp: App {
                 MenuBarContent(
                     accounts: menuBar.state, clis: menuBar.clis, service: menuBar.service, config: menuBar.config,
                     ledger: menuBar.ledger, sessions: menuBar.sessions, now: menuBar.window.snapshot.now,
-                    inbox: menuBar.window.snapshot.inbox, runControl: menuBar.runControl
+                    inbox: menuBar.window.snapshot.inbox, runControl: menuBar.runControl,
+                    // S-162: each line opens its exact record, as its notification does.
+                    open: { notifications.open($0) }
                 ) { provider, paused in
                     Task { await menuBar.setPaused(paused, for: provider) }
                 }

@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:30:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "ledger": {
+    "bestAccount": "claude-code",
+    "accounts": [
+      { "provider": "claude-code", "readAt": "2026-12-18T09:25:00Z",
+        "snapshot": { "provider": "claude-code", "source": "reported", "observedAt": "2026-12-18T09:25:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 62, "resetsAt": "2026-12-18T13:00:00Z" },
+            { "window": "weekly", "usedPercent": 41, "resetsAt": "2026-12-21T09:00:00Z" }
+          ] } },
+      { "provider": "codex", "readAt": "2026-12-18T09:20:00Z",
+        "snapshot": { "provider": "codex", "source": "reported", "observedAt": "2026-12-18T09:20:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 100, "resetsAt": "2026-12-18T14:00:00Z" }
+          ] },
+        "cooldown": { "window": "five-hour", "since": "2026-12-18T07:30:00Z", "until": "2026-12-18T14:00:00Z", "basis": "stated" } }
+    ]
+  },
+  "config": {
+    "tools": [
+      { "provider": "claude-code", "status": "configured", "lastRun": "2026-12-18T07:00:00Z" },
+      { "provider": "codex", "status": "configured", "lastRun": "2026-12-18T07:02:00Z" }
+    ]
+  },
+  "hostedRun": {
+    "run": "run-20261218T090000Z",
+    "request": { "mode": "unattended", "bound": { "items": 3 }, "scope": { "repository": "example/alpha", "lane": "WORKSPACE" } },
+    "reviewed": { "mode": "unattended", "bound": { "items": 3 }, "scope": { "repository": "example/alpha", "lane": "WORKSPACE" } },
+    "running": true, "stopping": false,
+    "items": [
+      { "item": "alpha/S-41", "accounts": ["claude-code"], "step": "working", "reason": "first eligible item" }
+    ]
+  },
+  "runControl": { "mode": "unattended", "boundKind": "items", "itemCount": 3 },
+  "sessions": {
+    "sessions": [
+      { "item": "alpha/S-41", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T09:05:00Z",
+        "tokens": 64210, "tail": ["Reading ResultsPreview.swift", "Running ResultsPreviewTests"],
+        "lease": { "state": "holding", "kind": "build" }, "worktree": "/fixtures/worktrees/alpha-S-41",
+        "run": "run-20261218T090000Z", "repository": "example/alpha" },
+      { "item": "beta/B-25", "provider": "codex", "status": "finished", "startedAt": "2026-12-17T14:00:00Z",
+        "endedAt": "2026-12-17T15:00:00Z", "tokens": 48200, "tail": ["Landed on origin/main"],
+        "lease": { "state": "none" }, "worktree": "/fixtures/worktrees/beta-B-25",
+        "run": "run-20261217T140000Z", "repository": "example/beta" }
+    ]
+  },
+  "results": {
+    "results": [
+      { "execution": "00000000-0000-4000-8000-000000001621", "repository": "example/beta", "item": "beta/B-25",
+        "run": "run-20261217T140000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-17T14:00:00Z",
+        "endedAt": "2026-12-17T15:00:00Z", "exit": "completed", "step": "closed", "reason": "confirmed on origin/main" },
+      { "execution": "00000000-0000-4000-8000-000000001622", "repository": "example/beta", "item": "beta/S-18",
+        "run": "run-20261217T140000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-17T21:00:00Z",
+        "endedAt": "2026-12-17T22:00:00Z", "exit": "killed", "step": "parked",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes" },
+      { "execution": "00000000-0000-4000-8000-000000001623", "repository": "example/alpha", "item": "alpha/S-44",
+        "run": "run-20261218T080000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-18T08:05:00Z",
+        "endedAt": "2026-12-18T08:30:00Z", "exit": "completed", "reported": "built", "step": "closed",
+        "reason": "built and verified on its branch", "branch": "slice/44-ledger-export" }
+    ]
+  },
+  "decisions": {
+    "decisions": [
+      { "at": "2026-12-17T14:00:00Z", "run": "run-20261217T140000Z", "item": "beta/B-25", "repository": "example/beta",
+        "account": "codex", "kind": "dispatch", "reason": "first eligible item" },
+      { "at": "2026-12-17T21:00:00Z", "run": "run-20261217T140000Z", "item": "beta/S-18", "repository": "example/beta",
+        "account": "codex", "kind": "dispatch", "reason": "next eligible item" },
+      { "at": "2026-12-18T08:05:00Z", "run": "run-20261218T080000Z", "item": "alpha/S-44", "repository": "example/alpha",
+        "account": "claude-code", "kind": "dispatch", "reason": "first eligible item" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-41", "displayID": "S-41", "title": "Results preview", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-43", "displayID": "S-43", "title": "Receipt retention", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 1, "waitsOnDecisions": ["D-70"], "landing": "origin/master", "skill": "do-slice" },
+      { "id": "beta/S-18", "displayID": "S-18", "title": "Tide gauge sync", "repository": "example/beta", "class": 2,
+        "version": "v2.1.0", "lane": "FORECAST", "tier": 2, "landing": "origin/main", "skill": "do-slice" },
+      { "id": "beta/S-19", "displayID": "S-19", "title": "Tide table import", "repository": "example/beta", "class": 2,
+        "version": "v2.1.0", "lane": "FORECAST", "tier": 2, "landing": "origin/main", "skill": "do-slice" }
+    ],
+    "decisions": [
+      { "id": "D-70", "title": "Choose how long receipts are kept", "repository": "example/alpha", "citedBy": ["alpha/S-43"] }
+    ],
+    "queueRead": { "isSet": true, "readAt": "2026-12-18T09:29:30Z" },
+    "decisionsRead": { "isSet": true, "readAt": "2026-12-18T09:29:30Z" }
+  },
+  "inbox": {
+    "entries": [
+      { "id": "decision:example/alpha:D-70", "kind": "deferredDecision", "subject": "D-70",
+        "title": "Choose how long receipts are kept", "repository": "example/alpha", "at": "2026-12-18T07:00:00Z",
+        "reason": "Receipt retention waits on a ruling.", "blockedItems": 1 },
+      { "id": "item:beta/S-18", "kind": "runawayStop", "subject": "beta/S-18", "title": "Tide gauge sync",
+        "repository": "example/beta", "at": "2026-12-17T22:00:00Z",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "lastOutput": "Stopped by Croisquessein",
+        "attempt": "00000000-0000-4000-8000-000000001622" },
+      { "id": "decision:example/alpha:D-70", "kind": "deferredDecision", "subject": "D-70",
+        "title": "Choose how long receipts are kept", "repository": "example/alpha", "at": "2026-12-18T07:00:00Z",
+        "reason": "Receipt retention waits on a ruling.", "blockedItems": 1 }
+    ],
+    "answered": [
+      {
+        "entry": { "id": "decision:example/beta:D-04", "kind": "deferredDecision", "subject": "D-04",
+          "title": "Which chart datum to use", "repository": "example/beta", "at": "2026-12-17T16:00:00Z",
+          "reason": "The chart datum decides two slices.", "blockedItems": 1 },
+        "question": { "id": "D-04", "title": "Which chart datum to use", "repository": "example/beta",
+          "citedBy": ["beta/S-21"], "options": [ { "id": "lat", "title": "Lowest astronomical tide" } ] },
+        "ruling": "Lowest astronomical tide",
+        "answeredAt": "2026-12-18T08:40:00Z",
+        "confirmedAt": "2026-12-18T08:50:00Z"
+      }
+    ]
+  }
+}
