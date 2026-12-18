@@ -37,10 +37,18 @@ public final class Navigation {
             guard view == Self.projects, item != oldValue, !jumping else { return }
             // Choosing a row ends any trace (S-134): Back now has nowhere older to return to.
             trail.removeAll()
+            // S-167: and it is no longer a target a link opened.
+            opened = nil
             rememberSelection()
         }
     }
     @ObservationIgnored private var jumping = false
+
+    /// The target an explicit link last opened in Projects (S-167): a jump to an item, a reveal or
+    /// an exact result. Projects shows it, labelled, even where the open search or filters hide it;
+    /// choosing a row, a project, a tab or a filtered list forgets it, so a hidden row never goes on
+    /// offering its actions once the user has moved on. Nil when the selection was chosen in place.
+    public private(set) var opened: String?
 
     /// The host whose memory is loaded, or nil before the window attaches one.
     public private(set) var host: String?
@@ -61,6 +69,7 @@ public final class Navigation {
     public func attach(host: String, store: any WorkspaceMemoryStore) {
         guard host != self.host || store !== self.store else { return }
         trail.removeAll()
+        opened = nil
         self.store = nil
         self.host = host
         memory = store.load(host: host)
@@ -82,6 +91,7 @@ public final class Navigation {
             jumping = true
             self.item = item
             jumping = false
+            opened = item
         } else {
             self.item = item ?? (view == Self.projects ? place.selection : nil)
         }
@@ -109,6 +119,7 @@ public final class Navigation {
     /// tab, filters, sort and scroll, never another project's.
     public func open(project: String?) {
         trail.removeAll()
+        opened = nil
         remember { $0.project = project }
         view = Self.projects
         item = place.selection
@@ -123,11 +134,41 @@ public final class Navigation {
         view = Self.projects
         self.item = item
         jumping = false
+        opened = item
         rememberSelection()
     }
 
+    /// Remembers the selection for the open project. S-167: selecting an attempt keeps the queue
+    /// row it replaced, and selecting a row keeps the attempt it replaced, so the queue and the
+    /// Results filter each return to their own selection and neither stands in for the other.
     private func rememberSelection() {
-        remember { $0.places[$0.placeKey, default: ProjectPlace()].selection = item }
+        remember { memory in
+            var place = memory.places[memory.placeKey, default: ProjectPlace()]
+            let row = place.queueRow, result = place.resultSelection
+            place.selection = item
+            if let item {
+                let isResult = Self.execution(in: item) != nil
+                place.row = isResult ? row : nil
+                place.result = isResult ? nil : result
+            } else if place.results == true {
+                place.row = row
+                place.result = nil
+            } else {
+                place.row = nil
+                place.result = result
+            }
+            memory.places[memory.placeKey] = place
+        }
+    }
+
+    /// The open project's tab (S-135, S-136). Changing it keeps the remembered row, which the tab
+    /// shows only where it holds it (S-167), and forgets any target a link opened.
+    public var tab: ProjectTab {
+        get { place.tab }
+        set {
+            opened = nil
+            updatePlace { $0.tab = newValue }
+        }
     }
 
     /// Changes the open project's tab, filters, sort or scroll anchor.
@@ -189,11 +230,18 @@ public final class Navigation {
     /// or project. Searching never changes dispatch order.
     public var search: String {
         get { place.search ?? "" }
-        set { updatePlace { $0.search = newValue.isEmpty ? nil : newValue } }
+        set {
+            let search = newValue.isEmpty ? nil : newValue
+            guard search != place.search else { return }
+            // S-167: a new search is the user moving on from a target a link opened.
+            opened = nil
+            updatePlace { $0.search = search }
+        }
     }
 
     /// Sets one of the open project's filters, nil for any, leaving the others alone.
     public func filter(_ dimension: WorkFilters.Dimension, _ value: String?) {
+        opened = nil
         updatePlace { place in
             var filters = WorkFilters(names: place.filters)
             filters.set(dimension, to: value)
@@ -347,9 +395,19 @@ public final class Navigation {
 
     /// Whether the open project shows its stored results in place of its queue: a local filter,
     /// kept with the project's place.
+    ///
+    /// S-167: Results owns an execution selection. Turning the filter on selects the attempt it last
+    /// had selected, or nothing, never the queue's row; turning it off returns to the queue's row.
     public var showsResults: Bool {
         get { place.results == true }
-        set { updatePlace { $0.results = newValue ? true : nil } }
+        set {
+            guard newValue != showsResults else { return }
+            opened = nil
+            updatePlace { $0.results = newValue ? true : nil }
+            guard view == Self.projects else { return }
+            let kept = newValue ? place.resultSelection : place.queueRow
+            if item != kept { item = kept }
+        }
     }
 
     /// The selection key of one stored attempt, by its execution: never a queue key, so a result
@@ -376,6 +434,7 @@ public final class Navigation {
         view = Self.projects
         item = Self.resultKey(execution)
         jumping = false
+        opened = item
         rememberSelection()
     }
 
@@ -458,6 +517,7 @@ public final class Navigation {
     /// project's sort and selected row stay. Every other project's place stays as it was.
     public func openList(project: String?, state: BoardStatus? = nil) {
         trail.removeAll()
+        opened = nil
         remember { memory in
             memory.project = project
             var place = memory.places[memory.placeKey, default: ProjectPlace()]
@@ -574,8 +634,26 @@ public struct ProjectPlace: Codable, Equatable, Sendable {
     /// The list's sort, by name (`title`, `-title` reversed); nil for dispatch order. Sorting never
     /// changes dispatch order.
     public var sort: String?
-    /// The selected row's queue key.
+    /// The selected row's queue key, or the Results filter's selected attempt.
     public var selection: String?
+    /// The queue row the queue returns to (S-167), by queue key, kept only while `selection` is an
+    /// attempt; nil otherwise and in memory written before S-167.
+    public var row: String?
+    /// The attempt the Results filter returns to (S-167), as `Navigation.resultKey`, kept only while
+    /// `selection` is not one.
+    public var result: String?
+
+    /// The queue's selected row: the selection when it is a row, else the row it replaced.
+    public var queueRow: String? {
+        guard let selection, Navigation.execution(in: selection) == nil else { return row }
+        return selection
+    }
+
+    /// The Results filter's selected attempt: the selection when it is one, else the one it replaced.
+    public var resultSelection: String? {
+        guard let selection, Navigation.execution(in: selection) != nil else { return result }
+        return selection
+    }
     /// The queue key of the top visible row, kept as a key so a refresh that reorders the queue
     /// returns to the same row rather than the same offset.
     public var scrollAnchor: String?
@@ -586,7 +664,8 @@ public struct ProjectPlace: Codable, Equatable, Sendable {
 
     public init(
         tab: ProjectTab = .queue, filters: [String] = [], sort: String? = nil, selection: String? = nil,
-        scrollAnchor: String? = nil, search: String? = nil, results: Bool? = nil
+        scrollAnchor: String? = nil, search: String? = nil, results: Bool? = nil, row: String? = nil,
+        result: String? = nil
     ) {
         self.tab = tab
         self.filters = filters
@@ -595,6 +674,8 @@ public struct ProjectPlace: Codable, Equatable, Sendable {
         self.scrollAnchor = scrollAnchor
         self.search = search
         self.results = results
+        self.row = row
+        self.result = result
     }
 }
 

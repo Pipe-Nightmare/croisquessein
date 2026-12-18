@@ -376,6 +376,166 @@ public enum ProjectName {
     }
 }
 
+/// What Projects' inspector shows for the window's selection (S-167). Only a target the open tab
+/// visibly holds, or one the user explicitly followed or opened by a link, brings its detail and
+/// actions. A selection the tab does not show is still remembered, but supplies nothing: the
+/// inspector names it and offers the way back to it, so no action or keyboard default ever
+/// reaches an item the user cannot see.
+public enum ProjectsInspection: Equatable, Sendable {
+    /// A queue row, with its detail and actions.
+    case item(String, linked: Bool)
+    /// A stored attempt, or a row that has left the queue: its saved result (S-137).
+    case result(String, linked: Bool)
+    /// A selection this tab does not show.
+    case hidden(Hidden)
+    /// Nothing selected here: how to choose something on this tab.
+    case prompt(Prompt)
+
+    /// A remembered selection this tab does not show, and why.
+    public struct Hidden: Equatable, Sendable {
+        public enum Reason: Equatable, Sendable {
+            /// The queue or Results holds it, but the search or filters hide it.
+            case narrowed
+            /// Lanes or Roadmap does not draw it: not a lane's or release's next item, or not in
+            /// the opened one's rows.
+            case tab(ProjectTab)
+            /// A queue row while the Results filter shows attempts.
+            case results
+        }
+        /// The selection's key, never shown.
+        public let key: String
+        /// The project's own number, or the queue key when it gives none.
+        public let number: String
+        /// The project's short name where the list shows every project, else nil.
+        public let project: String?
+        public let reason: Reason
+    }
+
+    /// The tab, or the Results filter, a prompt asks the user to choose in.
+    public enum Prompt: Equatable, Sendable {
+        case queue, lanes, roadmap, results
+    }
+
+    /// The target for `selection` in `list`, on the place's tab or Results filter.
+    ///
+    /// - `tracing`: the selection is a followed prerequisite or result (S-134, S-163), which the
+    ///   inspector shows, labelled by Back to the row it left, wherever it sits.
+    /// - `opened`: the target an explicit link opened (`Navigation.opened`), shown labelled even
+    ///   where the search or filters hide it, on the queue or in Results.
+    /// - `lane`, `release`: the lane or release opened from Lanes or Roadmap, if any.
+    public init(
+        snapshot: CroisquesseinSnapshot, list: ProjectsListModel, place: ProjectPlace, selection: String?,
+        tracing: Bool = false, opened: String? = nil, lane: LaneKey? = nil, release: ReleaseKey? = nil
+    ) {
+        let results = place.results == true
+        guard let selection else {
+            self = .prompt(results ? .results : Self.prompt(place.tab))
+            return
+        }
+        let queued = snapshot.queue.items.first { $0.id == selection }
+        let isResult = Navigation.execution(in: selection) != nil
+        if tracing {
+            self = queued == nil ? .result(selection, linked: false) : .item(selection, linked: false)
+            return
+        }
+        let linked = opened == selection
+        if results {
+            if isResult {
+                let rows = ProjectResultsModel(snapshot: snapshot, project: list.project, search: place.search).rows
+                if rows.contains(where: { $0.id == selection }) || linked {
+                    self = .result(selection, linked: linked && !rows.contains { $0.id == selection })
+                } else {
+                    self = Self.hidden(selection, number: Self.attemptNumber(selection, in: snapshot), project: nil,
+                                       reason: .narrowed)
+                }
+            } else if let queued {
+                self = Self.hidden(queued, list: list, reason: .results)
+            } else {
+                // A row that has left the queue: its saved outcome is a result.
+                self = .result(selection, linked: false)
+            }
+            return
+        }
+        guard !isResult else {
+            // An attempt belongs to Results; the queue's tabs have no row to show for it.
+            self = .prompt(Self.prompt(place.tab))
+            return
+        }
+        guard let queued else {
+            // A row that has left the queue keeps its saved outcome on the queue (S-137); Lanes
+            // and Roadmap only draw rows the queue holds.
+            self = place.tab == .queue ? .result(selection, linked: false) : .prompt(Self.prompt(place.tab))
+            return
+        }
+        let shown: Bool
+        switch place.tab {
+        case .queue:
+            shown = list.shown.contains { $0.id == selection }
+            if !shown, linked {
+                self = .item(selection, linked: true)
+                return
+            }
+        case .lanes:
+            let lanes = ProjectLanesModel(list: list, queue: snapshot.queue)
+            if let opened = lanes.group(lane) {
+                shown = opened.rows.contains { $0.id == selection }
+            } else {
+                shown = lanes.groups.contains { $0.next?.id == selection }
+            }
+        case .roadmap:
+            let roadmap = ProjectRoadmapModel(list: list, queue: snapshot.queue)
+            if let opened = roadmap.group(release) {
+                shown = opened.rows.contains { $0.id == selection } || opened.next?.id == selection
+            } else {
+                shown = roadmap.groups.contains { $0.next?.id == selection }
+            }
+        }
+        self = shown ? .item(selection, linked: false)
+            : Self.hidden(queued, list: list, reason: place.tab == .queue ? .narrowed : .tab(place.tab))
+    }
+
+    private static func prompt(_ tab: ProjectTab) -> Prompt {
+        switch tab {
+        case .queue: .queue
+        case .lanes: .lanes
+        case .roadmap: .roadmap
+        }
+    }
+
+    private static func hidden(_ item: QueueItem, list: ProjectsListModel, reason: Hidden.Reason) -> Self {
+        hidden(item.id, number: item.shownID,
+               project: list.project == nil ? ProjectName.short(item.repository, among: list.projects) : nil, reason: reason)
+    }
+
+    private static func hidden(_ key: String, number: String, project: String?, reason: Hidden.Reason) -> Self {
+        .hidden(Hidden(key: key, number: number, project: project, reason: reason))
+    }
+
+    /// An attempt's item number, for naming a hidden result.
+    private static func attemptNumber(_ key: String, in snapshot: CroisquesseinSnapshot) -> String {
+        guard let execution = Navigation.execution(in: key), let result = snapshot.results?.result(execution: execution) else {
+            return key
+        }
+        return snapshot.queue.items.first { $0.id == result.item }?.shownID ?? result.item
+    }
+
+    /// The selection the inspector shows with its detail, or nil for a hidden selection or none.
+    public var shown: String? {
+        switch self {
+        case let .item(key, _), let .result(key, _): key
+        case .hidden, .prompt: nil
+        }
+    }
+
+    /// Whether a link opened the target outside the current search and filters.
+    public var isLinked: Bool {
+        switch self {
+        case let .item(_, linked), let .result(_, linked): linked
+        case .hidden, .prompt: false
+        }
+    }
+}
+
 /// Projects (S-130): the ranked queue under a header with its counts and Work project, the action
 /// that holds idle run setup now that the toolbar stays clear. One selection binding, the
 /// window's `Navigation.item`, takes both pointer clicks and the list's arrow keys. In a capture
@@ -425,6 +585,7 @@ public struct ProjectsView: View {
     @Environment(\.captureListing) private var captureListing
     @Environment(\.captureLane) private var captureLane
     @Environment(\.captureRelease) private var captureRelease
+    @Environment(\.captureLinked) private var captureLinked
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -520,10 +681,13 @@ public struct ProjectsView: View {
                 findBar(model)
                 GeometryReader { proxy in
                     let selected = drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item
-                    let inspector = ItemInspectorModel(snapshot: snapshot, item: selected)
+                    // S-167: only what this tab visibly holds, or what was followed or linked,
+                    // opens with its actions; any other selection is named with the way back to it.
+                    let inspection = inspection(model, selected: selected)
+                    let inspector = ItemInspectorModel(snapshot: snapshot, item: inspection.shown)
                     // S-137: a stored attempt, or a selected row that has left the queue, opens its
                     // saved result; the selection stays where it was rather than moving to row one.
-                    let result = inspector == nil ? ResultDetailModel(snapshot: snapshot, selection: selected) : nil
+                    let result = inspector == nil ? ResultDetailModel(snapshot: snapshot, selection: inspection.shown) : nil
                     switch Self.columns(width: proxy.size.width, selection: selected,
                                         hasDetail: inspector != nil || result != nil,
                                         listedAt: drawsForCapture && captureListing ? .some(selected) : listedAt) {
@@ -531,13 +695,14 @@ public struct ProjectsView: View {
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
                             tabColumn(model)
                                 .frame(width: list)
-                            inspectorColumn(inspector, result: result, projects: model.projects, back: nil)
+                            inspectorColumn(inspector, result: result, inspection: inspection, projects: model.projects,
+                                            back: nil)
                                 .frame(width: detail)
                         }
                     case .detail:
                         // Too narrow for both: the detail replaces the list, with a way back to it
                         // that names the project it keeps (S-163).
-                        inspectorColumn(inspector, result: result, projects: model.projects,
+                        inspectorColumn(inspector, result: result, inspection: inspection, projects: model.projects,
                                         back: drawsForCapture ? {} : { returnToList() })
                     case .list:
                         tabColumn(model)
@@ -589,7 +754,7 @@ public struct ProjectsView: View {
                     Button {
                         openLane = nil
                         openRelease = nil
-                        navigation?.updatePlace { $0.tab = item }
+                        navigation?.tab = item
                     } label: {
                         VStack(spacing: 7) {
                             Text(WorkspaceStrings.tab(item))
@@ -967,10 +1132,36 @@ public struct ProjectsView: View {
         }
     }
 
+    /// What the inspector shows for `selected` on the open tab (S-167).
+    private func inspection(_ model: ProjectsListModel, selected: String?) -> ProjectsInspection {
+        let tracing = drawsForCapture ? captureTrace != nil : navigation?.isTracing == true
+        let opened = drawsForCapture ? (captureLinked ? selected : nil) : navigation?.opened
+        return ProjectsInspection(
+            snapshot: snapshot, list: model, place: place, selection: selected, tracing: tracing, opened: opened,
+            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+    }
+
     /// The selected row's full item, or a line saying how to open one. Work this item opens the
     /// review of a single local start (S-139): nothing starts until that review is confirmed.
+    /// S-167: a selection the tab does not show opens nothing; a target a link opened outside the
+    /// search and filters says so above its detail.
     @ViewBuilder private func inspectorColumn(
-        _ inspector: ItemInspectorModel?, result: ResultDetailModel? = nil, projects: [String], back: (() -> Void)?
+        _ inspector: ItemInspectorModel?, result: ResultDetailModel? = nil, inspection: ProjectsInspection,
+        projects: [String], back: (() -> Void)?
+    ) -> some View {
+        if inspection.isLinked, inspector != nil || result != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                LinkedTargetNote(clear: drawsForCapture ? nil : { navigation?.clearSearchAndFilters() })
+                inspectorDetail(inspector, result: result, inspection: inspection, projects: projects, back: back)
+            }
+        } else {
+            inspectorDetail(inspector, result: result, inspection: inspection, projects: projects, back: back)
+        }
+    }
+
+    @ViewBuilder private func inspectorDetail(
+        _ inspector: ItemInspectorModel?, result: ResultDetailModel?, inspection: ProjectsInspection,
+        projects: [String], back: (() -> Void)?
     ) -> some View {
         if let result {
             // S-163: a result followed from an item's landing goes back along the trace first.
@@ -991,8 +1182,30 @@ public struct ProjectsView: View {
                               review = DispatchReviewRequest(item: inspector.id, repository: inspector.repository)
                           },
                           trace: trace, traceBack: traceBack, traceHandlers: handlers(trace), projects: projects)
+        } else if case let .hidden(hidden) = inspection {
+            HiddenSelectionPrompt(hidden: hidden, show: drawsForCapture ? nil : { show(hidden) })
+        } else if case let .prompt(prompt) = inspection, prompt != .queue {
+            SelectionPrompt(prompt: prompt)
         } else {
             ItemInspectorPlaceholder()
+        }
+    }
+
+    /// Shows a hidden selection where it can be seen (S-167): the queue's search and filters
+    /// cleared, or the queue itself from another tab or from Results. Its project, sort and the
+    /// selection itself stay, so it opens on its own page with its actions.
+    private func show(_ hidden: ProjectsInspection.Hidden) {
+        guard let navigation else { return }
+        switch hidden.reason {
+        case .narrowed:
+            navigation.clearSearchAndFilters()
+        case .tab:
+            openLane = nil
+            openRelease = nil
+            navigation.tab = .queue
+        case .results:
+            navigation.showsResults = false
+            navigation.item = hidden.key
         }
     }
 
@@ -3122,5 +3335,201 @@ extension EnvironmentValues {
     public var captureLane: LaneKey? {
         get { self[CaptureLaneKey.self] }
         set { self[CaptureLaneKey.self] = newValue }
+    }
+}
+
+// MARK: Visible selections (S-167)
+
+/// The inspector for a selection the open tab does not show (S-167): what it is, why it is not
+/// here and the one action that shows it again. It offers nothing else, so neither a button nor a
+/// keyboard default can act on the hidden item.
+struct HiddenSelectionPrompt: View {
+    let hidden: ProjectsInspection.Hidden
+    /// Shows the selection again; nil in a capture.
+    var show: (() -> Void)?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: hidden.reason == .narrowed ? "line.3.horizontal.decrease.circle" : "eye.slash")
+                .font(.system(size: TypeScale.numeral, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(PolishProjectsStrings.hiddenTitle(hidden))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .probedFrame("hidden.title")
+                Text(PolishProjectsStrings.hiddenReason(hidden.reason))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                show?()
+            } label: {
+                Label(PolishProjectsStrings.hiddenAction(hidden), systemImage: Self.symbol(hidden.reason))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(WorkspaceQuietStyle())
+            .disabled(show == nil && !drawsForCapture)
+            .probedFrame("hidden.show")
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PolishProjectsStrings.hiddenTitle(hidden))
+    }
+
+    static func symbol(_ reason: ProjectsInspection.Hidden.Reason) -> String {
+        switch reason {
+        case .narrowed: "xmark.circle"
+        case .tab, .results: "list.number"
+        }
+    }
+}
+
+/// The inspector with nothing selected on Lanes, Roadmap or Results (S-167): how to choose there.
+struct SelectionPrompt: View {
+    let prompt: ProjectsInspection.Prompt
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "sidebar.right")
+                .font(.system(size: TypeScale.numeral, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(PolishProjectsStrings.prompt(prompt))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .probedFrame("prompt")
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Above a target a link opened outside the search and filters (S-167): that it is not in the
+/// list, and the action that brings the list to it.
+struct LinkedTargetNote: View {
+    /// Clears the search and filters; nil in a capture.
+    var clear: (() -> Void)?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                note
+                Spacer(minLength: 8)
+                action
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                note
+                action
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .probedFrame("linked")
+    }
+
+    private var note: some View {
+        Label(PolishProjectsStrings.text("projects.linked"), systemImage: "link")
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var action: some View {
+        Button {
+            clear?()
+        } label: {
+            Label(PolishProjectsStrings.text("projects.hidden.clear"), systemImage: "xmark.circle")
+        }
+        .buttonStyle(WorkspaceQuietStyle())
+        .fixedSize()
+    }
+}
+
+/// Strings in the `PolishProjects` table, `Resources/PolishProjects.xcstrings` (S-167).
+public enum PolishProjectsStrings {
+    public static let table = "PolishProjects"
+    public static let keys = [
+        "projects.hidden.title", "projects.hidden.title.project", "projects.hidden.narrowed",
+        "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
+        "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
+        "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// "S-12 is not shown here", or "B-26 in beta is not shown here" across all projects.
+    public static func hiddenTitle(_ hidden: ProjectsInspection.Hidden, bundle: Bundle? = nil) -> String {
+        if let project = hidden.project {
+            return String(format: text("projects.hidden.title.project", bundle: bundle), hidden.number, project)
+        }
+        return String(format: text("projects.hidden.title", bundle: bundle), hidden.number)
+    }
+
+    /// Why the open tab does not show it.
+    public static func hiddenReason(_ reason: ProjectsInspection.Hidden.Reason, bundle: Bundle? = nil) -> String {
+        switch reason {
+        case .narrowed: text("projects.hidden.narrowed", bundle: bundle)
+        case .tab(.lanes): text("projects.hidden.tab.lanes", bundle: bundle)
+        case .tab(.roadmap): text("projects.hidden.tab.roadmap", bundle: bundle)
+        case .tab(.queue): text("projects.hidden.narrowed", bundle: bundle)
+        case .results: text("projects.hidden.results", bundle: bundle)
+        }
+    }
+
+    /// The one action that shows it: "Clear search and filters", or "Show S-12 in Queue".
+    public static func hiddenAction(_ hidden: ProjectsInspection.Hidden, bundle: Bundle? = nil) -> String {
+        switch hidden.reason {
+        case .narrowed, .tab(.queue):
+            return text("projects.hidden.clear", bundle: bundle)
+        case .tab, .results:
+            if let project = hidden.project {
+                return String(format: text("projects.hidden.queue.project", bundle: bundle), hidden.number, project)
+            }
+            return String(format: text("projects.hidden.queue", bundle: bundle), hidden.number)
+        }
+    }
+
+    /// How to choose something on a tab with nothing selected; the queue keeps S-133's line.
+    public static func prompt(_ prompt: ProjectsInspection.Prompt, bundle: Bundle? = nil) -> String {
+        switch prompt {
+        case .queue: WorkspaceStrings.text("workspace.inspector.empty", bundle: bundle)
+        case .lanes: text("projects.prompt.lanes", bundle: bundle)
+        case .roadmap: text("projects.prompt.roadmap", bundle: bundle)
+        case .results: text("projects.prompt.results", bundle: bundle)
+        }
+    }
+}
+
+private struct CaptureLinkedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether a capture draws its selection as a target a link opened (S-167), shown with its note
+    /// even where the search and filters hide it.
+    var captureLinked: Bool {
+        get { self[CaptureLinkedKey.self] }
+        set { self[CaptureLinkedKey.self] = newValue }
     }
 }
