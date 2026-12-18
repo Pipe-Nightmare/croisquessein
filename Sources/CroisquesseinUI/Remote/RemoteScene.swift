@@ -15,36 +15,64 @@ private struct ModeChoice: View {
     }
 }
 
+/// The Mac's remote client (S-157): one connection the window and the Settings command share, so
+/// pairing, reconnecting or changing host from either is what both show. Made only in remote mode,
+/// where no local agent is started.
+@MainActor public final class RemoteSession {
+    let model: RemoteMode
+    /// Restoring the saved enrollment happens once, whichever scene appears first.
+    var restored = false
+
+    public init() { model = RemoteMode() }
+
+    init(model: RemoteMode) {
+        self.model = model
+        restored = true
+    }
+}
+
+/// The Mac in remote mode (S-157): a sidebar of only the destinations the selected host permits,
+/// beside the Studio's Board, Sessions or Accounts, or this client's own connection Settings.
+/// Before a host answers, and after its data is cleared, Settings is the only destination.
 public struct RemoteScene: View {
     @State private var model: RemoteMode
     @State private var code = ""
     @Environment(\.scenePhase) private var phase
+    private let session: RemoteSession?
     private let preview: Bool
-    public init() {
+    /// The Settings command's window: this client's connection settings alone.
+    private let settingsOnly: Bool
+
+    public init(session: RemoteSession, settingsOnly: Bool = false) {
+        self.session = session
         preview = false
-        _model = State(initialValue: RemoteMode())
+        self.settingsOnly = settingsOnly
+        _model = State(initialValue: session.model)
     }
 
-    init(model: RemoteMode) {
+    init(model: RemoteMode, settingsOnly: Bool = false) {
+        session = nil
         preview = true
+        self.settingsOnly = settingsOnly
         _model = State(initialValue: model)
     }
 
     public var body: some View {
         Group {
-            if let board = model.board, let updated = model.updated {
-                RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
-                                 stale: model.status == .stale, accountControl: model.control(for:),
-                                 sessionStop: model.stopControl(for:), stopNotices: model.stopNotices,
-                                 dispatches: model.dispatchEntries, followed: model.followNotices) {
-                    model.disconnect()
-                }
+            if settingsOnly {
+                settings.frame(minWidth: 520, minHeight: 560)
             } else {
-                setup
+                HStack(spacing: 0) {
+                    ClientSidebar(permitted: model.destinations, shown: model.shown) { model.destination = $0 }
+                    Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(minWidth: 860 + ClientSidebar.width, minHeight: 530)
             }
         }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
         .task {
-            guard !preview else { return }
+            guard !preview, !settingsOnly else { return }
             #if DEBUG
             // An isolated walkthrough supplies a single enrollment through a pipe.
             if ServiceIdentity.label() != ServiceIdentity.label,
@@ -55,7 +83,8 @@ public struct RemoteScene: View {
                 let summary = "Fixture connection " + model.status.rawValue + " " + (model.host ?? "—") + "\n"
                 FileHandle.standardOutput.write(Data(summary.utf8))
                 await model.watch {
-                    var receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)\n"
+                    var receipt = "Fixture Board \(model.status.rawValue) rows \(model.board?.rows.count ?? 0)"
+                        + " destinations \(model.destinations.map(\.rawValue).joined(separator: ","))\n"
                     if let sessions = model.sessions {
                         receipt += "Fixture Sessions rows \(sessions.rows.count)" + sessions.rows.map {
                             " \($0.item) \($0.provider.rawValue) \($0.status.rawValue) lease \($0.lease.state.rawValue)"
@@ -77,64 +106,53 @@ public struct RemoteScene: View {
                 return
             }
             #endif
+            guard let session, !session.restored else { return }
+            session.restored = true
             // A code dropped in Application Support enrolls with nobody at this Mac (H-03).
             await model.restore(from: .client())
         }
         .task(id: phase == .active ? model.pollID : nil) {
-            guard !preview, phase == .active, model.pollID != nil else { return }
+            guard !preview, !settingsOnly, model.pollID != nil else { return }
             #if DEBUG
             if ServiceIdentity.label() != ServiceIdentity.label,
                UserDefaults.standard.bool(forKey: "CroisquesseinRemoteFixture") { return }
             #endif
-            await model.watch()
+            // S-157: nothing is read while the app is in the background; its return reads at once.
+            await model.scene(active: phase == .active)
         }
     }
 
-    private var setup: some View {
-        VStack(spacing: 24) {
-            Label(RemoteText.remote.text(), systemImage: "network")
-                .font(.headline).foregroundStyle(Palette.textSecondary)
-            VStack(spacing: 18) {
-                Image(systemName: symbol).font(.system(size: 44, weight: .medium))
-                    .foregroundStyle(model.status == .connected ? Palette.tier1 : Palette.tier3)
-                    .accessibilityHidden(true)
-                Text(model.status.text()).font(.title2.bold())
-                    .accessibilityLabel(RemoteText.status.text() + " · " + model.status.text())
-                if let host = model.host, let updated = model.updated {
-                    Text(verbatim: host).font(.largeTitle.bold())
-                    Text(RemoteText.update.text() + " · " + updated.formatted())
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                Divider()
-                if preview {
-                    FieldCaption(text: RemoteText.code.text())
-                } else {
-                    SecureField(RemoteText.code.text(), text: $code)
-                        .textFieldStyle(.roundedBorder)
-                }
-                Button(RemoteText.connect.text()) {
-                    let value = code
-                    code = ""
-                    Task { await model.connect(code: value) }
-                }
-                .disabled(model.status == .connecting)
-                .buttonStyle(ConnectionButton())
-                .keyboardShortcut(.defaultAction)
+    @ViewBuilder private var detail: some View {
+        let shown = model.shown
+        if let pane = shown.pane, let board = model.board, let updated = model.updated {
+            RemoteBoardPanel(board: board, sessions: model.sessions, accounts: model.accounts, updated: updated,
+                             stale: model.status == .stale, chosen: pane, permitted: model.destinations,
+                             accountControl: model.control(for:), sessionStop: model.stopControl(for:),
+                             stopNotices: model.stopNotices, dispatches: model.dispatchEntries,
+                             followed: model.followNotices, showSessions: { model.destination = .sessions }) {
+                model.disconnect()
             }
-            .multilineTextAlignment(.center)
-            .padding(28).frame(width: 420)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22))
-            ModeChoice(preview: preview ? true : nil)
+        } else if preview {
+            // ImageRenderer draws a scroll view blank: a capture draws its top, as the window first shows it.
+            settings.padding(30).frame(maxWidth: 640).frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            ScrollView { settings.padding(30).frame(maxWidth: 640) }
+                .frame(maxWidth: .infinity)
         }
-        .padding(30).frame(minWidth: 520, maxWidth: .infinity, minHeight: 530, maxHeight: .infinity)
-        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 
-    private var symbol: String {
-        switch model.status {
-        case .connected: "checkmark.shield.fill"
-        case .idle, .connecting: "desktopcomputer"
-        default: "exclamationmark.shield.fill"
+    /// This client's connection, then the choice of mode at the next launch.
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ClientSettings(state: model.state, host: model.host, updated: model.updated,
+                           permitted: model.destinations, code: $code, capture: preview) { input in
+                Task { await model.connect(code: input) }
+            } changeHost: {
+                model.disconnect()
+            }
+            ModeChoice(preview: preview ? true : nil)
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
         }
     }
 }
@@ -150,6 +168,10 @@ public struct RemoteSettings: View {
     }
 }
 
+/// Connected devices on the Mac (S-157): this Mac as a host, where access is enabled, each device
+/// is enrolled, its status read and its credential revoked, apart from this Mac as a client, which
+/// only chooses remote mode for the next launch. Pairing, reconnecting and changing host belong to
+/// the client's own Settings.
 struct HostPanel: View {
     var preview = false
     @Environment(\.dismiss) private var dismiss
@@ -160,68 +182,102 @@ struct HostPanel: View {
     @State private var error = false
     @State private var busy = false
     @State private var copied = false
+
+    init(preview: Bool = false, state: StudioStatus? = nil) {
+        self.preview = preview
+        _state = State(initialValue: state)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label(RemoteText.title.text(), systemImage: "network").font(.title.bold())
-            ModeChoice(preview: preview ? false : nil)
-            Divider()
-            HStack {
-                Text(RemoteText.host.text()).font(.headline)
-                Spacer()
-                Text(status.text())
-                Button(RemoteText.reload.text()) { perform(.status) }
+            VStack(alignment: .leading, spacing: 12) {
+                Text(WorkspaceStrings.text("workspace.devices.host")).font(.title3.bold())
+                Text(WorkspaceStrings.text("workspace.devices.host.detail")).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                hostControls
             }
-            if let address = state?.address {
-                HStack {
-                    Text(verbatim: "\(state?.name ?? "") · \(address.ip):\(address.port)")
-                    Spacer()
-                    Button(RemoteText.disable.text()) { perform(.disable) }
-                }
-                HStack {
-                    Button(RemoteText.enroll.text()) { perform(.enroll) }
-                        .disabled(state?.ready != true)
-                    if let invitation = state?.invitation {
-                        Button((copied ? RemoteText.copied : .copy).text()) {
-                            guard let code = try? invitation.code() else { return }
-                            let board = NSPasteboard.general
-                            board.clearContents()
-                            board.setString(code, forType: .string)
-                            board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
-                            copied = true
-                        }
-                        Text(verbatim: String(invitation.client.uuidString.prefix(8))).monospaced()
-                    }
-                }
-                ScrollView {
-                    ForEach(state?.clients ?? [], id: \.self) { client in
-                        HStack {
-                            Text(verbatim: client.uuidString).monospaced()
-                            Spacer()
-                            Button(RemoteText.revoke.text(), role: .destructive) { perform(.revoke(client)) }
-                        }
-                    }
-                }.frame(height: 105)
-            } else {
-                if preview {
-                    FieldCaption(text: RemoteText.name.text())
-                    FieldCaption(text: RemoteText.address.text())
-                    FieldCaption(text: port)
-                } else {
-                    TextField(RemoteText.name.text(), text: $name)
-                    TextField(RemoteText.address.text(), text: $ip)
-                    TextField(RemoteText.port.text(), text: $port)
-                }
-                Button(RemoteText.enable.text()) { perform(.enable(.init(ip: ip, port: UInt16(port) ?? 0), name)) }
-                    .disabled(name.isEmpty || ip.isEmpty)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 12) {
+                Text(WorkspaceStrings.text("workspace.devices.client")).font(.title3.bold())
+                Text(WorkspaceStrings.text("workspace.devices.client.detail")).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ModeChoice(preview: preview ? false : nil)
             }
-            Button(RemoteText.close.text()) { dismiss() }.keyboardShortcut(.cancelAction)
+            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            if !preview {
+                Button(RemoteText.close.text()) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
         }
         .buttonStyle(ConnectionButton())
         .disabled(busy)
-        .padding(28).frame(width: 520)
-        .frame(maxWidth: preview ? .infinity : nil, maxHeight: preview ? .infinity : nil)
+        .padding(28).frame(width: 560)
+        .frame(maxWidth: preview ? .infinity : nil, maxHeight: preview ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
         .onAppear { if !preview { perform(.status) } }
+    }
+
+    /// Enable, enroll, status and revoke: what only the host does.
+    @ViewBuilder private var hostControls: some View {
+        HStack {
+            Text(RemoteText.host.text()).font(.headline)
+            Spacer()
+            Text(status.text())
+            Button(RemoteText.reload.text()) { perform(.status) }
+        }
+        if let address = state?.address {
+            HStack {
+                Text(verbatim: "\(state?.name ?? "") · \(address.ip):\(address.port)")
+                Spacer()
+                Button(RemoteText.disable.text()) { perform(.disable) }
+            }
+            HStack {
+                Button(RemoteText.enroll.text()) { perform(.enroll) }
+                    .disabled(state?.ready != true)
+                if let invitation = state?.invitation {
+                    Button((copied ? RemoteText.copied : .copy).text()) {
+                        guard let code = try? invitation.code() else { return }
+                        let board = NSPasteboard.general
+                        board.clearContents()
+                        board.setString(code, forType: .string)
+                        board.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+                        copied = true
+                    }
+                    Text(verbatim: String(invitation.client.uuidString.prefix(8))).monospaced()
+                }
+            }
+            let clients = state?.clients ?? []
+            Text(WorkspaceStrings.devices(clients.count)).font(.headline)
+            let list = VStack(alignment: .leading, spacing: 8) {
+                ForEach(clients, id: \.self) { client in
+                    HStack {
+                        Text(verbatim: client.uuidString).monospaced()
+                        Spacer()
+                        Button(RemoteText.revoke.text(), role: .destructive) { perform(.revoke(client)) }
+                            .accessibilityLabel(RemoteText.revoke.text() + " " + client.uuidString.prefix(8))
+                    }
+                }
+            }
+            if preview {
+                list
+            } else {
+                ScrollView { list }.frame(height: 105)
+            }
+        } else {
+            if preview {
+                FieldCaption(text: RemoteText.name.text())
+                FieldCaption(text: RemoteText.address.text())
+                FieldCaption(text: port)
+            } else {
+                TextField(RemoteText.name.text(), text: $name)
+                TextField(RemoteText.address.text(), text: $ip)
+                TextField(RemoteText.port.text(), text: $port)
+            }
+            Button(RemoteText.enable.text()) { perform(.enable(.init(ip: ip, port: UInt16(port) ?? 0), name)) }
+                .disabled(name.isEmpty || ip.isEmpty)
+        }
     }
 
     private var status: RemoteText {
@@ -288,14 +344,20 @@ struct RemoteBoardPanel: View {
     let dispatches: [DispatchEntry]?
     /// The executions the Studio follows for other Dispatches, from any client (S-127).
     let followed: [RemoteBoardState.Execution]
+    /// The pane the client's sidebar chose (S-157); nil keeps the panel's own switch.
+    let chosen: StudioPane?
+    /// What the host permits, for the scope beside it (S-157); nil says nothing.
+    let permitted: [RemoteDestination]?
+    /// Opens Sessions from a started Dispatch when the sidebar owns the choice (S-157).
+    let showSessions: (() -> Void)?
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
-         stale: Bool, pane: StudioPane = .board,
+         stale: Bool, pane: StudioPane = .board, chosen: StudioPane? = nil, permitted: [RemoteDestination]? = nil,
          accountControl: (@MainActor (AccountCapacity) -> AccountControl)? = nil,
          sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
          dispatches: [DispatchEntry]? = nil, followed: [RemoteBoardState.Execution] = [],
-         changeHost: @escaping () -> Void) {
+         showSessions: (() -> Void)? = nil, changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -307,8 +369,14 @@ struct RemoteBoardPanel: View {
         self.stopNotices = stopNotices
         self.dispatches = dispatches
         self.followed = followed
+        self.chosen = chosen
+        self.permitted = permitted
+        self.showSessions = showSessions
         self.changeHost = changeHost
     }
+
+    /// The pane drawn: the sidebar's choice, or the panel's own.
+    private var current: StudioPane { chosen ?? pane }
 
     /// Every view through the same projections the Studio sends, from one snapshot.
     static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool, pane: StudioPane = .board) -> Self {
@@ -328,15 +396,22 @@ struct RemoteBoardPanel: View {
                     .font(.headline)
                     .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
                 Spacer()
-                PaneSwitch(pane: $pane)
+                if chosen == nil { PaneSwitch(pane: $pane) }
                 Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
                     .monospacedDigit().foregroundStyle(Palette.textSecondary)
                 Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
             }
             .padding(20).background(Palette.surface)
-            if pane == .sessions {
+            if let permitted {
+                ScopeNote(permitted: permitted)
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, 20).padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface)
+            }
+            if current == .sessions {
                 sessionsPane
-            } else if pane == .accounts {
+            } else if current == .accounts {
                 accountsPane
             } else {
                 if board.failedAt != nil, let readAt = board.readAt {
@@ -387,7 +462,9 @@ struct RemoteBoardPanel: View {
     @ViewBuilder private var dispatchColumn: some View {
         let column = VStack(alignment: .leading, spacing: 24) {
             if let dispatches {
-                DispatchList(entries: dispatches, followed: followed) { pane = .sessions }
+                DispatchList(entries: dispatches, followed: followed) {
+                    if let showSessions { showSessions() } else { pane = .sessions }
+                }
             } else {
                 FollowedList(executions: followed)
             }
@@ -415,7 +492,7 @@ struct RemoteBoardPanel: View {
     }
 
     private var staleText: String {
-        switch pane {
+        switch current {
         case .board: RemoteText.stale.text()
         case .sessions: SessionsStrings.string("sessions.remote.stale")
         case .accounts: AccountCapacityStrings.string("accounts.remote.stale")
@@ -604,5 +681,161 @@ struct PadDispatchCapture: View {
         }
         .frame(width: 834).frame(maxHeight: .infinity)
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+}
+
+/// S-157's capture states over `Tests/Fixtures/state/workspace-157.json`: both clients' sidebars
+/// with only what the host permits, each connection state, and the host's Connected devices.
+@MainActor
+enum Workspace157 {
+    enum Variant: String, CaseIterable {
+        /// Projects, fresh, every permitted destination.
+        case fresh
+        /// Accounts after the link dropped: the last success shown, pause controls off.
+        case stale
+        /// This client's connection Settings while connected.
+        case settings
+        /// Nothing read yet: Settings is the only destination.
+        case never
+        /// Connected, and the Studio's queue is empty.
+        case empty
+        /// The host speaks another protocol version.
+        case incompatible
+        /// The host refused this client's credential: its data cleared.
+        case refused
+    }
+
+    nonisolated static let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+
+    /// The three reads the Studio would send from `snapshot`, through its own projections.
+    static func reads(_ snapshot: CroisquesseinSnapshot, empty: Bool = false)
+        -> (board: RemoteBoardState, sessions: RemoteSessionsState, accounts: RemoteAccountsState) {
+        var state = snapshot
+        if empty { state.queue.items = [] }
+        return (RemoteBoardState(snapshot: state, host: host), RemoteSessionsState(snapshot: state, host: host),
+                RemoteAccountsState(snapshot: state, host: host))
+    }
+
+    /// What the client holds in `variant`: its status and, unless cleared, the host's reads.
+    static func client(_ snapshot: CroisquesseinSnapshot, _ variant: Variant)
+        -> (status: RemoteText, board: RemoteBoardState?, sessions: RemoteSessionsState?, accounts: RemoteAccountsState?) {
+        let read = reads(snapshot, empty: variant == .empty)
+        switch variant {
+        case .fresh, .settings, .empty: return (.connected, read.board, read.sessions, read.accounts)
+        case .stale: return (.stale, read.board, read.sessions, read.accounts)
+        case .never: return (.idle, nil, nil, nil)
+        case .incompatible: return (.incompatible, nil, nil, nil)
+        case .refused: return (.refused, nil, nil, nil)
+        }
+    }
+
+    /// The destination the capture asks for: Accounts when stale, Settings for its own variant.
+    static func asked(_ variant: Variant) -> RemoteDestination {
+        switch variant {
+        case .stale: .accounts
+        case .settings: .settings
+        default: .projects
+        }
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ variant: Variant) -> some View {
+        let held = client(snapshot, variant)
+        let permitted = RemoteDestination.permitted(board: held.board, sessions: held.sessions, accounts: held.accounts)
+        let shown = asked(variant).shown(in: permitted)
+        let updated = held.board == nil ? nil : snapshot.now
+        let state = ClientState(status: held.status, board: held.board)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: shown) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            Group {
+                if let pane = shown.pane, let board = held.board, let updated {
+                    RemoteBoardPanel(board: board, sessions: held.sessions, accounts: held.accounts, updated: updated,
+                                     stale: held.status == .stale, chosen: pane, permitted: permitted,
+                                     accountControl: { _ in AccountControl(enabled: state != .stale, outcome: nil) { _ in } },
+                                     changeHost: {})
+                } else {
+                    VStack(alignment: .leading, spacing: 18) {
+                        ClientSettings(state: state, host: held.board?.host.name, updated: updated, permitted: permitted,
+                                       code: .constant(""), capture: true, connect: { _ in }, changeHost: {})
+                        ModeChoice(preview: true)
+                            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                    .padding(30).frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad in landscape: its labelled sidebar beside Projects, the detail alone once the
+    /// sidebar collapses, or its connection Settings after the link dropped. Capture at 1194x834.
+    enum Pad { case sidebar, collapsed, settings }
+
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ layout: Pad) -> some View {
+        let held = client(snapshot, layout == .settings ? .stale : .fresh)
+        let permitted = RemoteDestination.permitted(board: held.board, sessions: held.sessions, accounts: held.accounts)
+        let shown: RemoteDestination = layout == .settings ? .settings : .projects
+        let state = ClientState(status: held.status, board: held.board)
+        return HStack(spacing: 0) {
+            if layout != .collapsed {
+                ClientSidebar(permitted: permitted, shown: shown, width: 320) { _ in }
+                Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            }
+            VStack(alignment: .leading, spacing: 18) {
+                if layout == .collapsed {
+                    Label(ClientText.text("client.sidebar.show"), systemImage: "sidebar.leading")
+                        .labelStyle(.iconOnly).font(.title2).frame(width: 44, height: 44)
+                        .accessibilityLabel(ClientText.text("client.sidebar.show"))
+                }
+                if shown == .settings {
+                    ClientSettings(state: state, host: held.board?.host.name, updated: snapshot.now,
+                                   permitted: permitted, code: .constant(""), capture: true,
+                                   connect: { _ in }, changeHost: {})
+                        .frame(maxWidth: 620)
+                } else if let board = held.board {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
+                        Label(RemoteText.fresh.text(), systemImage: "checkmark.shield.fill")
+                            .font(.headline).foregroundStyle(Palette.tier1)
+                        ScopeNote(permitted: permitted)
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                        Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+                    }
+                    // The queue's cards in the Board's order, three columns across the tablet.
+                    HStack(alignment: .top, spacing: 16) {
+                        ForEach(0..<3, id: \.self) { column in
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(Array(board.rows.enumerated()).filter { $0.offset % 3 == column }, id: \.element.id) {
+                                    ItemCard(card: $0.element, emphasis: .none)
+                                }
+                            }
+                            .frame(width: 246, alignment: .leading)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+
+    /// The host's Connected devices: enabled at a private address with two enrolled devices, apart
+    /// from this Mac's own choice to be a client.
+    static func hostPanel() -> some View {
+        let status = try? JSONDecoder().decode(StudioStatus.self, from: Data("""
+            {"address":{"ip":"192.168.0.10","port":7482},"name":"Studio","ready":true,
+             "clients":["1B2C3D4E-0000-4000-8000-000000000157","9F8E7D6C-0000-4000-8000-000000000157"]}
+            """.utf8))
+        return HostPanel(preview: true, state: status)
     }
 }

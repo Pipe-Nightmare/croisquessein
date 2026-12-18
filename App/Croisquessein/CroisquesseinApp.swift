@@ -9,15 +9,19 @@ struct CroisquesseinApp: App {
     @State private var notifications: NotificationAppIntegration
     // Connects to the background agent (S-10), which owns the runtime store (S-08); finds the CLIs (S-09).
     @State private var menuBar: MenuBarModel?
+    // S-157: in remote mode, the one Studio connection the window and the Settings command share.
+    @State private var remote: RemoteSession?
 
     init() {
         let notifications = NotificationAppIntegration()
-        let local = MacMode.local(remote: UserDefaults.standard.bool(forKey: MacMode.key)) {
+        let remote = MacMode.isRemote()
+        let local = MacMode.local(remote: remote) {
             notifications.install()
             return notifications.makeMenuBar()
         }
         _notifications = State(initialValue: notifications)
         _menuBar = State(initialValue: local)
+        _remote = State(initialValue: MacMode.client(remote: remote))
     }
 
     var body: some Scene {
@@ -26,8 +30,8 @@ struct CroisquesseinApp: App {
                 MainWindow(snapshot: fixture, navigation: notifications.navigation)
             } else if let menuBar {
                 MainWindow(model: menuBar.window, runControl: menuBar.runControl, navigation: notifications.navigation)
-            } else {
-                RemoteScene()
+            } else if let remote {
+                RemoteScene(session: remote)
             }
         }
         .onChange(of: notifications.activation) { _, _ in
@@ -42,8 +46,9 @@ struct CroisquesseinApp: App {
                 } else {
                     NotificationFixtureSettings(notifications: notifications)
                 }
-            } else {
-                RemoteScene()
+            } else if let remote {
+                // S-157: the client's own connection settings, the same connection as its window.
+                RemoteScene(session: remote, settingsOnly: true)
             }
         }
     }

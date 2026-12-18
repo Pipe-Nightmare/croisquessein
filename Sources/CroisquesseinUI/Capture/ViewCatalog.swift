@@ -521,6 +521,21 @@ public enum ViewCatalog {
             CatalogEntry("workspace-156-quiet") { Workspace156.window($0, .quiet) },
             CatalogEntry("workspace-156-offline") { Workspace156.window($0, .offline, failed: true) },
             CatalogEntry("workspace-156-command") { _ in Workspace156.command(.quiet) },
+            // S-157 over Tests/Fixtures/state/workspace-157.json: the Mac's remote client with only the
+            // destinations the host permits, fresh, stale on Accounts with pause off, its Settings, never
+            // connected, a fresh empty queue, incompatible and refused; the iPad's labelled sidebar,
+            // collapsed and on Settings (capture those at 1194x834); and the host's Connected devices.
+            CatalogEntry("workspace-157") { Workspace157.mac($0, .fresh) },
+            CatalogEntry("workspace-157-stale") { Workspace157.mac($0, .stale) },
+            CatalogEntry("workspace-157-settings") { Workspace157.mac($0, .settings) },
+            CatalogEntry("workspace-157-never") { Workspace157.mac($0, .never) },
+            CatalogEntry("workspace-157-empty") { Workspace157.mac($0, .empty) },
+            CatalogEntry("workspace-157-incompatible") { Workspace157.mac($0, .incompatible) },
+            CatalogEntry("workspace-157-refused") { Workspace157.mac($0, .refused) },
+            CatalogEntry("workspace-157-pad") { Workspace157.pad($0, .sidebar) },
+            CatalogEntry("workspace-157-pad-collapsed") { Workspace157.pad($0, .collapsed) },
+            CatalogEntry("workspace-157-pad-settings") { Workspace157.pad($0, .settings) },
+            CatalogEntry("workspace-157-host") { _ in Workspace157.hostPanel() },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
