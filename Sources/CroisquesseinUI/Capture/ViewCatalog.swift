@@ -455,6 +455,22 @@ public enum ViewCatalog {
             CatalogEntry("workspace-151-returned") {
                 workspace151($0, filter: DecisionLogFilter(run: run151), focus: origin151($0))
             },
+            // S-152 over Tests/Fixtures/state/workspace-152.json: two equal cards that can take no
+            // next item (Claude Code ahead of weekly pace with a verified label and a reported 0%
+            // five-hour window; Codex paused with its worker carrying on, above its reserve on an
+            // estimated weekly window, its five-hour window missing), remote builds by runner kind;
+            // Claude Code ready while Codex cools; a failed read kept beside nothing read yet; the
+            // ledger unavailable with a failed setup check and remote builds to set up; Codex's card
+            // opened from a Projects blocker; and Projects linking each account's blocker.
+            CatalogEntry("workspace-152") { AccountsView(snapshot: $0) },
+            CatalogEntry("workspace-152-ready") { AccountsView(snapshot: Workspace152.ready.state($0)) },
+            CatalogEntry("workspace-152-failed") { AccountsView(snapshot: Workspace152.failed.state($0)) },
+            CatalogEntry("workspace-152-unavailable") { AccountsView(snapshot: Workspace152.unavailable.state($0)) },
+            CatalogEntry("workspace-152-focused") {
+                AccountsView(snapshot: $0)
+                    .environment(\.navigation, Navigation(view: "accounts", item: AccountAnchor(provider: .codex).name))
+            },
+            CatalogEntry("workspace-152-projects") { workspace133($0, selection: "beta/B-26") },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -1342,6 +1358,68 @@ extension CroisquesseinSnapshot {
             isSet: true, readAt: now.addingTimeInterval(-300),
             failure: CommandFailure(at: now, problem: .exited(
                 2, stderr: "queue: cannot read origin/master: fatal: unable to access the remote")))
+        return state
+    }
+}
+
+/// The `workspace-152` capture variants (S-152), each a change to the fixture's snapshot.
+enum Workspace152 {
+    /// Claude Code ready, its pacing off and nothing refused; Codex resumed and cooling after a
+    /// five-hour limit until 11:30.
+    case ready
+    /// Claude Code's latest read failed with its last good figures kept; Codex with nothing read
+    /// yet and the adapter's note; remote builds stale after a failed read.
+    case failed
+    /// No ledger could be opened, Codex's setup check failed and no remote build command is set.
+    case unavailable
+
+    static let cooledUntil = Date(timeIntervalSince1970: 1797507000) // 2026-12-17T11:30:00Z
+
+    func state(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        let now = snapshot.now ?? Date(timeIntervalSince1970: 0)
+        switch self {
+        case .ready:
+            state.rules.usage[.claudeCode].weeklyPacing = false
+            state.accounts.accounts = Provider.allCases.map { Account(provider: $0) }
+            for index in state.ledger.accounts.indices {
+                switch state.ledger.accounts[index].provider {
+                case .claudeCode:
+                    state.ledger.accounts[index].eligibility = .eligible
+                case .codex:
+                    state.ledger.accounts[index].cooldown = Cooldown(
+                        window: .fiveHour, since: now.addingTimeInterval(-1800), until: Self.cooledUntil, basis: .stated)
+                    state.ledger.accounts[index].eligibility = .cooling(until: Self.cooledUntil)
+                    state.ledger.accounts[index].nextReset = Self.cooledUntil
+                }
+            }
+        case .failed:
+            for index in state.ledger.accounts.indices {
+                switch state.ledger.accounts[index].provider {
+                case .claudeCode:
+                    state.ledger.accounts[index].failure = UsageFailure(
+                        at: now.addingTimeInterval(-60),
+                        reason: "~/.claude/croisquessein-status.json is not Claude Code's status JSON: "
+                            + "rate_limits.five_hour.used_percentage is not a number")
+                case .codex:
+                    state.ledger.accounts[index] = AccountUsage(
+                        provider: .codex, note: "no session logs under ~/.codex/sessions yet")
+                }
+            }
+            state.remoteCI.read.failure = CommandFailure(
+                at: now.addingTimeInterval(-120), problem: .exited(1, stderr: "gh: HTTP 502 from api.github.com"))
+        case .unavailable:
+            state.ledger = LedgerState(unavailable: "the store could not be read: database disk image is malformed")
+            state.config.tools = state.config.tools.map { tool in
+                var tool = tool
+                if tool.provider == .codex {
+                    tool.status = .unconfigured
+                    tool.reason = "the canary answered with an unknown model"
+                }
+                return tool
+            }
+            state.remoteCI = RemoteCIState()
+        }
         return state
     }
 }

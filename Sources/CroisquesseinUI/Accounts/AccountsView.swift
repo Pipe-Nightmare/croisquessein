@@ -13,6 +13,7 @@ public struct AccountsView: View {
     public let sessions: [AccountSession]
     @Environment(\.accountActions) private var actions
     @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.navigation) private var navigation
     @State private var editing: RulesSheetTarget?
 
     public init(snapshot: CroisquesseinSnapshot, sessions: [AccountSession]? = nil) {
@@ -24,30 +25,53 @@ public struct AccountsView: View {
 
     public var body: some View {
         let model = AccountsViewModel(snapshot: snapshot, sessions: sessions)
-        VStack(alignment: .leading, spacing: AccountsLayout.sectionGap) {
+        let content = VStack(alignment: .leading, spacing: AccountsLayout.sectionGap) {
             Text(AccountsStrings.string("accounts.title"))
                 .typeStyle(.title)
                 .foregroundStyle(Palette.textPrimary)
+            // S-152: the two account cards share the width equally; remote builds are their own
+            // section below, so nothing beside them is taken for a third account.
             HStack(alignment: .top, spacing: Surfaces.gap) {
                 ForEach(model.cards) { card in
                     AccountCard(
                         card: card, now: model.now, actionsEnabled: actions != nil || drawsForCapture,
                         onPause: { act { await $0.setPaused(!card.paused, for: card.provider) } },
                         onSetRules: { editing = RulesSheetTarget(provider: card.provider) },
-                        onRunCanary: { act { await $0.runCanary(card.provider) } })
+                        onRunCanary: { act { await $0.runCanary(card.provider) } },
+                        onOpenSetup: { AccountLink.setup(card.provider).open(in: navigation) })
+                        .frame(maxWidth: .infinity, alignment: .top)
+                        .overlay {
+                            // A blocker followed from Projects lands on its card, ringed in the accent.
+                            if navigation?.item == card.anchor.name {
+                                RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                            }
+                        }
                         .accountDropTarget(card.provider, items: snapshot.queue.items, unless: drawsForCapture) // S-34
                         .anchorPreference(key: AccountAnchorKey.self, value: .center) { [card.anchor: $0] }
                         .anchorPreference(key: HandoffAnchorKey.self, value: .bottom) { [card.anchor: $0] } // S-38
                 }
-                // Beside the accounts, and publishing no anchor: nothing is dropped on it.
-                RemoteCICard(card: model.remoteCI, now: model.now)
             }
             // S-38: a hand-off's token travels between the cards, above them.
             .overlayPreferenceValue(HandoffAnchorKey.self) { anchors in
                 HandoffTravelOverlay(travels: HandoffTravel.travels(in: snapshot), anchors: anchors, now: snapshot.now)
             }
+            // Publishing no anchor: nothing is dropped on remote builds.
+            RemoteCICard(card: model.remoteCI, now: model.now, enabled: navigation != nil || drawsForCapture,
+                         onSetUp: { navigation?.show(Navigation.configuration, item: "integrations") })
         }
         .padding(AccountsLayout.margin)
+        Group {
+            if drawsForCapture {
+                // Taller than the capture: keep the top (titles and hue bands) and let the foot go.
+                // An overlay takes no size of its own, so the capture's frame stays the frame.
+                Color.clear.overlay(alignment: .topLeading) {
+                    content.fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                ScrollView { content }
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
         .overlay {

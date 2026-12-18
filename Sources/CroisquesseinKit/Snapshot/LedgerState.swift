@@ -8,12 +8,17 @@ public struct LedgerState: Codable, Equatable, Sendable {
     /// The best account now (S-37): the account Dispatch would pick for the next eligible item, or
     /// nil when nothing is eligible or no account may take it.
     public var bestAccount: Provider?
+    /// Why no ledger could be opened over the store (S-152), so every account's usage is
+    /// unavailable rather than merely unread; nil while one is open or before one is asked for.
+    public var unavailable: String?
 
     public init(
-        accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }, bestAccount: Provider? = nil
+        accounts: [AccountUsage] = Provider.allCases.map { AccountUsage(provider: $0) }, bestAccount: Provider? = nil,
+        unavailable: String? = nil
     ) {
         self.accounts = accounts
         self.bestAccount = bestAccount
+        self.unavailable = unavailable
     }
 
     public func account(_ provider: Provider) -> AccountUsage? {
@@ -21,17 +26,18 @@ public struct LedgerState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case accounts, bestAccount
+        case accounts, bestAccount, unavailable
     }
 
     /// Absent `accounts`: every provider with no data, so a state file names only what it shows.
-    /// Absent `bestAccount`: none.
+    /// Absent `bestAccount`: none. Absent `unavailable`: the ledger is open.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             accounts: try container.decodeIfPresent([AccountUsage].self, forKey: .accounts)
                 ?? Provider.allCases.map { AccountUsage(provider: $0) },
-            bestAccount: try container.decodeIfPresent(Provider.self, forKey: .bestAccount))
+            bestAccount: try container.decodeIfPresent(Provider.self, forKey: .bestAccount),
+            unavailable: try container.decodeIfPresent(String.self, forKey: .unavailable))
     }
 }
 
@@ -65,15 +71,20 @@ public struct AccountUsage: Codable, Equatable, Sendable {
     /// Each window's capacity profile, as the ledger last judged it: its tokens, items completed by
     /// tier, capacity with its evidence, and estimate (S-29). Empty windows are left out.
     public var capacity: [CapacityWindow]
+    /// The account's label as its usage adapter verified it (S-152), such as the login's display
+    /// name; nil when the adapter supplies none, which no shipped source does yet. Views then name
+    /// the provider and say its identity is unknown, never guess one.
+    public var label: String?
 
     /// `eligibility` defaults to what the cooldown alone gives: cooling while there is one.
     public init(
         provider: Provider, snapshot: UsageSnapshot? = nil, readAt: Date? = nil, note: String? = nil,
         failure: UsageFailure? = nil, cooldown: Cooldown? = nil, cooldownLog: [CooldownEvent] = [],
         eligibility: Eligibility? = nil, nextReset: Date? = nil, estimate: UsageSnapshot? = nil,
-        capacity: [CapacityWindow] = []
+        capacity: [CapacityWindow] = [], label: String? = nil
     ) {
         self.provider = provider
+        self.label = Self.verified(label)
         self.snapshot = snapshot
         self.readAt = readAt
         self.note = note
@@ -109,7 +120,13 @@ public struct AccountUsage: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case provider, snapshot, readAt, note, failure, windows, cooldown, cooldownLog, eligibility, refusals, nextReset
-        case estimate, capacity
+        case estimate, capacity, label
+    }
+
+    /// A label worth showing: trimmed, and nil when that leaves nothing.
+    static func verified(_ label: String?) -> String? {
+        guard let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
     }
 
     /// `windows` and `eligibility` are written for a reader of the file and never read: the
@@ -133,6 +150,9 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         }
         estimate = try container.decodeIfPresent(UsageSnapshot.self, forKey: .estimate)
         capacity = try container.decodeIfPresent([CapacityWindow].self, forKey: .capacity) ?? []
+        // Optional metadata: a malformed label (not a string, or blank) reads as none rather than
+        // refusing the account's usage with it.
+        label = Self.verified((try? container.decodeIfPresent(String.self, forKey: .label)) ?? nil)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -150,6 +170,7 @@ public struct AccountUsage: Codable, Equatable, Sendable {
         if !cooldownLog.isEmpty { try container.encode(cooldownLog, forKey: .cooldownLog) }
         try container.encodeIfPresent(estimate, forKey: .estimate)
         if !capacity.isEmpty { try container.encode(capacity, forKey: .capacity) }
+        try container.encodeIfPresent(label, forKey: .label)
     }
 }
 

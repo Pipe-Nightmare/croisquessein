@@ -144,9 +144,10 @@ public actor LiveState {
         if started { runRemoteCI() }
     }
 
-    /// The ledger's state as last read, or every window "no data" while no ledger is open.
+    /// The ledger's state as last read, or every window "no data" while no ledger is open, with
+    /// why it could not be opened when that failed (S-152).
     public var ledgerState: LedgerState {
-        get async { await ledger?.state ?? LedgerState() }
+        get async { await ledger?.state ?? LedgerState(unavailable: ledgerFailure) }
     }
 
     /// The remote CI queue as last read.

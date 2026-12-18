@@ -394,6 +394,13 @@ the file either way, and F-09's acceptance checks it on a real machine.
 - **Absent and failing.** No sessions folder, or no sample in it, gives no snapshot and a note; a path that is not a
   folder, or files that cannot be read when no sample was found, give an error.
 
+**Optional account label and an unavailable ledger** (S-152). `AccountUsage.label` (exported as `label`) is a
+label the adapter verified for the account, such as the login's display name. No shipped source supplies one: neither
+Claude Code's status JSON nor Codex's session logs name the account, so each Accounts card names the provider and says
+its identity is unknown. A state file or a later adapter may set it as a string; a blank or non-string `label` reads as
+none and the account's usage is kept. When no ledger can be opened over the store, the snapshot's
+`ledger.unavailable` says why, and the cards say usage is unavailable rather than not read yet.
+
 **The newest snapshot wins whole.** A window it does not name reads `no data`, even when an older snapshot named it.
 An older sample read later is stored but never replaces a newer one. Every snapshot stays in the store, so the
 ledger's figures and history survive a relaunch.

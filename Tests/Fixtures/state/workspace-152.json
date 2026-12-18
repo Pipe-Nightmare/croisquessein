@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "The harbour chart drops soundings past the reef line",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Soundings beyond the reef line are clipped before the chart is drawn, so the deepest water reads as unsurveyed.",
+          "doneWhen": [
+            "Every sounding inside the survey area is drawn"
+          ]
+        }
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "decisions": [],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    }
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": false
+      },
+      {
+        "provider": "codex",
+        "paused": true
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "alpha/S-140",
+        "provider": "codex",
+        "status": "running",
+        "startedAt": "2026-12-17T09:02:00Z",
+        "tokens": 182400,
+        "tail": [
+          "Editing Sources/Chart/Soundings.swift"
+        ],
+        "worktree": "/Users/example/Worktrees/alpha/slice-140"
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ]
+  },
+  "rules": {
+    "usage": {
+      "claude-code": {
+        "reservePercent": 85,
+        "weeklyPacing": true,
+        "weeklyCapacityGuess": 9000000
+      },
+      "codex": {
+        "reservePercent": 85,
+        "weeklyPacing": true,
+        "weeklyCapacityGuess": 4000000
+      }
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "label": "Studio team",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 0,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 62,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        },
+        "refusals": [
+          {
+            "reason": "pacing",
+            "usedPercent": 62,
+            "pacePercent": 43.15
+          }
+        ],
+        "nextReset": "2026-12-17T13:00:00Z",
+        "capacity": [
+          {
+            "window": "five-hour",
+            "since": "2026-12-17T08:00:00Z",
+            "tokens": 0,
+            "capacity": {
+              "window": "five-hour",
+              "tokens": 1200000,
+              "basis": "reported figure",
+              "evidence": "reported 50% with 600000 tokens since 2026-12-16T08:00:00Z",
+              "learnedAt": "2026-12-16T12:00:00Z"
+            }
+          },
+          {
+            "window": "weekly",
+            "since": "2026-12-14T09:00:00Z",
+            "tokens": 5580000,
+            "capacity": {
+              "window": "weekly",
+              "tokens": 9000000,
+              "basis": "configured guess",
+              "evidence": "the configured guess"
+            }
+          }
+        ]
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "estimate": {
+          "provider": "codex",
+          "source": "estimated",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "weekly",
+              "usedPercent": 91,
+              "resetsAt": "2026-12-20T18:00:00Z"
+            }
+          ]
+        },
+        "refusals": [
+          {
+            "reason": "reserve",
+            "window": "weekly",
+            "usedPercent": 91,
+            "reservePercent": 85
+          }
+        ],
+        "nextReset": "2026-12-20T18:00:00Z",
+        "capacity": [
+          {
+            "window": "weekly",
+            "since": "2026-12-13T18:00:00Z",
+            "tokens": 3640000,
+            "estimatedPercent": 91,
+            "capacity": {
+              "window": "weekly",
+              "tokens": 4000000,
+              "basis": "configured guess",
+              "evidence": "the configured guess"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "remoteCI": {
+    "read": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "threshold": 4,
+    "reading": {
+      "source": "reported",
+      "observedAt": "2026-12-17T09:28:00Z",
+      "runnerKinds": [
+        {
+          "name": "macos-15",
+          "running": 2,
+          "queued": 6,
+          "oldestQueuedAt": "2026-12-17T09:04:00Z"
+        },
+        {
+          "name": "ubuntu-latest",
+          "running": 1,
+          "queued": 0
+        }
+      ]
+    }
+  }
+}

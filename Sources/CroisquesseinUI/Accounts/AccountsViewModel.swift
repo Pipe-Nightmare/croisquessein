@@ -104,6 +104,18 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
     public var limits = SessionLimits()
     /// Whether Run canary may ask now, and when it next may (S-13).
     public var canary = AccountCanaryButton(nextAllowed: nil, now: nil)
+    /// S-152: the label the usage adapter verified, or nil, when the card names the provider and
+    /// says its identity is unknown.
+    public var identity: String?
+    /// S-152: whether the account can take the next item, and every reason it cannot.
+    public var readiness = AccountReadiness(reasons: [])
+    /// S-152: how the usage figures were read, or why there are none.
+    public var usage: AccountUsageStatus = .read(at: nil)
+    /// S-152: the earliest reset still ahead, and the time left until it from the snapshot's "now".
+    public var nextReset: Date?
+    public var nextResetRemaining: TimeInterval?
+    /// S-152: each window's capacity profile, in window order.
+    public var profile: [AccountProfileLine] = []
 
     public var id: String { provider.rawValue }
 
@@ -114,6 +126,16 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
     public func window(_ kind: RemoteAccountsState.Window) -> AccountWindowFigure? {
         windows.first { $0.kind == kind }
     }
+
+    /// S-152: true when a window reads "no data" while the ledger is open, so the card says that a
+    /// missing reading is not zero.
+    public var explainsMissing: Bool {
+        if case .unavailable = usage { return false }
+        return windows.contains { !$0.hasData }
+    }
+
+    /// S-152: the setup check is offered whenever the tool does not get work for its config.
+    public var offersSetup: Bool { !config.getsWork }
 
     /// What a remote client's card shows of this one: the shared part of every card.
     public var capacity: AccountCapacity {
@@ -253,6 +275,18 @@ public struct AccountsViewModel: Equatable, Sendable {
             card.rule = rules.usage[provider]
             card.limits = rules.limits(for: provider)
             card.canary = AccountCanaryButton(nextAllowed: config.tool(provider)?.nextAllowed, now: now)
+            // S-152: why it can or cannot take the next item, its identity, usage, reset and profile.
+            let usage = ledger.account(provider)
+            card.identity = usage?.label
+            card.readiness = AccountReadiness(
+                paused: card.paused, cooling: card.cooling, config: card.config,
+                refusals: usage?.eligibility.refusals ?? [])
+            card.usage = AccountUsageStatus(ledger: ledger, account: usage)
+            card.nextReset = usage?.nextReset
+            card.nextResetRemaining = AccountCapacity.remaining(until: usage?.nextReset, now: now)
+            card.profile = UsageWindowKind.allCases.map { kind in
+                AccountProfileLine(kind: kind, window: usage?.capacity.first { $0.window == kind })
+            }
             return card
         }
     }
@@ -268,6 +302,107 @@ public struct AccountsViewModel: Equatable, Sendable {
     static func remaining(until date: Date?, now: Date?) -> TimeInterval? {
         AccountCapacity.remaining(until: date, now: now)
     }
+}
+
+// MARK: Readiness (S-152)
+
+/// One reason an account cannot take the next item. The same reasons explain an account card
+/// and, in Projects, a ready item no account can start: paused, cooling, setup, then usage.
+public enum AccountReadinessReason: Equatable, Sendable {
+    /// Paused by the user: new work waits, running work carries on.
+    case paused
+    /// Cooling after a limit error, for `remaining` seconds when the snapshot says.
+    case cooling(remaining: TimeInterval?)
+    /// Its setup check failed, is due, or has never passed: it gets no work.
+    case unconfigured
+    /// A window's usage is above the account's reserve.
+    case reserve(window: UsageWindowKind, usedPercent: Double, reservePercent: Int)
+    /// The weekly window's share used is ahead of the share of the week gone.
+    case pacing(usedPercent: Double, pacePercent: Double)
+    /// Its pause or setup check could not be read, so it is refused rather than guessed.
+    case unreadable
+}
+
+/// Whether an account can take the next item, and every reason it cannot, in the order the
+/// dispatcher weighs them. Only new work is refused: none of these stops a running session.
+public struct AccountReadiness: Equatable, Sendable {
+    public let reasons: [AccountReadinessReason]
+
+    public init(reasons: [AccountReadinessReason]) {
+        self.reasons = reasons
+    }
+
+    /// From the card's pause, cooldown and setup check, and the ledger's last usage judgement:
+    /// its reserve, pacing and unreadable refusals. The ledger's cooling refusal is the card's
+    /// cooldown, so it is not counted twice. A setup check that has not passed blocks work, as
+    /// the dispatcher's canary does.
+    public init(paused: Bool, cooling: AccountCooling?, config: AccountConfigStatus, refusals: [WorkRefusal]) {
+        var reasons: [AccountReadinessReason] = paused ? [.paused] : []
+        if let cooling { reasons.append(.cooling(remaining: cooling.remaining)) }
+        if !config.getsWork { reasons.append(.unconfigured) }
+        for refusal in refusals {
+            switch refusal {
+            case .reserve(let window, let used, let reserve):
+                reasons.append(.reserve(window: window, usedPercent: used, reservePercent: reserve))
+            case .pacing(let used, let pace):
+                reasons.append(.pacing(usedPercent: used, pacePercent: pace))
+            case .unreadable:
+                if !reasons.contains(.unreadable) { reasons.append(.unreadable) }
+            case .paused, .unconfigured, .canaryDue, .cooling:
+                break // the card's own pause, setup check and cooldown say these
+            }
+        }
+        self.reasons = reasons
+    }
+
+    /// True when nothing holds the account back from the next item.
+    public var canTakeNext: Bool { reasons.isEmpty }
+    /// The first reason, the one Projects shows for the account.
+    public var first: AccountReadinessReason? { reasons.first }
+}
+
+/// How an account's usage figures were read (S-152): a missing reading is never zero, and a
+/// failed or unavailable one says why.
+public enum AccountUsageStatus: Equatable, Sendable {
+    /// Read without failing, at the time the ledger last read it, when it says.
+    case read(at: Date?)
+    /// Nothing to read yet, with the adapter's reason ("no status file at …").
+    case noReading(String?)
+    /// The latest read failed. `keptFigures` says whether the last good figures are still shown.
+    case failed(String, keptFigures: Bool)
+    /// No ledger could be opened, so no account has usage.
+    case unavailable(String)
+
+    init(ledger: LedgerState, account: AccountUsage?) {
+        if let reason = ledger.unavailable {
+            self = .unavailable(reason)
+        } else if let failure = account?.failure {
+            self = .failed(failure.reason, keptFigures: account?.windows.contains(where: \.hasData) ?? false)
+        } else if let account, account.windows.contains(where: \.hasData) {
+            self = .read(at: account.readAt)
+        } else {
+            self = .noReading(account?.note)
+        }
+    }
+}
+
+/// One window's capacity profile: the tokens it holds and what that rests on, or none known,
+/// and the tokens Croisquessein's sessions spent in it.
+public struct AccountProfileLine: Identifiable, Equatable, Sendable {
+    public let kind: UsageWindowKind
+    /// Nil when no capacity is learned or guessed.
+    public let capacity: Int?
+    public let basis: Capacity.Basis?
+    public let spent: Int
+
+    public init(kind: UsageWindowKind, window: CapacityWindow?) {
+        self.kind = kind
+        capacity = window?.capacity?.tokens
+        basis = window?.capacity?.basis
+        spent = window?.tokens ?? 0
+    }
+
+    public var id: String { kind.rawValue }
 }
 
 /// A runner kind whose queue is over the threshold: S-04's waiting role and symbol, and the word
@@ -539,5 +674,207 @@ public enum AccountsStrings {
         return Duration.seconds(minutes * 60).formatted(
             .units(allowed: allowed, width: .wide, maximumUnitCount: 2, zeroValueUnits: minutes == 0 ? .show(length: 1) : .hide)
                 .locale(locale))
+    }
+}
+
+// MARK: Links (S-152)
+
+/// Where one account blocker leads: its Accounts card, or its setup check in Configuration when
+/// the setup check is why it gets no work. Projects keeps its row, so returning finds it in place.
+public enum AccountLink: Equatable, Sendable {
+    case account(Provider)
+    case setup(Provider)
+
+    public init(_ block: ItemTraceModel.AccountBlock) {
+        self = block.reason == .unconfigured ? .setup(block.provider) : .account(block.provider)
+    }
+
+    public var provider: Provider {
+        switch self {
+        case .account(let provider), .setup(let provider): provider
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .account: "gauge.with.dots.needle.67percent"
+        case .setup: "wrench.and.screwdriver"
+        }
+    }
+
+    /// The destination and selection it opens: Accounts at the card's anchor, or Configuration at
+    /// the tool's check.
+    public var destination: (view: String, item: String) {
+        switch self {
+        case .account(let provider): ("accounts", AccountAnchor(provider: provider).name)
+        case .setup(let provider): (Navigation.configuration, provider.rawValue)
+        }
+    }
+
+    @MainActor public func open(in navigation: Navigation?) {
+        let destination = destination
+        navigation?.show(destination.view, item: destination.item)
+    }
+}
+
+// MARK: Strings (S-152)
+
+extension WorkspaceStrings {
+    /// S-152's keys in the `Workspace` table: the account cards' readiness, identity, usage, reset,
+    /// profile and setup, Projects' added reasons and links, and the remote builds section.
+    public static let accountKeys = [
+        "workspace.accounts.reserve", "workspace.accounts.pacing", "workspace.accounts.unreadable",
+        "workspace.accounts.link.account", "workspace.accounts.link.setup",
+        "workspace.account.window.five-hour", "workspace.account.window.weekly",
+        "workspace.account.identity.verified", "workspace.account.identity.unknown",
+        "workspace.account.next.ready", "workspace.account.next.skipped",
+        "workspace.account.reason.paused", "workspace.account.reason.cooling", "workspace.account.reason.cooling.unknown",
+        "workspace.account.reason.unconfigured", "workspace.account.reason.reserve", "workspace.account.reason.pacing",
+        "workspace.account.reason.unreadable",
+        "workspace.account.usage.read", "workspace.account.usage.readUnknown", "workspace.account.usage.none",
+        "workspace.account.usage.failed", "workspace.account.usage.failedKept", "workspace.account.usage.unavailable",
+        "workspace.account.usage.missing",
+        "workspace.account.nextReset", "workspace.account.nextReset.at", "workspace.account.nextReset.none",
+        "workspace.account.profile", "workspace.account.profile.capacity", "workspace.account.profile.none",
+        "workspace.account.profile.basis.configured guess", "workspace.account.profile.basis.limit error",
+        "workspace.account.profile.basis.reported figure", "workspace.account.profile.spent",
+        "workspace.account.rules.pacing", "workspace.account.on", "workspace.account.off",
+        "workspace.account.setup", "workspace.account.setup.label",
+        "workspace.remote.title", "workspace.remote.waiting", "workspace.remote.capacity",
+        "workspace.remote.setup", "workspace.remote.setup.detail",
+    ]
+
+    /// A window's name inside a sentence: "five-hour", "weekly".
+    public static func windowName(_ kind: UsageWindowKind, bundle: Bundle? = nil) -> String {
+        text("workspace.account.window.\(kind.rawValue)", bundle: bundle)
+    }
+
+    /// Where a blocker link goes, for VoiceOver: "Opens Codex in Accounts".
+    public static func accountLink(_ link: AccountLink, bundle: Bundle? = nil) -> String {
+        switch link {
+        case .account(let provider):
+            String(format: text("workspace.accounts.link.account", bundle: bundle), provider.displayName)
+        case .setup(let provider):
+            String(format: text("workspace.accounts.link.setup", bundle: bundle), provider.displayName)
+        }
+    }
+
+    /// "Verified as Studio team", or "Codex account, identity not reported".
+    public static func identity(_ card: AccountCardModel, bundle: Bundle? = nil) -> String {
+        if let label = card.identity {
+            return String(format: text("workspace.account.identity.verified", bundle: bundle), label)
+        }
+        return String(format: text("workspace.account.identity.unknown", bundle: bundle), card.name)
+    }
+
+    /// "Can take the next item" or "Skipped for the next item".
+    public static func readiness(_ readiness: AccountReadiness, bundle: Bundle? = nil) -> String {
+        text(readiness.canTakeNext ? "workspace.account.next.ready" : "workspace.account.next.skipped", bundle: bundle)
+    }
+
+    /// One reason on the account's own card, where its name is already said: "Above the 85%
+    /// reserve: weekly window at 91%". A pause counts the running work that carries on.
+    public static func reason(
+        _ reason: AccountReadinessReason, workers: Int = 0, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        switch reason {
+        case .paused:
+            return String(format: text("workspace.account.reason.paused", bundle: bundle), locale: locale, workers)
+        case .cooling(let remaining?):
+            return String(format: text("workspace.account.reason.cooling", bundle: bundle), locale: locale,
+                          AccountsStrings.countdown(remaining, locale: locale))
+        case .cooling(nil):
+            return text("workspace.account.reason.cooling.unknown", bundle: bundle)
+        case .unconfigured:
+            return text("workspace.account.reason.unconfigured", bundle: bundle)
+        case .reserve(let window, let used, let reserve):
+            return String(format: text("workspace.account.reason.reserve", bundle: bundle), locale: locale,
+                          AccountsStrings.percent(Double(reserve), locale: locale), windowName(window, bundle: bundle),
+                          AccountsStrings.percent(used, locale: locale))
+        case .pacing(let used, let pace):
+            return String(format: text("workspace.account.reason.pacing", bundle: bundle), locale: locale,
+                          AccountsStrings.percent(used, locale: locale), AccountsStrings.percent(pace, locale: locale))
+        case .unreadable:
+            return text("workspace.account.reason.unreadable", bundle: bundle)
+        }
+    }
+
+    /// How the usage was read: "Usage read at 09:25", "No usage reading yet", "The last usage
+    /// read failed; the last good figures stay", "Usage unavailable: the ledger could not be opened".
+    public static func usage(
+        _ status: AccountUsageStatus, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        switch status {
+        case .read(let at?):
+            return String(format: text("workspace.account.usage.read", bundle: bundle),
+                          AccountsStrings.moment(at, now: now, locale: locale, timeZone: timeZone))
+        case .read(nil): return text("workspace.account.usage.readUnknown", bundle: bundle)
+        case .noReading: return text("workspace.account.usage.none", bundle: bundle)
+        case .failed(_, let kept):
+            return text(kept ? "workspace.account.usage.failedKept" : "workspace.account.usage.failed", bundle: bundle)
+        case .unavailable: return text("workspace.account.usage.unavailable", bundle: bundle)
+        }
+    }
+
+    /// The source's own words under the usage line, never translated: the adapter's note, the
+    /// read's failure or why the ledger is closed. Nil when there is nothing to add.
+    public static func usageDetail(_ status: AccountUsageStatus) -> String? {
+        switch status {
+        case .read: nil
+        case .noReading(let note): note
+        case .failed(let reason, _), .unavailable(let reason): reason
+        }
+    }
+
+    /// "A window with no data has no reading. It is not zero."
+    public static func missing(bundle: Bundle? = nil) -> String {
+        text("workspace.account.usage.missing", bundle: bundle)
+    }
+
+    /// "Next reset 13:00, in 3 hours, 30 minutes", "Next reset Thu 13:00" or "No reset known".
+    public static func nextReset(
+        _ card: AccountCardModel, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        guard let reset = card.nextReset else { return text("workspace.account.nextReset.none", bundle: bundle) }
+        let at = AccountsStrings.moment(reset, now: now, locale: locale, timeZone: timeZone)
+        guard let remaining = card.nextResetRemaining else {
+            return String(format: text("workspace.account.nextReset.at", bundle: bundle), locale: locale, at)
+        }
+        return String(format: text("workspace.account.nextReset", bundle: bundle), locale: locale, at,
+                      AccountsStrings.countdown(remaining, locale: locale))
+    }
+
+    /// "Five-hour: 1,200,000 tokens, learned from a reported figure", or "Weekly: no capacity known".
+    public static func profile(_ line: AccountProfileLine, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let window = AccountsStrings.windowName(RemoteAccountsState.Window(rawValue: line.kind.rawValue) ?? .fiveHour,
+                                                bundle: bundle)
+        guard let capacity = line.capacity, let basis = line.basis else {
+            return String(format: text("workspace.account.profile.none", bundle: bundle), window)
+        }
+        return String(format: text("workspace.account.profile.capacity", bundle: bundle), locale: locale, window,
+                      capacity.formatted(.number.locale(locale)),
+                      text("workspace.account.profile.basis.\(basis.rawValue)", bundle: bundle))
+    }
+
+    /// "12,400 tokens spent in this window", with each locale's plural forms.
+    public static func spent(_ line: AccountProfileLine, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.account.profile.spent", bundle: bundle), locale: locale, line.spent)
+    }
+
+    /// "On" or "Off".
+    public static func toggle(_ on: Bool, bundle: Bundle? = nil) -> String {
+        text(on ? "workspace.account.on" : "workspace.account.off", bundle: bundle)
+    }
+
+    /// "Nothing waiting", "1 job waiting", "4 jobs waiting".
+    public static func remoteWaiting(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.remote.waiting", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Holds new work above 4 waiting", with each locale's plural forms.
+    public static func remoteCapacity(_ threshold: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.remote.capacity", bundle: bundle), locale: locale, threshold)
     }
 }

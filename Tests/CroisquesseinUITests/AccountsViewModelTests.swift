@@ -449,7 +449,8 @@ private let remoteCIState = Repository.fixture("state/accounts-remote-ci.json")
     }
 }
 
-/// The remote CI card as captured beside the accounts.
+/// The remote CI card as captured: below the accounts since S-152, so the capture is tall enough
+/// to hold that section.
 @MainActor @Suite struct RemoteCICaptureTests {
     private func count(_ color: HexColor, in bitmap: CaptureBitmap) -> Int {
         var total = 0
@@ -465,12 +466,13 @@ private let remoteCIState = Repository.fixture("state/accounts-remote-ci.json")
     func theSaturatedKindAndTheStaleMarkAreDrawnAndTheAnchorsStayTheAccounts(appearance: CaptureAppearance) throws {
         let scheme: ColorScheme = appearance == .dark ? .dark : .light
         let state = try snapshot(remoteCIState)
-        let bitmap = try #require(Capture.render(view: "accounts", snapshot: state, appearance: appearance))
+        let tall = CGSize(width: 1280, height: 1600)
+        let bitmap = try #require(Capture.render(view: "accounts", snapshot: state, appearance: appearance, size: tall))
         #expect(count(StatusRole.waiting.role.value(in: scheme), in: bitmap) > 500, "saturated in \(appearance)")
         #expect(count(StatusRole.attention.role.value(in: scheme), in: bitmap) > 50, "stale in \(appearance)")
         var none = state
         none.remoteCI = RemoteCIState()
-        let plainBitmap = try #require(Capture.render(view: "accounts", snapshot: none, appearance: appearance))
+        let plainBitmap = try #require(Capture.render(view: "accounts", snapshot: none, appearance: appearance, size: tall))
         #expect(count(StatusRole.waiting.role.value(in: scheme), in: plainBitmap) == 0)
     }
 
