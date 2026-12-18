@@ -11,7 +11,7 @@ Stop at the first missing prerequisite and record it.
 1. **The installed build.** The app in `/Applications` was built from a named `origin/master`
    commit that includes [B-07](issues/B-07.md). `launchctl print gui/$(id -u)/com.pipe-nightmare.croisquessein.agent`
    names that bundle's `CroisquesseinAgent`.
-2. **The CLIs.** Settings → Command-line tools finds `claude` and `codex` with a version.
+2. **The CLIs.** Configuration → Tools and rules finds `claude` and `codex` with a version.
 3. **The canary import.** The config source's `CLAUDE.md` holds `@~/.claude/croisquessein-canary.md`
    ([Render targets](ADAPTERS.md#render-targets)). Without it Claude Code is unconfigured. Codex is
    unconfigured too while `~/.codex/AGENTS.md` is a link Croisquessein did not write.

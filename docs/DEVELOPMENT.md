@@ -297,7 +297,7 @@ the request itself, 64 for bad arguments, 65 for a request that does not decode,
 cannot read.
 
 The window reads the same snapshot ([D-06](../DECISIONS.md)): the agent reads the queue command when
-it starts, whenever Settings → Work source is set (sending `/tmp/set-queue.json` again reads an edited
+it starts, whenever Configuration → Project sources sets the work source (sending `/tmp/set-queue.json` again reads an edited
 fixture straight away, and the next snapshot after that read answers shows it) and every five minutes, and the open window asks for the snapshot every two seconds. A queue command that is slow or failing never holds up an answer: the
 snapshot keeps the last good rows, with the failure beside them.
 

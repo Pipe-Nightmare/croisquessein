@@ -39,7 +39,7 @@ lists the result: `Claude Code 2.1.0`, or `Codex: not found`.
 | | |
 | --- | --- |
 | **Command** | `<folder>/claude --version` and `<folder>/codex --version` |
-| **Search path** | Settings → Command-line tools → CLI search path, stored as a JSON array under `cli.searchPath` in the `settings` table. With no row it is `~/.local/bin:/opt/homebrew/bin:/usr/local/bin`; a stored empty path finds nothing |
+| **Search path** | Configuration → Tools and rules → CLI search path (Settings until S-154), stored as a JSON array under `cli.searchPath` in the `settings` table. With no row it is `~/.local/bin:/opt/homebrew/bin:/usr/local/bin`; a stored empty path finds nothing. The window's snapshot carries it under `config.setup` with the config source, work source, worktrees, prompts and checkouts, all optional in a state file; the app adds where it last found each CLI as `config.setup.clis`, since answering a snapshot never runs a CLI (S-154) |
 | **Environment** | `PATH` = the search path's folders, then `/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
 | **Time limit** | 10 seconds on the injected clock, then the child's group is killed |
 | **Output** | Found (path and version), version unreadable (path and why), or not found (with every file of the right name that could not be used) |
@@ -60,7 +60,7 @@ lists the result: `Claude Code 2.1.0`, or `Codex: not found`.
 Croisquessein renders a config source the user already keeps into each CLI's own files
 ([SPEC.md → Render targets](../SPEC.md#render-targets)). Code: `Sources/CroisquesseinKit/Config/`.
 
-**Source.** Settings → Config source names a folder and, inside it, the shared rules file (default
+**Source.** Configuration → Tools and rules (Settings → Config source until S-154) names a folder and, inside it, the shared rules file (default
 `AGENTS.md`), each tool's override (default none) and the skills folder (default `skills/`, one
 subfolder per skill). Croisquessein only reads the source. Nothing it writes, the canary included,
 ever lands there.
@@ -154,7 +154,7 @@ Settings, and starts a new one when that setting changes.
   protocol. It ignores git's own bookkeeping under `.git/` (except `HEAD`, `refs/` and `packed-refs`, so a
   commit or a branch switch still counts), `.DS_Store`, and any target Croisquessein writes that sits inside the
   source. Tests use `FakeFileEvents` and `ManualClock`, never the file system's own latency.
-- **Settle time.** Settings → Config source → settle time, 60 seconds by default. Each change starts the wait
+- **Settle time.** Configuration → Tools and rules → settle time, 60 seconds by default. Each change starts the wait
   again: two edits 20 seconds apart give one render 60 seconds after the second. A change during a render gives
   one more render a settle time after it.
 - **Each render** writes both targets with one new canary value. Each tool whose target was written gets that
@@ -716,8 +716,8 @@ and branch ([SPEC.md → Execution](../SPEC.md#execution-checkpoints-and-hand-of
 | | |
 | --- | --- |
 | **Commands** | In the repository's main checkout: `git fetch --quiet origin`, `git rev-parse --verify --quiet <base>^{commit}`, `git worktree add --quiet -b croisquessein/<item> <root>/<repo>-<item> <commit>` (or, when the branch was kept from an earlier worktree, `git worktree add --quiet <folder> croisquessein/<item>`) and `git worktree remove <folder>`. In the worktree: `git status --porcelain=v1 --untracked-files=all` |
-| **Root** | Settings → Worktrees → Worktree folder, stored as JSON under `worktrees.settings` in the `settings` table. Empty means `Worktrees` in Croisquessein's Application Support folder; `~/` is the user's home |
-| **Timing** | Settings → Worktrees → Snapshot interval (minutes, default 3) and Abandoned after (days, default 7), stored in the same JSON as `snapshotMinutes` and `abandonDays`. Settings stored before S-20 read both as their defaults |
+| **Root** | Configuration → Project sources → Worktree folder, stored as JSON under `worktrees.settings` in the `settings` table. Empty means `Worktrees` in Croisquessein's Application Support folder; `~/` is the user's home |
+| **Timing** | Configuration → Project sources → Snapshot interval (minutes, default 3) and Abandoned after (days, default 7), stored in the same JSON as `snapshotMinutes` and `abandonDays`. Settings stored before S-20 read both as their defaults |
 | **Environment** | `PATH` = `/usr/bin:/bin:/usr/sbin:/sbin` and the user's `HOME`, so fetching finds their git config and credential helper. Nothing else |
 | **Store** | The `worktrees` table: repository, item, path, branch, base ref, base commit, created and removed times. A removed worktree's row stays, with its removal time |
 
@@ -874,7 +874,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 
 | | |
 | --- | --- |
-| **Command** | Settings → Work source → Queue command, stored with the decisions command as JSON under `workSource.settings` in the `settings` table. Empty means not set, and nothing runs |
+| **Command** | Configuration → Project sources → Queue command, stored with the decisions command as JSON under `workSource.settings` in the `settings` table. Empty means not set, and nothing runs |
 | **How it runs** | `/bin/sh -c <command>` in the home folder, so a wrapper can take arguments (`project-queue.sh <repo-key>` behind a wrapper in the reference setup) |
 | **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else, so no token in the app's environment reaches it |
 | **Time limit** | 60 seconds on the injected clock, then the command's process group is killed |
@@ -993,7 +993,7 @@ The work-source adapter runs a command the user sets that prints one repository'
   pins, saved places, dispatch, waits and history by `repository` and `id` alone. A repeated `id`
   is refused whatever its `displayID`. See [workspace-131.json](../Tests/Fixtures/state/workspace-131.json).
 - **Unknown fields are ignored**, at the top and in each row, so a command can print more than this.
-- **The repository** is named as `owner/name`, and is matched as text against Settings → Checkouts
+- **The repository** is named as `owner/name`, and is matched as text against Configuration → Project sources → Checkouts
   (S-80, `Sources/CroisquesseinKit/WorkSource/CheckoutSettings.swift`), stored as JSON under `workSource.checkouts`:
   one row of repository and folder each, the folder typed by the user and a `~/` folder resolved against the home.
   Nothing finds a checkout by its `origin` ([D-42](../DECISIONS.md)). A folder is stored only when it is the top of a
@@ -1001,7 +1001,7 @@ The work-source adapter runs a command the user sets that prints one repository'
   main checkout named) are refused with the reason. An `origin` whose last two path parts, any `.git` removed, name
   another repository is stored with a warning giving both, since a mirror or a fork can be right. Settings lists
   every repository the live queue names with no folder, so the gap shows before a drop is refused. Git only reads
-  the checkout; worktrees go under Settings → Worktrees.
+  the checkout; worktrees go under Configuration → Project sources → Worktree folder.
 - **A bad row is refused, the rest kept.** A row missing a required field, with a class outside 0 to 7, a tier
   outside 1 to 3, neither a brief nor a skill, or the id of an earlier row is listed in `refusedItems` with its
   position and the reason (`row 2: 'id' is missing`).
@@ -1031,7 +1031,7 @@ The work-source adapter runs a command the user sets that prints one repository'
 ## Owed decisions
 
 The decisions adapter runs the decisions command, which lists every `D-NN` awaiting a ruling. It runs exactly as
-the queue command does (Settings → Work source → Decisions command; same shell, environment, time limit, and
+the queue command does (Configuration → Project sources → Decisions command; same shell, environment, time limit, and
 re-read at every item boundary), and its state is kept beside the queue's with its own freshness.
 
 ```json
@@ -1143,7 +1143,7 @@ is Dispatch's (below); releasing the lease once the session's outcome is acted o
 | --- | --- |
 | **Checks** | All before the lease, worktree or launch, every reason returned together: the order (a decision owed or a row not in the queue is refused, S-40), the account's eligibility (paused, unconfigured, canary due, cooling, reserve, pacing, S-28), [size against remaining budget](#sizing), a live lease, an item still following the merge queue (S-97), a known main checkout, an adapter for the account, and a prompt template for the item's class |
 | **Lease** | One `leases` row per dispatch (`M009Decisions`); a partial unique index allows one live lease per repository and item, so an item cannot be dispatched twice while it runs. `Dispatcher.release(_:)` ends it |
-| **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Settings → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
+| **Brief** | `BriefWriter` (`Dispatch/BriefWriter.swift`): the class's template from Configuration → Project sources → Prompts (`dispatch.prompts`), its placeholders `{id}` `{title}` `{repository}` `{class}` `{version}` `{lane}` `{tier}` `{landing}` `{brief}` `{skill}` filled in one pass, then a blank line and the traps of the newest receipt left in the same repository's worktrees, verbatim. A class with no template is refused, never guessed. Filed as `<run>/<item>/brief-<n>.md` |
 | **Launch** | The item's worktree (S-19), then the account's adapter `launch` there with the brief as its prompt |
 | **Decision** | `DecisionLog` (`Dispatch/DecisionLog.swift`): one `decisions` row and one line of `<run>/decisions.jsonl`, reading `S-14 → Codex, chosen by hand`. A departure from the order is also logged in the work source's `departures`. A drop refused for size logs a `wait` decision |
 

@@ -8,46 +8,165 @@ import SwiftUI
 /// Re-render and Re-run canaries call the `configActions` the window passes in. Without them the
 /// buttons cannot be pressed, except in a capture, which draws the window as it stands with an
 /// engine behind it ([D-35](DECISIONS.md)).
+///
+/// S-154: Configuration is the one home of the tools and project sources Settings held. Tool
+/// health comes first: a failed check names its tool, the editor that repairs it and a Rerun check
+/// that sends the same request as the account card's Run canary, held while the 30-minute floor
+/// lasts. The Inbox opens a failed canary here with its tool selected. Tools and rules (CLI
+/// discovery, the source and its generated files, automatic refresh and commit history) and
+/// Project sources (queue and decisions commands, decision writer, checkouts, worktrees and
+/// prompts) edit the stored values from the same snapshot; a refused value stays typed with why.
 public struct ConfigView: View {
     public let snapshot: CroisquesseinSnapshot
+    let part: ConfigPart
+    let capture: ConfigCaptureState?
     @Environment(\.configActions) private var actions
     @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.navigation) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var running: ConfigAction?
+    @State private var checking: Provider?
+    @State private var checkRefusals: [Provider: String] = [:]
+    @State private var fieldRefusals: [String: String] = [:]
+    @State private var repairing: ConfigRepair?
 
-    public init(snapshot: CroisquesseinSnapshot) {
+    public init(snapshot: CroisquesseinSnapshot, part: ConfigPart = .all, capture: ConfigCaptureState? = nil) {
         self.snapshot = snapshot
+        self.part = part
+        self.capture = capture
     }
 
     public var body: some View {
         let model = ConfigViewModel(config: snapshot.config, now: snapshot.now, metrics: snapshot.metrics)
+        let setup = ConfigSetupModel(config: snapshot.config)
+        let enabled = actions != nil || drawsForCapture
         let content = VStack(alignment: .leading, spacing: ConfigLayout.sectionGap) {
-            ConfigHeader(model: model, enabled: actions != nil || drawsForCapture, running: running) { action in
-                guard let actions, running == nil else { return }
-                running = action
-                Task { @MainActor in
-                    await action.perform(with: actions)
-                    running = nil
+            if part == .all {
+                ConfigHeader(model: model, enabled: enabled, running: running) { action in
+                    guard let actions, running == nil else { return }
+                    running = action
+                    Task { @MainActor in
+                        await action.perform(with: actions)
+                        running = nil
+                    }
                 }
             }
-            SourcePanel(source: model.source)
-            HStack(alignment: .top, spacing: Surfaces.gap) {
-                ForEach(model.tools) { row in
-                    ToolCard(row: row)
-                }
+            if part == .all || part == .health {
+                ToolHealthSection(
+                    model: model, focus: focus, enabled: enabled, checking: checking,
+                    refusals: capture?.checkRefusals ?? checkRefusals,
+                    onRerun: rerun, onRepair: repair)
             }
-            ConfigHistoryPanel(rows: model.history)
+            if part == .all || part == .tools {
+                ConfigSectionTitle(titleKey: "workspace.config.tools", detailKey: "workspace.config.tools.detail")
+                SourcePanel(source: model.source)
+                SetupPanel(
+                    setup: setup, groups: setup.toolGroups(), clis: setup.clis(), footer: setup.refresh(),
+                    enabled: enabled && setup.known, highlighted: capture?.repairing ?? repairing,
+                    refusals: capture?.fieldRefusals ?? fieldRefusals) { commit($0, $1, setup) }
+                ConfigHistoryPanel(rows: model.history)
+            }
+            if part == .all || part == .projects {
+                ConfigSectionTitle(titleKey: "workspace.config.projects", detailKey: "workspace.config.projects.detail")
+                SetupPanel(
+                    setup: setup, groups: setup.projectGroups(), clis: [],
+                    footer: WorkspaceStrings.checkouts(setup.checkoutCount) + " · " + WorkspaceStrings.prompts(setup.promptCount),
+                    enabled: enabled && setup.known, highlighted: nil,
+                    refusals: capture?.fieldRefusals ?? fieldRefusals) { commit($0, $1, setup) }
+            }
         }
         .padding(ConfigLayout.margin)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         Group {
             if drawsForCapture {
-                content.frame(maxHeight: .infinity, alignment: .top)
+                // Taller than the capture: keep the top and let the foot go. An overlay takes no
+                // size of its own, so the capture's frame stays the frame.
+                Color.clear.overlay(alignment: .topLeading) {
+                    content.fixedSize(horizontal: false, vertical: true)
+                }
             } else {
-                ScrollView(.vertical) { content }
+                ScrollViewReader { reader in
+                    ScrollView(.vertical) { content }
+                        .onAppear { reveal(in: reader) }
+                        .onChange(of: navigation?.item) { _, _ in reveal(in: reader) }
+                        .onChange(of: repairing) { _, _ in reveal(in: reader) }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
+    }
+
+    /// The tool the window opened Configuration on: a failed canary from the Inbox names it.
+    private var focus: Provider? {
+        if let capture { return capture.focus }
+        guard navigation?.view == Navigation.configuration else { return nil }
+        return ConfigViewModel.focus(navigation?.item)
+    }
+
+    /// Scrolls to the editor a Repair action opened, else to the tool the window was opened on.
+    private func reveal(in reader: ScrollViewProxy) {
+        let target = repairing?.anchor ?? focus.map(ToolHealthSection.anchor)
+        guard let target else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+            reader.scrollTo(target, anchor: .top)
+        }
+    }
+
+    /// Runs `provider`'s check once, as the account card's Run canary does. A refusal is kept under
+    /// the card beside the result that stays.
+    private func rerun(_ provider: Provider) {
+        guard let actions, checking == nil else { return }
+        checking = provider
+        Task { @MainActor in
+            checkRefusals[provider] = await actions.runCanary(provider).map { WorkspaceStrings.rerunRefused($0) }
+            checking = nil
+        }
+    }
+
+    private func repair(_ repair: ConfigRepair) {
+        repairing = repair
+    }
+
+    /// Stores typed `text` for field `id`, or keeps why it cannot be stored under the field.
+    private func commit(_ id: String, _ text: String, _ setup: ConfigSetupModel) {
+        switch setup.change(id, to: text) {
+        case nil: fieldRefusals[id] = nil
+        case .failure(let refusal): fieldRefusals[id] = refusal.text()
+        case .success(let change):
+            guard let actions else { return }
+            Task { @MainActor in
+                fieldRefusals[id] = await actions.apply(change).map { CheckoutSettingsSection.Strings.refused($0) }
+            }
+        }
+    }
+}
+
+/// S-154: which part of Configuration a view draws. The window draws all of it; a capture may
+/// draw one part at the size of its frame.
+public enum ConfigPart: Sendable {
+    case all
+    case health
+    case tools
+    case projects
+}
+
+/// S-154: what a capture draws as if pressed or typed, since a capture has no pointer
+/// ([D-52](DECISIONS.md)): the tool the Inbox opened, the editor Repair opened, and refusals.
+public struct ConfigCaptureState: Sendable {
+    public var focus: Provider?
+    public var repairing: ConfigRepair?
+    public var fieldRefusals: [String: String]
+    public var checkRefusals: [Provider: String]
+
+    public init(
+        focus: Provider? = nil, repairing: ConfigRepair? = nil, fieldRefusals: [String: String] = [:],
+        checkRefusals: [Provider: String] = [:]
+    ) {
+        self.focus = focus
+        self.repairing = repairing
+        self.fieldRefusals = fieldRefusals
+        self.checkRefusals = checkRefusals
     }
 }
 
@@ -59,6 +178,8 @@ enum ConfigLayout {
     static let ringWidth: CGFloat = 2
     /// The width of "Render" and "Canary" beside their lines.
     static let labelWidth: CGFloat = 96
+    /// S-154: the width of a setup field's label beside its value.
+    static let fieldLabelWidth: CGFloat = 230
 }
 
 private struct ConfigHeader: View {
@@ -97,7 +218,7 @@ private struct ConfigHeader: View {
 }
 
 /// A calm capsule on `raised`: a button drawn by SwiftUI, so a capture draws it too.
-private struct ConfigButtonStyle: ButtonStyle {
+struct ConfigButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -223,8 +344,18 @@ private struct SourcePanel: View {
 
 /// One tool: its account hue and name, its status, then its render and canary lines. An
 /// unconfigured tool wears the attention role down its edge and round it.
-private struct ToolCard: View {
+///
+/// S-154: beneath them, the repair route for a failed check and Rerun check, held while the
+/// 30-minute floor lasts; a refused rerun says why with the last result still shown. The tool the
+/// window was opened on wears the accent ring.
+struct ToolCard: View {
     let row: ConfigToolRow
+    var focused = false
+    var enabled = false
+    var checking = false
+    var refusal: String?
+    var onRerun: () -> Void = {}
+    var onRepair: (ConfigRepair) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -283,6 +414,8 @@ private struct ToolCard: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
+            ToolCheckActions(
+                row: row, enabled: enabled, checking: checking, refusal: refusal, onRerun: onRerun, onRepair: onRepair)
         }
         .padding(Surfaces.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,11 +430,14 @@ private struct ToolCard: View {
         .background(Palette.surface)
         .clipShape(shape)
         .overlay {
-            if row.needsAttention {
+            if focused {
+                shape.strokeBorder(Color.accentColor, lineWidth: ConfigLayout.ringWidth * 2)
+            } else if row.needsAttention {
                 shape.strokeBorder(StatusRole.attention.role, lineWidth: ConfigLayout.ringWidth)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(focused ? .isSelected : [])
     }
 
     private var shape: RoundedRectangle {
@@ -310,7 +446,7 @@ private struct ToolCard: View {
 }
 
 /// "Render" or "Canary" beside its lines.
-private struct ConfigSection<Content: View>: View {
+struct ConfigSection<Content: View>: View {
     let titleKey: String
     @ViewBuilder let content: Content
 
@@ -330,7 +466,7 @@ private struct ConfigSection<Content: View>: View {
 }
 
 /// A state as its symbol in its role, then its words.
-private struct MarkLine: View {
+struct MarkLine: View {
     let mark: ConfigMark
     let text: String
 

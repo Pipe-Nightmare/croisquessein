@@ -107,6 +107,20 @@ public final class MenuBarModel {
         window = MainWindowModel(client: client, runControl: runControl)
         self.locator = locator
         cliSearchPathText = defaultCLISearchPath.text
+        // S-154: Configuration edits the tools and project sources in the window; the menu's
+        // copies and the CLIs it found follow each stored change.
+        window.setupChanged = { [weak self] in await self?.setupChanged() }
+    }
+
+    /// Reads the settings again after Configuration stored a change, then looks for the CLIs.
+    func setupChanged() async {
+        do {
+            apply(try await client.state(), settings: true)
+        } catch {
+            service = .unavailable(String(describing: error))
+            return
+        }
+        await locateCLIs()
     }
 
     /// For the app's launch: connects to the background agent, loading it from the app bundle's
@@ -202,6 +216,7 @@ public final class MenuBarModel {
             let found = await locator.locateAll(in: path)
             guard generation == self.locateGeneration, !Task.isCancelled else { return }
             self.clis = found
+            self.window.discovered(found) // S-154: Configuration shows them beside the search path
         }
         locating = task
         await task.value

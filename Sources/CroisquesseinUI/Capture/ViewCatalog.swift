@@ -482,6 +482,26 @@ public enum ViewCatalog {
                 AccountsView(snapshot: $0, captureDraft: Workspace153.refused($0))
             },
             CatalogEntry("workspace-153-tied") { Workspace153.rules(Workspace153.tied($0)) },
+            // S-154 over Tests/Fixtures/state/workspace-154.json: Configuration opened from the Inbox on
+            // Codex's failed canary (its CLI not found, Rerun held by the 30-minute floor); Repair
+            // opening the CLI search path; the corrected path with the floor passed; Codex passing
+            // after its rerun; Claude Code due beside Codex failed; refusals kept visible; and
+            // Project sources with two projects' checkouts.
+            CatalogEntry("workspace-154") { ConfigView(snapshot: $0, capture: ConfigCaptureState(focus: .codex)) },
+            CatalogEntry("workspace-154-repair") {
+                ConfigView(snapshot: $0, part: .tools, capture: ConfigCaptureState(focus: .codex, repairing: .cliSearchPath))
+            },
+            CatalogEntry("workspace-154-rerun") {
+                ConfigView(snapshot: Workspace154.corrected($0), part: .health, capture: ConfigCaptureState(focus: .codex))
+            },
+            CatalogEntry("workspace-154-passed") {
+                ConfigView(snapshot: Workspace154.passed($0), part: .health, capture: ConfigCaptureState(focus: .codex))
+            },
+            CatalogEntry("workspace-154-due") { ConfigView(snapshot: Workspace154.due($0), part: .health) },
+            CatalogEntry("workspace-154-refused") {
+                ConfigView(snapshot: $0, part: .all, capture: Workspace154.refused)
+            },
+            CatalogEntry("workspace-154-projects") { ConfigView(snapshot: $0, part: .projects) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -1370,6 +1390,69 @@ extension CroisquesseinSnapshot {
             failure: CommandFailure(at: now, problem: .exited(
                 2, stderr: "queue: cannot read origin/master: fatal: unable to access the remote")))
         return state
+    }
+}
+
+/// S-154's capture variants over `workspace-154.json`, each a change to the fixture's snapshot.
+enum Workspace154 {
+    /// The folder the corrected search path adds, where Codex is found.
+    static let fixtureFolder = "~/Developer/fixture-bin"
+
+    /// Codex's search path corrected and its CLI found, at 09:16, after its 30-minute floor.
+    static func corrected(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.now = date("2026-12-18T09:16:00Z")
+        if var setup = state.config.setup {
+            setup.searchPath.folders.append(fixtureFolder)
+            setup.clis = setup.clis.map { entry in
+                entry.provider == .codex
+                    ? CLIEntry(provider: .codex, status: .found(path: fixtureFolder + "/codex", version: "0.0.2-fixture"))
+                    : entry
+            }
+            state.config.setup = setup
+        }
+        return state
+    }
+
+    /// The corrected state after Codex's rerun passed: its status alone changed.
+    static func passed(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = corrected(snapshot)
+        state.config.tools = state.config.tools.map { tool in
+            guard tool.provider == .codex else { return tool }
+            var passed = tool
+            passed.status = .configured
+            passed.reason = nil
+            passed.lastRun = state.now
+            passed.nextAllowed = state.now?.addingTimeInterval(Canary.interval)
+            return passed
+        }
+        let inbox = state.inbox
+        state.inbox = InboxState(
+            entries: inbox.entries.filter { $0.kind != .failedCanary }, actionStatus: inbox.actionStatus,
+            answered: inbox.answered, discussions: inbox.discussions)
+        return state
+    }
+
+    /// Claude Code due after a render that changed its rules, beside Codex still failed.
+    static func due(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.config.tools = state.config.tools.map { tool in
+            guard tool.provider == .claudeCode else { return tool }
+            var due = tool
+            due.status = .due
+            return due
+        }
+        return state
+    }
+
+    /// A rerun the service refused and a settle time typed as words: both kept in view.
+    static let refused = ConfigCaptureState(
+        focus: .codex,
+        fieldRefusals: ["source.settle": ConfigSetupModel.Refusal.seconds(typed: "soon").text()],
+        checkRefusals: [.codex: WorkspaceStrings.rerunRefused("the store could not be written")])
+
+    private static func date(_ text: String) -> Date {
+        ISO8601DateFormatter().date(from: text) ?? Date(timeIntervalSince1970: 0)
     }
 }
 
