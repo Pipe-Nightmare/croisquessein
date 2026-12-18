@@ -345,7 +345,7 @@ struct PadAccounts: View {
     }
 }
 
-struct PadQueue: View {
+package struct PadQueue: View {
     let board: RemoteBoardState
     let updated: Date
     let stale: Bool
@@ -364,8 +364,32 @@ struct PadQueue: View {
     let refresh: () async -> Void
     /// The search over the Board's items, titles and lanes (S-158).
     @State private var query = ""
+    /// S-163: the card a compact review was opened from, which the queue scrolls back to on Back.
+    @State private var returnTo: String?
 
-    var body: some View {
+    /// The least height of a card's touch target, in points.
+    package static let minimumTarget: CGFloat = 44
+
+    package init(
+        board: RemoteBoardState, updated: Date, stale: Bool, selected: Binding<String?>,
+        dispatch: (@MainActor (RemoteBoardState.Row) -> DispatchControl)? = nil, notices: [DispatchEntry] = [],
+        followed: [RemoteBoardState.Execution] = [], scope: [RemoteDestination] = RemoteDestination.allCases,
+        showSession: @escaping () -> Void = {}, changeHost: @escaping () -> Void, refresh: @escaping () async -> Void
+    ) {
+        self.board = board
+        self.updated = updated
+        self.stale = stale
+        _selected = selected
+        self.dispatch = dispatch
+        self.notices = notices
+        self.followed = followed
+        self.scope = scope
+        self.showSession = showSession
+        self.changeHost = changeHost
+        self.refresh = refresh
+    }
+
+    package var body: some View {
         let model = RemoteBoardPresentation(board, selected: selected, query: query)
         let notices = notices.filter { $0.id != model.selection?.id }
         GeometryReader { proxy in
@@ -384,11 +408,26 @@ struct PadQueue: View {
             }
         }
         .searchable(text: $query, prompt: Text(ReviewText.text("review.search")))
+        // S-163: whichever way the review closes, the queue comes back at the card it came from.
+        .onChange(of: selected) { _, opened in if let opened { returnTo = opened } }
         .onChange(of: model.selection?.id) { if model.selection == nil { selected = nil } }
     }
 
     private func queue(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
                        compact: Bool) -> some View {
+        ScrollViewReader { reader in
+            queueScroll(model, notices: notices, proxy: proxy, compact: compact)
+                .onAppear {
+                    // S-163: no animation, so the place is kept the same with Reduce Motion on.
+                    guard let target = returnTo else { return }
+                    returnTo = nil
+                    reader.scrollTo(target, anchor: .center)
+                }
+        }
+    }
+
+    private func queueScroll(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
+                             compact: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -473,15 +512,20 @@ struct PadQueue: View {
                     Text(verbatim: column.lane).font(.caption.monospaced().bold())
                         .foregroundStyle(Palette.textSecondary)
                 }
-                ForEach(model.groups[column] ?? [], id: \.id) { row in
-                    Button { selected = row.id } label: {
-                        ItemCard(card: row, emphasis: model.emphasis(row.id))
+                // S-163: a long queue draws only the cards in view and a few beyond, not thousands.
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(model.groups[column] ?? [], id: \.id) { row in
+                        Button { selected = row.id } label: {
+                            ItemCard(card: row, emphasis: model.emphasis(row.id))
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: Self.minimumTarget)
+                        .accessibilityIdentifier(row.id)
+                        .accessibilityHint(RemoteText.details.text())
+                        .accessibilityAddTraits(selected == row.id ? .isSelected : [])
+                        .probedRow(row.id)
+                        .id(row.id)
                     }
-                    .buttonStyle(.plain)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier(row.id)
-                    .accessibilityHint(RemoteText.details.text())
-                    .accessibilityAddTraits(selected == row.id ? .isSelected : [])
                 }
             }
             .frame(width: width, alignment: .leading)

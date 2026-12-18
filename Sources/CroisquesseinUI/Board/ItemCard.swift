@@ -132,6 +132,8 @@ struct ItemInspector: View {
     let model: ItemInspectorModel
     /// Shown in the narrow layout, where the inspector replaces the list.
     var back: (() -> Void)?
+    /// Back's words where they name the project the list keeps (S-163), else "Back to list".
+    var backTitle: String?
     /// Whether the window can act at all: off after a failed refresh.
     var writesEnabled = true
     var work: (() -> Void)?
@@ -166,11 +168,12 @@ struct ItemInspector: View {
         VStack(alignment: .leading, spacing: 14) {
             if let back {
                 Button(action: back) {
-                    Label(WorkspaceStrings.text("workspace.inspector.back"), systemImage: "chevron.left")
+                    Label(backTitle ?? WorkspaceStrings.text("workspace.inspector.back"), systemImage: "chevron.left")
                 }
                 .buttonStyle(.plain)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+                .probedFrame("inspector.back")
                 // Command-[ goes back along a trace first, when there is one.
                 .keyboardShortcut(traceBack == nil ? KeyboardShortcut("[", modifiers: .command) : nil)
             }
@@ -181,6 +184,7 @@ struct ItemInspector: View {
                 .buttonStyle(.plain)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+                .probedFrame("inspector.traceBack")
                 .keyboardShortcut("[", modifiers: .command)
             }
             header
@@ -189,7 +193,9 @@ struct ItemInspector: View {
                 .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .probedFrame("inspector.title")
             readLine
+                .probedFrame("inspector.read")
             if let trace {
                 ItemTraceCallout(trace: trace, projects: projects, handlers: traceHandlers)
             }
@@ -224,7 +230,9 @@ struct ItemInspector: View {
                 .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(Palette.textSecondary)
+                .probedFrame("inspector.number")
             StatusLine(status: model.status)
+                .probedFrame("inspector.status")
             Spacer(minLength: 8)
             if model.status == .eligible {
                 Button {
@@ -235,6 +243,7 @@ struct ItemInspector: View {
                 }
                 .buttonStyle(InspectorActionStyle())
                 .fixedSize()
+                .probedFrame("inspector.work")
                 .disabled(!(model.canWork && !(trace?.actions.parked ?? false) && writesEnabled
                             && (work != nil || drawsForCapture)))
             }

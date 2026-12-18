@@ -340,13 +340,7 @@ public struct ProjectsListModel: Equatable, Sendable {
     /// The shown rows' page `index`, `size` rows to a page; an index past either end gives the
     /// nearest page.
     public func page(_ index: Int, size: Int) -> WorkPage {
-        let size = max(1, size)
-        let count = max(1, (shown.count + size - 1) / size)
-        let index = min(max(0, index), count - 1)
-        let start = index * size
-        let end = min(shown.count, start + size)
-        return WorkPage(rows: Array(shown[start..<end]), index: index, count: count,
-                        first: end > start ? start + 1 : 0, last: end, total: shown.count)
+        WorkPage.of(shown, index: index, size: size)
     }
 
     /// The page holding the row keyed `id` among the shown rows, or nil when it is not shown.
@@ -404,8 +398,14 @@ public struct ProjectsView: View {
     @State private var restoring = true
     @State private var pageIndex = 0
     @State private var pageSize = 8
-    /// In the narrow layout, whether the user went back from the inspector to the list (S-133).
-    @State private var showsList = false
+    /// In the narrow layout, the selection the user went back to the list at (S-133, S-163); nil
+    /// while the detail is shown. Choosing another row opens its detail again.
+    @State private var listedAt: String??
+    /// Set by Back in the narrow layout: the list takes the keyboard focus once it is drawn again.
+    @State private var focusesList = false
+    @FocusState private var listFocused: Bool
+    /// The opened release's page of open rows (S-163): its rows are paged like the queue's.
+    @State private var releasePage = 0
     /// S-139: the single local start under review, from Work this item or a row's menu.
     @State private var review: DispatchReviewRequest?
     /// The lane opened from the Lanes tab (S-135), or nil for every lane.
@@ -422,6 +422,7 @@ public struct ProjectsView: View {
     @Environment(\.runControlModel) private var runControl
     @Environment(\.boardActions) private var boardActions
     @Environment(\.captureTrace) private var captureTrace
+    @Environment(\.captureListing) private var captureListing
     @Environment(\.captureLane) private var captureLane
     @Environment(\.captureRelease) private var captureRelease
 
@@ -508,8 +509,10 @@ public struct ProjectsView: View {
         VStack(alignment: .leading, spacing: 17) {
             header(model)
             tabStrip
+                .probedFrame("tabs")
             if let stale = model.staleMark {
                 StaleBanner(mark: stale)
+                    .probedFrame("stale")
             }
             if let empty = model.emptyState {
                 BoardEmpty(state: empty)
@@ -521,17 +524,22 @@ public struct ProjectsView: View {
                     // S-137: a stored attempt, or a selected row that has left the queue, opens its
                     // saved result; the selection stays where it was rather than moving to row one.
                     let result = inspector == nil ? ResultDetailModel(snapshot: snapshot, selection: selected) : nil
-                    if let widths = Self.inspectorSplit(for: proxy.size.width) {
+                    switch Self.columns(width: proxy.size.width, selection: selected,
+                                        hasDetail: inspector != nil || result != nil,
+                                        listedAt: drawsForCapture && captureListing ? .some(selected) : listedAt) {
+                    case let .split(list, detail):
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
                             tabColumn(model)
-                                .frame(width: widths.list)
+                                .frame(width: list)
                             inspectorColumn(inspector, result: result, projects: model.projects, back: nil)
-                                .frame(width: widths.detail)
+                                .frame(width: detail)
                         }
-                    } else if inspector != nil || result != nil, !showsList {
-                        // Too narrow for both: the detail replaces the list, with a way back to it.
-                        inspectorColumn(inspector, result: result, projects: model.projects, back: { showsList = true })
-                    } else {
+                    case .detail:
+                        // Too narrow for both: the detail replaces the list, with a way back to it
+                        // that names the project it keeps (S-163).
+                        inspectorColumn(inspector, result: result, projects: model.projects,
+                                        back: drawsForCapture ? {} : { returnToList() })
+                    case .list:
                         tabColumn(model)
                     }
                 }
@@ -556,7 +564,7 @@ public struct ProjectsView: View {
             pageIndex = model.pageIndex(of: navigation?.item, size: pageSize) ?? 0
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
-        .onChange(of: navigation?.item) { showsList = false }
+        .onChange(of: openRelease) { releasePage = 0 }
         .onChange(of: memory.project) {
             openLane = nil
             openRelease = nil
@@ -663,7 +671,12 @@ public struct ProjectsView: View {
             perform: { action in
                 switch action {
                 case .openItem:
-                    if let item = result.item { navigation.showsResults = false; navigation.item = item }
+                    // S-163: from a followed result, the item is followed too, so Back still returns.
+                    if let item = result.item, navigation.isTracing {
+                        navigation.trace(to: item)
+                    } else if let item = result.item {
+                        navigation.showsResults = false; navigation.item = item
+                    }
                 case .results: navigation.showsResults = true
                 case .inbox:
                     // A built result opens its own acceptance request (S-146); a question the Inbox.
@@ -754,11 +767,14 @@ public struct ProjectsView: View {
                 ReleaseSliceList(slices: group.slices)
             }
             if !group.rows.isEmpty {
+                // S-163: a release can hold thousands of open rows; draw one page of them, as the
+                // queue does, starting on the selected row's page.
+                let page = WorkPage.of(group.rows, index: drawsForCapture ? (capturePage ?? 0) : releasePage, size: pageSize)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(WorkspaceStrings.queued(group.queued))
                         .typeStyle(.detail)
                         .foregroundStyle(Palette.textSecondary)
-                    ForEach(group.rows) { row in
+                    ForEach(page.rows) { row in
                         Button {
                             handlers.select?(row.id)
                         } label: {
@@ -768,6 +784,13 @@ public struct ProjectsView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(row.id == selected ? .isSelected : [])
+                    }
+                    if page.count > 1 {
+                        HStack(spacing: 12) {
+                            Spacer(minLength: 0)
+                            pageControls(page, compact: false) { releasePage = $0 }
+                        }
+                        .frame(minHeight: Self.footerHeight)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -873,6 +896,48 @@ public struct ProjectsView: View {
         return (width - inspectorGutter - detail, detail)
     }
 
+    /// What Projects draws below its header (S-133, S-163).
+    enum Columns: Equatable {
+        /// The list and the inspector side by side, at these widths.
+        case split(list: CGFloat, detail: CGFloat)
+        /// The narrow layout's list alone.
+        case list
+        /// The narrow layout's detail in place of the list, with Back to it.
+        case detail
+    }
+
+    /// Side by side where both fit; otherwise the selection's detail in place of the list, until
+    /// Back returns to the list at `listedAt`. Choosing another row then opens its detail again,
+    /// so the list stays only while the selection is the one Back left on it.
+    static func columns(width: CGFloat, selection: String?, hasDetail: Bool, listedAt: String??) -> Columns {
+        if let widths = inspectorSplit(for: width) { return .split(list: widths.list, detail: widths.detail) }
+        guard hasDetail, listedAt != .some(selection) else { return .list }
+        return .detail
+    }
+
+    /// A new page size from the list's height (S-163): the page turns to wherever the selected row
+    /// now falls, else keeps its first row in view, so a row found on a late page of a long queue
+    /// is still the one drawn once the list knows how many rows it holds.
+    static func page(resizedFrom old: Int, to new: Int, at index: Int, selected: Int?) -> Int {
+        guard old != new, new > 0 else { return index }
+        return selected.map { $0 / new } ?? (index * old) / new
+    }
+
+    private func resize(to size: Int, _ model: ProjectsListModel) {
+        guard size != pageSize else { return }
+        let selected = navigation?.item.flatMap { item in model.shown.firstIndex { $0.id == item } }
+        pageIndex = Self.page(resizedFrom: pageSize, to: size, at: pageIndex, selected: selected)
+        pageSize = size
+    }
+
+    /// The narrow layout's Back: the whole trace unwinds to the row the list was left from, in its
+    /// project, and the list returns on that row's page with the keyboard focus on it.
+    private func returnToList() {
+        navigation?.returnToList()
+        listedAt = .some(navigation?.item)
+        focusesList = true
+    }
+
     /// The ranked rows, page by page, with the pager below.
     private func listColumn(_ model: ProjectsListModel) -> some View {
         GeometryReader { proxy in
@@ -895,9 +960,10 @@ public struct ProjectsView: View {
                     list(model, page: page)
                 }
                 footer(model, page: page)
+                    .probedFrame("footer")
             }
-            .onAppear { pageSize = size }
-            .onChange(of: size) { pageSize = size }
+            .onAppear { resize(to: size, model) }
+            .onChange(of: size) { resize(to: size, model) }
         }
     }
 
@@ -907,10 +973,20 @@ public struct ProjectsView: View {
         _ inspector: ItemInspectorModel?, result: ResultDetailModel? = nil, projects: [String], back: (() -> Void)?
     ) -> some View {
         if let result {
-            ResultInspector(model: result, back: back, handlers: resultHandlers(result))
+            // S-163: a result followed from an item's landing goes back along the trace first.
+            if let traceBack {
+                ResultInspector(model: result, back: traceBack.action, backTitle: WorkspaceStrings.traceBack(traceBack.number),
+                                handlers: resultHandlers(result))
+            } else {
+                ResultInspector(model: result, back: back,
+                                backTitle: memory.project.map { WorkspaceStrings.backTo(ProjectName.short($0, among: projects)) },
+                                handlers: resultHandlers(result))
+            }
         } else if let inspector {
             let trace = ItemTraceModel(snapshot: snapshot, item: inspector.id, writesEnabled: canChange(inspector))
-            ItemInspector(model: inspector, back: back, writesEnabled: status?.writesEnabled ?? true,
+            ItemInspector(model: inspector, back: back,
+                          backTitle: memory.project.map { WorkspaceStrings.backTo(ProjectName.short($0, among: projects)) },
+                          writesEnabled: status?.writesEnabled ?? true,
                           work: boardActions == nil ? nil : {
                               review = DispatchReviewRequest(item: inspector.id, repository: inspector.repository)
                           },
@@ -951,7 +1027,9 @@ public struct ProjectsView: View {
                 trace.map { trace in { action in await trace.actions.perform(action, with: actions) } }
             },
             landing: LandingHandlers(
-                openResult: { navigation?.open(result: $0, project: navigation?.project) },
+                // S-163: a landing's attempt opens beside the list as a trace, so Back returns to
+                // the item and the list keeps its project, page and row.
+                openResult: { navigation?.trace(result: $0) },
                 openInbox: { navigation?.show("inbox") },
                 showResults: { navigation?.showsResults = true }))
     }
@@ -967,7 +1045,15 @@ public struct ProjectsView: View {
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
-            .onAppear { restore(model, proxy) }
+            .focused($listFocused)
+            .onAppear {
+                restore(model, proxy)
+                // S-163: Back from the narrow detail returns the keyboard to the list it left.
+                if focusesList {
+                    focusesList = false
+                    listFocused = true
+                }
+            }
             .onChange(of: model.project) { restore(model, proxy) }
             .onChange(of: visible) {
                 guard !restoring, let top = model.topRow(among: visible), top != place.scrollAnchor else { return }
@@ -1027,40 +1113,82 @@ public struct ProjectsView: View {
         })
     }
 
+    /// The project's header. S-163: where one line no longer holds it, the counts move under the
+    /// title, then the actions below them, so the project's name and the actions' labels never
+    /// break inside a word; only a name too long for the whole width wraps.
     private func header(_ model: ProjectsListModel) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            projectPicker(model)
-            Text(WorkspaceStrings.items(model.total))
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-            Label(WorkspaceStrings.ready(model.ready), systemImage: BoardStatus.eligible.symbol)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-            Label(WorkspaceStrings.waiting(model.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-            Spacer(minLength: 20)
-            if let project = model.project {
-                pinButton(project)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                headerTitle(model, fixed: true)
+                headerCounts(model)
+                Spacer(minLength: 20)
+                headerActions(model)
             }
-            let scope = Self.runScope(
-                project: model.project, filters: model.query.filters,
-                lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
-            Button {
-                showsRunSetup.toggle()
-            } label: {
-                Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
-            }
-            .buttonStyle(WorkspaceActionStyle())
-            .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
-            .popover(isPresented: $showsRunSetup) {
-                if let runControl {
-                    runSetup(runControl, scope: scope, projects: model.projects)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    headerTitle(model, fixed: true)
+                    Spacer(minLength: 20)
+                    headerActions(model)
                 }
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerCounts(model) }
             }
-            .onChange(of: showsRunSetup) { _, shown in
-                if !shown { runControl?.dismissReview() }
+            VStack(alignment: .leading, spacing: 10) {
+                headerTitle(model, fixed: false)
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerCounts(model) }
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerActions(model) }
             }
+        }
+    }
+
+    @ViewBuilder private func headerTitle(_ model: ProjectsListModel, fixed: Bool) -> some View {
+        projectPicker(model)
+            .fixedSize(horizontal: fixed, vertical: false)
+            .probedFrame("header.title")
+    }
+
+    @ViewBuilder private func headerCounts(_ model: ProjectsListModel) -> some View {
+        Text(WorkspaceStrings.items(model.total))
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.items")
+        Label(WorkspaceStrings.ready(model.ready), systemImage: BoardStatus.eligible.symbol)
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.ready")
+        Label(WorkspaceStrings.waiting(model.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.waiting")
+    }
+
+    @ViewBuilder private func headerActions(_ model: ProjectsListModel) -> some View {
+        if let project = model.project {
+            pinButton(project)
+                .fixedSize()
+                .probedFrame("header.pin")
+        }
+        let scope = Self.runScope(
+            project: model.project, filters: model.query.filters,
+            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+        Button {
+            showsRunSetup.toggle()
+        } label: {
+            Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
+        }
+        .buttonStyle(WorkspaceActionStyle())
+        .fixedSize()
+        .probedFrame("header.work")
+        .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
+        .popover(isPresented: $showsRunSetup) {
+            if let runControl {
+                runSetup(runControl, scope: scope, projects: model.projects)
+            }
+        }
+        .onChange(of: showsRunSetup) { _, shown in
+            if !shown { runControl?.dismissReview() }
         }
     }
 
@@ -1372,27 +1500,32 @@ public struct ProjectsView: View {
                     .fixedSize(horizontal: !compact, vertical: false)
             }
             Spacer(minLength: 12)
-            if page.total > 0 {
-                Text(WorkspaceStrings.pageRange(page))
-                    .typeStyle(.body)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.textSecondary)
-                    .fixedSize()
-                Button {
-                    pageIndex = page.index - 1
-                } label: {
-                    pageLabel("workspace.page.previous", symbol: "chevron.left", compact: compact)
-                }
-                .buttonStyle(WorkspaceQuietStyle())
-                .disabled(!page.hasPrevious)
-                Button {
-                    pageIndex = page.index + 1
-                } label: {
-                    pageLabel("workspace.page.next", symbol: "chevron.right", compact: compact)
-                }
-                .buttonStyle(WorkspaceQuietStyle())
-                .disabled(!page.hasNext)
+            pageControls(page, compact: compact) { pageIndex = $0 }
+        }
+    }
+
+    /// A page's range and its named previous and next actions, which turn to the page given.
+    @ViewBuilder private func pageControls(_ page: WorkPage, compact: Bool, turn: @escaping (Int) -> Void) -> some View {
+        if page.total > 0 {
+            Text(WorkspaceStrings.pageRange(page))
+                .typeStyle(.body)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize()
+            Button {
+                turn(page.index - 1)
+            } label: {
+                pageLabel("workspace.page.previous", symbol: "chevron.left", compact: compact)
             }
+            .buttonStyle(WorkspaceQuietStyle())
+            .disabled(!page.hasPrevious)
+            Button {
+                turn(page.index + 1)
+            } label: {
+                pageLabel("workspace.page.next", symbol: "chevron.right", compact: compact)
+            }
+            .buttonStyle(WorkspaceQuietStyle())
+            .disabled(!page.hasNext)
         }
     }
 }
@@ -1498,6 +1631,32 @@ extension WorkspaceStrings {
     }
 }
 
+private struct CaptureListingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether a narrow capture draws the list its Back returned to (S-163), with the place's row
+    /// selected, rather than that row's detail.
+    public var captureListing: Bool {
+        get { self[CaptureListingKey.self] }
+        set { self[CaptureListingKey.self] = newValue }
+    }
+}
+
+extension WorkPage {
+    /// `rows`' page `index`, `size` rows to a page; an index past either end gives the nearest page.
+    static func of(_ rows: [ProjectsListModel.Row], index: Int, size: Int) -> WorkPage {
+        let size = max(1, size)
+        let count = max(1, (rows.count + size - 1) / size)
+        let index = min(max(0, index), count - 1)
+        let start = index * size
+        let end = min(rows.count, start + size)
+        return WorkPage(rows: Array(rows[start..<end]), index: index, count: count,
+                        first: end > start ? start + 1 : 0, last: end, total: rows.count)
+    }
+}
+
 /// One ranked row: rank, then the title first, with ID, lane and state below; in all projects the
 /// project too, since two projects can show the same number. A selected row in a capture is tinted
 /// with a leading accent, as the list draws it in the window.
@@ -1553,6 +1712,7 @@ private struct ProjectRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(WorkspaceStrings.row(row, project: showsProject ? ProjectName.short(row.repository, among: projects) : nil))
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .probedRow(row.id)
     }
 }
 
@@ -1657,6 +1817,9 @@ public struct ItemTraceModel: Equatable, Sendable {
     public let unblocks: [TraceLink]
     /// Set for an item that waits.
     public let nextStep: NextStep?
+    /// S-163: the prerequisites the queue no longer holds that left a saved result, which the
+    /// inspector follows to that result rather than leaving a dead end.
+    public let savedWaits: Set<String>
     /// For a ready item that no account can start now: every account's reason. Nil when an
     /// account can, or when the item is not ready.
     public let noAccount: [AccountBlock]?
@@ -1685,6 +1848,10 @@ public struct ItemTraceModel: Equatable, Sendable {
         waits = item.waitsOnDecisions.map { .ruling($0, request: request($0, in: item.repository)) }
             + item.waitsOnItems.filter { $0 != item.id }.map { key in items[key].map { .item(link($0)) } ?? .missing(key) }
         unblocks = snapshot.queue.items.filter { $0.id != item.id && $0.waitsOnItems.contains(item.id) }.map(link)
+        savedWaits = Set(waits.compactMap { wait -> String? in
+            guard case .missing(let key) = wait, snapshot.results?.results(item: key).isEmpty == false else { return nil }
+            return key
+        })
 
         if status == .waitingOnItem || status == .waitingOnDecision {
             nextStep = Self.nextStep(from: item, items: items, link: link, request: request)
@@ -1895,6 +2062,11 @@ extension WorkspaceStrings {
         }
     }
 
+    /// A saved result's link from the wait it ended (S-163): "View the saved result of alpha/S-161".
+    public static func savedResult(_ key: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.trace.result.spoken", bundle: bundle), key)
+    }
+
     /// "Back to S-140".
     public static func traceBack(_ number: String, bundle: Bundle? = nil) -> String {
         String(format: text("workspace.trace.back", bundle: bundle), number)
@@ -2019,12 +2191,22 @@ struct ItemTraceLists: View {
                                 }
                             }
                             .typeStyle(.body)
-                        case .missing:
-                            Label(WorkspaceStrings.wait(wait), systemImage: "questionmark.circle")
-                                .typeStyle(.body)
-                                .italic()
-                                .foregroundStyle(Palette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        case .missing(let key):
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Label(WorkspaceStrings.wait(wait), systemImage: "questionmark.circle")
+                                    .italic()
+                                    .foregroundStyle(Palette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 6)
+                                // S-163: a prerequisite that has left the queue opens its saved result.
+                                if trace.savedWaits.contains(key) {
+                                    TraceActionButton(WorkspaceStrings.text("workspace.result.view"), symbol: "clock.arrow.circlepath") {
+                                        handlers.follow?(key)
+                                    }
+                                    .accessibilityLabel(WorkspaceStrings.savedResult(key))
+                                }
+                            }
+                            .typeStyle(.body)
                         }
                     }
                 }
