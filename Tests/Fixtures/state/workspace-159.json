@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "now": "2026-12-18T16:00:00Z",
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-18T15:58:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-18T15:58:00Z",
+          "windows": [
+            { "window": "five-hour", "usedPercent": 62, "resetsAt": "2026-12-18T17:00:00Z" },
+            { "window": "weekly", "usedPercent": 0, "resetsAt": "2026-12-21T20:00:00Z" }
+          ]
+        }
+      }
+    ]
+  },
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "sessions": {
+    "sessions": [
+      { "item": "S-91", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T15:12:00Z",
+        "tokens": 48120, "tail": ["Running Workspace159Tests", "secret prompt text"],
+        "diffstat": { "files": 4, "insertions": 156, "deletions": 12 }, "lease": { "state": "holding", "kind": "build" },
+        "worktree": "/fixtures/worktrees/alpha-S-91", "run": "run-159", "repository": "example/alpha" },
+      { "item": "S-92", "provider": "codex", "status": "running", "startedAt": "2026-12-18T15:40:00Z",
+        "tokens": 9310, "tail": ["Waiting for the UI gate"],
+        "diffstat": { "files": 0, "insertions": 0, "deletions": 0 }, "lease": { "state": "waiting", "kind": "ui-gate" },
+        "worktree": "/fixtures/worktrees/alpha-S-92", "run": "run-159", "repository": "example/alpha" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "S-91", "title": "Stop one identified session", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1591a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" },
+      { "id": "S-92", "title": "Pause new work on one account", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 1, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1592a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" },
+      { "id": "S-93", "title": "Keep reset labels whole", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 3, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1593a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T15:59:30Z"
+    }
+  }
+}

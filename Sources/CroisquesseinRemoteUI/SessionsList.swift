@@ -35,6 +35,13 @@ package struct SessionsList: View {
                 }
                 Spacer(minLength: 0)
             }
+            // S-159: a remote list says how many sessions wait for a build lease or UI gate.
+            if model.isRemote, !model.rows.isEmpty {
+                Label(OperateText.waiting(Self.waiting(model)), systemImage: StatusRole.waiting.symbol)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityIdentifier("sessions.waiting")
+            }
             ForEach(notices, id: \.request) { notice in
                 StopNotice(notice: notice)
             }
@@ -44,11 +51,18 @@ package struct SessionsList: View {
                 VStack(alignment: .leading, spacing: SessionsLayout.rowGap) {
                     ForEach(model.rows) { row in
                         SessionRow(row: row, actions: model.showsLocalDetail ? actions?(row) : nil, compact: compact,
-                                   remoteStop: model.isRemote ? stop?(row) : nil)
+                                   remoteStop: model.isRemote ? stop?(row) : nil, identified: model.isRemote)
                     }
                 }
             }
         }
+    }
+}
+
+extension SessionsList {
+    /// The sessions held waiting for a build lease or UI gate (S-159).
+    package static func waiting(_ model: SessionsViewModel) -> Int {
+        model.rows.filter { $0.lease.state == .waiting }.count
     }
 }
 

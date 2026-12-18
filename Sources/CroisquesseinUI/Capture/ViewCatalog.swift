@@ -555,6 +555,21 @@ public enum ViewCatalog {
             CatalogEntry("workspace-158-pad") { Workspace158.pad($0, .wide) },
             CatalogEntry("workspace-158-pad-search") { Workspace158.pad($0, .search) },
             CatalogEntry("workspace-158-pad-compact") { Workspace158.pad($0, .compact) },
+            // S-159 over Tests/Fixtures/state/workspace-159.json: the Mac's remote client at its narrowest
+            // window (capture at 1033x760) stopping one of two sessions, sent, stopped, lost and offline,
+            // and pausing one of two accounts, with a missing reading beside a zero one, paused, lost and
+            // offline; the iPad in landscape (capture at 1194x834) stopping one session, pausing one account.
+            CatalogEntry("workspace-159") { Workspace159.mac($0, .sessions) },
+            CatalogEntry("workspace-159-stopping") { Workspace159.mac($0, .stopping) },
+            CatalogEntry("workspace-159-stopped") { Workspace159.mac($0, .stopped) },
+            CatalogEntry("workspace-159-unknown") { Workspace159.mac($0, .unknown) },
+            CatalogEntry("workspace-159-offline") { Workspace159.mac($0, .offline) },
+            CatalogEntry("workspace-159-accounts") { Workspace159.mac($0, .accounts) },
+            CatalogEntry("workspace-159-paused") { Workspace159.mac($0, .paused) },
+            CatalogEntry("workspace-159-pause-unknown") { Workspace159.mac($0, .pauseUnknown) },
+            CatalogEntry("workspace-159-accounts-offline") { Workspace159.mac($0, .accountsOffline) },
+            CatalogEntry("workspace-159-pad") { Workspace159.pad($0, .sessions) },
+            CatalogEntry("workspace-159-pad-accounts") { Workspace159.pad($0, .accounts) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },

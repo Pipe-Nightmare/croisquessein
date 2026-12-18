@@ -79,21 +79,25 @@ package struct SessionRow: View {
     var compact = false
     /// A remote client's Stop cleanly (S-105). Nil on the Mac and in captures.
     var remoteStop: SessionStopControl?
+    /// A remote row names its execution beside its item (S-159), so two sessions, or a session and
+    /// its replacement, read apart and a stop says which one it asks for. Nil on the Studio's Mac.
+    var identified = false
     @Environment(\.motionPhase) private var phase
 
     package init(row: SessionRowModel, actions: SessionRowActions?, compact: Bool = false,
-                 remoteStop: SessionStopControl? = nil) {
+                 remoteStop: SessionStopControl? = nil, identified: Bool = false) {
         self.row = row
         self.actions = actions
         self.compact = compact
         self.remoteStop = remoteStop
+        self.identified = identified
     }
 
     package var body: some View {
         HStack(alignment: .top, spacing: compact ? 12 : 18) {
             BreathingMark(role: row.hue, breath: Motion.breathe(phase, live: row.breathes))
             VStack(alignment: .leading, spacing: 12) {
-                SessionHeader(row: row, compact: compact)
+                SessionHeader(row: row, compact: compact, identified: identified)
                 let figures = compact
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 26))
@@ -116,7 +120,7 @@ package struct SessionRow: View {
                     }
                 }
                 if let remoteStop {
-                    RemoteStopButton(row: row, control: remoteStop)
+                    RemoteStopButton(row: row, control: remoteStop, identified: identified)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,7 +140,7 @@ package struct SessionRow: View {
         .background(Palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("session.\(row.item)")
+        .accessibilityIdentifier(identified ? "session.\(row.id)" : "session.\(row.item)")
     }
 
     private func controls(_ actions: SessionRowActions) -> some View {
@@ -170,6 +174,8 @@ package struct SessionRow: View {
 struct RemoteStopButton: View {
     let row: SessionRowModel
     let control: SessionStopControl
+    /// Names the execution in the spoken label and identifier (S-159).
+    var identified = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -188,8 +194,10 @@ struct RemoteStopButton: View {
                 .buttonStyle(.plain)
                 .disabled(!control.canTap)
                 .opacity(control.canTap ? 1 : 0.45)
-                .accessibilityLabel(Text(SessionsStrings.stopLabel(item: row.item, account: row.name)))
-                .accessibilityIdentifier("session.\(row.item).stop")
+                .accessibilityLabel(Text(identified
+                    ? OperateText.stop(item: row.item, execution: row.id, account: row.name)
+                    : SessionsStrings.stopLabel(item: row.item, account: row.name)))
+                .accessibilityIdentifier(identified ? "session.\(row.id).stop" : "session.\(row.item).stop")
             }
             if let key = control.noteKey {
                 StopNote(outcome: control.outcome, text: SessionsStrings.string(key))
@@ -259,26 +267,48 @@ package struct BreathingMark: View {
 private struct SessionHeader: View {
     let row: SessionRowModel
     let compact: Bool
+    var identified = false
 
     var body: some View {
         if compact {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+            stacked
+        } else {
+            // S-159: a row too narrow for one line, as in a narrow window or a long translation,
+            // stacks its states rather than cutting a word.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
                     item
                     account
+                    if identified { run }
+                    MarkLine(mark: row.status.mark, text: row.status.mark.word)
+                    MarkLine(mark: row.lease.mark, text: row.lease.text())
+                    Spacer(minLength: 0)
                 }
-                MarkLine(mark: row.status.mark, text: row.status.mark.word)
-                MarkLine(mark: row.lease.mark, text: row.lease.text())
-            }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                item
-                account
-                MarkLine(mark: row.status.mark, text: row.status.mark.word)
-                MarkLine(mark: row.lease.mark, text: row.lease.text())
-                Spacer(minLength: 0)
+                stacked
             }
         }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                item
+                account
+                if identified { run }
+            }
+            MarkLine(mark: row.status.mark, text: row.status.mark.word)
+            MarkLine(mark: row.lease.mark, text: row.lease.text())
+        }
+    }
+
+    /// "Run 3f9a01c2", monospaced: which execution of the item this row is.
+    private var run: some View {
+        Text(OperateText.run(row.id))
+            .typeStyle(.detail)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityIdentifier("session.\(row.id).run")
     }
 
     private var item: some View {

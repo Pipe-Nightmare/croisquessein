@@ -391,6 +391,27 @@ struct RemoteBoardPanel: View {
     /// The pane drawn: the sidebar's choice, or the panel's own.
     private var current: StudioPane { chosen ?? pane }
 
+    private var hostLabel: some View {
+        Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold()).lineLimit(1)
+    }
+
+    /// Fresh, or the pane's own words for its last read, as a symbol, a role and words.
+    private var freshness: some View {
+        Label(stale ? staleText : RemoteText.fresh.text(), systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+            .font(.headline)
+            .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+            .accessibilityIdentifier("remote.freshness")
+    }
+
+    private var updateLabel: some View {
+        Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+            .monospacedDigit().foregroundStyle(Palette.textSecondary)
+    }
+
+    private var changeHostButton: some View {
+        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
+    }
+
     /// Every view through the same projections the Studio sends, from one snapshot.
     static func capture(_ snapshot: CroisquesseinSnapshot, stale: Bool, pane: StudioPane = .board) -> Self {
         let host = StudioIdentity(version: StudioClient.version, name: "Studio")
@@ -402,17 +423,27 @@ struct RemoteBoardPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold())
-                Label(stale ? staleText : RemoteText.fresh.text(),
-                      systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
-                    .font(.headline)
-                    .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
-                Spacer()
-                if chosen == nil { PaneSwitch(pane: $pane) }
-                Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
-                    .monospacedDigit().foregroundStyle(Palette.textSecondary)
-                Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
+            // S-159: in a narrow window, or with a long translation, the header takes two lines
+            // rather than cutting the stale status or the last update.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    hostLabel
+                    freshness
+                    Spacer()
+                    if chosen == nil { PaneSwitch(pane: $pane) }
+                    updateLabel
+                    changeHostButton
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 16) {
+                        hostLabel
+                        Spacer(minLength: 0)
+                        if chosen == nil { PaneSwitch(pane: $pane) }
+                        changeHostButton
+                    }
+                    freshness.fixedSize(horizontal: false, vertical: true)
+                    updateLabel
+                }
             }
             .padding(20).background(Palette.surface)
             if let permitted {
@@ -1022,6 +1053,134 @@ enum Workspace158 {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             }
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+}
+
+/// S-159's capture states over `Tests/Fixtures/state/workspace-159.json`: the Mac's remote client,
+/// at its narrowest window, operating the Studio's two sessions and two accounts. One session's stop
+/// is sent, settled, lost or offline while its peer keeps its own Stop; one account's pause is shown,
+/// its running worker kept, or lost or offline while the other account is untouched. The iPad in
+/// landscape stops one of two sessions and pauses one account.
+@MainActor
+enum Workspace159 {
+    enum Variant: String, CaseIterable {
+        /// Both sessions running, each with its own Stop cleanly.
+        case sessions
+        /// S-91's stop sent, no answer yet; S-92's Stop still offered.
+        case stopping
+        /// S-91 stopped cleanly on the Studio; S-92 runs on with its Stop.
+        case stopped
+        /// S-91's reply was lost: unknown until the Studio's record arrives; nothing resent.
+        case unknown
+        /// The link dropped: both rows kept, both Stops off.
+        case offline
+        /// Both accounts, Claude Code's weekly window at zero, Codex with no reading at all.
+        case accounts
+        /// Codex paused for new work, its running worker kept; Claude Code untouched.
+        case paused
+        /// Codex's pause reply was lost: unknown until a read shows it.
+        case pauseUnknown = "pause-unknown"
+        /// The link dropped: both cards kept, both pause controls off.
+        case accountsOffline = "accounts-offline"
+
+        var pane: StudioPane {
+            switch self {
+            case .sessions, .stopping, .stopped, .unknown, .offline: .sessions
+            default: .accounts
+            }
+        }
+
+        var stale: Bool { self == .offline || self == .accountsOffline }
+    }
+
+    nonisolated static let host = StudioIdentity(version: StudioClient.version, name: "Studio")
+
+    /// The Studio's state with S-91 stopped cleanly, or Codex paused for new work, or both.
+    nonisolated static func state(_ snapshot: CroisquesseinSnapshot, stopped: Bool = false,
+                                  paused: Bool = false) -> CroisquesseinSnapshot {
+        var state = snapshot
+        if stopped, let index = state.sessions.sessions.firstIndex(where: { $0.item == "S-91" }) {
+            state.sessions.sessions[index].status = .stopped
+            state.sessions.sessions[index].endedAt = state.now
+            // A clean stop releases the session's lease.
+            state.sessions.sessions[index].lease = SessionLease(state: .none)
+        }
+        if paused, let index = state.accounts.accounts.firstIndex(where: { $0.provider == .codex }) {
+            state.accounts.accounts[index].paused = true
+        }
+        return state
+    }
+
+    /// The three reads the Studio would send from `snapshot`, through its own projections.
+    nonisolated static func reads(_ snapshot: CroisquesseinSnapshot)
+        -> (board: RemoteBoardState, sessions: RemoteSessionsState, accounts: RemoteAccountsState) {
+        (RemoteBoardState(snapshot: snapshot, host: host), RemoteSessionsState(snapshot: snapshot, host: host),
+         RemoteAccountsState(snapshot: snapshot, host: host))
+    }
+
+    /// The Stop cleanly a client's model would give `row` in `variant`: only S-91's carries an outcome.
+    static func stop(_ row: SessionRowModel, _ variant: Variant) -> SessionStopControl {
+        let outcome: SessionStop.Outcome? = switch variant {
+        case _ where row.item != "S-91": nil
+        case .stopping: .pending
+        case .stopped: .stopped
+        case .unknown: .unknown
+        default: nil
+        }
+        return SessionStopControl(enabled: !variant.stale, stoppable: row.canStop, outcome: outcome) {}
+    }
+
+    /// The pause control a client's model would give `card` in `variant`: only Codex's carries one.
+    static func pause(_ card: AccountCapacity, _ variant: Variant) -> AccountControl {
+        AccountControl(enabled: !variant.stale,
+                       outcome: card.provider == .codex && variant == .pauseUnknown ? .unknown : nil) { _ in }
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ variant: Variant) -> some View {
+        let read = reads(state(snapshot, stopped: variant == .stopped, paused: variant == .paused))
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        let shown: RemoteDestination = variant.pane == .sessions ? .sessions : .accounts
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: shown) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: read.board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: variant.stale,
+                             chosen: variant.pane, permitted: permitted,
+                             accountControl: { pause($0, variant) }, sessionStop: { stop($0, variant) },
+                             changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad in landscape beside its sidebar: S-91 stopped while S-92 keeps its Stop, or Codex
+    /// paused while Claude Code is untouched. Capture at 1194x834.
+    enum Pad { case sessions, accounts }
+
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ layout: Pad) -> some View {
+        let variant: Variant = layout == .sessions ? .stopped : .paused
+        let read = reads(state(snapshot, stopped: layout == .sessions, paused: layout == .accounts))
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        let updated = snapshot.now ?? Date(timeIntervalSince1970: 0)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: layout == .sessions ? .sessions : .accounts, width: 320) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            VStack(alignment: .leading, spacing: 20) {
+                Label(host.name, systemImage: "desktopcomputer").font(.headline)
+                if layout == .sessions {
+                    RemoteSessionsPane(sessions: read.sessions, updated: updated, stale: false,
+                                       stop: { stop($0, variant) })
+                } else {
+                    RemoteAccountsPane(accounts: read.accounts, updated: updated, stale: false,
+                                       control: { pause($0, variant) })
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }

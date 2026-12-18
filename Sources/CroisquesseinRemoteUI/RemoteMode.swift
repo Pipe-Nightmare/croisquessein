@@ -651,3 +651,35 @@ package enum ClientText {
          kept(max(0, RemoteDestination.workspaceCount - permitted.count), bundle: bundle, locale: locale)]
     }
 }
+
+/// What a remote client says while it operates the Studio's sessions and accounts (S-159): which
+/// execution a row is, so a stop names one session and never its peer or a later replacement, and
+/// how many sessions wait for a shared resource. In `Resources/Workspace.xcstrings`.
+package enum OperateText {
+    package static let keys = ["client.session.run", "client.session.stop", "client.session.waiting"]
+
+    /// The part of an execution identity a row shows: its first eight characters, and the marks
+    /// that keep two identities from one start apart. The whole identity stays what a stop names.
+    package static func short(_ execution: String) -> String {
+        String(execution.prefix(8)) + execution.dropFirst(16)
+    }
+
+    /// "Run 3f9a01c2": the execution a remote row shows beside its item.
+    package static func run(_ execution: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: ClientText.text("client.session.run", bundle: bundle), locale: locale, short(execution))
+    }
+
+    /// "Stop S-91, run 3f9a01c2, on Codex cleanly": a remote Stop's spoken name, which names the one
+    /// execution it asks the Studio to stop.
+    package static func stop(item: String, execution: String, account: String, bundle: Bundle? = nil,
+                             locale: Locale = .current) -> String {
+        String(format: ClientText.text("client.session.stop", bundle: bundle), locale: locale, item, short(execution),
+               account)
+    }
+
+    /// "Nothing waits for a resource", "1 waits for a resource", "2 wait for a resource": the
+    /// sessions held for a build lease or UI gate, with each locale's forms.
+    package static func waiting(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: ClientText.text("client.session.waiting", bundle: bundle), locale: locale, count)
+    }
+}
