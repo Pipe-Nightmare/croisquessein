@@ -34,6 +34,9 @@ public final class MainWindowModel {
     /// S-154: called after Configuration stores a change to the tools or project sources, so the
     /// app reads its settings again and looks for the CLIs under the stored search path.
     @ObservationIgnored var setupChanged: (@MainActor () async -> Void)?
+    /// S-155: the app's stored settings, which Configuration's Execution, Landing and Integrations
+    /// edit. Nil for a window with no app behind it.
+    @ObservationIgnored public weak var runSettings: (any RunSettingsEditor)?
 
     public init(
         client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
@@ -278,6 +281,7 @@ public struct MainWindow: View {
         .environment(\.runControlModel, runControl)
         .environment(\.accountActions, model?.accountActions)
         .environment(\.configActions, model?.configActions)
+        .environment(\.runSettingsEditor, model?.runSettings)
         .environment(\.dispatchActions, model?.workActions)
         .environment(\.boardActions, model?.workActions)
         .environment(\.sessionActions, model?.sessionActions)

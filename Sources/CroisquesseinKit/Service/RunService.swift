@@ -746,6 +746,7 @@ public actor RunService {
             config.setup = ConfigSetup(
                 searchPath: state.cliSearchPath, settings: state.configSettings, workSource: state.workSourceSettings,
                 worktrees: state.worktreeSettings, prompts: state.promptSettings, checkouts: state.checkouts)
+            config.setup?.takeRunGroups(from: state) // S-155: execution, landing and integrations
         }
         var snapshot = await live.snapshot(
             accounts: accounts, config: config, decisions: decisions, rules: rules,

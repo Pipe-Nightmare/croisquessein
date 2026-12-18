@@ -502,6 +502,16 @@ public enum ViewCatalog {
                 ConfigView(snapshot: $0, part: .all, capture: Workspace154.refused)
             },
             CatalogEntry("workspace-154-projects") { ConfigView(snapshot: $0, part: .projects) },
+            // S-155 over Tests/Fixtures/state/workspace-155.json: Configuration's Execution, Landing and
+            // Integrations groups with their stored values; a relative queue folder refused with the
+            // stored row kept; and every group after one value in each was changed and reopened.
+            CatalogEntry("workspace-155") { ConfigView(snapshot: $0, part: .execution) },
+            CatalogEntry("workspace-155-landing") { ConfigView(snapshot: $0, part: .landing) },
+            CatalogEntry("workspace-155-integrations") { ConfigView(snapshot: $0, part: .integrations) },
+            CatalogEntry("workspace-155-refused") {
+                ConfigView(snapshot: $0, part: .landing, capture: Workspace155.refused)
+            },
+            CatalogEntry("workspace-155-reopened") { ConfigView(snapshot: Workspace155.reopened($0), part: .all) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -1453,6 +1463,30 @@ enum Workspace154 {
 
     private static func date(_ text: String) -> Date {
         ISO8601DateFormatter().date(from: text) ?? Date(timeIntervalSince1970: 0)
+    }
+}
+
+/// S-155's capture variants over `workspace-155.json`.
+enum Workspace155 {
+    /// The folder typed for example/alpha's merge queue: relative, so it is refused before it is sent.
+    static let refusedFolder = "lockkeeper/alpha"
+
+    /// example/alpha's status folder retyped as a relative path: refused, the stored row kept.
+    static var refused: ConfigCaptureState {
+        ConfigCaptureState(fieldRefusals: [
+            "\(ConfigRunSection.mergeQueue.rawValue).example/alpha":
+                MergeQueueSettingsSection.Strings.string(MergeQueueSettingsSection.Strings.refusalKey(.relativeHome)),
+        ])
+    }
+
+    /// One value changed in each group, as Configuration shows them when reopened: a 30-second
+    /// grace period, one pull request update and the remote build queue read every 10 minutes.
+    static func reopened(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var state = snapshot
+        state.config.setup?.execution.stop.gracePeriod = 30
+        state.config.setup?.landing.outcomes.pullRequestUpdateLimit = 1
+        state.config.setup?.integrations.remoteCI.intervalMinutes = 10
+        return state
     }
 }
 

@@ -16,11 +16,17 @@ import SwiftUI
 /// discovery, the source and its generated files, automatic refresh and commit history) and
 /// Project sources (queue and decisions commands, decision writer, checkouts, worktrees and
 /// prompts) edit the stored values from the same snapshot; a refused value stays typed with why.
+///
+/// S-155: below them, Execution, Landing and Integrations hold the Settings sections WORKSPACE.md
+/// registers to each, bound to the app's stored settings (`runSettingsEditor`) with the validations
+/// they had in Settings. Without the app's settings (a capture, or a window with no service) each
+/// group draws the snapshot's stored values instead and cannot be changed.
 public struct ConfigView: View {
     public let snapshot: CroisquesseinSnapshot
     let part: ConfigPart
     let capture: ConfigCaptureState?
     @Environment(\.configActions) private var actions
+    @Environment(\.runSettingsEditor) private var runSettings
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.navigation) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,6 +80,21 @@ public struct ConfigView: View {
                     enabled: enabled && setup.known, highlighted: nil,
                     refusals: capture?.fieldRefusals ?? fieldRefusals) { commit($0, $1, setup) }
             }
+            ForEach(ConfigGroup.allCases) { group in
+                if part == .all || part == group.part {
+                    VStack(alignment: .leading, spacing: ConfigLayout.sectionGap) {
+                        ConfigSectionTitle(titleKey: group.titleKey, detailKey: group.detailKey)
+                        if let runSettings, !drawsForCapture {
+                            RunGroupForm(group: group, editor: runSettings)
+                        } else {
+                            SetupPanel(
+                                setup: setup, groups: setup.runGroups(group), clis: [], footer: setup.runFooter(group),
+                                enabled: false, highlighted: nil, refusals: capture?.fieldRefusals ?? [:]) { _, _ in }
+                        }
+                    }
+                    .id(group.anchor)
+                }
+            }
         }
         .padding(ConfigLayout.margin)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -104,9 +125,15 @@ public struct ConfigView: View {
         return ConfigViewModel.focus(navigation?.item)
     }
 
-    /// Scrolls to the editor a Repair action opened, else to the tool the window was opened on.
+    /// The group the window was opened on (S-155): the Settings shortcut names one.
+    private var openedGroup: ConfigGroup? {
+        guard navigation?.view == Navigation.configuration else { return nil }
+        return ConfigGroup(anchor: navigation?.item)
+    }
+
+    /// Scrolls to the editor a Repair action opened, else to the tool or group the window was opened on.
     private func reveal(in reader: ScrollViewProxy) {
-        let target = repairing?.anchor ?? focus.map(ToolHealthSection.anchor)
+        let target = repairing?.anchor ?? focus.map(ToolHealthSection.anchor) ?? openedGroup?.anchor
         guard let target else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             reader.scrollTo(target, anchor: .top)
@@ -149,6 +176,10 @@ public enum ConfigPart: Sendable {
     case health
     case tools
     case projects
+    /// S-155: one of the groups for how work runs and lands.
+    case execution
+    case landing
+    case integrations
 }
 
 /// S-154: what a capture draws as if pressed or typed, since a capture has no pointer

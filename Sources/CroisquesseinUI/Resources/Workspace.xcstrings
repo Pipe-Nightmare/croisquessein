@@ -30908,37 +30908,37 @@
       }
     },
     "workspace.config.shortcut.detail": {
-      "comment": "Settings: where the tools and project sources went.",
+      "comment": "Settings: where the tools, project sources, execution, landing and integrations went.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Command-line tools, the config source, work source commands, checkouts, worktrees and prompts are edited in Config."
+            "value": "Command-line tools, the config source, work source commands, checkouts, worktrees, prompts, execution, landing and integrations are edited in Config."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las herramientas de línea de comandos, el origen de la configuración, los comandos de trabajo, las copias locales, los worktrees y las instrucciones se editan en Configuración."
+            "value": "Las herramientas de línea de comandos, el origen de la configuración, los comandos de trabajo, las copias locales, los worktrees, las instrucciones, la ejecución, la entrega y las integraciones se editan en Configuración."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Befehlszeilenwerkzeuge, Konfigurationsquelle, Arbeitsquellenbefehle, Checkouts, Worktrees und Prompts werden in der Konfiguration bearbeitet."
+            "value": "Befehlszeilenwerkzeuge, Konfigurationsquelle, Arbeitsquellenbefehle, Checkouts, Worktrees, Prompts, Ausführung, Übernahme und Integrationen werden in der Konfiguration bearbeitet."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les outils en ligne de commande, la source de configuration, les commandes de travail, les copies locales, les worktrees et les invites se modifient dans Configuration."
+            "value": "Les outils en ligne de commande, la source de configuration, les commandes de travail, les copies locales, les worktrees, les invites, l’exécution, la livraison et les intégrations se modifient dans Configuration."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コマンドラインツール、設定のソース、作業ソースのコマンド、チェックアウト、ワークツリー、プロンプトは「設定」で編集します。"
+            "value": "コマンドラインツール、設定のソース、作業ソースのコマンド、チェックアウト、ワークツリー、プロンプト、実行、取り込み、連携は「設定」で編集します。"
           }
         }
       }
@@ -30975,6 +30975,606 @@
           "stringUnit": {
             "state": "translated",
             "value": "「設定」を開く"
+          }
+        }
+      }
+    },
+    "workspace.config.execution": {
+      "comment": "Configuration: heading of the group for how workers run.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Execution"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejecución"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausführung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exécution"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行"
+          }
+        }
+      }
+    },
+    "workspace.config.execution.detail": {
+      "comment": "Configuration: what the Execution group holds.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worker pool, model and effort policy, environment allowlist, clean stop, runaway thresholds, session records and resume."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupo de trabajadores, política de modelo y esfuerzo, variables de entorno permitidas, parada limpia, umbrales de descontrol, registros de sesión y reanudación."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worker-Pool, Modell- und Aufwandsrichtlinie, erlaubte Umgebung, sauberes Stoppen, Schwellen für Ausreißer, Sitzungsprotokolle und Fortsetzen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groupe de workers, règles de modèle et d’effort, environnement autorisé, arrêt propre, seuils d’emballement, enregistrements de session et reprise."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワーカー数、モデルと推論量の方針、許可する環境、正常な停止、暴走のしきい値、セッション記録、再開。"
+          }
+        }
+      }
+    },
+    "workspace.config.execution.variables": {
+      "comment": "Configuration → Execution: how many variable names are passed to either tool beyond its defaults. %lld is the count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No variables passed beyond the defaults"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variable passed beyond the defaults"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variables passed beyond the defaults"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se pasan variables además de las predeterminadas"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se pasa %lld variable además de las predeterminadas"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se pasan %lld variables además de las predeterminadas"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Keine Variablen über die Standardwerte hinaus"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Variable über die Standardwerte hinaus"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Variablen über die Standardwerte hinaus"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aucune variable transmise en plus des valeurs par défaut"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variable transmise en plus des valeurs par défaut"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variables transmises en plus des valeurs par défaut"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "既定以外に渡す変数はありません"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "既定以外に渡す変数: %lld個"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "workspace.config.landing": {
+      "comment": "Configuration: heading of the group for how results land.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Landing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrega"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernahme"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Livraison"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り込み"
+          }
+        }
+      }
+    },
+    "workspace.config.landing.detail": {
+      "comment": "Configuration: what the Landing group holds.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outcome recognition, pull request commands, merge queue status locations and held results."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconocimiento de resultados, comandos de solicitudes de cambios, ubicaciones de estado de colas de fusión y resultados retenidos."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebniserkennung, Pull-Request-Befehle, Statusorte der Merge-Queues und zurückgehaltene Ergebnisse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnaissance des résultats, commandes de pull request, emplacements d’état des files de fusion et résultats retenus."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果の判定、プルリクエストのコマンド、マージキューの状態の場所、保留中の結果。"
+          }
+        }
+      }
+    },
+    "workspace.config.landing.queues": {
+      "comment": "Configuration → Landing: how many merge queues have a status folder. %lld is the count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No merge queues followed"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld merge queue followed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld merge queues followed"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se sigue ninguna cola de fusión"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se sigue %lld cola de fusión"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Se siguen %lld colas de fusión"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Keine Merge-Queue verfolgt"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Merge-Queue verfolgt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Merge-Queues verfolgt"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aucune file de fusion suivie"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file de fusion suivie"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files de fusion suivies"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "追跡中のマージキューはありません"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "追跡中のマージキュー: %lld件"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "workspace.config.integrations": {
+      "comment": "Configuration: heading of the group for other services.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integraciones"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrationen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intégrations"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連携"
+          }
+        }
+      }
+    },
+    "workspace.config.integrations.detail": {
+      "comment": "Configuration: what the Integrations group holds.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The remote build queue and improvement filing commands."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cola de compilación remota y los comandos para registrar mejoras."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Remote-Build-Warteschlange und die Befehle zum Einreichen von Verbesserungen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La file de builds distante et les commandes de dépôt d’améliorations."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモートビルドのキューと、改善を登録するコマンド。"
+          }
+        }
+      }
+    },
+    "workspace.config.on": {
+      "comment": "Configuration: a stored switch that is on.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activado"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オン"
+          }
+        }
+      }
+    },
+    "workspace.config.off": {
+      "comment": "Configuration: a stored switch that is off, or no temporary allowance.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        }
+      }
+    },
+    "workspace.config.remote.interval": {
+      "comment": "Configuration → Integrations: label of how often the remote build queue is read, in minutes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read interval (minutes)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intervalo de lectura (minutos)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leseintervall (Minuten)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intervalle de lecture (minutes)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取り間隔（分）"
+          }
+        }
+      }
+    },
+    "workspace.config.remote.threshold": {
+      "comment": "Configuration → Integrations: label of the queued-jobs count above which work is held.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold above queued jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retener por encima de trabajos en cola"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurückhalten ab wartenden Jobs"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retenir au-delà de tâches en attente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機ジョブ数の上限"
           }
         }
       }
