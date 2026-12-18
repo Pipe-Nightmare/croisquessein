@@ -86,10 +86,17 @@ import Testing
         }
         let gate = try #require(window.snapshot.runCheckpoint)
         #expect(gate.number == 1)
+        // The window lists the review in the Inbox under the id Sessions opens (S-148).
+        let review = try #require(window.snapshot.pendingReview)
+        #expect(window.snapshot.inbox.entries.contains { $0.id == review.id })
 
-        await window.answerCheckpoint(.stop)
+        await window.answerCheckpoint(.stop, for: review)
         #expect(window.checkpointActionFailure == nil)
         #expect(window.snapshot.runCheckpoint == nil)
+        // The other route's answer to the same review is never sent.
+        #expect(window.reviewAnswers.answered(review))
+        await window.answerCheckpoint(.proceed, for: review)
+        #expect(window.checkpointActionFailure == nil)
 
         for _ in 0..<200 {
             await window.reload()

@@ -395,6 +395,11 @@ public enum ViewCatalog {
             CatalogEntry("workspace-147-result") { workspace147($0, .result) },
             CatalogEntry("workspace-147-idle") { workspace147($0, .idle) },
             CatalogEntry("workspace-147-scheduled") { workspace147($0, .scheduled) },
+            CatalogEntry("workspace-148") { workspace148($0, .gate) },
+            CatalogEntry("workspace-148-inbox") { workspace148($0, .inbox) },
+            CatalogEntry("workspace-148-milestone") { workspace148($0, .milestone) },
+            CatalogEntry("workspace-148-replanned") { workspace148($0, .replanned) },
+            CatalogEntry("workspace-148-unattended") { workspace148($0, .unattended) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -884,6 +889,83 @@ public enum ViewCatalog {
         var shown = snapshot
         shown.sessions.sessions.removeAll { $0.item == "beta/S-50" }
         return shown
+    }
+
+    enum Sessions148 {
+        case gate
+        case inbox
+        case milestone
+        case replanned
+        case unattended
+    }
+
+    /// The `workspace-148` fixture's earlier unattended run, whose milestones were logged.
+    static let unattended148 = "run-20261217T200000Z"
+
+    /// A `workspace-148` capture: the attended run's review in Sessions, opened on its run as the
+    /// Inbox opens it, or the Inbox listing it.
+    @ViewBuilder private static func workspace148(_ snapshot: CroisquesseinSnapshot, _ state: Sessions148) -> some View {
+        let run = snapshot.hostedRun?.run
+        switch state {
+        case .gate:
+            MainWindow.workspaceCapture(snapshot.listingPendingReview(), selection: Navigation.sessions, run: .running)
+                .environment(\.navigation, Navigation(view: Navigation.sessions, item: run))
+        case .inbox:
+            MainWindow.workspaceCapture(snapshot.listingPendingReview(), selection: Navigation.inbox, run: .running)
+        case .milestone:
+            MainWindow.workspaceCapture(milestone148(snapshot).listingPendingReview(), selection: Navigation.sessions,
+                                        run: .running)
+                .environment(\.navigation, Navigation(view: Navigation.sessions, item: run))
+        case .replanned:
+            MainWindow.workspaceCapture(replanned148(snapshot).listingPendingReview(), selection: Navigation.sessions,
+                                        run: .running)
+                .environment(\.navigation, Navigation(view: Navigation.sessions, item: run))
+        case .unattended:
+            MainWindow.workspaceCapture(unattendedRun148(snapshot), selection: Navigation.sessions, run: .running)
+                .environment(\.navigation, Navigation(view: Navigation.sessions, item: unattended148))
+        }
+    }
+
+    /// The fixture at its first milestone: three items taken, two awaiting acceptance.
+    static func milestone148(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        let gate = gate148(snapshot)
+        shown.runCheckpoint = RunCheckpoint(number: 2, content: .digest(MilestoneDigest(
+            taken: 3, sinceGate: 3, intervalReached: true, decisions: gate?.decisions ?? [],
+            awaitingAcceptance: [
+                GateRow(id: "S-901", title: "Index the audit records", repository: "example/alpha",
+                        nextAction: "Review the captured audit list."),
+                GateRow(id: "S-903", title: "Record manual hand-offs", repository: "example/beta"),
+            ])))
+        return shown
+    }
+
+    /// The fixture after Replan at the milestone: the next review's plan, changed.
+    static func replanned148(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        guard var gate = gate148(snapshot) else { return shown }
+        gate.plan = [
+            GateRow(id: "S-904", title: "Show the last queue refresh", repository: "example/alpha"),
+            GateRow(id: "S-902", title: "Show waits on the board", repository: "example/alpha"),
+        ]
+        gate.bound = .items(2)
+        shown.runCheckpoint = RunCheckpoint(number: 3, content: .gate(gate))
+        return shown
+    }
+
+    /// The fixture with its run unattended: it waits on no review, and its milestones are logged.
+    static func unattendedRun148(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        if let request = snapshot.hostedRun?.request {
+            shown.hostedRun?.request = RunRequest(mode: .unattended, bound: request.bound, scope: request.scope)
+        }
+        shown.runCheckpoint = nil
+        return shown
+    }
+
+    private static func gate148(_ snapshot: CroisquesseinSnapshot) -> RunGate? {
+        if case .gate(let gate)? = snapshot.runCheckpoint?.content { return gate }
+        return nil
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.

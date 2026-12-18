@@ -136,6 +136,11 @@ actor RunHost {
         checkpoint
     }
 
+    /// The review this run waits on (S-148), as the Inbox and Sessions both show it.
+    func openReview() -> GateReview? {
+        GateReview.pending(in: state, checkpoint: checkpoint)
+    }
+
     func unattendedDigests() async -> [Inbox.Digest] {
         if state.request?.mode == .unattended, let execution {
             return await execution.digests
@@ -252,7 +257,11 @@ actor RunHost {
     private func applyCheckpointAnswer(run: String, number: Int, answer: RunCheckpoint.Answer) async -> String? {
         guard !closing else { return "the background service is stopping" }
         guard state.running, state.run == run else { return "\(run) is no longer running" }
-        guard let open = checkpoint, open.number == number else {
+        // An answer names the review it was read from (S-148): one from an earlier review, through
+        // either the Inbox or Sessions, never releases the gate open now.
+        guard let open = checkpoint,
+              GateReview(run: run, number: number, content: open.content)
+                .settles(GateReview(run: state.run ?? run, number: open.number, content: open.content)) else {
             return "checkpoint #\(number) for \(run) is already settled"
         }
         guard open.answers.contains(answer) else {

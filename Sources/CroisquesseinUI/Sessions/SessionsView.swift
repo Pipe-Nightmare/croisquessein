@@ -28,9 +28,10 @@ public struct SessionsView: View {
     }
 
     public var body: some View {
-        let focus = navigation?.view == Navigation.sessions ? navigation?.item : nil
-        let model = SessionRunsModel(snapshot: snapshot, focus: focus)
-        let content = SessionRunsList(model: model, projects: projects, navigation: navigation) { attempt in
+        let item = navigation?.view == Navigation.sessions ? navigation?.item : nil
+        let reviews = GateReviewFocus(snapshot: snapshot, focus: item)
+        let model = SessionRunsModel(snapshot: snapshot, focus: reviews.focusedRun == nil ? item : nil)
+        let content = SessionRunsList(model: model, projects: projects, navigation: navigation, reviews: reviews) { attempt in
             WorkerActions(
                 canStop: actions != nil || drawsForCapture, stopping: stopping.contains(attempt.id),
                 stop: { stop(attempt.row) }, open: { SessionsViewModel.openWorktree(attempt.row, with: opener) })
@@ -43,7 +44,13 @@ public struct SessionsView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) { content }
-                        .onAppear { if let worker = model.focus?.worker { proxy.scrollTo(worker, anchor: .top) } }
+                        .onAppear {
+                            if let worker = model.focus?.worker { proxy.scrollTo(worker, anchor: .top) }
+                            if let review = reviews.scrollTarget { proxy.scrollTo(review, anchor: .top) }
+                        }
+                        .onChange(of: reviews.scrollTarget) { _, review in
+                            if let review { proxy.scrollTo(review, anchor: .top) }
+                        }
                         .onChange(of: model.focus) { _, focus in
                             if let worker = focus?.worker { proxy.scrollTo(worker, anchor: .top) }
                         }
@@ -75,6 +82,7 @@ struct SessionRunsList: View {
     let model: SessionRunsModel
     let projects: [String]
     let navigation: Navigation?
+    var reviews = GateReviewFocus()
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
 
     var body: some View {
@@ -90,12 +98,18 @@ struct SessionRunsList: View {
                 Spacer(minLength: 0)
             }
             if let scheduled = model.scheduled { ScheduledStart(scheduled: scheduled) }
+            if let review = reviews.pending {
+                PendingReview(review: review, focused: reviews.focusedRun == review.run).id(review.id)
+            }
+            if let run = reviews.focusedRun, !reviews.logged.isEmpty {
+                LoggedMilestones(run: run, entries: reviews.logged).id(GateReviewFocus.loggedID(run))
+            }
             switch model.focus {
             case .stored(let result): StoredAttempt(result: result, navigation: navigation)
             case .missing: FocusMissing(navigation: navigation)
             case .worker, .attempt, nil: EmptyView()
             }
-            if model.runs.isEmpty {
+            if model.runs.isEmpty, reviews.pending == nil {
                 NoActiveSessions(navigation: navigation, scheduled: model.scheduled != nil)
             }
             ForEach(model.runs) { group in
@@ -103,6 +117,123 @@ struct SessionRunsList: View {
                            actions: actions)
             }
         }
+    }
+}
+
+/// What Sessions shows of a run's reviews (S-148): the review the hosted run waits on, and, when a
+/// link names a run, that run's unattended milestones, which were logged rather than waited on.
+struct GateReviewFocus: Equatable {
+    var pending: GateReview?
+    var focusedRun: String?
+    var logged: [InboxItem] = []
+
+    init() {}
+
+    init(snapshot: CroisquesseinSnapshot, focus: String?) {
+        pending = snapshot.pendingReview
+        let digests = snapshot.inbox.entries.filter { $0.kind == .gateDigest && $0.id != pending?.id }
+        let runs = Set([pending?.run, snapshot.hostedRun?.run].compactMap { $0 } + digests.map(\.subject))
+        focusedRun = focus.flatMap { runs.contains($0) ? $0 : nil }
+        logged = focusedRun.map { run in digests.filter { $0.subject == run } } ?? []
+    }
+
+    static func loggedID(_ run: String) -> String { "logged:\(run)" }
+
+    /// Where a link that named a run lands: its pending review, else its logged milestones.
+    var scrollTarget: String? {
+        guard let run = focusedRun else { return nil }
+        if let pending, pending.run == run { return pending.id }
+        return logged.isEmpty ? nil : Self.loggedID(run)
+    }
+}
+
+/// The review an attended run waits on, the same one the Inbox opens: the plan and bound with any
+/// owed rulings and human actions before item one, or a milestone's summary and acceptance links,
+/// with the answers that apply. Answered through `gateReviewAnswering`, once.
+private struct PendingReview: View {
+    let review: GateReview
+    let focused: Bool
+    @Environment(\.gateReviewAnswering) private var answering
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        let answered = answering?.answered(review) ?? false
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(GateReviewStrings.text("workspace.runGate.title"))
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(SessionRunsStrings.run(review.run))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                Text(GateReviewStrings.number(review.number))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                Spacer(minLength: 0)
+            }
+            Label(GateReviewStrings.waiting(review), systemImage: "hourglass")
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.account5)
+            Group {
+                switch review.content {
+                case .gate(let gate):
+                    GateSheet(review: review, gate: gate, answered: answered) { answering?.answer(review, $0) }
+                case .digest(let digest):
+                    DigestSheet(review: review, digest: digest, answered: answered) { answering?.answer(review, $0) }
+                }
+            }
+            .disabled(answering == nil && !drawsForCapture)
+        }
+        .padding(12)
+        .overlay {
+            if focused {
+                RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                    .strokeBorder(Palette.account5, lineWidth: 3)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sessions.review")
+    }
+}
+
+/// An unattended run's milestones, opened from their Inbox digests: what each said, and that the
+/// run did not wait for an answer.
+private struct LoggedMilestones: View {
+    let run: String
+    let entries: [InboxItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Label(GateReviewStrings.text("workspace.runGate.logged"), systemImage: "flag.checkered")
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                Text(SessionRunsStrings.run(run))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                Spacer(minLength: 0)
+            }
+            ForEach(entries) { entry in
+                Text(entry.reason)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+            }
+            Text(GateReviewStrings.text("workspace.runGate.unattended"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface, padding: 16)
+        .overlay {
+            RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                .strokeBorder(Palette.account5, lineWidth: 3)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("sessions.logged")
     }
 }
 
