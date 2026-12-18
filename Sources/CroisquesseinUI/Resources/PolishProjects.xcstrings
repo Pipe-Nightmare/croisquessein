@@ -1,0 +1,474 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "projects.hidden.clear": {
+      "comment": "Action that clears the search and every filter so a hidden selected item shows again.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search and filters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda y filtros"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche und Filter zurücksetzen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la recherche et les filtres"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索とフィルタを解除"
+          }
+        }
+      }
+    },
+    "projects.hidden.narrowed": {
+      "comment": "Why a selected item is hidden: the search or filters leave it out of the list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The search and filters leave it out of the list, so its actions are off until it is shown again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La búsqueda y los filtros lo dejan fuera de la lista, así que sus acciones están desactivadas hasta que vuelva a mostrarse."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche und Filter blenden es aus der Liste aus. Seine Aktionen sind aus, bis es wieder angezeigt wird."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La recherche et les filtres l’excluent de la liste : ses actions restent désactivées jusqu’à ce qu’il soit de nouveau affiché."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索とフィルタでリストから外れているため、再び表示されるまで操作できません。"
+          }
+        }
+      }
+    },
+    "projects.hidden.queue": {
+      "comment": "Action that opens the Queue tab, where a hidden selected item shows again. %@ is its number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %@ in Queue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar %@ en la cola"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ in der Warteschlange zeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher %@ dans la file"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をキューに表示"
+          }
+        }
+      }
+    },
+    "projects.hidden.queue.project": {
+      "comment": "The same action in the all-projects list: %1$@ is the item's number, %2$@ its project.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %1$@ in %2$@ in Queue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar %1$@ de %2$@ en la cola"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@ in der Warteschlange zeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher %1$@ de %2$@ dans la file"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@の%1$@をキューに表示"
+          }
+        }
+      }
+    },
+    "projects.hidden.results": {
+      "comment": "Why a selected queue item is hidden while the Results filter is on.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Results lists attempts, not queue items. Its actions are off while Results is on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultados muestra intentos, no elementos de la cola. Sus acciones están desactivadas mientras Resultados esté activo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnisse listet Versuche, keine Einträge der Warteschlange. Seine Aktionen sind aus, solange Ergebnisse aktiv ist."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résultats liste des tentatives, pas des éléments de la file. Ses actions sont désactivées tant que Résultats est actif."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果には試行が表示され、キューの項目は表示されません。結果がオンの間は操作できません。"
+          }
+        }
+      }
+    },
+    "projects.hidden.tab.lanes": {
+      "comment": "Why a selected item is hidden on the Lanes tab.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lanes shows each lane's next item and the rows of a lane you open. Its actions are off on this tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carriles muestra el siguiente elemento de cada carril y las filas del carril que abras. Sus acciones están desactivadas en esta pestaña."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spuren zeigt den nächsten Eintrag jeder Spur und die Zeilen einer geöffneten Spur. Seine Aktionen sind auf diesem Tab aus."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couloirs montre l’élément suivant de chaque couloir et les lignes du couloir ouvert. Ses actions sont désactivées dans cet onglet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レーン一覧には各レーンの次の項目と、開いたレーンの行が表示されます。このタブでは操作できません。"
+          }
+        }
+      }
+    },
+    "projects.hidden.tab.roadmap": {
+      "comment": "Why a selected item is hidden on the Roadmap tab.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roadmap shows each release's next item and the rows of a release you open. Its actions are off on this tab."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoja de ruta muestra el siguiente elemento de cada versión y las filas de la versión que abras. Sus acciones están desactivadas en esta pestaña."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roadmap zeigt den nächsten Eintrag jeder Version und die Zeilen einer geöffneten Version. Seine Aktionen sind auf diesem Tab aus."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feuille de route montre l’élément suivant de chaque version et les lignes de la version ouverte. Ses actions sont désactivées dans cet onglet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロードマップには各リリースの次の項目と、開いたリリースの行が表示されます。このタブでは操作できません。"
+          }
+        }
+      }
+    },
+    "projects.hidden.title": {
+      "comment": "The inspector's title for a selection the open tab does not show. %@ is the item's number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ isn't shown here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no se muestra aquí"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird hier nicht angezeigt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’est pas affiché ici"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@はここに表示されていません"
+          }
+        }
+      }
+    },
+    "projects.hidden.title.project": {
+      "comment": "The same title in the all-projects list: %1$@ is the item's number, %2$@ its project.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@ isn't shown here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ en %2$@ no se muestra aquí"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@ wird hier nicht angezeigt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ dans %2$@ n’est pas affiché ici"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@の%1$@はここに表示されていません"
+          }
+        }
+      }
+    },
+    "projects.linked": {
+      "comment": "Above an item a link opened while the search or filters leave it out of the list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opened from a link. It isn't in the list's current search and filters."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abierto desde un enlace. No está en la búsqueda y los filtros actuales de la lista."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über einen Link geöffnet. Es ist nicht in der aktuellen Suche und den Filtern der Liste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvert depuis un lien. Il ne figure pas dans la recherche et les filtres actuels de la liste."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクから開きました。現在の検索とフィルタではリストに含まれていません。"
+          }
+        }
+      }
+    },
+    "projects.prompt.lanes": {
+      "comment": "The inspector on the Lanes tab while nothing there is selected.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a lane's next item, or open a lane to choose one of its rows."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige el siguiente elemento de un carril o abre un carril para elegir una de sus filas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle den nächsten Eintrag einer Spur oder öffne eine Spur, um eine ihrer Zeilen zu wählen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez l’élément suivant d’un couloir, ou ouvrez un couloir pour choisir l’une de ses lignes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レーンの次の項目を選ぶか、レーンを開いて行を選んでください。"
+          }
+        }
+      }
+    },
+    "projects.prompt.results": {
+      "comment": "The inspector with the Results filter on while no attempt is selected.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an attempt to see what it came to."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un intento para ver cómo terminó."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Versuch, um sein Ergebnis zu sehen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une tentative pour voir son issue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試行を選ぶと、その結果が表示されます。"
+          }
+        }
+      }
+    },
+    "projects.prompt.roadmap": {
+      "comment": "The inspector on the Roadmap tab while nothing there is selected.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a release's next item, or open a release to choose one of its rows."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige el siguiente elemento de una versión o abre una versión para elegir una de sus filas."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle den nächsten Eintrag einer Version oder öffne eine Version, um eine ihrer Zeilen zu wählen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez l’élément suivant d’une version, ou ouvrez une version pour choisir l’une de ses lignes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リリースの次の項目を選ぶか、リリースを開いて行を選んでください。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

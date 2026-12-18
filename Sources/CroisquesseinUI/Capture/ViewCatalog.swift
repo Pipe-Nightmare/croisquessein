@@ -124,6 +124,15 @@ public enum ViewCatalog {
             CatalogEntry("workspace-163-list") { Workspace163.narrow($0, .list) },
             CatalogEntry("workspace-163-stale") { Workspace163.narrow($0, .stale) },
             CatalogEntry("workspace-163-release") { Workspace163.release($0) },
+            // S-167 over Tests/Fixtures/state/workspace-131.json: beta's B-26 opened by a link while the
+            // all-projects search for S-13 leaves it out of the list, so its note says so and offers
+            // the clearing action. Its hidden and per-tab prompts reuse workspace-132, -135, -136 and
+            // -137 with `--focus` on a row those views do not show.
+            CatalogEntry("polish-167") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
+                                            memory: .capture132(ProjectPlace(selection: "beta/B-26", search: "S-13")))
+                    .environment(\.captureLinked, true)
+            },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
