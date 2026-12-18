@@ -300,8 +300,8 @@ public final class Navigation {
 
     // MARK: Decisions (S-143)
 
-    /// The Decisions page's catalog name: the human questions by project. Activity keeps the
-    /// name `decisions` for the decision log until its own slice renames it.
+    /// The Decisions page's catalog name: the human questions by project. Activity, the decision
+    /// log renamed by S-150, keeps the catalog name `decisions` so older links still open it.
     nonisolated public static let questions = "questions"
 
     /// Opens Decisions on the question `request`, the same record the Inbox shows. The request is
@@ -316,7 +316,9 @@ public final class Navigation {
 
     // MARK: Results (S-137)
 
-    /// Activity's catalog name: the decision log, which Results links back to.
+    /// Activity's catalog name: the decision log, which Results links back to. Since S-150 it
+    /// groups every event by project, item and attempt and opens each event's result, session or
+    /// answer (`ActivityModel.open`).
     nonisolated public static let activity = "decisions"
 
     /// Whether the open project shows its stored results in place of its queue: a local filter,

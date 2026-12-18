@@ -23,6 +23,10 @@ public struct Decision: Codable, Equatable, Sendable {
         case resume
         /// The unattended run stopped; the decision's item is the run's name.
         case stop
+
+        /// Whether the decision starts an attempt at its item (S-150): a dispatch, or a resume that
+        /// hands a stopped item to another account. An outcome follows an attempt instead.
+        public var startsAttempt: Bool { self == .dispatch || self == .resume }
     }
 
     public var at: Date

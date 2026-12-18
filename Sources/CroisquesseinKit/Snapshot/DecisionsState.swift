@@ -26,6 +26,35 @@ public struct DecisionsState: Codable, Equatable, Sendable {
     }
 }
 
+extension ResultHistory {
+    /// The stored attempt a logged decision belongs to (S-150), by what the decision does:
+    ///
+    /// - a dispatch or resume starts one: the oldest attempt at its item in its run that had not
+    ///   ended when it was made, so a resume names the attempt it began, never the one it replaced;
+    /// - an outcome follows one: the newest attempt at its item in its run that had ended by then,
+    ///   or, outside any run's attempts, the newest at the item that had ended by then;
+    /// - a wait, tier change, park or unpark names the attempt running at that moment in its run;
+    /// - a run's stop names none.
+    ///
+    /// Nil when the store holds no such attempt, which a view says rather than guessing.
+    public func attempt(for decision: LoggedDecision) -> ItemResult? {
+        let repository = decision.repository.isEmpty ? nil : decision.repository
+        // Oldest first, so "the oldest not yet ended" and "the newest ended" read directly.
+        let attempts = Array(results(item: decision.item, repository: repository).reversed())
+        let inRun = attempts.filter { $0.run == decision.run }
+        switch decision.kind {
+        case .dispatch, .resume:
+            return inRun.first { $0.endedAt >= decision.at }
+        case .outcome:
+            return inRun.last { $0.endedAt <= decision.at } ?? attempts.last { $0.endedAt <= decision.at }
+        case .wait, .tierChange, .park, .unpark:
+            return inRun.first { $0.startedAt <= decision.at && decision.at <= $0.endedAt }
+        case .stop:
+            return nil
+        }
+    }
+}
+
 /// One logged decision as a state file writes it: its time as ISO 8601 text, and its reason
 /// exactly as `DecisionLog` stored it.
 public struct LoggedDecision: Codable, Equatable, Sendable {

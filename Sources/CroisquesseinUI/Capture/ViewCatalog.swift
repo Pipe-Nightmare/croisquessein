@@ -413,13 +413,38 @@ public enum ViewCatalog {
             CatalogEntry("workspace-149-after-current") { workspace149($0, .afterCurrent) },
             CatalogEntry("workspace-149-ended") { workspace149($0, .ended) },
             CatalogEntry("workspace-149-runaway") { workspace149($0, .runaway) },
+            // S-150 over Tests/Fixtures/state/workspace-150.json: Activity grouped by project and
+            // item, each item's events oldest first under the attempt each belongs to; the completed
+            // run filtered, its hand-off attempt selected with its technical evidence open; a closed
+            // item's two attempts compared beside the answer that resumed it, the first selected;
+            // filters that keep nothing, with Reset; the store closed, each event saying why its
+            // attempt cannot be opened; and nothing recorded at all.
+            CatalogEntry("workspace-150") { workspace150($0) },
+            CatalogEntry("workspace-150-run") {
+                workspace150($0, filter: DecisionLogFilter(run: run150), selection: execution150(4))
+            },
+            CatalogEntry("workspace-150-compare") {
+                workspace150($0, filter: DecisionLogFilter(item: "alpha/S-120"), selection: execution150(1))
+            },
+            CatalogEntry("workspace-150-empty") {
+                workspace150($0, filter: DecisionLogFilter(project: "example/beta", account: .claudeCode),
+                             selection: execution150(2))
+            },
+            CatalogEntry("workspace-150-unavailable") {
+                workspace150(withoutHistory150($0), filter: DecisionLogFilter(run: run150))
+            },
+            CatalogEntry("workspace-150-none") { _ in workspace150(CroisquesseinSnapshot()) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
             CatalogEntry("decision-tool-settings") { _ in DecisionToolSettingsSection.capture },
             CatalogEntry("remote-ci-settings") { _ in RemoteCISettingsSection.capture },
             CatalogEntry("remote-ci-override") { _ in DropRefusalView.remoteCICapture },
-            CatalogEntry("decisions", placement: .sidebar(title: { DecisionLogStrings.string("decisions.title") }, symbol: "list.bullet.rectangle")) { DecisionLogView(snapshot: $0) },
+            // Activity (S-150): S-36's decision log, renamed; its catalog name stays `decisions`.
+            CatalogEntry(Navigation.activity, placement: .sidebar(
+                title: { ActivityStrings.text("workspace.activity.title") }, symbol: "list.bullet.rectangle")) {
+                DecisionLogView(snapshot: $0)
+            },
             CatalogEntry("config", placement: .sidebar(title: { ConfigStrings.string("config.title") },
                                                        symbol: "slider.horizontal.3")) { ConfigView(snapshot: $0) },
             CatalogEntry("gate") { GateSheet.capture($0) },
@@ -429,6 +454,28 @@ public enum ViewCatalog {
             CatalogEntry("runcontrol") { RunControl.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
         ]
+    }
+
+    /// The completed run the `workspace-150` captures filter by.
+    static let run150 = "run-20261217T070000Z"
+
+    /// The `workspace-150` fixture's attempt `number`'s execution.
+    static func execution150(_ number: Int) -> String { String(format: "00000000-0000-4000-8000-%012d", number) }
+
+    /// The `workspace-150` fixture with the store closed: no attempts can be read.
+    static func withoutHistory150(_ snapshot: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+        var shown = snapshot
+        shown.results = nil
+        return shown
+    }
+
+    /// A `workspace-150` capture: Activity in the window with `filter` set and `selection` selected.
+    private static func workspace150(
+        _ snapshot: CroisquesseinSnapshot, filter: DecisionLogFilter = .none, selection: String? = nil
+    ) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.activity, run: .idle)
+            .environment(\.decisionLogFilter, filter)
+            .environment(\.activitySelection, selection)
     }
 
     /// A `workspace-133` capture: all projects with `selection` open in the inspector.
