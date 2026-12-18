@@ -111,7 +111,7 @@ public enum ViewCatalog {
             CatalogEntry("workspace-162-run") { Workspace162.landing($0, .run) },
             CatalogEntry("workspace-162-accounts") { Workspace162.landing($0, .cooling) },
             CatalogEntry("workspace-162-summary") { Workspace162.landing($0, .summary) },
-            // S-163 over Tests/Fixtures/state/workspace-163.json: the narrow journey (capture at 700x900)
+            // S-163 over Tests/Fixtures/state/workspace-163.json: the narrow journey (capture at 700x640)
             // from a blocked row on the queue's second page through its prerequisite in another
             // project, that row's two unavailable accounts, a closed prerequisite's saved result,
             // and Back to the list on the same page with the row selected; the same blocked row

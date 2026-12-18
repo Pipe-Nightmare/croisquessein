@@ -1113,46 +1113,82 @@ public struct ProjectsView: View {
         })
     }
 
+    /// The project's header. S-163: where one line no longer holds it, the counts move under the
+    /// title, then the actions below them, so the project's name and the actions' labels never
+    /// break inside a word; only a name too long for the whole width wraps.
     private func header(_ model: ProjectsListModel) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            projectPicker(model)
-                .probedFrame("header.title")
-            Text(WorkspaceStrings.items(model.total))
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-                .probedFrame("header.items")
-            Label(WorkspaceStrings.ready(model.ready), systemImage: BoardStatus.eligible.symbol)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-                .probedFrame("header.ready")
-            Label(WorkspaceStrings.waiting(model.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-                .probedFrame("header.waiting")
-            Spacer(minLength: 20)
-            if let project = model.project {
-                pinButton(project)
-                    .probedFrame("header.pin")
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                headerTitle(model, fixed: true)
+                headerCounts(model)
+                Spacer(minLength: 20)
+                headerActions(model)
             }
-            let scope = Self.runScope(
-                project: model.project, filters: model.query.filters,
-                lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
-            Button {
-                showsRunSetup.toggle()
-            } label: {
-                Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
-            }
-            .buttonStyle(WorkspaceActionStyle())
-            .probedFrame("header.work")
-            .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
-            .popover(isPresented: $showsRunSetup) {
-                if let runControl {
-                    runSetup(runControl, scope: scope, projects: model.projects)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    headerTitle(model, fixed: true)
+                    Spacer(minLength: 20)
+                    headerActions(model)
                 }
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerCounts(model) }
             }
-            .onChange(of: showsRunSetup) { _, shown in
-                if !shown { runControl?.dismissReview() }
+            VStack(alignment: .leading, spacing: 10) {
+                headerTitle(model, fixed: false)
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerCounts(model) }
+                HStack(alignment: .firstTextBaseline, spacing: 14) { headerActions(model) }
             }
+        }
+    }
+
+    @ViewBuilder private func headerTitle(_ model: ProjectsListModel, fixed: Bool) -> some View {
+        projectPicker(model)
+            .fixedSize(horizontal: fixed, vertical: false)
+            .probedFrame("header.title")
+    }
+
+    @ViewBuilder private func headerCounts(_ model: ProjectsListModel) -> some View {
+        Text(WorkspaceStrings.items(model.total))
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.items")
+        Label(WorkspaceStrings.ready(model.ready), systemImage: BoardStatus.eligible.symbol)
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.ready")
+        Label(WorkspaceStrings.waiting(model.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("header.waiting")
+    }
+
+    @ViewBuilder private func headerActions(_ model: ProjectsListModel) -> some View {
+        if let project = model.project {
+            pinButton(project)
+                .fixedSize()
+                .probedFrame("header.pin")
+        }
+        let scope = Self.runScope(
+            project: model.project, filters: model.query.filters,
+            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+        Button {
+            showsRunSetup.toggle()
+        } label: {
+            Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
+        }
+        .buttonStyle(WorkspaceActionStyle())
+        .fixedSize()
+        .probedFrame("header.work")
+        .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
+        .popover(isPresented: $showsRunSetup) {
+            if let runControl {
+                runSetup(runControl, scope: scope, projects: model.projects)
+            }
+        }
+        .onChange(of: showsRunSetup) { _, shown in
+            if !shown { runControl?.dismissReview() }
         }
     }
 

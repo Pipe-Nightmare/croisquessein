@@ -348,6 +348,29 @@ private func generated(_ count: Int, from base: CroisquesseinSnapshot) -> Croisq
         }
     }
 
+    @Test(arguments: [700.0, 640.0, 520.0])
+    func theHeaderNeverBreaksAProjectNameOrAnActionInsideAWord(_ width: Double) throws {
+        let navigation = window(on: "example/alpha")
+        let probe = LayoutProbe()
+        let size = CGSize(width: width, height: 640)
+        let (shell, _) = host(ProjectsView(snapshot: try workspace()).environment(\.navigation, navigation)
+            .environment(\.layoutProbe, probe).frame(width: size.width, height: size.height), size: size)
+        defer { shell.close() }
+        // Each label keeps one line: as tall as the line beside it, never two lines' worth.
+        let frames = probe.frames
+        let line = try #require(frames["header.items"]).height
+        #expect(try #require(frames["header.title"]).height < line * 1.8, "\(frames["header.title"]!) at \(width)")
+        for name in ["header.ready", "header.waiting"] {
+            #expect(try #require(frames[name]).height < line * 1.5, "\(name) \(frames[name]!) at \(width)")
+        }
+        let work = try #require(frames["header.work"]).height
+        #expect(try #require(frames["header.pin"]).height < work * 1.5,
+                "pin \(frames["header.pin"]!) work \(frames["header.work"]!) at \(width)")
+        for name in ["header.title", "header.items", "header.pin", "header.work"] {
+            #expect(frames[name]!.maxX <= width + 0.5)
+        }
+    }
+
     @Test func theIPadsCompactBackReturnsToTheTappedCardWithoutMotion() throws {
         let board = DispatchFixture.long(count: 120).board
         let holder = PadSelectionHolder()
