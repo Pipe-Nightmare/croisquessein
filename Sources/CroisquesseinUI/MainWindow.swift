@@ -495,6 +495,17 @@ public enum WorkspaceStrings {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }
 
+    /// S-157: Connected devices, the host's controls apart from the client's.
+    public static let devicesKeys = [
+        "workspace.devices.host", "workspace.devices.host.detail", "workspace.devices.client",
+        "workspace.devices.client.detail", "workspace.devices.clients",
+    ]
+
+    /// "No enrolled devices", "1 enrolled device", "3 enrolled devices" (S-157).
+    public static func devices(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.devices.clients", bundle: bundle), locale: locale, count)
+    }
+
     /// "No items", "1 item", "5 items", with each locale's zero and plural forms.
     public static func items(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: text("workspace.count.items", bundle: bundle), locale: locale, count)

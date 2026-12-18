@@ -31950,6 +31950,276 @@
           }
         }
       }
+    },
+    "workspace.devices.host": {
+      "comment": "Connected devices: the section for this Mac acting as the host.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac as host"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac como host"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac als Host"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac comme hôte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホストとしてのこのMac"
+          }
+        }
+      }
+    },
+    "workspace.devices.host.detail": {
+      "comment": "Connected devices: what the host section does.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable remote access at a private address, enroll each device with a one-time code, read their status and revoke a device here. Revoking clears that device's data on its next read."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa el acceso remoto en una dirección privada, registra cada dispositivo con un código de un solo uso, consulta su estado y revoca un dispositivo aquí. Al revocarlo, sus datos se borran en su siguiente lectura."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviere hier den Fernzugriff unter einer privaten Adresse, registriere jedes Gerät mit einem Einmalcode, lies seinen Status und widerrufe ein Gerät. Ein Widerruf löscht beim nächsten Lesen die Daten des Geräts."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez ici l'accès à distance sur une adresse privée, enregistrez chaque appareil avec un code à usage unique, consultez leur état et révoquez un appareil. La révocation efface ses données à sa prochaine lecture."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここでプライベートアドレスでのリモートアクセスを有効にし、各デバイスをワンタイムコードで登録し、状態を確認して取り消せます。取り消すと、そのデバイスの次回の読み込みでデータが消去されます。"
+          }
+        }
+      }
+    },
+    "workspace.devices.client": {
+      "comment": "Connected devices: the section for this Mac acting as a client of another host.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac as a client"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac como cliente"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac als Client"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac comme client"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クライアントとしてのこのMac"
+          }
+        }
+      }
+    },
+    "workspace.devices.client.detail": {
+      "comment": "Connected devices: what the client section does.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In remote mode this Mac starts no local agent. Pair with a host, reconnect and change host from its own Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En modo remoto este Mac no inicia ningún agente local. Vincula un host, vuelve a conectar y cambia de host desde sus propios Ajustes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Fernmodus startet dieser Mac keinen lokalen Agenten. Koppeln, erneut verbinden und den Host wechseln geht in seinen eigenen Einstellungen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En mode distant, ce Mac ne lance aucun agent local. Associez un hôte, reconnectez-vous et changez d'hôte depuis ses propres Réglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモートモードでは、このMacはローカルエージェントを起動しません。ホストとのペアリング、再接続、ホストの変更は、その設定から行います。"
+          }
+        }
+      }
+    },
+    "workspace.devices.clients": {
+      "comment": "Connected devices: how many devices are enrolled with this host. %lld is the count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No enrolled devices"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld enrolled device"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld enrolled devices"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ningún dispositivo registrado"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dispositivo registrado"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld dispositivos registrados"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Keine registrierten Geräte"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld registriertes Gerät"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld registrierte Geräte"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aucun appareil enregistré"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld appareil enregistré"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld appareils enregistrés"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "登録済みのデバイスはありません"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "登録済みのデバイス：%lld台"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "登録済みのデバイス：%lld台"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

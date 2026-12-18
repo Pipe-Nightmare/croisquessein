@@ -3,50 +3,41 @@ import SwiftUI
 
 /// The tablet owns a client identity. Backgrounding cancels the read loop,
 /// while the last authenticated snapshot remains in this scene's memory.
+/// S-157: a collapsible sidebar of labelled rows lists only the destinations the selected host
+/// permits; Settings holds pairing, reconnecting and changing hosts.
 public struct StudioBoard: View {
     @Environment(\.scenePhase) private var phase
     @State private var model = RemoteMode(storage: KeychainStorage(account: "ipad"))
     @State private var code = ""
-    @State private var selected: String?
     @State private var restore = true
-    @State private var pane = StudioPane.board
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     public init() {}
 
     public var body: some View {
-        Group {
-            if let board = model.board, let updated = model.updated {
-                TabView(selection: $pane) {
-                    PadQueue(board: board, updated: updated, stale: model.status == .stale, selected: $selected,
-                             dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
-                             followed: model.followNotices, showSession: { pane = .sessions }) {
-                        selected = nil
-                        model.disconnect()
-                    } refresh: {
-                        await model.refresh()
+        GeometryReader { proxy in
+            NavigationSplitView(columnVisibility: $columns) {
+                List(selection: destination) {
+                    Section(ClientText.text("client.sidebar")) {
+                        ForEach(model.destinations) { choice in
+                            Label(choice.title(), systemImage: choice.symbol)
+                                .frame(minHeight: 44)
+                                .tag(choice)
+                                .accessibilityIdentifier("client." + choice.rawValue)
+                        }
                     }
-                    .tabItem { Label(StudioPane.board.title, systemImage: StudioPane.board.symbol) }
-                    .tag(StudioPane.board)
-                    PadSessions(sessions: model.sessions, updated: updated, stale: model.status == .stale,
-                                stop: model.stopControl(for:), notices: model.stopNotices) {
-                        await model.refresh()
-                    }
-                    .tabItem { Label(StudioPane.sessions.title, systemImage: StudioPane.sessions.symbol) }
-                    .tag(StudioPane.sessions)
-                    PadAccounts(accounts: model.accounts, updated: updated, stale: model.status == .stale,
-                                control: model.control(for:)) {
-                        await model.refresh()
-                    }
-                    .tabItem { Label(StudioPane.accounts.title, systemImage: StudioPane.accounts.symbol) }
-                    .tag(StudioPane.accounts)
                 }
-            } else {
-                setup
+                .navigationTitle(model.host ?? RemoteText.title.text())
+            } detail: {
+                detail
+                    .foregroundStyle(Palette.textPrimary)
+                    .background(Palette.ground)
             }
+            .onChange(of: model.shown) {
+                columns = PadSidebar.visibility(width: proxy.size.width, chosen: true)
+            }
+            .onAppear { columns = PadSidebar.visibility(width: proxy.size.width, chosen: false) }
         }
-        .foregroundStyle(Palette.textPrimary)
-        .background(Palette.ground)
-        .onChange(of: model.pollID) { selected = nil }
         .task(id: phase == .active) {
             guard phase == .active, restore else { return }
             restore = false
@@ -54,36 +45,242 @@ public struct StudioBoard: View {
             await model.restore(from: .client())
         }
         .task(id: phase == .active ? model.pollID : nil) {
-            await model.watchScene(active: phase == .active)
+            await model.scene(active: phase == .active)
         }
     }
 
-    private var setup: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Image(systemName: "desktopcomputer").font(.largeTitle).foregroundStyle(Palette.tier2)
-                    .accessibilityHidden(true)
-                Text(RemoteText.title.text()).font(.title.bold())
-                Text(model.status.text()).multilineTextAlignment(.center)
-                    .accessibilityLabel(RemoteText.status.text() + " · " + model.status.text())
-                if let name = model.host { Text(verbatim: name).font(.headline) }
-                SecureField(RemoteText.code.text(), text: $code)
-                    .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+    private var destination: Binding<RemoteDestination?> {
+        Binding(get: { model.shown }, set: { if let choice = $0 { model.destination = choice } })
+    }
+
+    private var selected: Binding<String?> {
+        Binding(get: { model.selectedItem }, set: { model.selectedItem = $0 })
+    }
+
+    @ViewBuilder private var detail: some View {
+        let stale = model.status == .stale
+        switch (model.shown, model.board, model.updated) {
+        case (.projects, let board?, let updated?):
+            PadQueue(board: board, updated: updated, stale: stale, selected: selected,
+                     dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
+                     followed: model.followNotices, scope: model.destinations,
+                     showSession: { model.destination = .sessions }) {
+                model.disconnect()
+            } refresh: {
+                await model.refresh()
+            }
+        case (.sessions, _, let updated?):
+            PadSessions(sessions: model.sessions, updated: updated, stale: stale,
+                        stop: model.stopControl(for:), notices: model.stopNotices) {
+                await model.refresh()
+            }
+        case (.accounts, _, let updated?):
+            PadAccounts(accounts: model.accounts, updated: updated, stale: stale, control: model.control(for:)) {
+                await model.refresh()
+            }
+        default:
+            ScrollView {
+                ClientSettings(state: model.state, host: model.host, updated: model.updated,
+                               permitted: model.destinations, code: $code) { input in
+                    Task { await model.connect(code: input) }
+                } changeHost: {
+                    model.disconnect()
+                }
+                .padding(24).frame(maxWidth: 620)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// When the iPad's sidebar shows (S-157). Landscape at full width keeps it beside the detail;
+/// narrower, as in portrait, Split View or Slide Over, it collapses to the detail alone, and
+/// choosing a destination collapses it there too. The sidebar's own control brings it back.
+package enum PadSidebar {
+    /// The narrowest detail-and-sidebar width: a 320-point sidebar beside a 700-point detail.
+    package static let sideBySide: CGFloat = 1020
+
+    package static func visibility(width: CGFloat, chosen: Bool) -> NavigationSplitViewVisibility {
+        width >= sideBySide ? .all : chosen ? .detailOnly : .automatic
+    }
+}
+
+/// The destinations a client offers, drawn in plain stacks (S-157): the Mac's remote window and
+/// both shells' captures. Each row has its symbol and its words, a tinted selection and a leading
+/// accent; the iPad's live sidebar is a native list of the same rows.
+package struct ClientSidebar: View {
+    let permitted: [RemoteDestination]
+    let shown: RemoteDestination
+    let choose: (RemoteDestination) -> Void
+    /// The Mac's 173 points; the iPad's sidebar column is wider.
+    let width: CGFloat
+
+    package static let width: CGFloat = 173
+
+    package init(permitted: [RemoteDestination], shown: RemoteDestination, width: CGFloat = Self.width,
+                 choose: @escaping (RemoteDestination) -> Void) {
+        self.permitted = permitted
+        self.shown = shown
+        self.width = width
+        self.choose = choose
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(ClientText.text("client.sidebar"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
+            ForEach(permitted) { choice in
+                Button { choose(choice) } label: {
+                    Label(choice.title(), systemImage: choice.symbol)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .contentShape(Rectangle())
+                        .background {
+                            if choice == shown {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.raised)
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(Palette.tier2).frame(width: 3).padding(.vertical, 5)
+                                    }
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 4)
+                .accessibilityIdentifier("client." + choice.rawValue)
+                .accessibilityAddTraits(choice == shown ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: width, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .foregroundStyle(Palette.textPrimary)
+        .background(Palette.surface)
+    }
+}
+
+/// The scope beside the host (S-157): what this client may do, and how many views stay on the
+/// Studio, which keeps them out of the sidebar.
+package struct ScopeNote: View {
+    let permitted: [RemoteDestination]
+
+    package init(permitted: [RemoteDestination]) { self.permitted = permitted }
+
+    package var body: some View {
+        let lines = ClientText.scope(permitted)
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(lines[0]).fixedSize(horizontal: false, vertical: true)
+                Text(lines[1]).foregroundStyle(Palette.textSecondary)
+            }
+        } icon: {
+            Image(systemName: "info.circle")
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A client's own Settings (S-157): its host and connection, the scope it is held to, then
+/// reconnecting, changing host and pairing with a code. Host administration (enabling access,
+/// enrolling and revoking) stays in the Studio's local Settings.
+package struct ClientSettings: View {
+    let state: ClientState
+    let host: String?
+    let updated: Date?
+    let permitted: [RemoteDestination]
+    @Binding var code: String
+    /// Draws the code field as a caption, as a capture must: ImageRenderer draws no text field.
+    let capture: Bool
+    let connect: (String) -> Void
+    let changeHost: () -> Void
+
+    package init(state: ClientState, host: String?, updated: Date?, permitted: [RemoteDestination],
+                 code: Binding<String>, capture: Bool = false, connect: @escaping (String) -> Void,
+                 changeHost: @escaping () -> Void) {
+        self.state = state
+        self.host = host
+        self.updated = updated
+        self.permitted = permitted
+        _code = code
+        self.capture = capture
+        self.connect = connect
+        self.changeHost = changeHost
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(ClientText.text("client.connection")).font(.title.bold())
+            VStack(alignment: .leading, spacing: 10) {
+                Label {
+                    Text(verbatim: host ?? RemoteText.title.text()).font(.title2.bold())
+                } icon: {
+                    Image(systemName: "desktopcomputer")
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(host.map { ClientText.host($0) } ?? RemoteText.title.text())
+                Label(state.text(), systemImage: state.symbol)
+                    .font(.headline)
+                    .foregroundStyle(state.showsData && state != .stale ? Palette.tier1 : StatusRole.attention.role)
+                    .accessibilityLabel(RemoteText.status.text() + " · " + state.text())
+                Text(updated.map { RemoteText.update.text() + " · " + $0.formatted(date: .abbreviated, time: .standard) }
+                     ?? ClientText.text("client.update.never"))
+                    .monospacedDigit().foregroundStyle(Palette.textSecondary)
+                ScopeNote(permitted: permitted)
+                HStack(spacing: 12) {
+                    if state.offersReconnect {
+                        Button(ClientText.text("client.reconnect")) { connect("") }
+                            .accessibilityIdentifier("client.reconnect")
+                    }
+                    if host != nil {
+                        Button(RemoteText.changeHost.text(), action: changeHost)
+                            .accessibilityIdentifier("client.changeHost")
+                    }
+                }
+                .buttonStyle(ClientButton())
+            }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+            VStack(alignment: .leading, spacing: 10) {
+                Text(ClientText.text("client.pair")).font(.title3.bold())
+                Text(ClientText.text("client.pair.detail")).foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if capture {
+                    Text(RemoteText.code.text()).foregroundStyle(Palette.textSecondary)
+                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+                } else {
+                    SecureField(RemoteText.code.text(), text: $code)
+                        .textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                }
                 Button(RemoteText.connect.text()) {
                     let input = code
                     code = ""
-                    Task { await model.connect(code: input) }
+                    connect(input)
                 }
-                .disabled(model.status == .connecting)
-                .buttonStyle(.borderedProminent).controlSize(.large)
-                .tint(Palette.textPrimary).foregroundStyle(Palette.surface)
+                .buttonStyle(ClientButton())
+                .disabled(state == .connecting || (!capture && code.isEmpty))
             }
-            .padding(26).frame(maxWidth: 460)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22))
-            .padding()
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(Palette.textPrimary)
+    }
+}
+
+/// A capsule button both clients' connection settings use, at least 44 points tall for touch.
+private struct ClientButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).padding(.horizontal, 16).frame(minHeight: 44)
+            .foregroundStyle(Palette.textPrimary)
+            .background(Palette.raised, in: Capsule())
+            .overlay(Capsule().stroke(Palette.tier2))
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
+            .contentShape(Capsule())
     }
 }
 
@@ -148,13 +345,6 @@ struct PadAccounts: View {
     }
 }
 
-extension RemoteMode {
-    func watchScene(active: Bool) async {
-        guard active else { return }
-        await watch()
-    }
-}
-
 struct PadQueue: View {
     let board: RemoteBoardState
     let updated: Date
@@ -167,6 +357,8 @@ struct PadQueue: View {
     var notices: [DispatchEntry] = []
     /// The executions the Studio follows for other Dispatches, from any client (S-127).
     var followed: [RemoteBoardState.Execution] = []
+    /// The destinations the host permits, for the scope beside it (S-157).
+    var scope: [RemoteDestination] = RemoteDestination.allCases
     var showSession: () -> Void = {}
     let changeHost: () -> Void
     let refresh: () async -> Void
@@ -193,6 +385,7 @@ struct PadQueue: View {
                             Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
                                   systemImage: "exclamationmark.triangle.fill")
                         }
+                        ScopeNote(permitted: scope)
                     }.surface(.surface)
                     HStack(alignment: .firstTextBaseline) {
                         Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
@@ -314,5 +507,12 @@ package struct PadSelection: View {
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading).background(Palette.raised)
+    }
+}
+
+extension RemoteMode {
+    /// The tablet's scene policy, as `scene(active:)` states it for both clients (S-157).
+    func watchScene(active: Bool) async {
+        await scene(active: active)
     }
 }

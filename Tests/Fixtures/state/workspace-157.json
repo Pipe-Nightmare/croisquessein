@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "now": "2026-12-18T15:00:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": true }
+    ],
+    "store": { "open": {} }
+  },
+  "sessions": {
+    "sessions": [
+      { "item": "alpha/S-71", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T14:32:00Z",
+        "tokens": 48120, "tail": ["Running HostSwitchTests"],
+        "diffstat": { "files": 3, "insertions": 88, "deletions": 9 }, "lease": { "state": "holding", "kind": "build" },
+        "worktree": "/fixtures/worktrees/alpha-S-71", "run": "run-157", "repository": "example/alpha" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-71", "displayID": "S-71", "title": "Switch hosts without carrying data over", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-72", "displayID": "S-72", "title": "Explain what stays on the Studio", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 1, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-73", "displayID": "S-73", "title": "Collapse the tablet sidebar", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "waitsOnItems": ["alpha/S-71"] },
+      { "id": "beta/B-12", "displayID": "B-12", "title": "Keep the last update while offline", "repository": "example/beta",
+        "class": 1, "version": "v1.4.0", "lane": "CLIENTS", "tier": 3, "landing": "origin/master", "skill": "fix-issue" }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T14:59:30Z"
+    }
+  }
+}

@@ -55,6 +55,23 @@ package final class RemoteMode {
     package private(set) var sessionStops: [String: SessionStop] = [:]
     /// Each Board item's last Dispatch from this client, by item ID (S-126).
     package private(set) var boardDispatches: [String: BoardDispatch] = [:]
+    /// The destination asked for (S-157). What shows is `shown`: this one while the host permits it.
+    package var destination = RemoteDestination.projects
+    /// The Board card selected on this host (S-157), cleared with the host's data.
+    package var selectedItem: String?
+
+    /// The destinations this host's latest authenticated reads permit, in the sidebar's order
+    /// (S-157). Before any read, or once a host's data is cleared, only Settings remains.
+    package var destinations: [RemoteDestination] {
+        RemoteDestination.permitted(board: board, sessions: sessions, accounts: accounts)
+    }
+
+    /// The destination drawn: the one asked for while permitted, otherwise the first that is.
+    package var shown: RemoteDestination { destination.shown(in: destinations) }
+
+    /// What the connection says, each failure, the never-connected client and a fresh empty Board
+    /// apart (S-157).
+    package var state: ClientState { ClientState(status: status, board: board) }
 
     /// Actions need a fresh authenticated read: link loss keeps the view but not its controls.
     package var canAct: Bool { status == .connected && accounts != nil && reader is any StudioActing }
@@ -93,9 +110,19 @@ package final class RemoteMode {
         accountActions = [:]
         sessionStops = [:]
         boardDispatches = [:]
+        // S-157: another host's selection and destination never carry over.
+        selectedItem = nil
+        destination = .projects
         host = nil
         updated = nil
         status = .idle
+    }
+
+    /// The refresh policy for a scene (S-157): nothing is read while it is in the background, and
+    /// on its return the first read is immediate, then every pause. The last success stays shown.
+    package func scene(active: Bool) async {
+        guard active, enrollment != nil else { return }
+        await watch()
     }
 
     package func watch(onRead: () -> Void = {}) async {
@@ -488,4 +515,125 @@ package struct SessionStop: Equatable, Sendable {
     package var outcome: Outcome
     /// Orders notices by when they were sent.
     package let sent = ContinuousClock.now
+}
+
+/// A destination a remote client can show (S-157): the Studio's queue, its sessions and its
+/// accounts, under what the host permits, and this client's own connection settings. Overview,
+/// Inbox, Decisions, Activity, Metrics and Configuration stay on the Studio.
+package enum RemoteDestination: String, CaseIterable, Hashable, Identifiable, Sendable {
+    case projects, sessions, accounts, settings
+
+    package var id: String { rawValue }
+
+    /// The workspace destinations a local window offers, of which a client keeps only these four.
+    package static let workspaceCount = 10
+
+    /// The sidebar's label, in the table both clients share.
+    package func title(_ bundle: Bundle? = nil) -> String { ClientText.text("client.destination." + rawValue, bundle: bundle) }
+
+    package var symbol: String {
+        switch self {
+        case .projects: StudioPane.board.symbol
+        case .sessions: StudioPane.sessions.symbol
+        case .accounts: StudioPane.accounts.symbol
+        case .settings: "gearshape"
+        }
+    }
+
+    /// The Studio view this destination reads; nil for Settings, which reads nothing from the host.
+    package var pane: StudioPane? {
+        switch self {
+        case .projects: .board
+        case .sessions: .sessions
+        case .accounts: .accounts
+        case .settings: nil
+        }
+    }
+
+    /// Projects once the host has answered a Board read, Sessions and Accounts once it has answered
+    /// theirs, and Settings always: a client never offers a view its host has not sent it.
+    package static func permitted(board: RemoteBoardState?, sessions: RemoteSessionsState?,
+                                  accounts: RemoteAccountsState?) -> [RemoteDestination] {
+        guard board != nil else { return [.settings] }
+        return [.projects] + (sessions == nil ? [] : [.sessions]) + (accounts == nil ? [] : [.accounts]) + [.settings]
+    }
+
+    /// This destination when `permitted` holds it, otherwise the first that does.
+    package func shown(in permitted: [RemoteDestination]) -> RemoteDestination {
+        permitted.contains(self) ? self : permitted.first ?? .settings
+    }
+}
+
+/// What a remote client's connection says (S-157). Never connected, a fresh empty Board and an
+/// incompatible host each read differently; a refusal or a changed identity has cleared the data.
+package enum ClientState: String, CaseIterable, Sendable {
+    case never, connecting, fresh, empty, stale, unavailable, refused, untrusted, incompatible, storage, invalid
+
+    package init(status: RemoteText, board: RemoteBoardState?) {
+        switch status {
+        case .idle: self = .never
+        case .connecting: self = .connecting
+        case .connected:
+            let empty = board.map { $0.rows.isEmpty && $0.readAt != nil && $0.failedAt == nil } ?? false
+            self = empty ? .empty : .fresh
+        case .stale: self = .stale
+        case .refused: self = .refused
+        case .untrusted: self = .untrusted
+        case .incompatible: self = .incompatible
+        case .storage: self = .storage
+        case .invalidAddress: self = .invalid
+        default: self = .unavailable
+        }
+    }
+
+    package func text(_ bundle: Bundle? = nil) -> String { ClientText.text("client.state." + rawValue, bundle: bundle) }
+
+    /// A symbol beside the words, never colour alone.
+    package var symbol: String {
+        switch self {
+        case .never: "desktopcomputer"
+        case .connecting: "antenna.radiowaves.left.and.right"
+        case .fresh, .empty: "checkmark.shield.fill"
+        case .stale, .unavailable: "wifi.slash"
+        case .refused, .untrusted, .incompatible, .storage, .invalid: "exclamationmark.shield.fill"
+        }
+    }
+
+    /// The host's reads may be shown: fresh, empty, or the last success kept while offline.
+    package var showsData: Bool { self == .fresh || self == .empty || self == .stale }
+
+    /// Reconnecting with the saved enrollment is worth offering.
+    package var offersReconnect: Bool { self == .stale || self == .unavailable || self == .never }
+}
+
+/// Strings both remote clients share for their sidebar, scope and connection settings (S-157),
+/// in `Resources/Workspace.xcstrings` of this package.
+package enum ClientText {
+    package static let table = "Workspace"
+    package static let keys = RemoteDestination.allCases.map { "client.destination." + $0.rawValue }
+        + ClientState.allCases.map { "client.state." + $0.rawValue }
+        + ["client.sidebar", "client.host", "client.scope", "client.kept", "client.reconnect", "client.pair",
+           "client.pair.detail", "client.connection", "client.sidebar.show", "client.update.never"]
+
+    package static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// The host's spoken name: "Host: Studio".
+    package static func host(_ name: String, bundle: Bundle? = nil) -> String {
+        String(format: text("client.host", bundle: bundle), name)
+    }
+
+    /// How many workspace destinations stay on the Studio: "6 views stay on the Studio", with each
+    /// locale's zero and plural forms.
+    package static func kept(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("client.kept", bundle: bundle), locale: locale, count)
+    }
+
+    /// The scope beside the host: what this client may do, then how much stays on the Studio.
+    package static func scope(_ permitted: [RemoteDestination], bundle: Bundle? = nil,
+                              locale: Locale = .current) -> [String] {
+        [text("client.scope", bundle: bundle),
+         kept(max(0, RemoteDestination.workspaceCount - permitted.count), bundle: bundle, locale: locale)]
+    }
 }
