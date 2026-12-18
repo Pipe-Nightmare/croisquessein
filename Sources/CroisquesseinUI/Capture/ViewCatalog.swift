@@ -570,6 +570,22 @@ public enum ViewCatalog {
             CatalogEntry("workspace-159-accounts-offline") { Workspace159.mac($0, .accountsOffline) },
             CatalogEntry("workspace-159-pad") { Workspace159.pad($0, .sessions) },
             CatalogEntry("workspace-159-pad-accounts") { Workspace159.pad($0, .accounts) },
+            // S-160 over Tests/Fixtures/state/workspace-160.json (capture at 1280x1400): Metrics over 30
+            // days; Claude Code's 7-day bar selected with what is behind it; Codex's empty 7 days with
+            // nothing recorded; a commit compared with the configuration before it; a commit with none
+            // before it; and Activity opened from the selected bar, with Back to Metrics.
+            CatalogEntry("workspace-160") { Workspace160.metrics($0, MetricsPlace()) },
+            CatalogEntry("workspace-160-selected") {
+                Workspace160.metrics($0, MetricsPlace(days: 7, focus: .account(.claudeCode)))
+            },
+            CatalogEntry("workspace-160-none") { Workspace160.metrics($0, MetricsPlace(days: 7, focus: .account(.codex))) },
+            CatalogEntry("workspace-160-compare") {
+                Workspace160.metrics($0, MetricsPlace(focus: .commit(.claudeCode, Workspace160.newer)))
+            },
+            CatalogEntry("workspace-160-first") {
+                Workspace160.metrics($0, MetricsPlace(focus: .commit(.codex, Workspace160.newer)))
+            },
+            CatalogEntry("workspace-160-activity") { Workspace160.activity($0) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -1694,5 +1710,24 @@ enum Workspace152 {
             state.remoteCI = RemoteCIState()
         }
         return state
+    }
+}
+
+/// The `workspace-160` captures (S-160): the window on Metrics at a place, or on Activity as a
+/// selected figure opened it, with Back to Metrics.
+@MainActor
+enum Workspace160 {
+    /// The commit the fixture's Claude Code began using second, and Codex only.
+    nonisolated static let newer = "e4f5a6b"
+
+    static func metrics(_ snapshot: CroisquesseinSnapshot, _ place: MetricsPlace) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.metrics, run: .idle)
+            .environment(\.captureMetrics, place)
+    }
+
+    static func activity(_ snapshot: CroisquesseinSnapshot) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.activity, run: .idle)
+            .environment(\.decisionLogFilter, DecisionLogFilter(account: .claudeCode))
+            .environment(\.captureActivityReturn, Navigation.metrics)
     }
 }

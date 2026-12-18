@@ -193,6 +193,43 @@ extension WorkerCosts {
     }
 }
 
+extension WorkerCosts {
+    /// One recorded model's share of the period's worker attempts (S-160): the model each attempt's
+    /// usage reported it ran on, nil when none named one. A parent's overhead is not an attempt.
+    public struct ModelShare: Equatable, Sendable {
+        public let model: String?
+        public let executions: Int
+        /// Every token observed on it, or nil when none was or a count cannot be added: a missing
+        /// cost stays unknown rather than reading as zero.
+        public let observedTokens: Int?
+        /// Whether every attempt on it reported complete usage, so `observedTokens` is the whole cost
+        /// rather than the least it could be.
+        public let complete: Bool
+    }
+
+    /// The models the period's attempts ran on, in the order the components first name them.
+    public var models: [ModelShare] {
+        var order: [String?] = []
+        var totals: [String?: [Total]] = [:]
+        for component in components where component.group.stage != "parent" {
+            if totals[component.group.model] == nil { order.append(component.group.model) }
+            totals[component.group.model, default: []].append(component.total)
+        }
+        return order.map { model in
+            let parts = totals[model] ?? []
+            var sum = 0
+            let known = parts.allSatisfy { part in
+                guard let tokens = part.observedTokens, tokens <= Int.max - sum else { return false }
+                sum += tokens
+                return true
+            }
+            return ModelShare(model: model, executions: parts.reduce(0) { $0 + $1.executions },
+                              observedTokens: known ? sum : nil,
+                              complete: parts.allSatisfy { $0.completeExecutions == $0.executions })
+        }
+    }
+}
+
 private extension StageOutcomes.Launch {
     var tier: QueueItem.WorkerTier? { identity.worker == nil ? nil : fast ? .fast : .default }
 }

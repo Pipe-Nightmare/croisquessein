@@ -17,41 +17,88 @@ public extension EnvironmentValues {
 
 /// Account totals over both windows, with the selected window's details, commit split, and
 /// accepted improvements checked against their baselines.
+///
+/// Since S-160 every figure leads to its evidence: selecting an account's bar shows what is behind
+/// it and opens that account's events in Activity, a commit opens its comparison with the
+/// configuration before it, and an improvement opens its filed item's events. Activity's Back
+/// returns to the same period and selection, which the window's `Navigation` keeps. Worker-stage
+/// accounting sits apart from the account totals. A capture draws `\.captureMetrics` instead.
 struct MetricsView: View {
     let snapshot: CroisquesseinSnapshot
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.metricsActions) private var actions
-    @State private var period = MetricsPeriod.month
+    @Environment(\.navigation) private var navigation
+    @Environment(\.captureMetrics) private var captureMetrics
+    /// The place chosen outside a window; nil until anything is.
+    @State private var local: MetricsPlace?
+
+    private var place: MetricsPlace { navigation?.metricsPlace ?? local ?? captureMetrics ?? MetricsPlace() }
+
+    private func move(to next: MetricsPlace) {
+        if let navigation { navigation.metricsPlace = next } else { local = next }
+    }
+
+    private func open(_ evidence: MetricsEvidence, at place: MetricsPlace) {
+        MetricsViewModel.open(evidence, at: place, in: navigation)
+    }
 
     var body: some View {
-        let model = MetricsViewModel(metrics: snapshot.metrics, period: period, improvements: snapshot.improvements)
+        let model = MetricsViewModel(snapshot: snapshot, place: place)
         let content = VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Text(MetricsStrings.string("metrics.title"))
                     .typeStyle(.title)
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
-                periodPicker
+                periodPicker(model.place)
             }
+            Text(MetricsStrings.text("workspace.metrics.totals"))
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: Surfaces.gap) {
                 ForEach(model.accounts) { account in
                     VStack(alignment: .leading, spacing: 18) {
-                        MetricsAccountCard(account: account, maximum: maximum(model))
+                        MetricsAccountCard(
+                            account: account, maximum: maximum(model),
+                            focusedDays: model.focusedAccount == account.provider ? model.place.days : nil
+                        ) { days in
+                            move(to: MetricsViewModel.select(account.provider, days: days, in: model.place))
+                        }
+                        if model.focusedAccount == account.provider, let selected = account.selected,
+                           let evidence = model.evidence[account.provider] {
+                            MetricsEvidencePanel(account: account.provider, period: selected, evidence: evidence,
+                                                 interactive: navigation != nil) {
+                                open(evidence, at: model.place)
+                            }
+                        }
                         if let selected = account.selected, !selected.commits.isEmpty {
-                            commitSplit(selected.commits)
+                            commitSplit(account.provider, selected.commits, model: model)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
+            if let comparison = model.comparison {
+                MetricsComparisonPanel(comparison: comparison, interactive: navigation != nil) {
+                    move(to: MetricsPlace(days: model.place.days))
+                } open: {
+                    open(comparison.evidence, at: model.place)
+                }
+            }
+            MetricsStagesSection(stages: model.stages)
             if !model.improvements.isEmpty {
-                MetricsImprovementsSection(rows: model.improvements, actions: actions)
+                MetricsImprovementsSection(rows: model.improvements, actions: actions, canOpen: navigation != nil) {
+                    open($0, at: model.place)
+                }
             }
         }
         .padding(28)
         Group {
             if drawsForCapture {
-                content
+                // Taller than the window: keep the top in view and cut the rest, as a scroll would.
+                content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
             } else {
                 ScrollView { content }
             }
@@ -64,24 +111,26 @@ struct MetricsView: View {
         max(1, model.accounts.flatMap(\.periods).map(\.figures.completedItems).max() ?? 0)
     }
 
-    private var periodPicker: some View {
+    private func periodPicker(_ place: MetricsPlace) -> some View {
         HStack(spacing: 4) {
             ForEach(MetricsPeriod.allCases) { option in
+                let chosen = place.days == option.rawValue
                 Button {
-                    period = option
+                    move(to: MetricsViewModel.choose(option, in: place))
                 } label: {
                     Text(MetricsStrings.count("metrics.days", option.rawValue))
                         .typeStyle(.body)
-                        .fontWeight(period == option ? .semibold : .regular)
+                        .fontWeight(chosen ? .semibold : .regular)
                         .foregroundStyle(Palette.textPrimary)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background {
-                            if period == option { Capsule().fill(Palette.raised) }
+                            if chosen { Capsule().fill(Palette.raised) }
                         }
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(period == option ? .isSelected : [])
+                .accessibilityLabel(MetricsStrings.period(option.rawValue))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
         .padding(4)
@@ -90,33 +139,278 @@ struct MetricsView: View {
         .accessibilityLabel(MetricsStrings.string("metrics.period"))
     }
 
-    private func commitSplit(_ commits: [CommitMetrics]) -> some View {
+    private func commitSplit(_ provider: Provider, _ commits: [CommitMetrics], model: MetricsViewModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(MetricsStrings.string("metrics.byCommit"))
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.textSecondary)
             ForEach(commits, id: \.commit) { commit in
+                let comparing = model.place.focus == .commit(provider, commit.commit)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: MetricsStrings.commit(commit.commit))
-                        .typeStyle(.detail)
-                        .foregroundStyle(Palette.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(MetricsStrings.commit(commit.commit))
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: MetricsStrings.commit(commit.commit))
+                            .typeStyle(.detail)
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .help(MetricsStrings.commit(commit.commit))
+                        Spacer(minLength: 8)
+                        Button {
+                            move(to: MetricsViewModel.compare(provider, commit.commit, in: model.place))
+                        } label: {
+                            Label(MetricsStrings.text("workspace.metrics.compare"),
+                                  systemImage: "arrow.left.arrow.right")
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .fixedSize()
+                        .accessibilityAddTraits(comparing ? .isSelected : [])
+                    }
                     MetricsDetails(figures: commit.figures)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
-                .surface(.surface, padding: 12)
+                .surface(comparing ? .raised : .surface, padding: 12)
             }
         }
         .typeStyle(.body)
     }
 }
 
+/// What is behind a selected bar (S-160): the account, its period and figure, and its events in
+/// Activity, or that none are recorded. Activity has no date filter, which the note says.
+private struct MetricsEvidencePanel: View {
+    let account: Provider
+    let period: PeriodMetrics
+    let evidence: MetricsEvidence
+    let interactive: Bool
+    let open: () -> Void
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(MetricsStrings.text("workspace.metrics.evidence.title"))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: MetricsStrings.period(period.days, locale: locale) + " · "
+                 + MetricsStrings.completed(period.figures.completedItems, locale: locale))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+            if evidence.isAvailable {
+                Text(MetricsStrings.evidenceScope(account))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: open) {
+                    Label(MetricsStrings.openEvidence(evidence.events, locale: locale), systemImage: "list.bullet.rectangle")
+                }
+                .buttonStyle(MetricsActionButtonStyle())
+                .disabled(!interactive && !drawsForCapture)
+            } else {
+                Label(MetricsStrings.text("workspace.metrics.evidence.none"), systemImage: "info.circle")
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.raised, padding: 12)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One commit's figures beside the configuration used before it in the same account and period
+/// (S-160), or that there was none, with Close and the account's events in Activity.
+private struct MetricsComparisonPanel: View {
+    let comparison: MetricsViewModel.Comparison
+    let interactive: Bool
+    let close: () -> Void
+    let open: () -> Void
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Circle().fill(MetricsViewModel.hue(for: comparison.account)).frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+                Text(verbatim: comparison.account.displayName + " · " + MetricsStrings.period(comparison.days, locale: locale))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                Spacer(minLength: 12)
+                Button(action: close) {
+                    Label(MetricsStrings.text("workspace.metrics.comparison.close"), systemImage: "xmark.circle")
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            }
+            if let previous = comparison.previous {
+                Text(verbatim: MetricsStrings.comparisonTitle(comparison.current.commit, previous.commit))
+                    .typeStyle(.title)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .top, spacing: Surfaces.gap) {
+                    column(comparison.current, heading: MetricsStrings.commit(comparison.current.commit))
+                    column(previous, heading: MetricsStrings.text("workspace.metrics.comparison.before"))
+                }
+            } else {
+                Text(verbatim: MetricsStrings.commit(comparison.current.commit))
+                    .typeStyle(.title)
+                    .accessibilityAddTraits(.isHeader)
+                Label(MetricsStrings.text("workspace.metrics.comparison.first"), systemImage: "info.circle")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                column(comparison.current, heading: MetricsStrings.commit(comparison.current.commit))
+            }
+            if comparison.evidence.isAvailable {
+                Button(action: open) {
+                    Label(MetricsStrings.openEvidence(comparison.evidence.events, locale: locale),
+                          systemImage: "list.bullet.rectangle")
+                }
+                .buttonStyle(MetricsActionButtonStyle())
+                .disabled(!interactive && !drawsForCapture)
+            }
+        }
+        .foregroundStyle(Palette.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.surface)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func column(_ commit: CommitMetrics, heading: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: heading)
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            MetricsDetails(figures: commit.figures)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface(.raised, padding: 12)
+    }
+}
+
+/// The period's worker-stage accounting (S-160), apart from the account totals: delivered,
+/// unresolved, failed and unknown items, each cohort's attempts and cost, and the models attempts
+/// ran on. A cost no attempt reported reads as unknown, never zero.
+private struct MetricsStagesSection: View {
+    let stages: MetricsViewModel.WorkerStages
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(MetricsStrings.text("workspace.metrics.stages.title"))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(MetricsStrings.text("workspace.metrics.stages.detail"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+            if stages.isEmpty {
+                Label(MetricsStrings.text("workspace.metrics.stages.empty"), systemImage: "info.circle")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+            } else {
+                if let outcomes = stages.outcomes {
+                    HStack(alignment: .firstTextBaseline, spacing: 24) {
+                        cell("workspace.metrics.stages.delivered", outcomes.delivered)
+                        cell("workspace.metrics.stages.pending", outcomes.pending)
+                        cell("workspace.metrics.stages.failed", outcomes.failed)
+                        cell("workspace.metrics.stages.unknownOutcome", outcomes.unknown)
+                    }
+                }
+                ForEach(Array(stages.cohorts.enumerated()), id: \.offset) { _, cohort in
+                    cohortRow(cohort)
+                }
+                if !stages.models.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(MetricsStrings.text("workspace.metrics.stages.models"))
+                            .typeStyle(.detail)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Palette.textSecondary)
+                        ForEach(Array(stages.models.enumerated()), id: \.offset) { _, share in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(verbatim: MetricsStrings.model(share.model))
+                                    .typeStyle(.detail)
+                                    .foregroundStyle(Palette.textPrimary)
+                                Spacer(minLength: 12)
+                                Text(verbatim: MetricsStrings.attempts(share.executions, locale: locale))
+                                Text(verbatim: MetricsStrings.cost(share.observedTokens, complete: share.complete,
+                                                                   locale: locale))
+                                    .monospacedDigit()
+                            }
+                            .typeStyle(.body)
+                            .foregroundStyle(Palette.textPrimary)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .surface(.surface, padding: 12)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func cell(_ key: String, _ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(MetricsStrings.text(key))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+            Text(count, format: .number.locale(locale))
+                .typeStyle(.body)
+                .fontWeight(.medium)
+                .monospacedDigit()
+                .foregroundStyle(Palette.textPrimary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func cohortRow(_ cohort: WorkerCosts.Cohort) -> some View {
+        let role = MetricsStrings.statusRole(cohort.status)
+        return HStack(spacing: 0) {
+            Rectangle().fill(role.role).frame(width: 5).accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Label(MetricsStrings.status(cohort.status), systemImage: role.symbol)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(role.role)
+                Text(verbatim: MetricsStrings.tier(cohort.startingTier))
+                    .foregroundStyle(Palette.textSecondary)
+                Spacer(minLength: 12)
+                Text(verbatim: MetricsStrings.items(cohort.total.items, locale: locale))
+                Text(verbatim: MetricsStrings.attempts(cohort.total.executions, locale: locale))
+                Text(verbatim: MetricsStrings.cost(
+                    cohort.total.observedTokens, complete: cohort.total.completeExecutions == cohort.total.executions,
+                    locale: locale))
+                    .monospacedDigit()
+                if let landing = MetricsStrings.perLanding(cohort.tokensPerLanding, locale: locale) {
+                    Text(verbatim: landing)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textSecondary)
+                }
+            }
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textPrimary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
+        .background(Palette.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct MetricsImprovementsSection: View {
     let rows: [MetricsViewModel.ImprovementRow]
     let actions: (any MetricsActions)?
+    let canOpen: Bool
+    let open: (MetricsEvidence) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -126,7 +420,7 @@ private struct MetricsImprovementsSection: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(rows) { row in
-                    MetricsImprovementRowView(row: row, actions: actions)
+                    MetricsImprovementRowView(row: row, actions: actions, canOpen: canOpen, open: open)
                 }
             }
         }
@@ -137,6 +431,8 @@ private struct MetricsImprovementsSection: View {
 private struct MetricsImprovementRowView: View {
     let row: MetricsViewModel.ImprovementRow
     let actions: (any MetricsActions)?
+    let canOpen: Bool
+    let open: (MetricsEvidence) -> Void
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.locale) private var locale
     @State private var running = false
@@ -176,6 +472,24 @@ private struct MetricsImprovementRowView: View {
                         "metrics.improvements.itemsCounted",
                         value: row.itemsCountedText(locale: locale) ?? "—")
                     Spacer(minLength: 12)
+                    if let evidence = row.evidence {
+                        // S-160: the filed item's events in Activity, or why there are none.
+                        Button {
+                            open(evidence)
+                        } label: {
+                            Label(MetricsStrings.text("workspace.metrics.improvements.evidence"),
+                                  systemImage: "list.bullet.rectangle")
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .fixedSize()
+                        .disabled(!evidence.isAvailable || (!canOpen && !drawsForCapture))
+                        .opacity(evidence.isAvailable ? 1 : 0.45)
+                        .help(evidence.isAvailable ? "" : MetricsStrings.noEvidence(row.rowID))
+                        .accessibilityHint(evidence.isAvailable ? "" : MetricsStrings.noEvidence(row.rowID))
+                    }
                     if row.canMarkLanded {
                         if marked {
                             Label(
@@ -258,6 +572,11 @@ private struct MetricsActionButtonStyle: ButtonStyle {
 private struct MetricsAccountCard: View {
     let account: MetricsViewModel.Account
     let maximum: Int
+    /// The period whose bar is selected, or nil (S-160).
+    var focusedDays: Int?
+    /// Selects the bar of the period of so many days (S-160).
+    var select: (Int) -> Void = { _ in }
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -294,26 +613,51 @@ private struct MetricsAccountCard: View {
     private var chart: some View {
         Chart(account.periods, id: \.days) { period in
             let label = MetricsStrings.count("metrics.days", period.days)
+            let dimmed = focusedDays.map { $0 != period.days } ?? false
             BarMark(
-                x: .value(MetricsStrings.string("metrics.completed"), Double(period.figures.completedItems)),
-                y: .value(MetricsStrings.string("metrics.period"), label),
+                x: .value(MetricsStrings.text("workspace.metrics.axis.completed"), Double(period.figures.completedItems)),
+                y: .value(MetricsStrings.text("workspace.metrics.axis.period"), label),
                 height: .fixed(10))
             .foregroundStyle(account.hue)
+            .opacity(dimmed ? 0.35 : 1)
             .cornerRadius(3)
             .annotation(position: .trailing, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                Text(period.figures.completedItems, format: .number)
+                Text(period.figures.completedItems, format: .number.locale(locale))
                     .typeStyle(.body)
+                    .fontWeight(focusedDays == period.days ? .semibold : .regular)
                     .foregroundStyle(Palette.textSecondary)
                     .padding(.leading, 5)
             }
-            .accessibilityLabel(Text(label))
-            .accessibilityValue(Text(MetricsStrings.count("metrics.itemsCompleted", period.figures.completedItems)))
+            .accessibilityLabel(Text(MetricsStrings.period(period.days, locale: locale)))
+            .accessibilityValue(Text(MetricsStrings.completed(period.figures.completedItems, locale: locale)))
         }
         .chartXScale(domain: 0...Double(maximum) * 1.15 + 1)
         .chartXAxis(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading) { _ in
                 AxisValueLabel().foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .chartOverlay { proxy in
+            // S-160: a click or tap on a bar's row selects it, and so the figure's evidence.
+            GeometryReader { geometry in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard let frame = proxy.plotFrame else { return }
+                        let y = location.y - geometry[frame].origin.y
+                        guard let label: String = proxy.value(atY: y),
+                              let period = account.periods.first(where: {
+                                  MetricsStrings.count("metrics.days", $0.days) == label
+                              }) else { return }
+                        select(period.days)
+                    }
+            }
+        }
+        .accessibilityActions {
+            ForEach(account.periods, id: \.days) { period in
+                Button(MetricsStrings.inspect(MetricsStrings.period(period.days, locale: locale))) {
+                    select(period.days)
+                }
             }
         }
         .frame(height: 50)

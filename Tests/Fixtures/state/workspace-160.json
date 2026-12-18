@@ -1,0 +1,915 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:00:00Z",
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-10T08:00:00Z",
+        "run": "run-20261210T080000Z",
+        "item": "croisquessein/H-41",
+        "repository": "example/croisquessein",
+        "kind": "dispatch",
+        "reason": "eligible; Claude Code has the most headroom",
+        "account": "claude-code"
+      },
+      {
+        "at": "2026-12-10T09:10:00Z",
+        "run": "run-20261210T080000Z",
+        "item": "croisquessein/H-41",
+        "repository": "example/croisquessein",
+        "kind": "outcome",
+        "reason": "landed: origin/master..HEAD counts 0 after a fetch",
+        "account": "claude-code"
+      },
+      {
+        "at": "2026-12-17T08:00:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "tools/H-45",
+        "repository": "example/tools",
+        "kind": "dispatch",
+        "reason": "eligible; tier 2 starts on Claude Code",
+        "account": "claude-code"
+      },
+      {
+        "at": "2026-12-17T08:30:00Z",
+        "run": "run-20261217T080000Z",
+        "item": "alpha/S-121",
+        "repository": "example/alpha",
+        "kind": "dispatch",
+        "reason": "eligible; Claude Code has the most headroom",
+        "account": "claude-code"
+      }
+    ]
+  },
+  "metrics": {
+    "minimumItems": 3,
+    "accounts": [
+      {
+        "account": "claude-code",
+        "periods": [
+          {
+            "days": 7,
+            "figures": {
+              "sessions": 4,
+              "items": 3,
+              "tooFewItems": false,
+              "completed": [
+                {
+                  "tier": 1,
+                  "items": 1
+                },
+                {
+                  "tier": 2,
+                  "items": 0
+                },
+                {
+                  "tier": 3,
+                  "items": 0
+                }
+              ],
+              "firstAttempt": {
+                "count": 1,
+                "of": 3,
+                "rate": 0.3333333333333333,
+                "text": "33% (1 of 3)"
+              },
+              "escalation": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 3,
+                "rate": 0.3333333333333333,
+                "text": "33% (1 of 3)"
+              },
+              "tokens": 21400,
+              "cooldownSeconds": 1800,
+              "runawayStops": 1,
+              "tokensPerCompletedItem": 21400
+            },
+            "commits": [
+              {
+                "commit": "a1b2c3d",
+                "firstSeenAt": "2026-12-09T10:00:00Z",
+                "figures": {
+                  "sessions": 1,
+                  "items": 1,
+                  "tooFewItems": true,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 0
+                    },
+                    {
+                      "tier": 2,
+                      "items": 0
+                    },
+                    {
+                      "tier": 3,
+                      "items": 0
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 0,
+                    "of": 1,
+                    "text": "too few items"
+                  },
+                  "escalation": {
+                    "count": 0,
+                    "of": 1,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 1,
+                    "text": "too few items"
+                  },
+                  "tokens": 6200,
+                  "cooldownSeconds": 0,
+                  "runawayStops": 1
+                }
+              },
+              {
+                "commit": "e4f5a6b",
+                "firstSeenAt": "2026-12-15T08:00:00Z",
+                "figures": {
+                  "sessions": 3,
+                  "items": 3,
+                  "tooFewItems": false,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 1
+                    },
+                    {
+                      "tier": 2,
+                      "items": 0
+                    },
+                    {
+                      "tier": 3,
+                      "items": 0
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 2,
+                    "rate": 0.5,
+                    "text": "50% (1 of 2)"
+                  },
+                  "escalation": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "tokens": 15200,
+                  "cooldownSeconds": 1800,
+                  "runawayStops": 0,
+                  "tokensPerCompletedItem": 15200
+                }
+              }
+            ]
+          },
+          {
+            "days": 30,
+            "figures": {
+              "sessions": 14,
+              "items": 10,
+              "tooFewItems": false,
+              "completed": [
+                {
+                  "tier": 1,
+                  "items": 4
+                },
+                {
+                  "tier": 2,
+                  "items": 3
+                },
+                {
+                  "tier": 3,
+                  "items": 1
+                }
+              ],
+              "firstAttempt": {
+                "count": 6,
+                "of": 9,
+                "rate": 0.6666666666666666,
+                "text": "67% (6 of 9)"
+              },
+              "escalation": {
+                "count": 1,
+                "of": 10,
+                "rate": 0.1,
+                "text": "10% (1 of 10)"
+              },
+              "handoff": {
+                "count": 2,
+                "of": 10,
+                "rate": 0.2,
+                "text": "20% (2 of 10)"
+              },
+              "tokens": 96000,
+              "cooldownSeconds": 7200,
+              "runawayStops": 1,
+              "tokensPerCompletedItem": 12000
+            },
+            "commits": [
+              {
+                "commit": "no commit",
+                "figures": {
+                  "sessions": 2,
+                  "items": 2,
+                  "tooFewItems": true,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 1
+                    },
+                    {
+                      "tier": 2,
+                      "items": 0
+                    },
+                    {
+                      "tier": 3,
+                      "items": 0
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "escalation": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "tokens": 11000,
+                  "cooldownSeconds": 0,
+                  "runawayStops": 0
+                }
+              },
+              {
+                "commit": "a1b2c3d",
+                "firstSeenAt": "2026-12-09T10:00:00Z",
+                "figures": {
+                  "sessions": 7,
+                  "items": 5,
+                  "tooFewItems": false,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 2
+                    },
+                    {
+                      "tier": 2,
+                      "items": 2
+                    },
+                    {
+                      "tier": 3,
+                      "items": 0
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 3,
+                    "of": 5,
+                    "rate": 0.6,
+                    "text": "60% (3 of 5)"
+                  },
+                  "escalation": {
+                    "count": 1,
+                    "of": 5,
+                    "rate": 0.2,
+                    "text": "20% (1 of 5)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 5,
+                    "rate": 0.2,
+                    "text": "20% (1 of 5)"
+                  },
+                  "tokens": 52000,
+                  "cooldownSeconds": 5400,
+                  "runawayStops": 1,
+                  "tokensPerCompletedItem": 13000
+                }
+              },
+              {
+                "commit": "e4f5a6b",
+                "firstSeenAt": "2026-12-15T08:00:00Z",
+                "figures": {
+                  "sessions": 5,
+                  "items": 4,
+                  "tooFewItems": false,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 1
+                    },
+                    {
+                      "tier": 2,
+                      "items": 1
+                    },
+                    {
+                      "tier": 3,
+                      "items": 1
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 2,
+                    "of": 3,
+                    "rate": 0.6666666666666666,
+                    "text": "67% (2 of 3)"
+                  },
+                  "escalation": {
+                    "count": 0,
+                    "of": 4,
+                    "rate": 0.0,
+                    "text": "0% (0 of 4)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 4,
+                    "rate": 0.25,
+                    "text": "25% (1 of 4)"
+                  },
+                  "tokens": 33000,
+                  "cooldownSeconds": 1800,
+                  "runawayStops": 0,
+                  "tokensPerCompletedItem": 11000
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "account": "codex",
+        "periods": [
+          {
+            "days": 7,
+            "figures": {
+              "sessions": 0,
+              "items": 0,
+              "tooFewItems": true,
+              "completed": [
+                {
+                  "tier": 1,
+                  "items": 0
+                },
+                {
+                  "tier": 2,
+                  "items": 0
+                },
+                {
+                  "tier": 3,
+                  "items": 0
+                }
+              ],
+              "firstAttempt": {
+                "count": 0,
+                "of": 0,
+                "text": "too few items"
+              },
+              "escalation": {
+                "count": 0,
+                "of": 0,
+                "text": "too few items"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 0,
+                "text": "too few items"
+              },
+              "tokens": 0,
+              "cooldownSeconds": 0,
+              "runawayStops": 0
+            },
+            "commits": []
+          },
+          {
+            "days": 30,
+            "figures": {
+              "sessions": 5,
+              "items": 4,
+              "tooFewItems": false,
+              "completed": [
+                {
+                  "tier": 1,
+                  "items": 2
+                },
+                {
+                  "tier": 2,
+                  "items": 1
+                },
+                {
+                  "tier": 3,
+                  "items": 0
+                }
+              ],
+              "firstAttempt": {
+                "count": 3,
+                "of": 4,
+                "rate": 0.75,
+                "text": "75% (3 of 4)"
+              },
+              "escalation": {
+                "count": 0,
+                "of": 4,
+                "rate": 0.0,
+                "text": "0% (0 of 4)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 4,
+                "rate": 0.25,
+                "text": "25% (1 of 4)"
+              },
+              "tokens": 30100,
+              "cooldownSeconds": 900,
+              "runawayStops": 0,
+              "tokensPerCompletedItem": 10033
+            },
+            "commits": [
+              {
+                "commit": "e4f5a6b",
+                "firstSeenAt": "2026-12-15T08:00:00Z",
+                "figures": {
+                  "sessions": 5,
+                  "items": 4,
+                  "tooFewItems": false,
+                  "completed": [
+                    {
+                      "tier": 1,
+                      "items": 2
+                    },
+                    {
+                      "tier": 2,
+                      "items": 1
+                    },
+                    {
+                      "tier": 3,
+                      "items": 0
+                    }
+                  ],
+                  "firstAttempt": {
+                    "count": 3,
+                    "of": 4,
+                    "rate": 0.75,
+                    "text": "75% (3 of 4)"
+                  },
+                  "escalation": {
+                    "count": 0,
+                    "of": 4,
+                    "rate": 0.0,
+                    "text": "0% (0 of 4)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 4,
+                    "rate": 0.25,
+                    "text": "25% (1 of 4)"
+                  },
+                  "tokens": 30100,
+                  "cooldownSeconds": 900,
+                  "runawayStops": 0,
+                  "tokensPerCompletedItem": 10033
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "itemPeriods": [
+      {
+        "days": 7,
+        "firstPass": {
+          "count": 1,
+          "of": 3,
+          "rate": 0.3333333333333333,
+          "text": "33% (1 of 3)"
+        },
+        "repair": {
+          "count": 1,
+          "of": 3,
+          "rate": 0.3333333333333333,
+          "text": "33% (1 of 3)"
+        },
+        "cheapEscalation": {
+          "count": 0,
+          "of": 1,
+          "text": "too few items"
+        },
+        "firstFinish": {
+          "count": 1,
+          "of": 1,
+          "text": "too few items"
+        },
+        "fastLaunch": {
+          "count": 1,
+          "of": 4,
+          "rate": 0.25,
+          "text": "25% (1 of 4)"
+        },
+        "fallbacks": 0,
+        "unconfirmed": 1,
+        "pending": 1,
+        "failed": 1,
+        "unknown": 0,
+        "delivered": 1
+      },
+      {
+        "days": 30,
+        "firstPass": {
+          "count": 6,
+          "of": 11,
+          "rate": 0.5454545454545454,
+          "text": "55% (6 of 11)"
+        },
+        "repair": {
+          "count": 2,
+          "of": 11,
+          "rate": 0.18181818181818182,
+          "text": "18% (2 of 11)"
+        },
+        "cheapEscalation": {
+          "count": 1,
+          "of": 4,
+          "rate": 0.25,
+          "text": "25% (1 of 4)"
+        },
+        "firstFinish": {
+          "count": 5,
+          "of": 6,
+          "rate": 0.8333333333333334,
+          "text": "83% (5 of 6)"
+        },
+        "fastLaunch": {
+          "count": 4,
+          "of": 15,
+          "rate": 0.26666666666666666,
+          "text": "27% (4 of 15)"
+        },
+        "fallbacks": 1,
+        "unconfirmed": 2,
+        "pending": 1,
+        "failed": 2,
+        "unknown": 1,
+        "delivered": 8
+      }
+    ],
+    "workerCosts": [
+      {
+        "days": 7,
+        "cohorts": [
+          {
+            "status": "landed",
+            "startingTier": "default",
+            "total": {
+              "items": 1,
+              "executions": 2,
+              "completeExecutions": 2,
+              "observedTokens": 8200
+            },
+            "tokensPerLanding": 8200
+          },
+          {
+            "status": "failed",
+            "startingTier": "fast",
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0
+            }
+          },
+          {
+            "status": "pending",
+            "startingTier": "default",
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0,
+              "observedTokens": 3100
+            }
+          }
+        ],
+        "components": [
+          {
+            "group": {
+              "status": "landed",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "default",
+              "model": "claude-sonnet-4-5",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 1,
+              "observedTokens": 6400
+            }
+          },
+          {
+            "group": {
+              "status": "landed",
+              "stage": "finish",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "fast",
+              "model": "claude-haiku-4-5",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 1,
+              "observedTokens": 1800
+            }
+          },
+          {
+            "group": {
+              "status": "failed",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "fast",
+              "launchTier": "fast",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0
+            }
+          },
+          {
+            "group": {
+              "status": "pending",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "default",
+              "model": "gpt-5-codex",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0,
+              "observedTokens": 3100
+            }
+          }
+        ],
+        "overhead": []
+      },
+      {
+        "days": 30,
+        "cohorts": [
+          {
+            "status": "landed",
+            "startingTier": "default",
+            "total": {
+              "items": 6,
+              "executions": 11,
+              "completeExecutions": 11,
+              "observedTokens": 61400
+            },
+            "tokensPerLanding": 10233.3
+          },
+          {
+            "status": "landed",
+            "startingTier": "fast",
+            "total": {
+              "items": 2,
+              "executions": 3,
+              "completeExecutions": 3,
+              "observedTokens": 9100
+            },
+            "tokensPerLanding": 4550
+          },
+          {
+            "status": "failed",
+            "startingTier": "fast",
+            "total": {
+              "items": 2,
+              "executions": 3,
+              "completeExecutions": 1
+            }
+          },
+          {
+            "status": "pending",
+            "startingTier": "default",
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0,
+              "observedTokens": 3100
+            }
+          },
+          {
+            "status": "abandoned",
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 1,
+              "observedTokens": 2400
+            }
+          }
+        ],
+        "components": [
+          {
+            "group": {
+              "status": "landed",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "default",
+              "model": "claude-sonnet-4-5",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 8,
+              "completeExecutions": 8,
+              "observedTokens": 52000
+            }
+          },
+          {
+            "group": {
+              "status": "landed",
+              "stage": "finish",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "fast",
+              "model": "claude-haiku-4-5",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 3,
+              "completeExecutions": 3,
+              "observedTokens": 9400
+            }
+          },
+          {
+            "group": {
+              "status": "landed",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "fast",
+              "launchTier": "fast",
+              "model": "gpt-5-codex",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 3,
+              "completeExecutions": 3,
+              "observedTokens": 9100
+            }
+          },
+          {
+            "group": {
+              "status": "failed",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "fast",
+              "launchTier": "fast",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 3,
+              "completeExecutions": 1
+            }
+          },
+          {
+            "group": {
+              "status": "pending",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "startingTier": "default",
+              "launchTier": "default",
+              "model": "gpt-5-codex",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 0,
+              "observedTokens": 3100
+            }
+          },
+          {
+            "group": {
+              "status": "abandoned",
+              "stage": "implement",
+              "skill": "do-slice",
+              "config": "e4f5a6b",
+              "model": "claude-sonnet-4-5",
+              "effort": "medium"
+            },
+            "total": {
+              "items": 1,
+              "executions": 1,
+              "completeExecutions": 1,
+              "observedTokens": 2400
+            }
+          }
+        ],
+        "overhead": []
+      }
+    ]
+  },
+  "improvements": {
+    "checks": [
+      {
+        "acceptedAt": 818154000.0,
+        "landedAt": 818586600.0,
+        "after": {
+          "figures": [
+            8200
+          ],
+          "items": 11
+        },
+        "baseline": {
+          "figures": [
+            12400
+          ],
+          "items": 14
+        },
+        "canMarkLanded": false,
+        "category": "tokens",
+        "fingerprint": "tokens|slice",
+        "repository": "example/croisquessein",
+        "rowID": "H-41",
+        "target": "slice",
+        "verdict": "moved"
+      },
+      {
+        "acceptedAt": 818240400.0,
+        "landedAt": 818672400.0,
+        "after": {
+          "figures": [
+            0.6
+          ],
+          "items": 10
+        },
+        "baseline": {
+          "figures": [
+            0.8
+          ],
+          "items": 15
+        },
+        "canMarkLanded": false,
+        "category": "brief",
+        "fingerprint": "brief|slice",
+        "repository": "example/croisquessein",
+        "rowID": "H-43",
+        "target": "slice",
+        "verdict": "wrong way"
+      },
+      {
+        "acceptedAt": 819104400.0,
+        "baseline": {
+          "figures": [
+            0.3
+          ],
+          "items": 10
+        },
+        "canMarkLanded": true,
+        "category": "tooling",
+        "fingerprint": "tooling|scripts/build-lease.sh",
+        "repository": "example/tools",
+        "rowID": "H-45",
+        "target": "scripts/build-lease.sh",
+        "verdict": "waiting for the change"
+      }
+    ]
+  }
+}
