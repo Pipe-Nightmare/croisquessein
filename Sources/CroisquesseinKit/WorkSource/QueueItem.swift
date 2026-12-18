@@ -138,6 +138,27 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         [40, 64].contains(text.utf8.count) && text.allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 
+    /// What the project lets the person at the Mac do with the item's built result (S-146): accept
+    /// it, so the next worker lands its branch, or return it for another attempt. Optional in format 1.
+    public enum Disposition: String, Codable, Sendable, CaseIterable {
+        case accept
+        case `return`
+    }
+
+    /// Why a row's `acceptance` was not used whole (S-146). The row itself is kept.
+    public enum AcceptanceWarning: String, Codable, Sendable {
+        /// Not a list of words: nothing is allowed, as when the source sends none.
+        case malformedAcceptance
+        /// A word other than `accept` or `return`: it is left out and the others are kept.
+        case unknownDisposition
+    }
+
+    /// The dispositions the project's policy allows for the item's built result, in the source's
+    /// order (S-146). Empty when the source names none: the result stays with the repository owner.
+    public private(set) var acceptance: [Disposition] = []
+    /// Why a supplied `acceptance` was not used whole, or nil.
+    public private(set) var acceptanceWarning: AcceptanceWarning?
+
     /// Optional size class declared by the work source (D-07).
     public enum Size: String, Codable, Sendable {
         case small, medium, large
@@ -182,7 +203,8 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         id: String, title: String, repository: String, itemClass: ItemClass, version: String, lane: String,
         tier: Tier = .untiered, size: Size? = nil, waitsOnItems: [String] = [], waitsOnDecisions: [String] = [],
         ownedPaths: [String] = [], landing: String, placement: Placement? = nil, brief: String? = nil,
-        skill: String? = nil, displayID: String? = nil, sourceRevision: String? = nil, detail: Detail? = nil
+        skill: String? = nil, displayID: String? = nil, sourceRevision: String? = nil, detail: Detail? = nil,
+        acceptance: [Disposition] = []
     ) {
         self.id = id
         self.displayID = displayID
@@ -201,6 +223,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         self.brief = brief
         self.skill = skill
         self.sourceRevision = sourceRevision.flatMap { Self.isRevision($0) ? $0 : nil }
+        self.acceptance = acceptance.reduce(into: []) { kept, word in if !kept.contains(word) { kept.append(word) } }
         if let detail {
             if detail.revision == self.sourceRevision { self.detail = detail } else { detailWarning = .mismatchedDetail }
         }
@@ -211,6 +234,7 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         case placement, brief, skill, size, displayID
         case workerTier, tierSource, complexityHint, sourceRevision, routingWarnings
         case detail, detailWarning
+        case acceptance, acceptanceWarning
         case itemClass = "class"
     }
 
@@ -298,6 +322,22 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
                 detailWarning = .malformedDetail
             }
         }
+        // Optional and never fatal to the row (S-146): absent or null allows nothing; a value that is
+        // not a list of words allows nothing either, and an unknown word is left out, each with why.
+        acceptanceWarning = try? container.decodeIfPresent(AcceptanceWarning.self, forKey: .acceptanceWarning)
+        if container.contains(.acceptance), (try? container.decodeNil(forKey: .acceptance)) != true {
+            if let words = try? container.decode([String].self, forKey: .acceptance) {
+                for word in words {
+                    guard let disposition = Disposition(rawValue: word) else {
+                        acceptanceWarning = .unknownDisposition
+                        continue
+                    }
+                    if !acceptance.contains(disposition) { acceptance.append(disposition) }
+                }
+            } else {
+                acceptanceWarning = .malformedAcceptance
+            }
+        }
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -325,6 +365,8 @@ public struct QueueItem: Codable, Equatable, Sendable, Identifiable {
         try container.encodeIfPresent(skill, forKey: .skill)
         try container.encodeIfPresent(detail, forKey: .detail)
         try container.encodeIfPresent(detailWarning, forKey: .detailWarning)
+        if !acceptance.isEmpty { try container.encode(acceptance, forKey: .acceptance) }
+        try container.encodeIfPresent(acceptanceWarning, forKey: .acceptanceWarning)
     }
 
     /// What a row shows for its number: the project's own number when given, else the queue key.

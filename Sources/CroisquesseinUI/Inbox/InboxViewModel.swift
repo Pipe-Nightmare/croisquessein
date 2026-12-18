@@ -8,17 +8,55 @@ public struct InboxViewModel: Sendable {
     private let mostBlocked: Int
     private let results: ResultHistory?
     private let queue: QueueState
+    private let improvements: ImprovementState?
 
-    public init(inbox: InboxState, results: ResultHistory? = nil, queue: QueueState = QueueState()) {
+    public init(
+        inbox: InboxState, results: ResultHistory? = nil, queue: QueueState = QueueState(),
+        improvements: ImprovementState? = nil
+    ) {
         entries = inbox.entries
         mostBlocked = entries.map(\.blockedItems).max() ?? 0
         self.results = results
         self.queue = queue
+        self.improvements = improvements
     }
 
     public init(snapshot: CroisquesseinSnapshot) {
-        self.init(inbox: snapshot.inbox, results: snapshot.results, queue: snapshot.queue)
+        self.init(inbox: snapshot.inbox, results: snapshot.results, queue: snapshot.queue,
+                  improvements: snapshot.improvements)
     }
+
+    /// A built or merge-bound result's review (S-146), or nil for any other request.
+    public func review(_ entry: InboxItem) -> ResultReviewModel? {
+        guard entry.kind == .built || entry.kind == .awaitingMerge else { return nil }
+        return ResultReviewModel(entry: entry)
+    }
+
+    /// The tiers a retier can move `entry`'s item to (S-146): every allowed tier but the one it has.
+    public func retierChoices(_ entry: InboxItem) -> [Int] {
+        let row = queue.items.first { $0.id == entry.subject && $0.repository == entry.repository }
+        return QueueItem.Tier.allowed.filter { tier in row.map { $0.tier != .tier(tier) } ?? true }
+    }
+
+    /// The improvements filed from the Inbox (S-146), the most recently filed first, at most
+    /// `filedLimit`, each with the queue row it opens in Projects.
+    public var filed: [FiledWork] {
+        (improvements?.checks ?? [])
+            .sorted { $0.acceptedAt != $1.acceptedAt ? $0.acceptedAt > $1.acceptedAt : $0.rowID < $1.rowID }
+            .prefix(Self.filedLimit)
+            .map { check in
+                let row = queue.items.first { row in
+                    (row.id == check.rowID || row.displayID == check.rowID)
+                        && (check.repository == nil || row.repository == check.repository)
+                }
+                return FiledWork(row: check.rowID, item: row?.id ?? check.rowID,
+                                 project: row?.repository ?? check.repository, title: row?.title,
+                                 filedAt: check.acceptedAt)
+            }
+    }
+
+    /// How many filed improvements the Inbox lists.
+    public static let filedLimit = 3
 
     /// The question `entry` asks (S-143), or nil for a request that is not a human decision. The
     /// Inbox row and the Decisions page draw the same one.
@@ -55,6 +93,40 @@ public struct InboxViewModel: Sendable {
     public func showsChanges(_ entry: InboxItem) -> Bool {
         entry.kind != .failedCanary && entry.kind != .improvementCandidate
     }
+}
+
+/// A built or merge-bound result as the Inbox reviews it (S-146): its branch and evidence, the built
+/// items that keep it from landing, and only the dispositions its project's policy allows. With no
+/// policy the result stays with the repository owner and nothing is offered.
+public struct ResultReviewModel: Sendable {
+    public let entry: InboxItem
+
+    public var branch: String? { entry.branch }
+    /// The built items, not yet landed, it waits on.
+    public var dependencies: [String] { entry.builtDependencies }
+    /// The dispositions its project allows, in the source's order. Empty for a merge-bound result.
+    public var allowed: [QueueItem.Disposition] { entry.kind == .built ? entry.acceptance : [] }
+    /// Whether no disposition is the Mac's to take: the repository owner reviews the result.
+    public var keptWithOwner: Bool { entry.kind == .built && allowed.isEmpty }
+    /// Whether the policy allows acceptance but a built dependency holds it back.
+    public var acceptanceBlocked: Bool { allowed.contains(.accept) && !dependencies.isEmpty }
+    /// The pull request a merge-bound result waits on; the forge, not a tap, confirms it.
+    public var pullRequest: Int? { entry.kind == .awaitingMerge ? entry.pullRequest : nil }
+    public var waitsForMerge: Bool { entry.kind == .awaitingMerge }
+}
+
+/// An improvement filed from the Inbox (S-146): the row its filing command named, which opens in
+/// Projects.
+public struct FiledWork: Identifiable, Equatable, Sendable {
+    /// The row id the filing command returned.
+    public let row: String
+    /// The queue key it opens, the row id where the queue does not list it.
+    public let item: String
+    public let project: String?
+    /// The row's title while the queue lists it.
+    public let title: String?
+    public let filedAt: Date
+    public var id: String { "\(project ?? "")|\(row)" }
 }
 
 /// One owed question (S-143), as both the Inbox and Decisions show it: the request, and the
@@ -160,6 +232,8 @@ public struct DecisionsViewModel: Sendable {
 /// An action a row can draw (S-142), without the text a person types into it.
 public enum InboxActionChoice: String, CaseIterable, Sendable {
     case answer, accept, dropCandidate, requeue, retier, drop
+    /// A built result's dispositions (S-146), where its project's policy allows them.
+    case acceptResult, returnResult
 
     /// A sample of the action, to ask a request whether it offers it.
     var probe: InboxAction {
@@ -170,6 +244,8 @@ public enum InboxActionChoice: String, CaseIterable, Sendable {
         case .requeue: .requeue
         case .retier: .retier(1)
         case .drop: .drop
+        case .acceptResult: .acceptResult
+        case .returnResult: .returnResult("")
         }
     }
 }

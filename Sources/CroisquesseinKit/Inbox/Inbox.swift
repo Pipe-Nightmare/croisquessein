@@ -54,8 +54,18 @@ public struct Inbox: Sendable {
             case .parked where action.reason.hasPrefix(ResumePolicy.handoffLimitReason + ":"): kind = .handoffLimit
             default: continue
             }
-            entries.append(try await entry(for: action.item, kind: kind, at: action.at, reason: action.reason,
-                                           rows: rows, repository: action.repository, attempt: action.execution))
+            // A built result carries its branch, its project's policy and the built items it waits
+            // on (S-146); a merge-bound one its branch and pull request.
+            let row = rows[action.item]
+            let waits = kind == .built ? (row?.waitsOnItems ?? []).filter {
+                outcomeByItem[$0]?.step == .heldForAcceptance
+            } : []
+            entries.append(try await entry(
+                for: action.item, kind: kind, at: action.at, reason: action.reason, rows: rows,
+                repository: action.repository, attempt: action.execution,
+                result: kind == .handoffLimit ? nil : ResultFacts(
+                    branch: action.branch, acceptance: kind == .built ? row?.acceptance ?? [] : [],
+                    builtDependencies: waits, pullRequest: action.pullRequest?.number)))
         }
         for park in latestParks.values {
             if let outcome = outcomeByItem[park.item], outcome.at > park.parkedAt { continue }
@@ -135,14 +145,24 @@ public struct Inbox: Sendable {
 
     private func entry(
         for item: String, kind: InboxItem.Kind, at: Date, reason: String, rows: [String: QueueItem],
-        park: ParkedItem? = nil, repository: String? = nil, attempt: String? = nil
+        park: ParkedItem? = nil, repository: String? = nil, attempt: String? = nil, result: ResultFacts? = nil
     ) async throws -> InboxItem {
         let proof = try await evidence(for: item, at: at, park: park)
         let row = rows[item]
         return InboxItem(
             id: "item:\(item)", kind: kind, subject: item, title: row?.title, repository: row?.repository ?? repository,
             at: at, reason: reason, lastOutput: proof.output, snapshotDiff: proof.diff,
-            blockedItems: rows.values.count { $0.waitsOnItems.contains(item) }, attempt: attempt)
+            blockedItems: rows.values.count { $0.waitsOnItems.contains(item) }, attempt: attempt,
+            branch: result?.branch, acceptance: result?.acceptance ?? [],
+            builtDependencies: result?.builtDependencies ?? [], pullRequest: result?.pullRequest)
+    }
+
+    /// What a built or merge-bound result's request carries beyond its evidence (S-146).
+    private struct ResultFacts {
+        let branch: String?
+        let acceptance: [QueueItem.Disposition]
+        let builtDependencies: [String]
+        let pullRequest: Int?
     }
 
     private func evidence(
