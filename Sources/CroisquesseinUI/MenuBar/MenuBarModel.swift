@@ -14,8 +14,9 @@ public enum ServiceStatus: Equatable, Sendable {
 
 /// The menu bar item's live state, read from the run service in the background agent: the app
 /// holds no engine state, only a client (D-06). A store the agent cannot open is kept as a
-/// visible status, never hidden. It also holds the user settings Settings edits, and each CLI's
-/// status under the current search path.
+/// visible status, never hidden. It also holds the user settings Settings and Configuration edit
+/// (S-155: Execution, Landing and Integrations through `RunSettingsEditor`), and each CLI's status
+/// under the current search path.
 @MainActor @Observable
 public final class MenuBarModel {
     public private(set) var state = AccountsState()
@@ -110,6 +111,9 @@ public final class MenuBarModel {
         // S-154: Configuration edits the tools and project sources in the window; the menu's
         // copies and the CLIs it found follow each stored change.
         window.setupChanged = { [weak self] in await self?.setupChanged() }
+        // S-155: Configuration edits execution, landing and integrations through the same setters
+        // and validations Settings used.
+        window.runSettings = self
     }
 
     /// Reads the settings again after Configuration stored a change, then looks for the CLIs.
@@ -440,3 +444,6 @@ public final class MenuBarModel {
         return task
     }
 }
+
+/// S-155: Configuration's Execution, Landing and Integrations edit through the menu model's setters.
+extension MenuBarModel: RunSettingsEditor {}

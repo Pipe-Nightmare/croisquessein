@@ -168,9 +168,11 @@ struct SetupPanel: View {
                 }
                 .id(group.id)
             }
-            Text(verbatim: footer)
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
+            if !footer.isEmpty {
+                Text(verbatim: footer)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(.surface)

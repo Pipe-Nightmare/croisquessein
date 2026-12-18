@@ -39,7 +39,7 @@ lists the result: `Claude Code 2.1.0`, or `Codex: not found`.
 | | |
 | --- | --- |
 | **Command** | `<folder>/claude --version` and `<folder>/codex --version` |
-| **Search path** | Configuration → Tools and rules → CLI search path (Settings until S-154), stored as a JSON array under `cli.searchPath` in the `settings` table. With no row it is `~/.local/bin:/opt/homebrew/bin:/usr/local/bin`; a stored empty path finds nothing. The window's snapshot carries it under `config.setup` with the config source, work source, worktrees, prompts and checkouts, all optional in a state file; the app adds where it last found each CLI as `config.setup.clis`, since answering a snapshot never runs a CLI (S-154) |
+| **Search path** | Configuration → Tools and rules → CLI search path (Settings until S-154), stored as a JSON array under `cli.searchPath` in the `settings` table. With no row it is `~/.local/bin:/opt/homebrew/bin:/usr/local/bin`; a stored empty path finds nothing. The window's snapshot carries it under `config.setup` with the config source, work source, worktrees, prompts and checkouts, all optional in a state file; the app adds where it last found each CLI as `config.setup.clis`, since answering a snapshot never runs a CLI (S-154). S-155 adds the stored Execution, Landing and Integrations settings as `config.setup.execution`, `.landing` and `.integrations`, each optional |
 | **Environment** | `PATH` = the search path's folders, then `/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
 | **Time limit** | 10 seconds on the injected clock, then the child's group is killed |
 | **Output** | Found (path and version), version unreadable (path and why), or not found (with every file of the right name that could not be used) |
@@ -542,7 +542,7 @@ the limit error as evidence. After the 15:45 reset it reads 0%, and one more ses
 never after that process has been reaped.
 
 1. **Interrupt.** `SIGINT` to the session's group, which is how both CLIs are asked to end a headless turn.
-2. **Grace period.** Wait on the clock for the session to exit: Settings → Runs → Grace period, stored with the
+2. **Grace period.** Wait on the clock for the session to exit: Configuration → Execution → Runs → Grace period (Settings until S-155), stored with the
    command below as JSON under `stop.settings` in the `settings` table. SPEC.md names no default; Croisquessein's is
    10 seconds.
 3. **Verification stop.** Run the session's verification-stop command once, whether or not the CLI has exited, so its
@@ -557,7 +557,7 @@ completed.
 
 | | |
 | --- | --- |
-| **Command** | Settings → Runs → Verification stop command, a template such as `verify-app.sh --stop --repo {worktree}`. `{worktree}` becomes the session's worktree path in single quotes. Empty means none: the step reads `not set` |
+| **Command** | Configuration → Execution → Runs → Verification stop command, a template such as `verify-app.sh --stop --repo {worktree}`. `{worktree}` becomes the session's worktree path in single quotes. Empty means none: the step reads `not set` |
 | **How it runs** | `/bin/sh -c <command>` in the home folder |
 | **Environment** | `PATH` = `~/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`; `HOME`. Nothing else |
 | **Time limit** | 60 seconds on the injected clock, then the command's process group is killed and the step reads failed |
@@ -586,7 +586,7 @@ wrapper on the maintainer's machine that prints the JSON below; that wrapper is 
 
 | | |
 | --- | --- |
-| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, set in Settings → Runaway detection (S-81) and stored with the quiet period, the repeat limit and the burn multiple as JSON under `runaway.settings` in the `settings` table. The background service refuses a quiet period under 1 minute, a repeat limit under 1 or a burn multiple of 1 or less, naming the reason, and keeps each account's limits as their cards set them. `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
+| **Command** | The runaway settings' lease status command, a template such as `lease-status --repo {worktree}`, set in Configuration → Execution → Runaway detection (S-81; Settings until S-155) and stored with the quiet period, the repeat limit and the burn multiple as JSON under `runaway.settings` in the `settings` table. The background service refuses a quiet period under 1 minute, a repeat limit under 1 or a burn multiple of 1 or less, naming the reason, and keeps each account's limits as their cards set them. `{worktree}` becomes the session's worktree path in single quotes. Empty means not set: there is no lease to wait on, and the check reads `not set` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
 | **When** | At every no-progress check, once a minute on the injected clock, while the session runs |
 | **Output** | `none`, `waited on` or `held`, with the leases read; or `failed: <reason>` |
@@ -689,7 +689,7 @@ so `HOME` passes through and the CLI signs in, and finds its hooks and skills, t
 | **Variables, per CLI** | Claude Code: `CLAUDE_CONFIG_DIR`. Codex: `CODEX_HOME`. Each is set only when the user moved the CLI's config folder |
 | **Never passed** | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_AWS_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_REFRESH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, even when added in Settings: Croisquessein never reads, copies or stores a provider token |
 | **Paths** | None by default. Each listed path becomes `--add-dir <path>`, which both CLIs take: Claude Code to read and edit files there, Codex as a workspace root beside the working directory |
-| **Settings** | Settings → Environment, per CLI: variable names separated by spaces, commas or new lines, and paths one per line, with `~` for the home folder. A name that is not a valid variable name, or a path that is not absolute, is ignored. Stored as JSON under `environment.settings` in the `settings` table |
+| **Settings** | Configuration → Execution → Environment (Settings until S-155), per CLI: variable names separated by spaces, commas or new lines, and paths one per line, with `~` for the home folder. A name that is not a valid variable name, or a path that is not absolute, is ignored. Stored as JSON under `environment.settings` in the `settings` table |
 
 Shared scripts, run and evidence folders, lease state, simulator tools and the git credentials a session pushes with
 are listed in Settings, not opened wholesale. A session pushes over SSH through the user's SSH agent, whose socket
@@ -697,7 +697,7 @@ passes by default; one that uses `gh` with a token in the environment needs `GH_
 
 **Doubles.** The fake CLIs' `#env NAME…` prints named variables and `#env-names` prints every name in the child's
 environment, without values ([Tests/Fixtures/bin/README.md](../Tests/Fixtures/bin/README.md#replaying-a-stream)). A
-scenario's `inherited` stands for Croisquessein's own environment and its `environment` for Settings → Environment;
+scenario's `inherited` stands for Croisquessein's own environment and its `environment` for Configuration → Execution → Environment;
 the fixture variable `CROISQUESSEIN_FIXTURE` is allowed on top:
 
 ```sh
@@ -786,8 +786,8 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 | **Receipt** | The session's last `message` event, verbatim. Its outcome is read as [Outcomes](#outcomes) says |
 | **Traps** | The receipt's first Markdown heading containing "Traps" (any case) and everything under it, up to the next heading of the same or a higher level, verbatim; empty without one |
 | **Diffstat** | `git diff --stat --no-color <base> <tip>` in the worktree, after an exit snapshot: `<tip>` is the snapshot ref, or `HEAD` when nothing differs from it, so untracked files count and the branch is untouched. Empty outside a git worktree |
-| **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Settings → Runs' tail length |
-| **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Settings → Runs' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
+| **Tail** | The last lines the CLI printed, exactly as printed (`AgentSession.transcript`, at most 2000), cut to Configuration → Execution → Session records' tail length |
+| **Last output** | The `tool result` output of the last tool call whose arguments' `command` contains one of Configuration → Execution → Session records' test command patterns: Claude Code's `tool_result` content, Codex's `aggregated_output` |
 | **Tokens, duration, account** | Every `tokens` event summed by kind; the clock from start to capture; the adapter's provider |
 | **Tool calls** | How many `tool call` events the session gave (S-60). Lease seconds held and waited are fields of the record that nothing fills yet ([D-58](decisions/D-58.md)) |
 | **Config commit** | The account's last render row (S-14), else the latest render's |
@@ -795,7 +795,7 @@ has exited, crashed or not ([SPEC.md → Execution](../SPEC.md#execution-checkpo
 The record goes to the store's `sessions` table (`M006Sessions`, the whole record as JSON beside the columns metrics
 query) and, with the same values, to the run folder (`Sources/CroisquesseinKit/Runs/RunFolder.swift`):
 `<runs folder>/run-<start>/<item>/<session start>-<account>/` holds `session.json`, `receipt.md`, `diffstat.txt`,
-`tail.jsonl` and `last-output.txt`, so a crashed run can be resumed by hand. Settings → Runs sets the runs folder
+`tail.jsonl` and `last-output.txt`, so a crashed run can be resumed by hand. Configuration → Execution → Session records sets the runs folder
 (default `Runs` in Croisquessein's Application Support folder), the tail length (200 lines) and the test command
 patterns, one per line (`test/run.sh`, `verify-app.sh`, `build-lease.sh`).
 
@@ -851,7 +851,7 @@ could take the item with its eligibility and usage (S-28, S-30).
 | Otherwise | **Wait** until the wait limit, counted from when the session stopped; then any eligible account, as for a blocking item |
 
 Every resume, on its own account or another, is a hand-off from the item's snapshot and counts toward the limit.
-Settings → Runs → Resuming sets the wait limit (minutes, default 300: one five-hour window) and the hand-off limit
+Configuration → Execution → Resuming (Settings until S-155) sets the wait limit (minutes, default 300: one five-hour window) and the hand-off limit
 (default 3), stored as JSON under `runs.resume`. Choosing the cheapest of several eligible accounts is S-37's; S-42's
 run loop calls `decide` when a session stops.
 
@@ -1233,7 +1233,7 @@ at tier 1: …`, then `S-921 → Claude Code, tier 2, …; Codex passed over: ti
 record) and takes its next step ([SPEC.md → Outcomes](../SPEC.md#outcomes), [D-43](../DECISIONS.md)). Each step is
 stored, and an item's latest step is its state.
 
-**Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Settings → Runs →
+**Patterns.** The receipt format belongs to the worker's skill, so which words mean which outcome is Configuration → Landing →
 Outcomes, stored as JSON under `runs.outcomes` in the `settings` table: one field per outcome, one pattern per line,
 each defaulting to `Outcome: <name>` (`Outcome: landed`), the line the reference setup's receipts carry. The receipt is
 read from the top, and the first line containing any outcome's pattern, in any case, decides. The text after the
@@ -1250,7 +1250,7 @@ parked with that reason, never guessed.
 | deferred | Parks the item and every queue row waiting on it, directly or through another row, naming the `D-NN` (the first in the line, else in the receipt) | `parked`, each dependent naming the item as its cause |
 | escalated, failed | Marks the row with the line's reason; the loop moves on | `marked` |
 
-**Lockkeeper status.** In Settings → Runs → Merge queues, add one row for each repository that uses Lockkeeper.
+**Lockkeeper status.** In Configuration → Landing → Merge queues (Settings until S-155), add one row for each repository that uses Lockkeeper.
 Enter the repository as the work source names it (`owner/name`), its Lockkeeper key and the folder holding
 `queue-observation-v2.json`. The folder accepts an absolute path or `~/` resolved by the agent. The agent stores
 the list as JSON under `runs.mergeQueues` and refuses invalid paths, empty keys and repeated repositories or keys
@@ -1301,7 +1301,7 @@ log. S-922 remains gating, and S-903 closes when the fixture status reports it l
 ### Pull request status
 
 A receipt identifies the request on its outcome line, for example `Outcome: pull request #12`.
-Settings → Pull request landings stores the read-only status command in `runs.outcomes`. Set it to a wrapper
+Configuration → Landing → Pull request landings stores the read-only status command in `runs.outcomes`. Set it to a wrapper
 such as `pr-status`. Croisquessein uses the same shell environment and 60-second process limit as the work-source
 commands. It runs the prefix in the item's worktree, appending the positive pull request number as one argument.
 The wrapper owns its authentication and prints one JSON object:
@@ -1347,7 +1347,7 @@ includes the reported statuses, the confirmed squash merge, the failed landing, 
 
 ### Pull request branch updates
 
-In Settings → Pull request landings, set **Update command** to a forge wrapper such as
+In Configuration → Landing → Pull request landings, set **Update command** to a forge wrapper such as
 `pr-update`. The reference wrapper runs `gh pr update-branch --rebase`. The update command uses the same shell
 environment, item worktree, single pull request number argument and 60-second limit as the status command.
 Exit zero means the forge accepted the update. A nonzero exit creates a repair item with its status and standard error.
@@ -1500,7 +1500,7 @@ The export's `metrics` lists both accounts over both periods and per commit; Cod
 `FrictionCheck` (`Sources/CroisquesseinKit/Improve/`) measures each stored session against its peers (S-60, [SPEC.md →
 Measured friction](../SPEC.md#measured-friction), [D-58](decisions/D-58.md)): the sessions of the same class and tier
 that started in the 30 days before it, itself left out. Tokens and tool calls are `tokens` flags; duration and lease
-time held and waited are `tests-and-builds` flags; each is a flag when strictly over Settings → Improvements' flag
+time held and waited are `tests-and-builds` flags; each is a flag when strictly over Configuration → Integrations → Improvements' flag
 factor (default 2) times its median, carrying the figure, the median and the sample. With fewer peers than
 `MetricsQuery.minimumCount` (3) the figure is skipped as "too few sessions"; a median of 0 raises nothing. An escalation
 and a hand-off (put down to the item's latest session that ended by then, as in [Metrics](#metrics)) are `dispatch`
@@ -1530,9 +1530,9 @@ account's repositories with its own login, so Croisquessein holds no forge token
 
 | | |
 | --- | --- |
-| **Command** | Settings → Remote CI → Remote CI command, stored with the interval, queue threshold and repository runner kinds as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
+| **Command** | Configuration → Integrations → Remote CI → Remote CI command (Settings until S-155), stored with the interval, queue threshold and repository runner kinds as JSON under `remoteCI.settings` in the `settings` table. Empty means not set, nothing runs, and every runner kind reads `no data` |
 | **How it runs** | As the work-source commands do: `/bin/sh -c <command>` in the home folder, `PATH` and `HOME` only, killed after 60 seconds |
-| **When** | Every interval on the injected clock: Settings → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. The background agent runs the loop while a command is set (S-78), reading at once when it starts and whenever Settings → Remote CI gives a new command, and the window's snapshot carries its state |
+| **When** | Every interval on the injected clock: Configuration → Integrations → Remote CI → Read every (minutes), default 3. `RemoteCI.run()` reads whenever `readIfDue()` finds an interval has passed since the last run, good or failed; `refresh()` reads at once. The background agent runs the loop while a command is set (S-78), reading at once when it starts and whenever Configuration → Integrations → Remote CI gives a new command, and the window's snapshot carries its state |
 | **Output** | Per runner kind, jobs running and queued, the oldest wait, the source (`reported`) and the reading's age, or `no data` |
 
 **Output.** One JSON object on standard output:
@@ -1566,7 +1566,7 @@ account's repositories with its own login, so Croisquessein holds no forge token
   queued jobs but no `oldestQueuedAt`, or an earlier row's name is listed in `refused` with its position and reason.
   Unknown fields are ignored.
 
-Settings → Remote CI also sets which runner kind each repository needs (default `macos-latest`) and
+Configuration → Integrations → Remote CI also sets which runner kind each repository needs (default `macos-latest`) and
 how many jobs that runner may have queued before Croisquessein holds new work (default 5). The Accounts
 card uses the same threshold. Dispatch holds only the affected repositories and keeps live workers running.
 A missing, failed or three-interval-old reading lets work start and logs `remote CI unknown`. A manual
@@ -1620,7 +1620,7 @@ XPC.
 
 ## Improvement notes
 
-Settings → Improvements supplies the receipt heading, five field labels, note limit and
+Configuration → Integrations → Improvements supplies the receipt heading, five field labels, note limit and
 instruction. The default asks for an `Improvements` section and at most two notes about
 friction from this item. The expected answer is `None`. The seven category names are
 `tests-and-builds`, `tokens`, `brief`, `rules-and-skills`, `code-health`, `tooling` and
@@ -1634,7 +1634,7 @@ line, as in the default format.
 
 ### Filing improvements
 
-Set the filing command in **Settings → Improvements**. Accept runs that command
+Set the filing command in **Configuration → Integrations → Improvements**. Accept runs that command
 through the same shell, home folder, environment and 60-second limit as the work
 source. It sends one UTF-8 JSON object on standard input and closes the stream.
 Quote fixed paths or other shell words in the setting. Evidence never appears in

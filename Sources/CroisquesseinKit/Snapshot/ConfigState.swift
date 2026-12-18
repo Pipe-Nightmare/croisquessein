@@ -54,8 +54,9 @@ public struct ConfigState: Codable, Equatable, Sendable {
 }
 
 /// S-154: what Configuration's Tools and rules and Project sources show and edit, read from the
-/// same snapshot as each tool's check. Every part is optional in a state file, which names only
-/// what it shows; a missing part reads as its default.
+/// same snapshot as each tool's check; S-155 adds the Execution, Landing and Integrations groups.
+/// Every part is optional in a state file, which names only what it shows; a missing part reads as
+/// its default.
 public struct ConfigSetup: Codable, Equatable, Sendable {
     /// The folders searched for each CLI.
     public var searchPath: CLISearchPath
@@ -72,11 +73,21 @@ public struct ConfigSetup: Codable, Equatable, Sendable {
     public var prompts: PromptSettings
     /// Each project's main checkout: stored rows, then each project the queue names with none.
     public var checkouts: [Checkout]
+    /// S-155: Configuration → Execution: worker pool and policy, environment allowlist, clean stop,
+    /// capture, resume and runaway thresholds.
+    public var execution: ExecutionSetup
+    /// S-155: Configuration → Landing: outcome recognition and pull request commands, merge queue
+    /// status locations and held results.
+    public var landing: LandingSetup
+    /// S-155: Configuration → Integrations: the remote build queue and improvement filing.
+    public var integrations: IntegrationSetup
 
     public init(
         searchPath: CLISearchPath = .standard, clis: [CLIEntry] = [], settings: ConfigSettings = ConfigSettings(),
         workSource: WorkSourceSettings = WorkSourceSettings(), worktrees: WorktreeSettings = WorktreeSettings(),
-        prompts: PromptSettings = PromptSettings(), checkouts: [Checkout] = []
+        prompts: PromptSettings = PromptSettings(), checkouts: [Checkout] = [],
+        execution: ExecutionSetup = ExecutionSetup(), landing: LandingSetup = LandingSetup(),
+        integrations: IntegrationSetup = IntegrationSetup()
     ) {
         self.searchPath = searchPath
         self.clis = clis
@@ -85,6 +96,9 @@ public struct ConfigSetup: Codable, Equatable, Sendable {
         self.worktrees = worktrees
         self.prompts = prompts
         self.checkouts = checkouts
+        self.execution = execution
+        self.landing = landing
+        self.integrations = integrations
     }
 
     /// `provider`'s CLI as last located, or nil before the locator has looked.
@@ -93,7 +107,7 @@ public struct ConfigSetup: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case searchPath, clis, settings, workSource, worktrees, prompts, checkouts
+        case searchPath, clis, settings, workSource, worktrees, prompts, checkouts, execution, landing, integrations
     }
 
     public init(from decoder: any Decoder) throws {
@@ -105,6 +119,9 @@ public struct ConfigSetup: Codable, Equatable, Sendable {
         worktrees = try container.decodeIfPresent(WorktreeSettings.self, forKey: .worktrees) ?? WorktreeSettings()
         prompts = try container.decodeIfPresent(PromptSettings.self, forKey: .prompts) ?? PromptSettings()
         checkouts = try container.decodeIfPresent([Checkout].self, forKey: .checkouts) ?? []
+        execution = try container.decodeIfPresent(ExecutionSetup.self, forKey: .execution) ?? ExecutionSetup()
+        landing = try container.decodeIfPresent(LandingSetup.self, forKey: .landing) ?? LandingSetup()
+        integrations = try container.decodeIfPresent(IntegrationSetup.self, forKey: .integrations) ?? IntegrationSetup()
     }
 }
 
