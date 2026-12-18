@@ -163,6 +163,16 @@ package final class RemoteMode {
     }
 
     package func connect(code: String) async {
+        // S-158: reconnecting this client to its host keeps each Dispatch still open, as unknown, so
+        // a lost reply is settled from the host's record and no later attempt is sent in its place,
+        // and keeps the review that was open. A new code, another host or a failure keeps nothing.
+        let previous = enrollment?.client
+        let reviewing = selectedItem
+        let open = boardDispatches.filter { !$0.value.outcome.isSettled }.mapValues { record in
+            var record = record
+            record.outcome = .unknown
+            return record
+        }
         disconnect()
         let request = generation
         status = .connecting
@@ -179,6 +189,10 @@ package final class RemoteMode {
             if !code.isEmpty { try storage.write(JSONEncoder().encode(enrollment)) }
             host = identity.name
             self.enrollment = enrollment
+            if code.isEmpty, enrollment.client == previous {
+                boardDispatches = open
+                selectedItem = reviewing
+            }
             updated = now()
             status = .connected
         } catch {

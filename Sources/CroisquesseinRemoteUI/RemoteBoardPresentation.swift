@@ -131,8 +131,8 @@ extension [RemoteBoardState.Outcome] {
 }
 
 /// Group in the same order as the Mac, preserving the host's rank inside each lane.
-struct RemoteBoardPresentation {
-    struct Column: Hashable {
+package struct RemoteBoardPresentation {
+    package struct Column: Hashable {
         let rank: Int
         let lane: String
         var title: String { rank == 8 ? BoardStrings.landedColumn() : BoardStrings.string("board.class.\(rank)") }
@@ -140,16 +140,23 @@ struct RemoteBoardPresentation {
 
     let board: RemoteBoardState
     let groups: [Column: [RemoteBoardState.Row]]
-    let counts: [BoardStatus: Int]
+    package let counts: [BoardStatus: Int]
     var statuses: [BoardStatus] { BoardStatus.allCases.filter { counts[$0] != nil } }
-    let selection: RemoteBoardState.Row?
-    let dependents: [String]
+    /// The selected row, found on the whole Board so a search never drops an open review (S-158).
+    package let selection: RemoteBoardState.Row?
+    package let dependents: [String]
+    /// The rows a search keeps, in the Board's order (S-158); every row without one.
+    package let matches: [RemoteBoardState.Row]
+    /// Whether a search is narrowing the Board.
+    package let searching: Bool
     /// Newest first by the Studio's time, however the reply arrived.
     var recent: [RemoteBoardState.Outcome] { board.outcomes.newestFirst }
 
-    init(_ board: RemoteBoardState, selected: String?) {
+    package init(_ board: RemoteBoardState, selected: String?, query: String = "") {
         self.board = board
-        groups = Dictionary(grouping: board.rows) { row in
+        matches = board.rows.filter { $0.matches(query) }
+        searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        groups = Dictionary(grouping: matches) { row in
             if row.status == .landed { return Column(rank: 8, lane: "") }
             return Column(rank: (0...7).contains(row.rank) ? row.rank : 5, lane: row.lane)
         }
@@ -160,12 +167,12 @@ struct RemoteBoardPresentation {
         } ?? []
     }
 
-    var columns: [Column] {
+    package var columns: [Column] {
         groups.keys.sorted { ($0.rank, $0.lane) < ($1.rank, $1.lane) }
     }
 
-    var emptyMessage: String? {
-        guard board.rows.isEmpty else { return nil }
+    package var emptyMessage: String? {
+        guard board.rows.isEmpty else { return searching && matches.isEmpty ? ReviewText.matches(0) : nil }
         if board.readAt != nil { return RemoteText.empty.text() }
         if board.failedAt != nil { return RemoteText.sourceFailed.text() }
         return BoardStrings.string(board.configured ? "board.empty.notRead" : "board.empty.noWorkSource")

@@ -143,6 +143,15 @@ item, with a new target, shows no earlier outcome. Trust loss or a host switch c
 `swift test --filter 'RemoteBoardPresentationTests|RemoteModeTests'` covers the model and both
 shells; `capture --view remote-dispatch-<state>` and `pad-dispatch-<state>` draw each state.
 
+Since S-158 neither client sends from a list. Both search the Board by item label, title or lane,
+keeping its order, and selecting an item opens one review: the item, that it starts on the Studio,
+that the Studio chooses the account, that nothing wider than this item can start, and whether it is
+ready. Its Dispatch is the only confirmation, and Back starts nothing. The Mac's review replaces
+its browse column; on an iPad narrower than 600 points it replaces the queue. Reconnecting with
+the saved enrollment keeps a Dispatch whose reply was lost as unknown until the Studio's record of
+that request settles it. `swift test --filter Workspace158Tests` covers it, and
+`capture --view workspace-158-<state> --state Tests/Fixtures/state/workspace-158.json` draws each state.
+
 Every Board read also carries the executions the Studio follows for remote Dispatches (S-127), the
 same for every enrolled client: the newest eight starts, each with its account and state. Each
 outcome a session leaves is tagged with that execution's identity, and every later landing step

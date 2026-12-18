@@ -362,79 +362,102 @@ struct PadQueue: View {
     var showSession: () -> Void = {}
     let changeHost: () -> Void
     let refresh: () async -> Void
+    /// The search over the Board's items, titles and lanes (S-158).
+    @State private var query = ""
 
     var body: some View {
-        let model = RemoteBoardPresentation(board, selected: selected)
+        let model = RemoteBoardPresentation(board, selected: selected, query: query)
         let notices = notices.filter { $0.id != model.selection?.id }
         GeometryReader { proxy in
             let compact = proxy.size.width < 600
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
-                            Spacer()
-                            Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
-                        }
-                        Label((stale ? RemoteText.stale : .fresh).text(),
-                              systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
-                            .font(.headline).foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
-                        Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
-                            .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                        if board.failedAt != nil, let read = board.readAt {
-                            Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
-                                  systemImage: "exclamationmark.triangle.fill")
-                        }
-                        ScopeNote(permitted: scope)
-                    }.surface(.surface)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
-                        Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
-                    }
-                    if !board.rows.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 18) {
-                                ForEach(model.statuses, id: \.self) { status in
-                                    HStack(spacing: 6) {
-                                        StatusLine(status: status)
-                                        Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
-                                    }.accessibilityElement(children: .combine)
-                                }
-                            }
-                        }
-                    }
-                    RecentOutcomes(model.recent)
-                    if !notices.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
-                            ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
-                        }.surface(.surface)
-                    }
-                    if !followed.isEmpty {
-                        FollowedList(executions: followed).surface(.surface)
-                    }
-                    if let message = model.emptyMessage {
-                        Label(message, systemImage: "rectangle.split.3x1").font(.headline)
-                    } else if compact {
-                        columns(model, width: nil)
-                    } else {
-                        ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: 16) {
-                                columns(model, width: max(246, (proxy.size.width - 80) / 3))
-                            }
-                        }
-                    }
-                }.padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .refreshable { await refresh() }
-            .safeAreaInset(edge: .bottom) {
-                if let row = model.selection {
-                    PadSelection(row: row, dependents: model.dependents, dispatch: dispatch?(row),
-                                 showSession: showSession) { selected = nil }
+            if compact, let row = model.selection {
+                // S-158: at compact widths the review replaces the queue, with Back to it.
+                ScrollView {
+                    RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
+                                                          control: dispatch?(row)),
+                                     back: { selected = nil }, showSession: showSession)
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .refreshable { await refresh() }
+            } else {
+                queue(model, notices: notices, proxy: proxy, compact: compact)
             }
         }
+        .searchable(text: $query, prompt: Text(ReviewText.text("review.search")))
         .onChange(of: model.selection?.id) { if model.selection == nil { selected = nil } }
+    }
+
+    private func queue(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
+                       compact: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
+                        Spacer()
+                        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
+                    }
+                    Label((stale ? RemoteText.stale : .fresh).text(),
+                          systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+                        .font(.headline).foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+                    Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+                        .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                    if board.failedAt != nil, let read = board.readAt {
+                        Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
+                              systemImage: "exclamationmark.triangle.fill")
+                    }
+                    ScopeNote(permitted: scope)
+                }.surface(.surface)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+                    Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+                }
+                if !board.rows.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 18) {
+                            ForEach(model.statuses, id: \.self) { status in
+                                HStack(spacing: 6) {
+                                    StatusLine(status: status)
+                                    Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
+                                }.accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
+                if model.searching {
+                    Text(ReviewText.matches(model.matches.count))
+                        .font(.headline).foregroundStyle(Palette.textSecondary)
+                }
+                RecentOutcomes(model.recent)
+                if !notices.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
+                        ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
+                    }.surface(.surface)
+                }
+                if !followed.isEmpty {
+                    FollowedList(executions: followed).surface(.surface)
+                }
+                if let message = model.emptyMessage {
+                    Label(message, systemImage: "rectangle.split.3x1").font(.headline)
+                } else if compact {
+                    columns(model, width: nil)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 16) {
+                            columns(model, width: max(246, (proxy.size.width - 80) / 3))
+                        }
+                    }
+                }
+            }.padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .refreshable { await refresh() }
+        .safeAreaInset(edge: .bottom) {
+            if let row = model.selection {
+                PadSelection(row: row, dependents: model.dependents, dispatch: dispatch?(row), host: board.host.name,
+                             showSession: showSession) { selected = nil }
+            }
+        }
     }
 
     private func columns(_ model: RemoteBoardPresentation, width: CGFloat?) -> some View {
@@ -466,47 +489,31 @@ struct PadQueue: View {
     }
 }
 
-/// The selected card under the iPad queue: its status and lines, then its Dispatch (S-126).
+/// The selected card's review under the wide iPad queue (S-158): Back, the item and what a
+/// confirmation would do, then its one Dispatch (S-126).
 package struct PadSelection: View {
     let row: RemoteBoardState.Row
     let dependents: [String]
     let dispatch: DispatchControl?
+    let host: String
     var showSession: () -> Void = {}
-    /// Nil draws no Close, as in a capture, which cannot draw a bordered system button.
+    /// Back to the queue; nil draws none.
     let close: (() -> Void)?
 
-    package init(row: RemoteBoardState.Row, dependents: [String], dispatch: DispatchControl?,
+    package init(row: RemoteBoardState.Row, dependents: [String], dispatch: DispatchControl?, host: String = "Studio",
                  showSession: @escaping () -> Void = {}, close: (() -> Void)?) {
         self.row = row
         self.dependents = dependents
         self.dispatch = dispatch
+        self.host = host
         self.showSession = showSession
         self.close = close
     }
 
     package var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(verbatim: row.id + " · " + row.title).font(.headline)
-                Spacer()
-                if let close {
-                    Button(RemoteText.close.text(), action: close).buttonStyle(.bordered).controlSize(.large)
-                }
-            }
-            StatusLine(status: row.status)
-            if !row.waitsOn.isEmpty {
-                Label(BoardStrings.waitsOn(row.waitsOn), systemImage: "arrow.turn.up.left")
-            }
-            if !dependents.isEmpty {
-                Label(RemoteText.dependents.text() + " · " + dependents.formatted(),
-                      systemImage: "arrow.turn.down.right")
-            }
-            if let dispatch, dispatch.dispatchable || dispatch.outcome != nil {
-                DispatchItem(entry: DispatchEntry(id: row.id, title: row.title, control: dispatch),
-                             showsSubject: false, showSession: showSession)
-            }
-        }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading).background(Palette.raised)
+        RemoteReviewView(review: RemoteReview(row: row, host: host, dependents: dependents, control: dispatch),
+                         back: close, showSession: showSession)
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading).background(Palette.raised)
     }
 }
 

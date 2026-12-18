@@ -204,8 +204,9 @@ import Testing
     private static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     /// The MacBook's window with a hundred dispatchable entries, the column scrolled deep: a click
-    /// on an entry's Dispatch in the real view tree sends one request for that entry and shows its
-    /// outcome, as a tap on the MacBook should have.
+    /// on an entry's Review in the real view tree opens that entry's review (S-158), and a click on
+    /// the review's Dispatch sends one request for it and shows its outcome, as a tap on the MacBook
+    /// should have.
     @Test func aClickOnAScrolledDispatchInTheWindowSendsOneRequest() async throws {
         let fixture = DispatchFixture.long(count: 100)
         let studio = Studio(board: fixture.board)
@@ -245,10 +246,7 @@ import Testing
         column.contentView.scroll(to: NSPoint(x: 0, y: 5_000))
         column.reflectScrolledClipView(column.contentView)
         settle()
-        // Click down the column's Dispatch buttons, as a person would, until one sends.
-        let visible = column.contentView.documentVisibleRect
-        var y = visible.minY + 5
-        while await studio.sent.isEmpty, y < visible.maxY - 5 {
+        func click(_ document: NSView, _ y: CGFloat) async throws {
             let point = document.convert(NSPoint(x: 74, y: document.isFlipped ? y : document.bounds.height - y), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 shell.sendEvent(try #require(NSEvent.mouseEvent(
@@ -259,15 +257,32 @@ import Testing
                 Self.spin(0.01)
                 await Task.yield()
             }
+        }
+        // Click down the column's Review buttons, as a person would, until one opens; nothing sends.
+        let visible = column.contentView.documentVisibleRect
+        var y = visible.minY + 5
+        while mode.selectedItem == nil, y < visible.maxY - 5 {
+            try await click(document, y)
             y += 10
         }
+        let reviewed = try #require(mode.selectedItem)
+        #expect(await studio.sent.isEmpty, "a list sends nothing")
+        settle()
+        // The review takes the column's place: click up from its foot to its Dispatch, short of Back.
+        let review = try #require(column.documentView)
+        let shownReview = column.contentView.documentVisibleRect
+        y = shownReview.maxY - 5
+        while await studio.sent.isEmpty, mode.selectedItem != nil, y > shownReview.minY + 5 {
+            try await click(review, y)
+            y -= 10
+        }
         let sent = await studio.sent
-        #expect(sent.count == 1)
+        #expect(sent.count == 1 && mode.selectedItem == reviewed)
         // The click reached an entry below the window's first screen, and its outcome is shown.
         let shown = mode.dispatchEntries.filter { $0.control.outcome != nil }
         #expect(shown.count == 1)
         let entry = try #require(shown.first)
-        #expect(!["S-201", "S-203"].contains(entry.id))
+        #expect(entry.id == reviewed && !["S-201", "S-203"].contains(entry.id))
         #expect(entry.control.outcome == .waiting(.noAccount))
         #expect(sent.map(\.action) == [.dispatch(target: try #require(fixture.board.rows.first { $0.id == entry.id }?.target))])
     }

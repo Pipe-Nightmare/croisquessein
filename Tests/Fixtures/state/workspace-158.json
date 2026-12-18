@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "now": "2026-12-18T16:00:00Z",
+  "accounts": {
+    "accounts": [
+      { "provider": "claude-code", "paused": false },
+      { "provider": "codex", "paused": false }
+    ],
+    "store": { "open": {} }
+  },
+  "sessions": {
+    "sessions": []
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "S-81", "title": "Browse the Studio queue from a client", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1581a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" },
+      { "id": "S-82", "title": "Review one item before it starts", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 1, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1582a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" },
+      { "id": "S-83", "title": "Reopen a confirmed result after the reply is lost", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 2, "landing": "origin/master", "skill": "do-slice",
+        "sourceRevision": "1583a0c2b7d4e816f0a1b2c3d4e5f60718293a4b", "waitsOnItems": ["S-81"] },
+      { "id": "S-84", "title": "Name an item its source gives no revision", "repository": "example/alpha",
+        "class": 2, "version": "v1.4.0", "lane": "CLIENTS", "tier": 3, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "B-26", "title": "Keep the search when the queue refreshes", "repository": "example/beta",
+        "class": 1, "version": "v1.4.0", "lane": "SEARCH", "tier": 3, "landing": "origin/master", "skill": "fix-issue",
+        "sourceRevision": "b026a0c2b7d4e816f0a1b2c3d4e5f60718293a4b" }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T15:59:30Z"
+    }
+  }
+}
