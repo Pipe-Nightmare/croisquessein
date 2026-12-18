@@ -596,6 +596,14 @@ public enum ViewCatalog {
             CatalogEntry("workspace-158-pad") { Workspace158.pad($0, .wide) },
             CatalogEntry("workspace-158-pad-search") { Workspace158.pad($0, .search) },
             CatalogEntry("workspace-158-pad-compact") { Workspace158.pad($0, .compact) },
+            // S-164 over Tests/Fixtures/state/polish-164.json: the host chooser over the Mac's open review
+            // before a check, while one runs and after the new host did not answer; then over the iPad's
+            // queue and review (capture those at 1194x834).
+            CatalogEntry("polish-164") { Polish164.mac($0, .choosing) },
+            CatalogEntry("polish-164-checking") { Polish164.mac($0, .checking) },
+            CatalogEntry("polish-164-failed") { Polish164.mac($0, .failed) },
+            CatalogEntry("polish-164-pad") { Polish164.pad($0, .choosing) },
+            CatalogEntry("polish-164-pad-failed") { Polish164.pad($0, .failed) },
             // S-159 over Tests/Fixtures/state/workspace-159.json: the Mac's remote client at its narrowest
             // window (capture at 1033x760) stopping one of two sessions, sent, stopped, lost and offline,
             // and pausing one of two accounts, with a missing reading beside a zero one, paused, lost and
