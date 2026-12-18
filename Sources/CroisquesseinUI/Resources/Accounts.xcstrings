@@ -1466,31 +1466,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Änderungen gelten ab der nächsten Eignungsentscheidung und stoppen nie eine laufende Sitzung. Einstellungen → Kontoregeln bearbeitet dieselben Werte."
+            "value" : "Änderungen gelten ab der nächsten Eignungsentscheidung und stoppen nie eine laufende Sitzung. Konten → Regeln zeigt dieselben Werte."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changes apply from the next eligibility decision and never stop a running session. Settings → Account rules edits the same values."
+            "value" : "Changes apply from the next eligibility decision and never stop a running session. Accounts → Rules shows the same values."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los cambios se aplican desde la próxima decisión de elegibilidad y nunca detienen una sesión en curso. Ajustes → Reglas de cuenta edita los mismos valores."
+            "value" : "Los cambios se aplican desde la próxima decisión de elegibilidad y nunca detienen una sesión en curso. Cuentas → Reglas muestra los mismos valores."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les changements s’appliquent dès la prochaine décision d’éligibilité et n’arrêtent jamais une session en cours. Réglages → Règles des comptes modifie les mêmes valeurs."
+            "value" : "Les changements s’appliquent dès la prochaine décision d’éligibilité et n’arrêtent jamais une session en cours. Comptes → Règles affiche les mêmes valeurs."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "変更は次の適格性判断から適用され、実行中のセッションは止めません。設定 → アカウントのルールでも同じ値を編集します。"
+            "value" : "変更は次の適格性判断から適用され、実行中のセッションは止めません。アカウント → ルールにも同じ値が表示されます。"
           }
         }
       }

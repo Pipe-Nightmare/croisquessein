@@ -2,12 +2,21 @@ import CroisquesseinKit
 import SwiftUI
 
 /// What the rules sheet edits for one account: S-28's reserve and weekly pacing, S-29's capacity
-/// guesses and S-24's session limits. It starts from the card, so from the stored values Settings →
-/// Account rules edits too, and stores nothing until it is saved.
+/// guesses and S-24's session limits. It starts from the card, so from the stored values, and
+/// stores nothing until it is saved. Since S-153 it is the one editor of these rules: the card's
+/// Set rules and Accounts → Rules' Edit rules both open it.
 public struct AccountRulesDraft: Equatable, Sendable {
+    /// S-153: why a typed edit was not taken. The previous value stays.
+    public enum Refusal: Equatable, Sendable {
+        /// The reserve as typed is not a whole percentage from 0 to 100.
+        case reserve(typed: String)
+    }
+
     public let provider: Provider
     public private(set) var rule: AccountRule
     public private(set) var limits: SessionLimits
+    /// S-153: the last typed edit refused, with what was typed; nil once a valid value is taken.
+    public private(set) var refusal: Refusal?
 
     public init(provider: Provider, rule: AccountRule, limits: SessionLimits) {
         self.provider = provider
@@ -19,10 +28,44 @@ public struct AccountRulesDraft: Equatable, Sendable {
         self.init(provider: card.provider, rule: card.rule, limits: card.limits)
     }
 
-    /// The reserve, held to 0–100%.
+    /// The reserve, held to 0–100%. Setting it clears a refused typed reserve.
     public var reservePercent: Int {
         get { rule.reservePercent }
-        set { rule.reservePercent = min(max(newValue, 0), 100) }
+        set {
+            rule.reservePercent = min(max(newValue, 0), 100)
+            refusal = nil
+        }
+    }
+
+    /// S-153: takes the reserve as typed. A whole percentage from 0 to 100, with or without its
+    /// percent sign, replaces it; anything else is refused, saying why, and the previous reserve
+    /// stays. Any script's digits are read, so "８０" and "80 %" are taken.
+    @discardableResult
+    public mutating func enterReserve(_ text: String) -> Refusal? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "%％").union(.whitespaces))
+        if let value = Self.wholeNumber(trimmed), (0...100).contains(value) {
+            reservePercent = value
+            return nil
+        }
+        refusal = .reserve(typed: text)
+        return refusal
+    }
+
+    /// Whether the draft may be saved: nothing typed was refused.
+    public var canSave: Bool { refusal == nil }
+
+    /// A whole number in any script's decimal digits ("80", "８０", "٨٠"), or nil.
+    static func wholeNumber(_ text: String) -> Int? {
+        guard !text.isEmpty else { return nil }
+        var digits = ""
+        for scalar in text.unicodeScalars {
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else {
+                return nil
+            }
+            digits.append(String(Int(value)))
+        }
+        return digits.count <= 4 ? Int(digits) : nil
     }
 
     public var weeklyPacing: Bool {
@@ -57,8 +100,10 @@ public struct AccountRulesDraft: Equatable, Sendable {
         set { limits.maxChildAgents = newValue.flatMap { $0 >= 0 ? $0 : nil } }
     }
 
-    /// Stores the draft through `actions`: from the next eligibility decision on, it applies.
+    /// Stores the draft through `actions`: from the next eligibility decision on, it applies. A
+    /// draft holding a refused edit stores nothing.
     public func save(with actions: any AccountActions) async {
+        guard canSave else { return }
         await actions.setRules(rule, limits: limits, for: provider)
     }
 }
@@ -73,16 +118,25 @@ struct AccountRulesSheet: View {
     let onSave: (AccountRulesDraft) -> Void
 
     @State private var draft: AccountRulesDraft
+    /// S-153: the reserve as typed, taken on Return or Save.
+    @State private var reserveText: String
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.locale) private var locale
 
     static let width: CGFloat = 480
 
-    init(card: AccountCardModel, onCancel: @escaping () -> Void, onSave: @escaping (AccountRulesDraft) -> Void) {
+    /// `draft` is the card's by default; a capture passes one with an edit in it.
+    init(
+        card: AccountCardModel, draft: AccountRulesDraft? = nil, onCancel: @escaping () -> Void,
+        onSave: @escaping (AccountRulesDraft) -> Void
+    ) {
         self.card = card
         self.onCancel = onCancel
         self.onSave = onSave
-        _draft = State(initialValue: AccountRulesDraft(card))
+        let draft = draft ?? AccountRulesDraft(card)
+        _draft = State(initialValue: draft)
+        let typed: String? = if case .reserve(let typed)? = draft.refusal { typed } else { nil }
+        _reserveText = State(initialValue: typed ?? String(draft.reservePercent))
     }
 
     var body: some View {
@@ -96,6 +150,9 @@ struct AccountRulesSheet: View {
             }
             VStack(alignment: .leading, spacing: 12) {
                 row("accounts.rules.reserve", help: "accounts.sheet.reserveHelp") { reserveField }
+                if let refusal = draft.refusal {
+                    RefusalLine(text: WorkspaceStrings.refusal(refusal, kept: draft.reservePercent, locale: locale))
+                }
                 row("accounts.sheet.pacing") { pacingField }
                 ForEach(UsageWindowKind.allCases, id: \.self) { window in
                     row(window == .fiveHour ? "accounts.sheet.fiveHourGuess" : "accounts.sheet.weeklyGuess") {
@@ -118,8 +175,12 @@ struct AccountRulesSheet: View {
                 Spacer(minLength: 0)
                 Button(AccountsStrings.string("accounts.sheet.cancel"), action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button(AccountsStrings.string("accounts.sheet.save")) { onSave(draft) }
-                    .keyboardShortcut(.defaultAction)
+                Button(AccountsStrings.string("accounts.sheet.save")) {
+                    // A typed reserve is taken first; a refused one keeps the sheet open, saying why.
+                    if !drawsForCapture { draft.enterReserve(reserveText) }
+                    if draft.canSave { onSave(draft) }
+                }
+                .keyboardShortcut(.defaultAction)
             }
             .buttonStyle(AccountButtonStyle())
         }
@@ -150,12 +211,26 @@ struct AccountRulesSheet: View {
         }
     }
 
+    /// S-153: the reserve as a typed percentage beside a stepper. The stepper's value replaces
+    /// whatever was typed; a typed value is taken on Return.
     @ViewBuilder private var reserveField: some View {
-        let text = AccountsStrings.percent(Double(draft.reservePercent), locale: locale)
         if drawsForCapture {
-            FieldBox(text: text)
+            FieldBox(text: draft.refusal == nil
+                     ? AccountsStrings.percent(Double(draft.reservePercent), locale: locale) : reserveText,
+                     refused: draft.refusal != nil)
         } else {
-            Stepper(value: $draft.reservePercent, in: 0...100) { Text(verbatim: text).monospacedDigit() }
+            HStack(spacing: 6) {
+                TextField("", text: $reserveText)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .onSubmit { draft.enterReserve(reserveText) }
+                    .accessibilityLabel(Text(AccountsStrings.string("accounts.rules.reserve")))
+                Text(verbatim: "%").foregroundStyle(Palette.textSecondary)
+                Stepper("", value: Binding(
+                    get: { draft.reservePercent },
+                    set: { draft.reservePercent = $0; reserveText = String($0) }), in: 0...100)
+                    .labelsHidden()
+            }
         }
     }
 
@@ -198,9 +273,11 @@ struct AccountRulesSheet: View {
 }
 
 /// A field's value as a capture draws it: right-aligned on `raised`, or "not set" in the secondary
-/// text role when there is none.
-private struct FieldBox: View {
+/// text role when there is none. A refused value (S-153) is ringed in the failed role.
+struct FieldBox: View {
     let text: String?
+    var refused = false
+    var alignment: Alignment = .trailing
 
     static let width: CGFloat = 150
 
@@ -210,10 +287,35 @@ private struct FieldBox: View {
             .monospacedDigit()
             .foregroundStyle(text == nil ? Palette.textSecondary : Palette.textPrimary)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: alignment)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay {
+                if refused {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(StatusRole.failed.role, lineWidth: 2)
+                }
+            }
+    }
+}
+
+/// S-153: why an edit was refused, with the failed role's symbol and the words, never colour alone.
+struct RefusalLine: View {
+    let text: String
+
+    var body: some View {
+        Label {
+            Text(verbatim: text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: StatusRole.failed.symbol)
+                .foregroundStyle(StatusRole.failed.role)
+        }
+        .typeStyle(.body)
+        .foregroundStyle(Palette.textPrimary)
+        .accessibilityElement(children: .combine)
     }
 }
 

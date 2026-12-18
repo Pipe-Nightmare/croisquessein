@@ -6,9 +6,13 @@ import SwiftUI
 /// A hub file (LANES.md): a slice registers its section with one line in `body`, editing a value
 /// the model reads from and writes to the store. Each section keeps its strings in its own table,
 /// `Resources/<Section>Settings.xcstrings` (D-12).
+///
+/// S-153: usage sources, account rules and account order have one home, Accounts → Rules; here a
+/// shortcut opens it in the main window.
 public struct SettingsView: View {
     private let model: MenuBarModel
     private let notifications: NotificationAppIntegration?
+    @Environment(\.openWindow) private var openWindow
 
     public init(model: MenuBarModel, notifications: NotificationAppIntegration? = nil) {
         self.model = model
@@ -36,8 +40,7 @@ public struct SettingsView: View {
                 settings: binding(\.remoteCISettings) { _ = model.setRemoteCISettings($0) },
                 repositories: model.checkouts.map(\.repository)) // S-69, S-70
             PullRequestSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) })
-            UsageSettingsSection(settings: binding(\.usageSettings) { _ = model.setUsageSettings($0) }) // S-78
-            AccountRulesSettingsSection(rules: binding(\.accountRules) { _ = model.setAccountRules($0) }) // S-28
+            AccountRulesShortcutSection { openAccountRules() } // S-153: S-78, S-28 and S-37 live in Accounts → Rules
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
             PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
             RunOutcomeSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) }) // S-41
@@ -45,7 +48,6 @@ public struct SettingsView: View {
                 await model.setMergeQueueSettings(settings).value
                 return model.mergeQueueRefusal
             }
-            AccountOrderSection(order: binding(\.accountOrder) { _ = model.setAccountOrder($0) }) // S-37
             RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
             RunawaySettingsSection(settings: binding(\.runawaySettings) { _ = model.setRunawaySettings($0) }, refusals: model.runawayRefusals) // S-81
@@ -56,10 +58,39 @@ public struct SettingsView: View {
         .frame(minWidth: 520, minHeight: 360)
     }
 
+    /// Opens the main window at Accounts → Rules.
+    private func openAccountRules() {
+        AccountRulesShortcutSection.open(in: notifications?.navigation)
+        openWindow(id: AppScenes.mainWindowID)
+    }
+
     /// A binding that reads the model's value and hands every edit to `set`.
     private func binding<Value>(
         _ keyPath: KeyPath<MenuBarModel, Value>, set: @escaping (Value) -> Void
     ) -> Binding<Value> {
         Binding(get: { model[keyPath: keyPath] }, set: { set($0) })
+    }
+}
+
+/// S-153: where usage sources, account rules and account order went. One line saying so and one
+/// action opening Accounts → Rules in the main window, so the standard Settings command still
+/// reaches them through their one editor.
+struct AccountRulesShortcutSection: View {
+    let open: () -> Void
+
+    /// Shows Accounts scrolled to Rules.
+    @MainActor static func open(in navigation: Navigation?) {
+        navigation?.show("accounts", item: AccountRulesPanel.anchor)
+    }
+
+    var body: some View {
+        Section {
+            Text(verbatim: WorkspaceStrings.text("workspace.rules.shortcut.detail"))
+                .foregroundStyle(.secondary)
+            Button(WorkspaceStrings.text("workspace.rules.shortcut.open"), action: open)
+                .accessibilityIdentifier("settings.accountRules")
+        } header: {
+            Text(verbatim: WorkspaceStrings.text("workspace.rules.shortcut"))
+        }
     }
 }

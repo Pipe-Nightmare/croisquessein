@@ -28,7 +28,7 @@ public final class MenuBarModel {
     public private(set) var workSourceSettings = WorkSourceSettings()
     public private(set) var worktreeSettings = WorktreeSettings()
     public private(set) var remoteCISettings = RemoteCISettings()
-    /// Settings → Account rules (S-28).
+    /// Account rules (S-28), edited in Accounts → Rules since S-153.
     public private(set) var accountRules = AccountRules()
     /// Each tool's canary, as the service last reported it (S-13).
     public private(set) var config = ConfigState()
@@ -44,14 +44,14 @@ public final class MenuBarModel {
     public private(set) var outcomeSettings = OutcomeSettings()
     public private(set) var mergeQueues = MergeQueueState()
     public private(set) var mergeQueueRefusal: String?
-    /// Settings → Account order (S-37).
+    /// Account order (S-37), edited in Accounts → Rules since S-153.
     public private(set) var accountOrder = AccountOrder.standard
     /// Settings → Runs, when a stopped item resumes (S-50).
     public private(set) var resumeSettings = ResumeSettings()
     public private(set) var workerPoolSettings = WorkerPoolSettings()
     public private(set) var workerSettings = WorkerSettings()
     public private(set) var heldSettings = HeldSettings()
-    /// Settings → Usage: where each account's usage figures are read from (S-78).
+    /// Where each account's usage figures are read from (S-78), edited in Accounts → Rules since S-153.
     public private(set) var usageSettings = UsageSettings()
     /// Settings → Runaway detection, with each account's limits as last read (S-81).
     public private(set) var runawaySettings = RunawaySettings()
@@ -258,13 +258,14 @@ public final class MenuBarModel {
         return write(.setRemoteCISettings(settings)) {}
     }
 
-    /// Takes Settings → Account rules at once and sends only the accounts edited here.
+    /// Takes the account rules at once and sends only the accounts edited here. S-153: the window's
+    /// snapshot is read again after each, so Accounts → Rules and every card show the stored rule.
     @discardableResult
     public func setAccountRules(_ rules: AccountRules) -> Task<Void, Never> {
         let changed = Provider.allCases.filter { accountRules[$0] != rules[$0] }
         accountRules = rules
         for provider in changed {
-            _ = write(.setAccountRule(provider, rule: rules[provider], limits: nil)) {}
+            _ = write(.setAccountRule(provider, rule: rules[provider], limits: nil)) { await self.window.reload() }
         }
         return lastWrite ?? Task {}
     }
@@ -290,11 +291,12 @@ public final class MenuBarModel {
         return write(.setOutcomeSettings(settings)) {}
     }
 
-    /// Takes Settings → Account order at once, then stores it (S-37).
+    /// Takes the account order at once, then stores it (S-37) and reads the window's snapshot
+    /// again, so Accounts → Rules shows it (S-153).
     @discardableResult
     public func setAccountOrder(_ order: AccountOrder) -> Task<Void, Never> {
         accountOrder = order
-        return write(.setAccountOrder(order)) {}
+        return write(.setAccountOrder(order)) { await self.window.reload() }
     }
 
     /// Requests a third worker across accounts.
@@ -347,11 +349,12 @@ public final class MenuBarModel {
         return write(.setHeldSettings(settings)) {}
     }
 
-    /// Takes Settings → Usage at once, then stores it (S-78).
+    /// Takes the usage sources at once, then stores them (S-78) and reads the window's snapshot
+    /// again, so Accounts → Rules shows them (S-153).
     @discardableResult
     public func setUsageSettings(_ settings: UsageSettings) -> Task<Void, Never> {
         usageSettings = settings
-        return write(.setUsageSettings(settings)) {}
+        return write(.setUsageSettings(settings)) { await self.window.reload() }
     }
 
     /// Takes Settings → Runaway detection at once, then stores it (S-81). A value out of range is
