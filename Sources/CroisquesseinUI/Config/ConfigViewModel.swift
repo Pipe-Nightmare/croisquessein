@@ -10,6 +10,24 @@ public protocol ConfigActions: Sendable {
     /// Asks each tool for its canary: S-13's `CanaryChecker.check(_:)`, which launches nothing for
     /// a tool whose last canary started under 30 minutes ago.
     func rerunCanaries() async
+    /// S-154: asks one tool for its canary: the request an account card's Run canary sends, so a
+    /// check reached from Accounts, the Inbox or Configuration is one check. A canary that started
+    /// under 30 minutes ago is reused, never run again. Nil once sent, or why it was refused.
+    func runCanary(_ provider: Provider) async -> String?
+    /// S-154: stores one change to the tools or project sources. Nil once stored, or why not.
+    func apply(_ change: ConfigSetupChange) async -> String?
+}
+
+extension ConfigActions {
+    /// An engine with no way to run one tool's check refuses it, saying so.
+    public func runCanary(_ provider: Provider) async -> String? {
+        ConfigStrings.string("config.action.unavailable")
+    }
+
+    /// An engine with no store refuses every change, saying so.
+    public func apply(_ change: ConfigSetupChange) async -> String? {
+        ConfigStrings.string("config.action.unavailable")
+    }
 }
 
 /// The actions on the engine's own parts: the pipeline watching the source and the canary
@@ -32,6 +50,16 @@ public struct ConfigEngineActions: ConfigActions {
         for provider in Provider.allCases {
             // A failure to store the result leaves the stored state as it was; the view reads that.
             _ = try? await checker.check(provider)
+        }
+    }
+
+    public func runCanary(_ provider: Provider) async -> String? {
+        guard let checker else { return ConfigStrings.string("config.action.unavailable") }
+        do {
+            _ = try await checker.check(provider)
+            return nil
+        } catch {
+            return String(describing: error)
         }
     }
 }
@@ -257,6 +285,55 @@ public struct ConfigToolRow: Identifiable, Equatable, Sendable {
 
     /// Whether the row says it gets no work.
     public var getsNoWork: Bool { status == .unconfigured || status == .due }
+
+    /// S-154: where to correct what stopped this tool, or nil when nothing did.
+    public var repair: ConfigRepair? {
+        switch render {
+        case .refused, .failed: return .generatedFiles
+        case .written, .notRendered: break
+        }
+        guard status == .unconfigured || canary.state == .failed else { return nil }
+        let reason = self.reason ?? ""
+        let cli = ["CLI search path", "could not report its version", "CLI was not found"]
+        return cli.contains { reason.contains($0) } ? .cliSearchPath : .rulesSource
+    }
+
+    /// S-154: whether its check may run again now. A check runs only on rendered rules, and never
+    /// sooner than 30 minutes after the last one started.
+    public var rerun: ConfigRerun {
+        switch render {
+        case .refused, .failed: return .needsRender
+        case .notRendered where status == .notRendered: return .needsRender
+        case .written, .notRendered: break
+        }
+        if let wait = canary.untilNextAllowed, wait > 0 { return .cooling(wait) }
+        return .allowed
+    }
+}
+
+/// S-154: the editor that corrects a failed check, which its Repair action opens.
+public enum ConfigRepair: String, CaseIterable, Sendable {
+    /// The CLI was not found, or could not report its version: the folders searched for it.
+    case cliSearchPath
+    /// The render could not write the tool's files: the generated targets.
+    case generatedFiles
+    /// The tool answered its canary wrongly, or not at all: the rules source.
+    case rulesSource
+
+    /// The editor's anchor in Configuration.
+    public var anchor: String { "config.\(rawValue)" }
+    public var titleKey: String { "workspace.config.repair.\(rawValue)" }
+}
+
+/// S-154: whether a tool's check may run again now.
+public enum ConfigRerun: Equatable, Sendable {
+    case allowed
+    /// The 30-minute floor holds for this many more seconds.
+    case cooling(TimeInterval)
+    /// Nothing is rendered for it to check yet: render first.
+    case needsRender
+
+    public var allowed: Bool { self == .allowed }
 }
 
 /// A config version observed in the monthly metrics, with each account's first-attempt results.
@@ -368,6 +445,16 @@ public struct ConfigViewModel: Equatable, Sendable {
     public func tool(_ provider: Provider) -> ConfigToolRow? {
         tools.first { $0.provider == provider }
     }
+
+    /// S-154: the tool a selection names, by its name as the Inbox gives it ("Codex") or its key
+    /// ("codex"), or nil.
+    public static func focus(_ item: String?) -> Provider? {
+        guard let item else { return nil }
+        return Provider(rawValue: item) ?? Provider.allCases.first { $0.displayName == item }
+    }
+
+    /// S-154: how many tools need attention: unconfigured ones, which get no work until fixed.
+    public var attention: Int { tools.filter(\.needsAttention).count }
 }
 
 /// Strings in the `Config` table, `Resources/Config.xcstrings`.

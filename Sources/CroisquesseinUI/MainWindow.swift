@@ -28,6 +28,12 @@ public final class MainWindowModel {
     @ObservationIgnored private let client: ServiceClient
     @ObservationIgnored private let clock: any CroisquesseinClock
     @ObservationIgnored private weak var runControl: RunControlModel?
+    /// S-154: where the app last found each CLI, which Configuration shows beside the search path.
+    /// The service never runs a CLI to answer a snapshot, so the app adds them to each one.
+    @ObservationIgnored private var clis: [CLIEntry] = []
+    /// S-154: called after Configuration stores a change to the tools or project sources, so the
+    /// app reads its settings again and looks for the CLIs under the stored search path.
+    @ObservationIgnored var setupChanged: (@MainActor () async -> Void)?
 
     public init(
         client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
@@ -50,12 +56,19 @@ public final class MainWindowModel {
         do {
             // The run's pending review is listed in the Inbox as well as drawn in Sessions (S-148).
             snapshot = try await client.snapshot().listingPendingReview()
+            snapshot.config.setup?.clis = clis
             runControl?.observe(snapshot.hostedRun, ledger: snapshot.ledger)
             lastRefresh = clock.now
             unavailable = nil
         } catch {
             unavailable = String(describing: error)
         }
+    }
+
+    /// S-154: takes where the app found each CLI, now and on every later refresh.
+    func discovered(_ clis: [CLIEntry]) {
+        self.clis = clis
+        snapshot.config.setup?.clis = clis
     }
 
     /// The host, the last good refresh and whether the window may change anything.
@@ -70,7 +83,8 @@ public final class MainWindowModel {
 
     var configActions: ServiceConfigActions? {
         guard status.writesEnabled else { return nil }
-        return ServiceConfigActions(client: client) { [weak self] in await self?.reload() }
+        return ServiceConfigActions(client: client, refresh: { [weak self] in await self?.reload() },
+                                    setupChanged: { [weak self] in await self?.setupChanged?() })
     }
 
     var workActions: ServiceWorkActions? {

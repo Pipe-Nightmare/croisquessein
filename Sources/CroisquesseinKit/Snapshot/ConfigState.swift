@@ -7,10 +7,14 @@ public struct ConfigState: Codable, Equatable, Sendable {
     public var tools: [ToolConfig]
     /// The latest render: the source it read and the commit it recorded. Nil before the first.
     public var render: RenderRecord?
+    /// S-154: the technical setup Configuration edits, as stored. Nil in a service's state answer and
+    /// in a state file that does not say; a snapshot from an open store carries it.
+    public var setup: ConfigSetup?
 
-    public init(tools: [ToolConfig] = [], render: RenderRecord? = nil) {
+    public init(tools: [ToolConfig] = [], render: RenderRecord? = nil, setup: ConfigSetup? = nil) {
         self.tools = tools
         self.render = render
+        self.setup = setup
     }
 
     /// The tools whose last canary failed, in order: the ones the menu warns about. Empty when
@@ -30,14 +34,77 @@ public struct ConfigState: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tools, render
+        case tools, render, setup
     }
 
-    /// A state file written before S-14 has no render.
+    /// A state file written before S-14 has no render, and one written before S-154 no setup.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tools = try container.decodeIfPresent([ToolConfig].self, forKey: .tools) ?? []
         render = try container.decodeIfPresent(RenderRecord.self, forKey: .render)
+        setup = try container.decodeIfPresent(ConfigSetup.self, forKey: .setup)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(tools, forKey: .tools)
+        try container.encodeIfPresent(render, forKey: .render)
+        try container.encodeIfPresent(setup, forKey: .setup)
+    }
+}
+
+/// S-154: what Configuration's Tools and rules and Project sources show and edit, read from the
+/// same snapshot as each tool's check. Every part is optional in a state file, which names only
+/// what it shows; a missing part reads as its default.
+public struct ConfigSetup: Codable, Equatable, Sendable {
+    /// The folders searched for each CLI.
+    public var searchPath: CLISearchPath
+    /// Where each CLI was found under `searchPath`, as the app's locator last looked. Empty until
+    /// it has looked: the service never runs `--version` to answer a snapshot.
+    public var clis: [CLIEntry]
+    /// The config source, its generated targets and how long it must settle before a render.
+    public var settings: ConfigSettings
+    /// The queue and decisions commands and the decision writer.
+    public var workSource: WorkSourceSettings
+    /// Where worktrees are made.
+    public var worktrees: WorktreeSettings
+    /// Each item class's prompt template.
+    public var prompts: PromptSettings
+    /// Each project's main checkout: stored rows, then each project the queue names with none.
+    public var checkouts: [Checkout]
+
+    public init(
+        searchPath: CLISearchPath = .standard, clis: [CLIEntry] = [], settings: ConfigSettings = ConfigSettings(),
+        workSource: WorkSourceSettings = WorkSourceSettings(), worktrees: WorktreeSettings = WorktreeSettings(),
+        prompts: PromptSettings = PromptSettings(), checkouts: [Checkout] = []
+    ) {
+        self.searchPath = searchPath
+        self.clis = clis
+        self.settings = settings
+        self.workSource = workSource
+        self.worktrees = worktrees
+        self.prompts = prompts
+        self.checkouts = checkouts
+    }
+
+    /// `provider`'s CLI as last located, or nil before the locator has looked.
+    public func cli(_ provider: Provider) -> CLIEntry? {
+        clis.first { $0.provider == provider }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case searchPath, clis, settings, workSource, worktrees, prompts, checkouts
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        searchPath = try container.decodeIfPresent(CLISearchPath.self, forKey: .searchPath) ?? .standard
+        clis = try container.decodeIfPresent([CLIEntry].self, forKey: .clis) ?? []
+        settings = try container.decodeIfPresent(ConfigSettings.self, forKey: .settings) ?? ConfigSettings()
+        workSource = try container.decodeIfPresent(WorkSourceSettings.self, forKey: .workSource) ?? WorkSourceSettings()
+        worktrees = try container.decodeIfPresent(WorktreeSettings.self, forKey: .worktrees) ?? WorktreeSettings()
+        prompts = try container.decodeIfPresent(PromptSettings.self, forKey: .prompts) ?? PromptSettings()
+        checkouts = try container.decodeIfPresent([Checkout].self, forKey: .checkouts) ?? []
     }
 }
 

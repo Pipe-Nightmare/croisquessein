@@ -739,8 +739,16 @@ public actor RunService {
             inbox = InboxState()
         }
         let cached = storeStatus == .open ? await improvements?.cachedState() : nil
+        // S-154: Configuration edits the tools and project sources from the same snapshot as each
+        // tool's check. The CLIs' locations are the app's to add: answering never runs a CLI.
+        var config = state.config
+        if storeStatus == .open {
+            config.setup = ConfigSetup(
+                searchPath: state.cliSearchPath, settings: state.configSettings, workSource: state.workSourceSettings,
+                worktrees: state.worktreeSettings, prompts: state.promptSettings, checkouts: state.checkouts)
+        }
         var snapshot = await live.snapshot(
-            accounts: accounts, config: state.config, decisions: decisions, rules: rules,
+            accounts: accounts, config: config, decisions: decisions, rules: rules,
             metrics: cached?.metrics ?? MetricsState(), improvements: cached?.improvements,
             runCheckpoint: checkpoint, inbox: inbox, hostedRun: state.hostedRun,
             landings: landings, journeys: journeys, outcomeTimes: outcomeTimes, results: results)

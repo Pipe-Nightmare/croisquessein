@@ -160,7 +160,10 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(ids(snapshot.queue) == ["S-1"])
         #expect(snapshot.accounts == state.accounts)
         #expect(snapshot.accounts.accounts.count == 2)
-        #expect(snapshot.config == state.config)
+        // S-154: the snapshot adds the stored tools and project sources Configuration edits.
+        #expect(snapshot.config.tools == state.config.tools && snapshot.config.render == state.config.render)
+        #expect(snapshot.config.setup?.workSource == state.workSourceSettings)
+        #expect(snapshot.config.setup?.searchPath == state.cliSearchPath)
         #expect(snapshot.decisions == DecisionsState([decision]))
         #expect(snapshot.now == clock.now)
         await service.stop()

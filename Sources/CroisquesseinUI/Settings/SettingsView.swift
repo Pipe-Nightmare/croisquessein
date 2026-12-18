@@ -8,7 +8,8 @@ import SwiftUI
 /// `Resources/<Section>Settings.xcstrings` (D-12).
 ///
 /// S-153: usage sources, account rules and account order have one home, Accounts → Rules; here a
-/// shortcut opens it in the main window.
+/// shortcut opens it in the main window. S-154: the command-line tools, config source, work source,
+/// decision writer, worktrees, prompts and checkouts have one home, Configuration, opened the same way.
 public struct SettingsView: View {
     private let model: MenuBarModel
     private let notifications: NotificationAppIntegration?
@@ -26,12 +27,9 @@ public struct SettingsView: View {
                     notifier: notifications.notifier,
                     settings: binding(\.notificationSettings) { _ = model.setNotificationSettings($0) })
             }
-            CLISettingsSection(searchPath: binding(\.cliSearchPathText) { _ = model.setCLISearchPath($0) }) // S-09
-            ConfigSettingsSection(settings: binding(\.configSettings) { _ = model.setConfigSettings($0) }) // S-11
-            WorkSourceSettingsSection(settings: binding(\.workSourceSettings) { _ = model.setWorkSourceSettings($0) }) // S-31
-            DecisionToolSettingsSection(settings: binding(\.workSourceSettings) { _ = model.setWorkSourceSettings($0) }) // S-52
+            // S-154: S-09, S-11, S-31, S-52, S-19, S-34 and S-80 live in Configuration.
+            ConfigurationShortcutSection { openConfiguration() }
             ServiceSettingsSection(login: model.login) // S-59
-            WorktreeSettingsSection(settings: binding(\.worktreeSettings) { _ = model.setWorktreeSettings($0) }) // S-19
             RunSettingsSection(settings: binding(\.stopSettings) { _ = model.setStopSettings($0) }) // S-18
             RunWorkerSettingsSection(settings: binding(\.workerPoolSettings) { _ = model.setWorkerPoolSettings($0) }) // S-46
             WorkerPolicySection(settings: binding(\.workerSettings) { _ = model.setWorkerSettings($0) })
@@ -42,7 +40,6 @@ public struct SettingsView: View {
             PullRequestSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) })
             AccountRulesShortcutSection { openAccountRules() } // S-153: S-78, S-28 and S-37 live in Accounts → Rules
             RunCaptureSettingsSection(settings: binding(\.captureSettings) { _ = model.setCaptureSettings($0) }) // S-21
-            PromptSettingsSection(settings: binding(\.promptSettings) { _ = model.setPromptSettings($0) }) // S-34
             RunOutcomeSettingsSection(settings: binding(\.outcomeSettings) { _ = model.setOutcomeSettings($0) }) // S-41
             MergeQueueSettingsSection(state: model.mergeQueues) { settings in // S-95
                 await model.setMergeQueueSettings(settings).value
@@ -51,11 +48,16 @@ public struct SettingsView: View {
             RunResumeSettingsSection(settings: binding(\.resumeSettings) { _ = model.setResumeSettings($0) }) // S-50
             HeldSettingsSection(settings: binding(\.heldSettings) { _ = model.setHeldSettings($0) }) // S-73
             RunawaySettingsSection(settings: binding(\.runawaySettings) { _ = model.setRunawaySettings($0) }, refusals: model.runawayRefusals) // S-81
-            CheckoutSettingsSection(rows: model.checkouts, refusals: model.checkoutRefusals) { _ = model.setCheckout(repository: $0, folder: $1) } // S-80
             ImprovementSettingsSection(settings: binding(\.improvementSettings) { _ = model.setImprovementSettings($0) }) // S-60
         }
         .formStyle(.grouped)
         .frame(minWidth: 520, minHeight: 360)
+    }
+
+    /// Opens the main window at Configuration (S-154).
+    private func openConfiguration() {
+        ConfigurationShortcutSection.open(in: notifications?.navigation)
+        openWindow(id: AppScenes.mainWindowID)
     }
 
     /// Opens the main window at Accounts → Rules.
@@ -91,6 +93,28 @@ struct AccountRulesShortcutSection: View {
                 .accessibilityIdentifier("settings.accountRules")
         } header: {
             Text(verbatim: WorkspaceStrings.text("workspace.rules.shortcut"))
+        }
+    }
+}
+
+/// S-154: where the tools and project sources went. One line saying so and one action opening
+/// Configuration in the main window, so the standard Settings command still reaches their editor.
+struct ConfigurationShortcutSection: View {
+    let open: () -> Void
+
+    /// Shows Configuration.
+    @MainActor static func open(in navigation: Navigation?) {
+        navigation?.show(Navigation.configuration)
+    }
+
+    var body: some View {
+        Section {
+            Text(verbatim: WorkspaceStrings.text("workspace.config.shortcut.detail"))
+                .foregroundStyle(.secondary)
+            Button(WorkspaceStrings.text("workspace.config.shortcut.open"), action: open)
+                .accessibilityIdentifier("settings.configuration")
+        } header: {
+            Text(verbatim: WorkspaceStrings.text("workspace.config.shortcut"))
         }
     }
 }
