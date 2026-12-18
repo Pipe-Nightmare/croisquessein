@@ -1102,6 +1102,29 @@ Run `croisquessein-dev run --scenario Tests/Fixtures/scenarios/inbox-answer.json
 to see a refusal, successful submission, duplicate refusal, later source confirmation, and the
 local Re-tier, Drop, and Requeue audit. This fixture invokes no real decision tool.
 
+## Question discussions
+
+A human decision whose source offers no options can be talked through first (S-145,
+`Service/QuestionDiscussions.swift`). It is a local conversation the person starts from Inbox or
+Decisions with **Discuss**, through a Claude Code or Codex CLI, and never an answer: nothing reaches
+the decision tool, no claim is made and no work is unblocked. **Record answer** remains the only way
+to answer, through the decision tool above, with the person's own words.
+
+| | |
+|---|---|
+| **Request** | The inbox action `discuss(<text>)` for the request, or `stopDiscussion`. The service refuses a request the Inbox no longer lists, one that is not a human decision, a question whose source offers options, blank text, and a second turn while a reply is on its way |
+| **Account** | A follow-up uses the account its conversation began on. A first turn takes the first account in Settings → Account order whose CLI the locator finds, that can discuss, and that passes the checks dispatch uses ([eligibility](#eligibility): pause, canary, cooling, reserve, pacing). None passing records the turn as refused with each account's reason, and starts nothing |
+| **Folder** | `<store folder>/Discussions/<request id, percent-encoded>`: one per request, so two projects' questions with the same id never share a folder or a conversation, and the same for every turn so the CLI finds its conversation again. It is outside every repository. No `--add-dir` is passed |
+| **Claude Code** | First turn `--permission-mode plan -p --output-format stream-json --verbose <prompt>`; follow-up `--resume <session id>` before the same. `plan` is Claude Code's read-only mode, never the dispatched sessions' `bypassPermissions` ([D-63](decisions/D-63.md)) |
+| **Codex** | First turn `exec --json --skip-git-repo-check --sandbox read-only <prompt>`; follow-up `exec resume --json --skip-git-repo-check -c sandbox_mode="read-only" <thread id> <prompt>`, as `exec resume` takes no `--sandbox` (`codex exec resume --help`, 0.173.0, read 2026-12-17) |
+| **Prompt** | A first turn names the decision, its project, title, context, why it is asked and the work waiting on it, says not to change anything or record a ruling, then `The person says: <text>`. A follow-up is `The person says: <text>`. Each starts with fixed words, so text beginning with a dash is never read as an option |
+| **Conversation** | The session id from Claude Code's `system/init` event, or the thread id from Codex's `thread.started`, kept on the turn as soon as it streams, so a reply lost later still reopens it |
+| **Reply** | The CLI's final successful result, else its last message. A stop through the [clean stop](#clean-stop) (no verification stop) records the turn as stopped; a limit, failure or crash as no reply, with why; a CLI that cannot be started the same. A turn still replying when the service stopped reads as no reply |
+| **Storage** | `question_discussions` (M033): one row per request and turn number, the turn as JSON. The snapshot carries the discussions of the requests the Inbox lists now, as `inbox.discussions` |
+
+The CLI conversations themselves stay where each CLI keeps them. See
+[workspace-145.json](../Tests/Fixtures/state/workspace-145.json).
+
 ## Dispatch by hand
 
 `Dispatcher` (`Sources/CroisquesseinKit/Dispatch/Dispatcher.swift`) starts a queue row on the account it was dropped

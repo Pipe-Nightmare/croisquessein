@@ -80,7 +80,19 @@ public actor RunService {
             ) {
                 try await work.makeRun(named: $0, request: $1)
             }
-            humanAnswers = HumanAnswers(store: opened, git: git, runner: processRunner, clock: clock, home: home)
+            let discussions = QuestionDiscussions(
+                store: opened, clock: clock, folder: folder.appendingPathComponent("Discussions", isDirectory: true),
+                accounts: { [processRunner] in
+                    let settings = try await EngineAdapters.Settings(store: opened)
+                    let loaded = await EngineAdapters.load(settings, home: home, runner: processRunner, clock: clock)
+                    let order = try await opened.accountOrder()
+                    return QuestionDiscussions.Accounts(
+                        adapters: loaded.adapters, unavailable: loaded.unavailable,
+                        order: Provider.allCases.sorted { order.place($0) < order.place($1) }, grace: settings.stop.grace)
+                },
+                eligibility: { provider in await Self.eligibility(of: provider, live: live, store: opened) })
+            humanAnswers = HumanAnswers(
+                store: opened, git: git, runner: processRunner, clock: clock, home: home, discussions: discussions)
             storeStatus = .open
         } catch let StoreError.newerDatabase(found, supported) {
             store = nil
@@ -170,6 +182,7 @@ public actor RunService {
         let held = heldCanaries.values
         held.forEach { $0.cancel() }
         for task in held { await task.value }
+        await humanAnswers?.stopDiscussions()
         async let finishingRun: Void? = runHost?.finish()
         async let finishingManual: Void? = workEngine?.finish()
         _ = await (finishingRun, finishingManual)
@@ -630,6 +643,24 @@ public actor RunService {
         let checker = CanaryChecker(
             store: store, clock: clock, adapters: Array(resolved.adapters.values), unavailable: resolved.unavailable)
         return try await checker.check(provider)
+    }
+
+    /// Whether `provider` may take a discussion turn now (S-145): the checks dispatch uses, from the
+    /// ledger once it runs, else the account's pause and canary from the store.
+    private static func eligibility(of provider: Provider, live: LiveState, store: Store) async -> Eligibility {
+        if let ledger = await live.dispatchContext.1 { return await ledger.accountEligibility(for: provider) }
+        do {
+            let paused = try await store.accounts().first { $0.provider == provider }?.paused ?? false
+            let canary = try await store.canaryRecord(provider).eligibility
+            return Eligibility.decide(paused: paused, canary: canary, usage: .eligible)
+        } catch {
+            return Eligibility([.unreadable("\(error)")])
+        }
+    }
+
+    /// Waits until no discussion reply is on its way (S-145), for tests and demonstrations.
+    package func discussionsSettled() async {
+        await humanAnswers?.discussionsSettled()
     }
 
     /// The window's state now (S-77): accounts, canaries and the decision log from the store, the

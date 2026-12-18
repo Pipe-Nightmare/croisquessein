@@ -11,7 +11,7 @@ import Foundation
 /// Croisquessein's own, so no token in the app's environment reaches it; the adapter never reads,
 /// copies or stores a provider token. Each path `policy` lists is opened with `--add-dir` (S-25).
 /// A dispatched session runs with `--permission-mode bypassPermissions` (D-63, B-13).
-public struct ClaudeAdapter: AgentAdapter {
+public struct ClaudeAdapter: AgentAdapter, DiscussionAdapter {
     /// What means "out of quota" for Claude Code. Each entry is quoted from a source:
     ///
     /// - The four rolling-allowance messages, each followed by ` · resets <time>`: "You've hit
@@ -125,6 +125,29 @@ public struct ClaudeAdapter: AgentAdapter {
         let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: Canary.item, process: process, parser: parser)
     }
+    /// The permission mode a discussion runs in (S-145): `plan`, Claude Code's read-only mode, so the
+    /// conversation can read but never edit a file or run a command. Never `bypassPermissions`.
+    public static let discussionPermissionMode = "plan"
+
+    /// A discussion turn's command line (S-145): `--resume <id>` to reopen the question's
+    /// conversation, the read-only permission mode, print mode and the stream format, then the
+    /// prompt. No `--add-dir`: the CLI sees the question's own folder and nothing else.
+    public func discussionArguments(for request: DiscussionRequest) -> [String] {
+        (request.conversation.map { ["--resume", $0] } ?? [])
+            + ["--permission-mode", Self.discussionPermissionMode]
+            + ["-p", "--output-format", "stream-json", "--verbose", request.prompt]
+    }
+
+    /// Starts one discussion turn in the question's folder (S-145).
+    public func discuss(_ request: DiscussionRequest) throws -> AgentSession {
+        let process = try runner.start(ProcessRequest(
+            executable: executable, arguments: discussionArguments(for: request),
+            environment: policy.environment(from: environment), workingDirectory: request.folder))
+        let clock = self.clock
+        let parser = ClaudeStreamParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return AgentSession(item: Self.discussionItem, process: process, parser: parser)
+    }
+
     /// `SessionClassifier`'s rules, with a limit on standard error read as Claude Code states it.
     public func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
         let clock = self.clock

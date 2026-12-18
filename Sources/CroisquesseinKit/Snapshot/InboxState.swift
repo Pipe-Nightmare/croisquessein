@@ -9,9 +9,12 @@ public struct InboxState: Codable, Equatable, Sendable {
     /// The human decisions whose rulings their sources confirmed (S-144), most recently confirmed
     /// first. Kept by the store apart from the live list, so they stay after the request is gone.
     public let answered: [AnsweredQuestion]
+    /// The local discussions of the open questions (S-145), each attached to its request by id.
+    public let discussions: [QuestionDiscussion]
 
     public init(
-        entries: [InboxItem] = [], actionStatus: [String: InboxActionStatus] = [:], answered: [AnsweredQuestion] = []
+        entries: [InboxItem] = [], actionStatus: [String: InboxActionStatus] = [:], answered: [AnsweredQuestion] = [],
+        discussions: [QuestionDiscussion] = []
     ) {
         let ranked = entries.sorted { left, right in
             if left.blockedItems != right.blockedItems { return left.blockedItems > right.blockedItems }
@@ -29,19 +32,26 @@ public struct InboxState: Codable, Equatable, Sendable {
         self.answered = answered.sorted { left, right in
             left.confirmedAt != right.confirmedAt ? left.confirmedAt > right.confirmedAt : left.id < right.id
         }
+        self.discussions = discussions.sorted { $0.entry < $1.entry }
+    }
+
+    /// The discussion attached to the request `entryID` (S-145), or nil before anything was said.
+    public func discussion(_ entryID: String) -> QuestionDiscussion? {
+        discussions.first { $0.entry == entryID }
     }
 
     /// How many distinct requests are owed: the Inbox badge and the menu's count.
     public var count: Int { entries.count }
 
-    private enum CodingKeys: String, CodingKey { case entries, actionStatus, answered }
+    private enum CodingKeys: String, CodingKey { case entries, actionStatus, answered, discussions }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             entries: try container.decodeIfPresent([InboxItem].self, forKey: .entries) ?? [],
             actionStatus: try container.decodeIfPresent([String: InboxActionStatus].self, forKey: .actionStatus) ?? [:],
-            answered: try container.decodeIfPresent([AnsweredQuestion].self, forKey: .answered) ?? [])
+            answered: try container.decodeIfPresent([AnsweredQuestion].self, forKey: .answered) ?? [],
+            discussions: try container.decodeIfPresent([QuestionDiscussion].self, forKey: .discussions) ?? [])
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -49,6 +59,7 @@ public struct InboxState: Codable, Equatable, Sendable {
         try container.encode(entries, forKey: .entries)
         if !actionStatus.isEmpty { try container.encode(actionStatus, forKey: .actionStatus) }
         if !answered.isEmpty { try container.encode(answered, forKey: .answered) }
+        if !discussions.isEmpty { try container.encode(discussions, forKey: .discussions) }
     }
 }
 

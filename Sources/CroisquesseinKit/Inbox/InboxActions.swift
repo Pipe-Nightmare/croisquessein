@@ -8,6 +8,11 @@ public enum InboxAction: Codable, Equatable, Sendable {
     case drop
     case acceptCandidate
     case dropCandidate(String)
+    /// Says this to the question's local discussion (S-145): starts it, or reopens its conversation.
+    /// Never an answer: nothing reaches the decision tool and no work is unblocked.
+    case discuss(String)
+    /// Stops the discussion's reply on its way (S-145). The question stays open.
+    case stopDiscussion
 }
 
 public enum InboxActionStatus: Codable, Equatable, Sendable {
@@ -30,6 +35,10 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
     case filingCommandNotSet
     case missingDropReason
     case filingAlreadySubmitted
+    /// A discussion turn with nothing said (S-145).
+    case missingPrompt
+    /// A reply to this question's discussion is still on its way (S-145).
+    case discussionUnderway
     case command(CommandFailure)
 
     public var description: String {
@@ -43,6 +52,8 @@ public enum InboxActionError: Error, Equatable, CustomStringConvertible {
         case .filingCommandNotSet: "Set the filing command in Improvements settings."
         case .missingDropReason: "Enter a reason to drop the improvement candidate."
         case .filingAlreadySubmitted: "The filing command was already submitted for this candidate."
+        case .missingPrompt: "Write what you want to ask first."
+        case .discussionUnderway: "A reply is still on its way. Wait for it or stop it first."
         case .command(let failure): failure.description
         }
     }
@@ -95,6 +106,9 @@ public struct InboxActions: Sendable {
             try await inbox.store.dropCandidate(entryID: entryID, reason: reason, at: clock.now)
             return nil
         case .answer, .requeue, .retier, .drop: break
+        case .discuss, .stopDiscussion:
+            // The service's discussions own these (S-145); here they would answer nothing.
+            throw InboxActionError.notOffered
         }
 
         let entries = try await inbox.state(queue: queue).entries
@@ -125,7 +139,7 @@ public struct InboxActions: Sendable {
                 try await inbox.store.failInboxAnswer(record, failure: failure)
                 throw InboxActionError.command(failure)
             }
-        case .acceptCandidate, .dropCandidate:
+        case .acceptCandidate, .dropCandidate, .discuss, .stopDiscussion:
             throw InboxActionError.staleEntry
         case .requeue, .retier, .drop:
             guard entry.id == "item:\(entry.subject)",
@@ -282,7 +296,7 @@ extension Store {
             let kind: Decision.Kind
             let reason: String
             switch action {
-            case .answer, .acceptCandidate, .dropCandidate:
+            case .answer, .acceptCandidate, .dropCandidate, .discuss, .stopDiscussion:
                 throw InboxActionError.staleEntry
             case .requeue:
                 override.parked = false

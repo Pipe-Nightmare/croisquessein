@@ -349,6 +349,21 @@ public enum ViewCatalog {
                 workspace144($0, .answered("decision:example/beta:D-03"))
             },
             CatalogEntry("workspace-144-answered-empty") { workspace144($0, .noAnswers) },
+            // S-145 over Tests/Fixtures/state/workspace-145.json: alpha's D-04, a question without options,
+            // talked through twice on Codex with a follow-up ready to reopen the conversation, in
+            // Decisions and the Inbox; a third turn on its way, stopped and refused by the account
+            // checks; beta's D-04 under the same id with nothing said yet; and the ruling recorded
+            // separately below the discussion.
+            CatalogEntry("workspace-145") { workspace145($0, .discussed) },
+            CatalogEntry("workspace-145-inbox") { workspace145($0, .inbox) },
+            CatalogEntry("workspace-145-start") { workspace145($0, .start) },
+            CatalogEntry("workspace-145-replying") { workspace145($0, .third(.replying)) },
+            CatalogEntry("workspace-145-stopped") { workspace145($0, .third(.cancelled)) },
+            CatalogEntry("workspace-145-refused") {
+                workspace145($0, .third(.refused(
+                    "Codex cannot take work now: paused by the person at the Mac.")))
+            },
+            CatalogEntry("workspace-145-record") { workspace145($0, .record) },
             CatalogEntry("inbox-answer-editor") { InboxView.answerEditorCapture($0) },
             CatalogEntry("inbox-drop-editor") { InboxView.dropEditorCapture($0) },
             CatalogEntry("improvement-refused-push-settings") { _ in ImprovementSettingsSection.refusedPushCapture },
@@ -670,6 +685,63 @@ public enum ViewCatalog {
             DecisionsView(snapshot: empty, captureDraft: nil, answered: true)
                 .environment(\.navigation, Navigation(view: Navigation.questions))
         }
+    }
+
+    /// The `workspace-145` states (S-145): alpha's D-04 discussed, in the Inbox, with a third turn
+    /// in a given state, beta's same-numbered question not yet discussed, or a ruling being written.
+    enum Discussion145 {
+        case discussed
+        case inbox
+        case start
+        case third(DiscussionTurn.State)
+        case record
+    }
+
+    /// A `workspace-145` capture: Decisions as the window draws it, with the field's words drawn in
+    /// place of a person typing them.
+    @ViewBuilder private static func workspace145(_ snapshot: CroisquesseinSnapshot, _ state: Discussion145) -> some View {
+        let alpha = "decision:example/alpha:D-04"
+        let navigation = Navigation(view: Navigation.questions, item: alpha)
+        switch state {
+        case .discussed:
+            DecisionsView(snapshot: snapshot, captureDraft: nil,
+                          discussionDraft: "Would Apache 2.0 cost the plugin authors anything extra?")
+                .environment(\.navigation, navigation)
+        case .inbox:
+            MainWindow.workspaceCapture(snapshot, selection: Navigation.inbox, run: .idle)
+                .environment(\.navigation, Navigation(view: Navigation.inbox, item: alpha))
+        case .start:
+            DecisionsView(snapshot: snapshot, captureDraft: nil,
+                          discussionDraft: "Does beta ship anything the core's MIT licence does not cover?")
+                .environment(\.navigation, Navigation(view: Navigation.questions, item: "decision:example/beta:D-04"))
+        case .third(let turnState):
+            let snapshot = discussion145(snapshot, alpha, third: turnState)
+            DecisionsView(snapshot: snapshot, captureDraft: nil,
+                          discussionDraft: "Would Apache 2.0 cost the plugin authors anything extra?")
+                .environment(\.navigation, navigation)
+        case .record:
+            DecisionsView(snapshot: snapshot, captureDraft: "MIT, the same as the core.")
+                .environment(\.navigation, navigation)
+        }
+    }
+
+    /// `snapshot` with a third turn in `entry`'s discussion, in `state`.
+    private static func discussion145(
+        _ snapshot: CroisquesseinSnapshot, _ entry: String, third state: DiscussionTurn.State
+    ) -> CroisquesseinSnapshot {
+        var snapshot = snapshot
+        let earlier = snapshot.inbox.discussion(entry)?.turns ?? []
+        let last = earlier.last
+        let now = snapshot.now ?? last?.askedAt ?? Date(timeIntervalSince1970: 0)
+        let turn = DiscussionTurn(
+            number: earlier.count + 1, prompt: "Would Apache 2.0 cost the plugin authors anything extra?",
+            provider: last?.provider, conversation: last?.conversation, state: state,
+            askedAt: now, endedAt: state == .replying ? nil : now)
+        snapshot.inbox = InboxState(
+            entries: snapshot.inbox.entries, actionStatus: snapshot.inbox.actionStatus, answered: snapshot.inbox.answered,
+            discussions: snapshot.inbox.discussions.filter { $0.entry != entry }
+                + [QuestionDiscussion(entry: entry, turns: earlier + [turn])])
+        return snapshot
     }
 
     /// The selection key of the `workspace-138` fixture's attempt `number`.
