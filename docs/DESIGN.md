@@ -196,6 +196,36 @@ swift run croisquessein-dev capture --view board --state Tests/Fixtures/state/bo
 and the same with `--appearance dark`, and with `board-unconfirmed.json` and no `--frames`, give
 the landing's strips and the unconfirmed board standing still.
 
+## Compact widths
+
+Projects keeps the whole journey usable where the list and its detail no longer fit side by
+side (below a 270-point detail; S-133, S-163):
+
+- **The detail replaces the list** and its Back names the project the list keeps ("Back to
+  alpha"). Back unwinds every prerequisite, account and result followed since, and the list
+  returns on that row's page with the row selected and the keyboard focus on the list.
+- **Following never moves the list.** A prerequisite, a prerequisite that has left the queue
+  (its saved result opens instead of a dead end), or an attempt opened from an item's landing
+  shows beside the list as a trace, with "Back to S-156" first. The Results filter, the page and
+  the remembered row stay as they were.
+- **One page is drawn at a time**, in the queue and in an opened release alike; search reaches the
+  whole source. The iPad's queue draws only the cards in view, and Back from a compact review
+  returns to the card it was opened from. Each card stays a 44-point touch target.
+- **Nothing moves.** Returning to a row is a jump, never an animated scroll, so Reduce Motion
+  changes nothing here; a running row's mark rests, its halo still telling it from a still one.
+
+`LayoutProbe` (environment `layoutProbe`) records the rows a list draws and the frames of named
+parts in tests; nothing records in the apps. The scale check over 2,125 generated rows runs only
+with `CROISQUESSEIN_SOAK=1`:
+
+```sh
+CROISQUESSEIN_SOAK=1 swift test --filter Workspace163Tests
+```
+
+Captures: `workspace-163`, `-traced`, `-saved`, `-result`, `-list` and `-stale` at 700x640 and
+`workspace-163-release` at 1180x900, over `Tests/Fixtures/state/workspace-163.json`. Native focus,
+VoiceOver and physical touch need their own observation; a bitmap cannot show them.
+
 ## The Config view
 
 The Config view ([`Config/`](../Sources/CroisquesseinUI/Config/)) draws `ConfigState` alone and

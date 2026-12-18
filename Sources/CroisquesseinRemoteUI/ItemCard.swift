@@ -182,3 +182,79 @@ package struct StatusLine: View {
         }
     }
 }
+
+/// What a view tree has actually drawn (S-163): the rows a list draws at once, by id, and the
+/// frames of named parts, so a test can bound how many rows a long queue draws and check that
+/// labels and actions never overlap. Nothing records in the apps, where no probe is set.
+@MainActor package final class LayoutProbe {
+    /// The rows drawn now.
+    package private(set) var drawn: Set<String> = []
+    /// Every row ever drawn, in order of first drawing.
+    package private(set) var seen: [String] = []
+    /// Each named part's last frame, in window coordinates.
+    package private(set) var frames: [String: CGRect] = [:]
+
+    package init() {}
+
+    func appeared(_ id: String) {
+        drawn.insert(id)
+        if !seen.contains(id) { seen.append(id) }
+    }
+
+    func disappeared(_ id: String) { drawn.remove(id) }
+
+    func framed(_ name: String, _ frame: CGRect) { frames[name] = frame }
+}
+
+private struct LayoutProbeKey: EnvironmentKey {
+    static let defaultValue: LayoutProbe? = nil
+}
+
+extension EnvironmentValues {
+    /// The probe the views below report to; nil, and so nothing recorded, outside tests.
+    package var layoutProbe: LayoutProbe? {
+        get { self[LayoutProbeKey.self] }
+        set { self[LayoutProbeKey.self] = newValue }
+    }
+}
+
+private struct RowProbeModifier: ViewModifier {
+    let id: String
+    @Environment(\.layoutProbe) private var probe
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { probe?.appeared(id) }
+            .onDisappear { probe?.disappeared(id) }
+    }
+}
+
+private struct FrameProbeModifier: ViewModifier {
+    let name: String
+    @Environment(\.layoutProbe) private var probe
+
+    func body(content: Content) -> some View {
+        content.background {
+            if let probe {
+                GeometryReader { proxy in
+                    let frame = proxy.frame(in: .global)
+                    Color.clear
+                        .onAppear { probe.framed(name, frame) }
+                        .onChange(of: frame) { _, frame in probe.framed(name, frame) }
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Reports this row, keyed `id`, to the environment's probe while it is drawn (S-163).
+    package func probedRow(_ id: String) -> some View {
+        modifier(RowProbeModifier(id: id))
+    }
+
+    /// Reports this part's frame, as `name`, to the environment's probe (S-163).
+    package func probedFrame(_ name: String) -> some View {
+        modifier(FrameProbeModifier(name: name))
+    }
+}

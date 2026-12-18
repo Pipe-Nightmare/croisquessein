@@ -569,6 +569,11 @@ public enum WorkspaceStrings {
         return String(format: text("workspace.row", bundle: bundle), locale: locale, row.rank, row.title, number, row.lane, state)
     }
 
+    /// The narrow detail's Back where a project is open (S-163): "Back to alpha".
+    public static func backTo(_ project: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.inspector.backProject", bundle: bundle), project)
+    }
+
     /// "No pinned projects", "1 pinned project", "3 pinned projects" (S-131).
     public static func pinned(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: text("workspace.count.pinned", bundle: bundle), locale: locale, count)

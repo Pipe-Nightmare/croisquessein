@@ -1609,6 +1609,78 @@
         }
       }
     },
+    "workspace.inspector.backProject": {
+      "comment": "Back from an item's detail to the list it replaced at narrow widths, naming the project the list keeps. %@ is the project's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zu %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour à %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に戻る"
+          }
+        }
+      }
+    },
+    "workspace.trace.result.spoken": {
+      "comment": "Spoken name of the link from a prerequisite that has left the queue to its saved result. %@ is the prerequisite's queue key.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Ergebnis von %@ anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View the saved result of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver el resultado guardado de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir le résultat enregistré de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の保存済みの結果を表示"
+          }
+        }
+      }
+    },
     "workspace.inspector.brief": {
       "comment": "Section heading: the item's brief prose.",
       "extractionState": "manual",

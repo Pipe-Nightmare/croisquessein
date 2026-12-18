@@ -260,6 +260,25 @@ public final class Navigation {
         jumping = false
     }
 
+    /// Opens one stored attempt from the open item's landing (S-163) as a trace: the inspector shows
+    /// it while the list keeps its project, filters, page and row, and Back returns to the item.
+    public func trace(result execution: String) {
+        trace(to: Self.resultKey(execution))
+    }
+
+    /// Back to the list where the detail replaced it (S-163): the row the list was left from,
+    /// in its project, however many prerequisites were followed since. The whole trace unwinds,
+    /// so the list opens on that row's page with it selected rather than on an item it does not
+    /// show. Without a trace the selection already is that row, and nothing moves.
+    public func returnToList() {
+        guard let origin = trail.first else { return }
+        trail.removeAll()
+        if memory.project != origin.project { remember { $0.project = origin.project } }
+        jumping = true
+        item = origin.item
+        jumping = false
+    }
+
     /// Opens `request`, an Inbox entry such as an owed ruling, from Projects. Projects keeps its
     /// row, so returning to it lands there.
     public func open(request: String) {

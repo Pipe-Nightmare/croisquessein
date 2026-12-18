@@ -111,6 +111,19 @@ public enum ViewCatalog {
             CatalogEntry("workspace-162-run") { Workspace162.landing($0, .run) },
             CatalogEntry("workspace-162-accounts") { Workspace162.landing($0, .cooling) },
             CatalogEntry("workspace-162-summary") { Workspace162.landing($0, .summary) },
+            // S-163 over Tests/Fixtures/state/workspace-163.json: the narrow journey (capture at 700x900)
+            // from a blocked row on the queue's second page through its prerequisite in another
+            // project, that row's two unavailable accounts, a closed prerequisite's saved result,
+            // and Back to the list on the same page with the row selected; the same blocked row
+            // after a failed read beside a long urgent title; and an opened release drawn a page at
+            // a time (capture at 1180x900).
+            CatalogEntry("workspace-163") { Workspace163.narrow($0, .blocked) },
+            CatalogEntry("workspace-163-traced") { Workspace163.narrow($0, .traced) },
+            CatalogEntry("workspace-163-saved") { Workspace163.narrow($0, .saved) },
+            CatalogEntry("workspace-163-result") { Workspace163.narrow($0, .result) },
+            CatalogEntry("workspace-163-list") { Workspace163.narrow($0, .list) },
+            CatalogEntry("workspace-163-stale") { Workspace163.narrow($0, .stale) },
+            CatalogEntry("workspace-163-release") { Workspace163.release($0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1879,5 +1892,49 @@ enum Workspace162 {
         return MainWindow.workspaceCapture(
             snapshot, selection: navigation.view ?? Navigation.overview, run: .running, memory: navigation.memory)
             .environment(\.navigation, navigation)
+    }
+}
+
+/// The `workspace-163` captures (S-163): the full journey at a narrow width, where each detail
+/// replaces the list and Back returns to it, and an opened release paged like the queue.
+@MainActor
+enum Workspace163 {
+    /// The project the journey stays in.
+    nonisolated static let project = "example/alpha"
+    /// The blocked row, on the project's second page.
+    nonisolated static let blocked = "alpha/S-156"
+
+    enum State: CaseIterable { case blocked, traced, saved, result, list, stale }
+
+    static func narrow(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let selection: String
+        var trace: String?
+        var listing = false
+        var page: Int?
+        var shown = snapshot
+        switch state {
+        case .blocked: selection = blocked
+        // Its prerequisite in another project, which no account can start now.
+        case .traced: selection = blocked; trace = "beta/B-26"
+        // A row whose prerequisite left the queue with a saved result, and that result followed.
+        case .saved: selection = "alpha/S-157"
+        case .result: selection = "alpha/S-157"; trace = "alpha/S-149"
+        // Back: the list on the row's own page, the row selected.
+        case .list: selection = blocked; listing = true; page = 1
+        case .stale: selection = "alpha/S-150"; shown = .staleQueue(snapshot)
+        }
+        return MainWindow.workspaceCapture(shown, selection: Navigation.projects, run: .idle,
+                                           memory: .capture132(ProjectPlace(selection: selection), project: project))
+            .environment(\.captureTrace, trace)
+            .environment(\.captureListing, listing)
+            .environment(\.capturePage, page)
+    }
+
+    /// Roadmap with alpha's v1.4.0 opened: its open rows a page at a time, the second page shown.
+    static func release(_ snapshot: CroisquesseinSnapshot) -> some View {
+        MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .idle,
+                                    memory: .capture132(ProjectPlace(tab: .roadmap, selection: blocked), project: project))
+            .environment(\.captureRelease, ReleaseKey(repository: project, version: "v1.4.0"))
+            .environment(\.capturePage, 1)
     }
 }

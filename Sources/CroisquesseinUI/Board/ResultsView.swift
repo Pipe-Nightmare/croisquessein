@@ -321,6 +321,8 @@ struct ResultHandlers {
 struct ResultInspector: View {
     let model: ResultDetailModel
     var back: (() -> Void)?
+    /// Back's words when it returns somewhere other than the list (S-163), such as along a trace.
+    var backTitle: String?
     var handlers = ResultHandlers()
     @Environment(\.drawsForCapture) private var drawsForCapture
 
@@ -346,7 +348,7 @@ struct ResultInspector: View {
         VStack(alignment: .leading, spacing: 14) {
             if let back {
                 Button(action: back) {
-                    Label(WorkspaceStrings.text("workspace.inspector.back"), systemImage: "chevron.left")
+                    Label(backTitle ?? WorkspaceStrings.text("workspace.inspector.back"), systemImage: "chevron.left")
                 }
                 .buttonStyle(.plain)
                 .font(.callout.weight(.semibold))
