@@ -21,6 +21,7 @@ public extension EnvironmentValues {
 public struct InboxView: View {
     private let model: InboxViewModel
     private let actionStatus: [String: InboxActionStatus]
+    private let inbox: InboxState
     private let captureDraft: (kind: InboxItem.Kind, text: String)?
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
@@ -33,6 +34,7 @@ public struct InboxView: View {
     private init(snapshot: CroisquesseinSnapshot, captureDraft: (kind: InboxItem.Kind, text: String)?) {
         model = InboxViewModel(snapshot: snapshot)
         actionStatus = snapshot.inbox.actionStatus
+        inbox = snapshot.inbox
         self.captureDraft = captureDraft
     }
 
@@ -91,7 +93,8 @@ public struct InboxView: View {
                     offered: Set(model.actions(entry)), showsChanges: model.showsChanges(entry),
                     target: target, open: (drawsForCapture || navigation != nil) ? { navigation?.open(target) } : nil,
                     question: model.question(entry),
-                    showInDecisions: (drawsForCapture || navigation != nil) ? { navigation?.open(question: entry.id) } : nil)
+                    showInDecisions: (drawsForCapture || navigation != nil) ? { navigation?.open(question: entry.id) } : nil,
+                    discussion: inbox.discussion(entry.id))
                     .id(entry.id)
                     .overlay {
                         if focused == entry.id {
@@ -124,6 +127,10 @@ struct InboxRow: View {
     var question: QuestionModel? = nil
     /// Opens the question in Decisions (S-143); nil where it is already there.
     var showInDecisions: (() -> Void)? = nil
+    /// The question's local discussion (S-145), or nil before anything was said.
+    var discussion: QuestionDiscussion? = nil
+    /// What a capture draws in the discussion's field (S-145).
+    var discussionDraft: String? = nil
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var editing = false
     @State private var ruling = ""
@@ -207,6 +214,10 @@ struct InboxRow: View {
                 if offered.contains(.accept) {
                     candidateActions
                 } else if offered.contains(.answer) {
+                    // A question without options can be talked through first (S-145).
+                    if let question, question.isFreeText {
+                        DiscussionPanel(entryID: entry.id, discussion: discussion, act: act, captureDraft: discussionDraft)
+                    }
                     decisionActions
                 }
                 if let message = error ?? refusal {
@@ -266,8 +277,14 @@ struct InboxRow: View {
     @ViewBuilder private var answerButtons: some View {
         let choices = question?.choices ?? []
         if choices.isEmpty {
-            Button(InboxStrings.string("inbox.answer")) { editing = true }
-                .buttonStyle(InboxButtonStyle(prominent: true))
+            // Only this reaches the decision tool: a discussion never records a ruling (S-145).
+            Button {
+                editing = true
+                error = nil
+            } label: {
+                Label(DiscussionStrings.text("workspace.discussion.record"), systemImage: "checkmark.bubble")
+            }
+            .buttonStyle(InboxButtonStyle(prominent: true))
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(choices) { option in
@@ -571,6 +588,8 @@ public struct DecisionsView: View {
     private let inbox: InboxViewModel
     private let actionStatus: [String: InboxActionStatus]
     private let captureDraft: String?
+    private let discussions: InboxState
+    private let discussionDraft: String?
     @State private var answeredChosen = false
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
@@ -582,10 +601,12 @@ public struct DecisionsView: View {
 
     /// Decisions with `captureDraft` in the open question's editor, on the Answered list when
     /// `answered`: states a capture draws without a person typing or tapping.
-    init(snapshot: CroisquesseinSnapshot, captureDraft: String?, answered: Bool = false) {
+    init(snapshot: CroisquesseinSnapshot, captureDraft: String?, answered: Bool = false, discussionDraft: String? = nil) {
         model = DecisionsViewModel(snapshot: snapshot)
         inbox = InboxViewModel(snapshot: snapshot)
         actionStatus = snapshot.inbox.actionStatus
+        discussions = snapshot.inbox
+        self.discussionDraft = discussionDraft
         self.captureDraft = captureDraft
         _answeredChosen = State(initialValue: answered)
     }
@@ -698,7 +719,8 @@ public struct DecisionsView: View {
                 entry: entry, needsAttention: inbox.needsAttention(entry), status: actionStatus[entry.id],
                 showActions: drawsForCapture || act != nil, act: act, captureDraft: captureDraft,
                 offered: Set(inbox.actions(entry)), showsChanges: inbox.showsChanges(entry),
-                target: inbox.target(entry), open: nil, question: question)
+                target: inbox.target(entry), open: nil, question: question,
+                discussion: discussions.discussion(entry.id), discussionDraft: discussionDraft)
                 .id(entry.id)
         } else {
             Label(QuestionStrings.text("workspace.decisions.choose"), systemImage: "hand.point.left")
@@ -920,5 +942,247 @@ private struct QuestionListRow: View {
         } else {
             QuestionStrings.options(question.options.count)
         }
+    }
+}
+
+/// A question's local discussion (S-145): every turn said about it, oldest first, the reply on its
+/// way with a way to stop it, and a field to start the conversation or reopen it with a follow-up.
+/// Nothing here answers the question; Record answer, below it, is the only way to.
+struct DiscussionPanel: View {
+    let entryID: String
+    let discussion: QuestionDiscussion?
+    let act: InboxActionHandler?
+    /// What a capture draws in the field instead of a live one.
+    let captureDraft: String?
+    @State private var text = ""
+    @State private var sending = false
+    @State private var error: String?
+    @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var turns: [DiscussionTurn] { discussion?.turns ?? [] }
+    /// Whether the panel's buttons can act: a live handler, or a capture drawing them as they would be.
+    private var actionable: Bool { act != nil || drawsForCapture }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Label(DiscussionStrings.text("workspace.discussion.title"), systemImage: "bubble.left.and.bubble.right")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .accessibilityAddTraits(.isHeader)
+                Text(DiscussionStrings.turns(turns.count))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+            }
+            Text(DiscussionStrings.text("workspace.discussion.note"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(turns) { turn in
+                DiscussionTurnView(turn: turn)
+            }
+            if discussion?.replying == true {
+                replying
+            } else {
+                field
+            }
+            if let error {
+                Label(error, systemImage: StatusRole.failed.symbol)
+                    .typeStyle(.detail)
+                    .foregroundStyle(StatusRole.failed.role)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.raised, lineWidth: 1.5))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The reply on its way: who is replying, breathing while it waits, and Stop.
+    private var replying: some View {
+        HStack(spacing: 10) {
+            Label {
+                Text(DiscussionStrings.replying(turns.last?.provider))
+            } icon: {
+                Image(systemName: "ellipsis.bubble")
+                    .symbolEffect(.pulse, isActive: !reduceMotion && !drawsForCapture)
+            }
+            .typeStyle(.detail)
+            .foregroundStyle(StatusRole.waiting.role)
+            Spacer(minLength: 0)
+            Button {
+                send(.stopDiscussion)
+            } label: {
+                Label(DiscussionStrings.text("workspace.discussion.stop"), systemImage: "stop.circle")
+            }
+            .buttonStyle(InboxButtonStyle())
+            .disabled(!actionable || sending)
+        }
+    }
+
+    /// The field and its button: Discuss to start, Ask again to reopen the conversation.
+    private var field: some View {
+        let title = DiscussionStrings.text("workspace.discussion.field")
+        let words = captureDraft ?? text
+        return VStack(alignment: .leading, spacing: 6) {
+            Group {
+                if let captureDraft {
+                    Text(verbatim: captureDraft)
+                } else if drawsForCapture {
+                    // A bitmap cannot draw a live field: its empty placeholder stands in.
+                    Text(title).foregroundStyle(Palette.textSecondary)
+                } else {
+                    TextField(title, text: $text, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...4)
+                        .disabled(sending)
+                }
+            }
+            .typeStyle(.body)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+            .padding(8)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 6))
+            .accessibilityLabel(title)
+            HStack(spacing: 8) {
+                let follows = discussion?.conversation != nil
+                Button {
+                    send(.discuss(text))
+                } label: {
+                    Label(DiscussionStrings.text(follows ? "workspace.discussion.followUp" : "workspace.discussion.start"),
+                          systemImage: follows ? "arrowshape.turn.up.left" : "bubble.left")
+                }
+                .buttonStyle(InboxButtonStyle())
+                .disabled(!actionable || sending || !QuestionModel.accepts(words))
+                if sending { ProgressView().controlSize(.small) }
+            }
+        }
+    }
+
+    private func send(_ action: InboxAction) {
+        guard let act, !sending else { return }
+        sending = true
+        error = nil
+        Task {
+            defer { sending = false }
+            do {
+                _ = try await act(action, entryID)
+                if case .discuss = action { text = "" }
+            } catch {
+                self.error = String(describing: error)
+            }
+        }
+    }
+}
+
+/// One turn: what the person said, then the reply, or why there was none (S-145).
+private struct DiscussionTurnView: View {
+    let turn: DiscussionTurn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(DiscussionStrings.text("workspace.discussion.you"))
+                    .typeStyle(.detail)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textSecondary)
+                Text(verbatim: turn.prompt)
+                    .typeStyle(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DiscussionStrings.asked(turn.prompt))
+            outcome
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    @ViewBuilder private var outcome: some View {
+        switch turn.state {
+        case .replied:
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(turn.provider.map(AccountCardModel.hue) ?? Palette.account5)
+                    .frame(width: 3)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(DiscussionStrings.replied(turn.provider))
+                        .typeStyle(.detail)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: turn.reply ?? "")
+                        .typeStyle(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(DiscussionStrings.repliedSpoken(turn.provider, reply: turn.reply ?? ""))
+        case .replying:
+            EmptyView()
+        case .cancelled:
+            notice(DiscussionStrings.text("workspace.discussion.cancelled"), role: StatusRole.waiting)
+        case .refused(let reason):
+            notice(DiscussionStrings.refused(reason), role: StatusRole.failed)
+        case .failed(let reason):
+            notice(DiscussionStrings.failed(reason), role: StatusRole.failed)
+        }
+    }
+
+    private func notice(_ text: String, role: StatusRole) -> some View {
+        Label(text, systemImage: role.symbol)
+            .typeStyle(.detail)
+            .foregroundStyle(role.role)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The words of a question's discussion (S-145), in the Workspace table.
+public enum DiscussionStrings {
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    /// "Nothing said yet", "1 turn", "3 turns".
+    public static func turns(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("workspace.discussion.turns", bundle: bundle), locale: locale, count)
+    }
+
+    /// "Waiting for Codex to reply".
+    public static func replying(_ provider: Provider?, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.replying", bundle: bundle), name(provider, bundle: bundle))
+    }
+
+    /// "Codex replied".
+    public static func replied(_ provider: Provider?, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.replied", bundle: bundle), name(provider, bundle: bundle))
+    }
+
+    /// "Codex replied: …", a reply's spoken label.
+    public static func repliedSpoken(_ provider: Provider?, reply: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.replied.spoken", bundle: bundle), name(provider, bundle: bundle), reply)
+    }
+
+    /// "You asked: …", the person's turn spoken.
+    public static func asked(_ prompt: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.asked", bundle: bundle), prompt)
+    }
+
+    /// "Not started: …", why no account took the turn.
+    public static func refused(_ reason: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.refused", bundle: bundle), reason)
+    }
+
+    /// "No reply: …", why the turn ended without one.
+    public static func failed(_ reason: String, bundle: Bundle? = nil) -> String {
+        String(format: text("workspace.discussion.failed", bundle: bundle), reason)
+    }
+
+    private static func name(_ provider: Provider?, bundle: Bundle?) -> String {
+        provider?.displayName ?? text("workspace.discussion.account", bundle: bundle)
     }
 }

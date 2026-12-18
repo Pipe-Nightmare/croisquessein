@@ -12,7 +12,7 @@ import Foundation
 /// The child gets only the names `policy` allows from `environment`, and nothing else of
 /// Croisquessein's own, so no token in the app's environment reaches it; the adapter never reads,
 /// copies or stores a provider token. Each path `policy` lists is opened with `--add-dir` (S-25).
-public struct CodexAdapter: AgentAdapter {
+public struct CodexAdapter: AgentAdapter, DiscussionAdapter {
     /// What means "out of quota" for Codex. Each entry is quoted from Codex's own source,
     /// `codex-rs/protocol/src/error.rs` at
     /// https://github.com/openai/codex/blob/d87c8990222a2310c8bd40ab4b0af1976b561331/codex-rs/protocol/src/error.rs
@@ -113,6 +113,29 @@ public struct CodexAdapter: AgentAdapter {
         let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
         return AgentSession(item: Canary.item, process: process, parser: parser)
     }
+    /// A discussion turn's command line (S-145). A first turn is `exec --json` in the read-only
+    /// sandbox; a follow-up is `exec resume --json <id>`, which takes no `--sandbox`, so the same
+    /// policy is set with `-c sandbox_mode="read-only"` (`codex exec --help` and `codex exec resume
+    /// --help`, 0.173.0, read 2026-12-17). The question's folder is no git repository, hence
+    /// `--skip-git-repo-check`. The user's own sandbox setting is overridden only for this turn.
+    public func discussionArguments(for request: DiscussionRequest) -> [String] {
+        if let conversation = request.conversation {
+            return ["exec", "resume", "--json", "--skip-git-repo-check", "-c", #"sandbox_mode="read-only""#,
+                    conversation, request.prompt]
+        }
+        return ["exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only", request.prompt]
+    }
+
+    /// Starts one discussion turn in the question's folder (S-145).
+    public func discuss(_ request: DiscussionRequest) throws -> AgentSession {
+        let process = try runner.start(ProcessRequest(
+            executable: executable, arguments: discussionArguments(for: request),
+            environment: policy.environment(from: environment), workingDirectory: request.folder))
+        let clock = self.clock
+        let parser = CodexEventParser(patterns: limitPatterns, timeZone: timeZone, now: { clock.now })
+        return AgentSession(item: Self.discussionItem, process: process, parser: parser)
+    }
+
     /// `SessionClassifier`'s rules, with a limit on standard error read as Codex states it.
     public func classifyExit(_ events: [SessionEvent], stopRequested: Bool) -> ExitClass {
         let clock = self.clock

@@ -25,13 +25,19 @@ actor HumanAnswers {
     private let home: URL
     private var answers: [UUID: Task<Outcome, Never>] = [:]
     private var refusals: [String: String] = [:]
+    /// Each open question's local discussion (S-145), or nil where none can be held.
+    private let discussions: QuestionDiscussions?
 
-    init(store: Store, git: Git, runner: any ProcessRunner, clock: any CroisquesseinClock, home: URL) {
+    init(
+        store: Store, git: Git, runner: any ProcessRunner, clock: any CroisquesseinClock, home: URL,
+        discussions: QuestionDiscussions? = nil
+    ) {
         self.store = store
         self.git = git
         self.runner = runner
         self.clock = clock
         self.home = home
+        self.discussions = discussions
     }
 
     func perform(
@@ -44,7 +50,7 @@ actor HumanAnswers {
     }
 
     /// The live inbox state, with any in-memory tool refusal attached while its entry remains open,
-    /// and the answers their sources have confirmed (S-144).
+    /// the answers their sources have confirmed (S-144) and the open questions' discussions (S-145).
     func inboxState(queue: QueueState, digests: [Inbox.Digest]) async -> InboxState {
         let actions = makeActions()
         guard let state = try? await actions.state(queue: queue, digests: digests) else {
@@ -56,7 +62,19 @@ actor HumanAnswers {
         for (entryID, reason) in refusals where actionStatus[entryID] == nil {
             actionStatus[entryID] = .refused(reason)
         }
-        return InboxState(entries: state.entries, actionStatus: actionStatus, answered: state.answered)
+        return InboxState(
+            entries: state.entries, actionStatus: actionStatus, answered: state.answered,
+            discussions: await discussions?.discussions(for: present) ?? [])
+    }
+
+    /// Waits until no discussion reply is on its way (S-145).
+    func discussionsSettled() async {
+        await discussions?.settled()
+    }
+
+    /// Stops every discussion reply on its way, cleanly (S-145): the service is stopping.
+    func stopDiscussions() async {
+        await discussions?.stopAll()
     }
 
     /// Recomputes `queue.order` with the store's currently parked items and overrides so a client
@@ -94,6 +112,13 @@ actor HumanAnswers {
     }
 
     private func apply(_ action: InboxAction, entryID: String, queue: QueueState) async -> Outcome {
+        switch action {
+        case .discuss(let prompt): return await discuss(prompt, entryID: entryID, queue: queue)
+        case .stopDiscussion:
+            await discussions?.stop(entryID)
+            return .ok(InboxActionAnswer())
+        default: break
+        }
         let settings: WorkSourceSettings
         do {
             settings = try await store.workSourceSettings()
@@ -115,6 +140,26 @@ actor HumanAnswers {
                 }
             }
             return .refused(reason)
+        } catch {
+            return .refused(String(describing: error))
+        }
+    }
+
+    /// Starts or continues `entryID`'s discussion (S-145): only for a human decision the Inbox lists
+    /// now whose source offers no options. It never runs the decision tool or claims an answer.
+    private func discuss(_ prompt: String, entryID: String, queue: QueueState) async -> Outcome {
+        guard let discussions else { return .refused("Discussions are unavailable on this service.") }
+        do {
+            let entries = try await makeActions().inbox.state(queue: queue).entries
+            guard let entry = entries.first(where: { $0.id == entryID }) else { throw InboxActionError.staleEntry }
+            let decision = queue.owedDecision(for: entryID)
+            guard entry.offers(.discuss(prompt)), decision?.options.isEmpty ?? true else {
+                throw InboxActionError.notOffered
+            }
+            try await discussions.discuss(prompt, entry: entry, decision: decision)
+            return .ok(InboxActionAnswer())
+        } catch let error as InboxActionError {
+            return .refused(error.description)
         } catch {
             return .refused(String(describing: error))
         }

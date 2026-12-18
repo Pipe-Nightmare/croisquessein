@@ -90,6 +90,8 @@ public struct InboxItem: Codable, Equatable, Identifiable, Sendable {
     public func offers(_ action: InboxAction) -> Bool {
         switch (kind, action) {
         case (.deferredDecision, .answer): repository != nil
+        // A local discussion (S-145) about the question; the service also checks it has no options.
+        case (.deferredDecision, .discuss), (.deferredDecision, .stopDiscussion): repository != nil
         case (.improvementCandidate, .acceptCandidate), (.improvementCandidate, .dropCandidate): true
         // Requeue, retier and drop act on the queue row, and resolve a stop or a limit. A built or
         // merge-bound result is not resolved by them: its next step is on its own surface.

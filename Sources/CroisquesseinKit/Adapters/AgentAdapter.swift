@@ -221,6 +221,40 @@ extension AgentAdapter {
     public var cliVersion: String? { nil }
 }
 
+/// One turn of a local discussion about an open question (S-145): what is said, the conversation
+/// it continues, and the folder the conversation lives in.
+public struct DiscussionRequest: Equatable, Sendable {
+    /// The words the CLI is given. Each starts with fixed words, so a person's text that begins
+    /// with a dash is never read as an option.
+    public var prompt: String
+    /// The CLI's own id for the conversation to reopen, or nil to start one.
+    public var conversation: String?
+    /// The question's own folder, outside every repository: the CLI's working directory, the same
+    /// for every turn so the CLI finds its conversation again.
+    public var folder: URL
+
+    public init(prompt: String, conversation: String? = nil, folder: URL) {
+        self.prompt = prompt
+        self.conversation = conversation
+        self.folder = folder
+    }
+}
+
+/// An adapter that can hold a local, read-only conversation about a question (S-145). The CLI may
+/// read but never write, and nothing it says is recorded as a ruling. An adapter that does not
+/// conform cannot discuss, and a question asked of it stays open.
+public protocol DiscussionAdapter: AgentAdapter {
+    /// The command line `discuss` passes after the executable, so a test or an export can show it.
+    func discussionArguments(for request: DiscussionRequest) -> [String]
+    /// Starts one turn in `request.folder`, reopening `request.conversation` when it names one.
+    func discuss(_ request: DiscussionRequest) throws -> AgentSession
+}
+
+extension DiscussionAdapter {
+    /// The item name a discussion's session carries: no queue item is worked.
+    public static var discussionItem: String { "discussion" }
+}
+
 /// How every adapter's `classifyExit` reads a session's events, so both CLIs classify alike.
 public enum SessionClassifier {
     /// In order: a stop Croisquessein asked for is `killed` unless the run had already succeeded;
