@@ -31578,6 +31578,378 @@
           }
         }
       }
+    },
+    "workspace.settings": {
+      "comment": "The sidebar's Settings destination (S-156): how this installation behaves.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        }
+      }
+    },
+    "workspace.settings.devices": {
+      "comment": "Settings section heading (S-156): the Studio connection and paired devices.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected devices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivos conectados"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbundene Geräte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareils connectés"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続中のデバイス"
+          }
+        }
+      }
+    },
+    "workspace.settings.devices.detail": {
+      "comment": "What Settings → Connected devices does (S-156).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect this Mac to a Studio, or let an iPad or another Mac use this one. Available even when the background service is not answering."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta este Mac a un Studio o permite que un iPad u otro Mac use este. Disponible aunque el servicio en segundo plano no responda."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde diesen Mac mit einem Studio oder lass ein iPad oder einen anderen Mac diesen nutzen. Auch verfügbar, wenn der Hintergrunddienst nicht antwortet."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez ce Mac à un Studio, ou laissez un iPad ou un autre Mac utiliser celui-ci. Disponible même quand le service d’arrière-plan ne répond pas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacをStudioに接続するか、iPadや別のMacからこのMacを使えるようにします。バックグラウンドサービスが応答しないときも使えます。"
+          }
+        }
+      }
+    },
+    "workspace.settings.permission.kept": {
+      "comment": "Shown after macOS refused notifications (S-156): the timing settings stay editable and are kept.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet hours and the summary time are kept and apply once notifications are allowed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las horas de silencio y la hora del resumen se conservan y se aplicarán cuando se permitan las notificaciones."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhezeiten und die Uhrzeit der Zusammenfassung bleiben gespeichert und gelten, sobald Mitteilungen erlaubt sind."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures de silence et l’heure du résumé sont conservées et s’appliqueront dès que les notifications seront autorisées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おやすみ時間と概要の時刻は保持され、通知が許可されると適用されます。"
+          }
+        }
+      }
+    },
+    "workspace.settings.quiet.sameDay": {
+      "comment": "Quiet hours within one day (S-156). %1$@ is the start time, %2$@ the end time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet from %1$@ to %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencio de %1$@ a %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhe von %1$@ bis %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silence de %1$@ à %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@から%2$@までおやすみ"
+          }
+        }
+      }
+    },
+    "workspace.settings.quiet.overnight": {
+      "comment": "Quiet hours that run past midnight (S-156). %1$@ is the start time, %2$@ the end time the next morning.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet from %1$@ until %2$@ the next morning"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencio de %1$@ a %2$@ de la mañana siguiente"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhe von %1$@ bis %2$@ am nächsten Morgen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silence de %1$@ à %2$@ le lendemain matin"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@から翌朝%2$@までおやすみ"
+          }
+        }
+      }
+    },
+    "workspace.settings.quiet.empty": {
+      "comment": "Quiet hours that start and end at the same minute hold nothing back (S-156).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quiet hours start and end at the same time, so nothing is held back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las horas de silencio empiezan y terminan a la misma hora, así que no se retiene nada."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ruhezeiten beginnen und enden zur selben Zeit, daher wird nichts zurückgehalten."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les heures de silence commencent et finissent à la même heure : rien n’est retenu."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おやすみ時間の開始と終了が同じため、何も保留されません。"
+          }
+        }
+      }
+    },
+    "workspace.settings.quiet.exceptions": {
+      "comment": "How many kinds of notification still arrive during quiet hours (S-156). %lld is the count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Every notification waits until quiet hours end"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kind of notification still arrives during quiet hours"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kinds of notification still arrive during quiet hours"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Todas las notificaciones esperan al final de las horas de silencio"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tipo de notificación sigue llegando durante las horas de silencio"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tipos de notificación siguen llegando durante las horas de silencio"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Alle Mitteilungen warten bis zum Ende der Ruhezeit"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Art von Mitteilung kommt auch während der Ruhezeit an"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Arten von Mitteilungen kommen auch während der Ruhezeit an"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Toutes les notifications attendent la fin des heures de silence"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld type de notification arrive pendant les heures de silence"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld types de notification arrivent pendant les heures de silence"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "すべての通知はおやすみ時間の終了まで待機します"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld種類の通知はおやすみ時間中も届きます"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version": "1.0"

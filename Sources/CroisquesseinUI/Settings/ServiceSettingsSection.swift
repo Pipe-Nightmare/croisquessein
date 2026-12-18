@@ -6,12 +6,19 @@ import SwiftUI
 /// Settings → Background service: whether the agent starts at login, and what the system reports
 /// about its registration (S-59). The controller stores the switch and registers the agent; this
 /// view only shows it.
+///
+/// S-156: it also says whether the service answers right now, on its own line. The two never stand
+/// in for each other (D-06): a service can run for this session without being registered, and a
+/// registered one can be unreachable.
 public struct ServiceSettingsSection: View {
     private let login: LoginItemController
+    private let service: ServiceStatus?
     @Environment(\.colorScheme) private var colorScheme
 
-    public init(login: LoginItemController) {
+    /// `service` is what the app last heard from the agent, or nil to leave that line out.
+    public init(login: LoginItemController, service: ServiceStatus? = nil) {
         self.login = login
+        self.service = service
     }
 
     /// Strings in the `App` table, `Resources/App.xcstrings`.
@@ -41,7 +48,10 @@ public struct ServiceSettingsSection: View {
         Section {
             Toggle(Strings.string(Strings.startAtLoginKey), isOn: startsAtLogin)
                 .disabled(!login.isAvailable)
-            statusLine(Strings.string(login.statusKey), look: look)
+            statusLine(Strings.string(login.statusKey), look: Self.look(login.status, available: login.isAvailable))
+            if let service {
+                statusLine(MenuBarContent.Strings.serviceLine(service), look: Self.look(service))
+            }
             if login.offersSystemSettings {
                 Button(Strings.string(Strings.openLoginItemsKey)) { login.openSystemSettings() }
             }
@@ -64,14 +74,23 @@ public struct ServiceSettingsSection: View {
         Binding(get: { login.startsAtLogin }, set: { login.setStartsAtLogin($0) })
     }
 
-    /// The status's symbol and colour: never colour alone, the words always beside them.
-    private var look: (symbol: String, role: PaletteRole) {
-        guard login.isAvailable else { return ("minus.circle", Palette.textSecondary) }
-        switch login.status {
+    /// The registration's symbol and colour: never colour alone, the words always beside them.
+    static func look(_ status: LoginItemStatus, available: Bool) -> (symbol: String, role: PaletteRole) {
+        guard available else { return ("minus.circle", Palette.textSecondary) }
+        switch status {
         case .enabled: return (StatusRole.landed.symbol, StatusRole.landed.role)
         case .notRegistered: return ("minus.circle", Palette.textSecondary)
         case .requiresApproval: return (StatusRole.attention.symbol, StatusRole.attention.role)
         case .notFound: return (StatusRole.failed.symbol, StatusRole.failed.role)
+        }
+    }
+
+    /// S-156: whether the service answers, with the menu's symbol roles.
+    static func look(_ service: ServiceStatus) -> (symbol: String, role: PaletteRole) {
+        switch service {
+        case .connecting: (StatusRole.waiting.symbol, StatusRole.waiting.role)
+        case .running: (StatusRole.running.symbol, StatusRole.running.role)
+        case .unavailable: (StatusRole.attention.symbol, StatusRole.attention.role)
         }
     }
 

@@ -16,6 +16,9 @@ public final class NotificationAppIntegration {
     }
     @ObservationIgnored private lazy var policy = NotificationPolicy(notifier: notifier)
     @ObservationIgnored private var relayTask: Task<Void, Never>?
+    /// S-156: the installation settings the Settings command and the window's Settings destination
+    /// share, made once for the app's menu model.
+    @ObservationIgnored private var installation: InstallationSettings?
 
     public init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         #if DEBUG
@@ -36,6 +39,7 @@ public final class NotificationAppIntegration {
         if fixture == nil {
             let model = MenuBarModel.launch()
             startRelay(client: model.serviceClient)
+            _ = installation(for: model)
             return model
         }
         return MenuBarModel(client: ServiceClient(connector: FixtureConnector()), defaultCLISearchPath: .init(folders: []))
@@ -46,6 +50,17 @@ public final class NotificationAppIntegration {
         relayTask?.cancel()
         let relay = NotificationRelay(client: client, notifier: notifier ?? self.notifier)
         relayTask = Task { await relay.watch() }
+    }
+
+    /// S-156: `model`'s one set of installation controls, made on first use and handed to its
+    /// window, so the sidebar and the Settings command draw the same object. `notifier` stands in
+    /// for the app's own in tests, which must not reach the notification center.
+    public func installation(for model: MenuBarModel, notifier: (any Notifier)? = nil) -> InstallationSettings {
+        if let installation, installation.model === model { return installation }
+        let made = InstallationSettings(model: model, notifier: notifier ?? self.notifier, navigation: navigation)
+        installation = made
+        model.window.installation = made
+        return made
     }
 
     private struct FixtureConnector: ServiceConnector {

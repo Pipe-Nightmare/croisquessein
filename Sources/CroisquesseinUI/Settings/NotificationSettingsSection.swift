@@ -41,7 +41,19 @@ struct NotificationSettingsSection: View {
         settingsChanged: @escaping (NotificationSettings) -> Void = { _ in },
         fixtureAction: (() -> Void)? = nil
     ) {
-        _permission = State(initialValue: NotificationPermission(notifier: notifier))
+        self.init(permission: NotificationPermission(notifier: notifier), settings: settings,
+                  settingsChanged: settingsChanged, fixtureAction: fixtureAction)
+    }
+
+    /// S-156: with the installation's one `permission`, so the sidebar and the Settings command
+    /// show the same answer, and opening either never asks macOS.
+    init(
+        permission: NotificationPermission,
+        settings: Binding<NotificationSettings>? = nil,
+        settingsChanged: @escaping (NotificationSettings) -> Void = { _ in },
+        fixtureAction: (() -> Void)? = nil
+    ) {
+        _permission = State(initialValue: permission)
         self.liveSettings = settings
         self.settingsChanged = settingsChanged
         self.fixtureAction = fixtureAction
@@ -62,6 +74,11 @@ struct NotificationSettingsSection: View {
                 Text(NotifyStrings.string("notify.settings.permission.\(permission.status.rawValue)"))
                     .foregroundStyle(.secondary)
             }
+            // S-156: a refusal changes nothing below; the times are kept for when macOS allows them.
+            if permission.status == .denied {
+                Text(WorkspaceStrings.text("workspace.settings.permission.kept"))
+                    .foregroundStyle(.secondary)
+            }
             NotificationTiming(settings: Binding(get: { settings }, set: { value in
                 if let liveSettings {
                     liveSettings.wrappedValue = value
@@ -70,6 +87,7 @@ struct NotificationSettingsSection: View {
                 }
                 settingsChanged(value)
             }))
+            QuietHoursSummary(settings: settings)
             if let fixtureAction {
                 Button(NotifyStrings.string("notify.settings.postFixture"), action: fixtureAction)
                     .disabled(permission.status != .allowed)
@@ -81,7 +99,7 @@ struct NotificationSettingsSection: View {
     }
 }
 
-private struct NotificationTiming: View {
+struct NotificationTiming: View {
     @Binding var settings: NotificationSettings
     @Environment(\.drawsForCapture) private var drawsForCapture
 
@@ -169,6 +187,7 @@ struct NotificationSettingsCapture: View {
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                 NotificationTiming(settings: .constant(settings))
+                QuietHoursSummary(settings: settings)
             }
             .padding(16)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
@@ -176,5 +195,18 @@ struct NotificationSettingsCapture: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+/// S-156: what the stored quiet hours mean, in words: a window that runs past midnight says it
+/// ends the next morning, one that starts and ends at the same minute holds nothing back, and the
+/// kinds still allowed through are counted.
+struct QuietHoursSummary: View {
+    let settings: NotificationSettings
+
+    var body: some View {
+        ForEach(WorkspaceStrings.quietHours(settings), id: \.self) { line in
+            Text(verbatim: line).foregroundStyle(.secondary)
+        }
     }
 }

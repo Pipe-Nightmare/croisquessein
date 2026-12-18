@@ -107,7 +107,7 @@ independently of the current milestone. The parked worker features stay parked.
 | Reviewed dispatch within exact limits | F-41; Review one item or a bounded local scope before starting or scheduling. | F-41: 0/3 slices; acceptance: not-required |
 | Shared requests and human decisions | F-42; Route every intervention once and preserve confirmed answers and linked discussion. | F-42: 0/5 slices; acceptance: not-required |
 | Runs and recorded activity | F-43; Inspect workers, gates, stop choices, historical attempts and read-only replay. | F-43: 0/5 slices; acceptance: not-required |
-| Account readiness and installation controls | F-44; Explain capacity and give each existing editor one home. | F-44: 0/5 slices; acceptance: not-required |
+| ~~Account readiness and installation controls~~ | F-44; Explain capacity and give each existing editor one home. | F-44: 5/5 slices; acceptance: not-required |
 | Native clients with limited controls | F-45; Use the permitted Studio views and actions on Mac and iPad. | F-45: 0/3 slices; acceptance: not-required |
 | Linked summaries and system shortcuts | F-46; Open underlying records from Metrics, Overview, menu and notifications across accessible layouts. | F-46: 0/4 slices; acceptance: not-required |
 
