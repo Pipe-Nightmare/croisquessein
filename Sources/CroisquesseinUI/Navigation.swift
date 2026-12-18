@@ -23,7 +23,12 @@ public final class Navigation {
 
     /// The selected main view's catalog name, or nil for none.
     public var view: String? {
-        didSet { if view != oldValue { remember { $0.view = view } } }
+        didSet {
+            guard view != oldValue else { return }
+            remember { $0.view = view }
+            // Leaving Activity any other way forgets where its Back led (S-160).
+            if view != Self.activity { activityReturn = nil }
+        }
     }
     /// The selected item's id in that view, or nil for none. In Projects it is the open project's
     /// selected row, remembered for that project; a jump's row waits for `reveal` to say whose it is.
@@ -371,6 +376,54 @@ public final class Navigation {
         show(Self.activity, item: Self.historyKey(item))
     }
 
+    // MARK: Metrics (S-160)
+
+    /// Metrics' catalog name.
+    nonisolated public static let metrics = "metrics"
+
+    /// Where Metrics was left: its period and the figure selected in it. Kept while the window is
+    /// open, so returning from a figure's evidence in Activity lands on that same figure.
+    public var metricsPlace = MetricsPlace()
+
+    /// The destination Activity's Back returns to after a figure opened its evidence there, or nil.
+    /// Leaving Activity any other way forgets it.
+    public private(set) var activityReturn: String?
+
+    /// Opens Activity filtered to `filter`, the records behind a figure, with Back to `origin`.
+    /// `origin` keeps its own place, so Back returns to exactly what was selected.
+    public func openActivity(_ filter: DecisionLogFilter, from origin: String = Navigation.metrics) {
+        show(Self.activity, item: Self.activityKey(filter))
+        activityReturn = origin
+    }
+
+    /// Back from evidence: the destination that opened Activity, at its place. Nothing without one.
+    public func returnFromActivity() {
+        guard let origin = activityReturn else { return }
+        show(origin)
+    }
+
+    /// Activity's link for a set of filters, which intersect: each filter set, as a query.
+    nonisolated public static func activityKey(_ filter: DecisionLogFilter) -> String {
+        var components = URLComponents()
+        components.queryItems = [
+            ("project", filter.project), ("run", filter.run), ("item", filter.item), ("account", filter.account?.rawValue),
+        ].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+        return filterPrefix + (components.percentEncodedQuery ?? "")
+    }
+
+    /// The filters an Activity link names: a filter link's, a history link's item, or else a run.
+    nonisolated public static func activityFilter(in key: String) -> DecisionLogFilter {
+        if let item = historyItem(in: key) { return DecisionLogFilter(item: item) }
+        guard key.hasPrefix(filterPrefix) else { return DecisionLogFilter(run: key) }
+        let query = URLComponents(string: "?" + key.dropFirst(filterPrefix.count))?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        return DecisionLogFilter(
+            project: value("project"), run: value("run"), item: value("item"),
+            account: value("account").flatMap(Provider.init(rawValue:)))
+    }
+
+    nonisolated private static let filterPrefix = "filter:"
+
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
         var next = memory
         change(&next)
@@ -378,6 +431,26 @@ public final class Navigation {
         memory = next
         if let host, let store { store.save(next, host: host) }
     }
+}
+
+/// Where Metrics was left (S-160): the period shown and the figure selected in it, if any.
+public struct MetricsPlace: Equatable, Sendable {
+    /// The period, in days: 7 or 30.
+    public var days: Int
+    public var focus: MetricsFocus?
+
+    public init(days: Int = 30, focus: MetricsFocus? = nil) {
+        self.days = days
+        self.focus = focus
+    }
+}
+
+/// A figure selected in Metrics (S-160), always within the place's period.
+public enum MetricsFocus: Hashable, Sendable {
+    /// One account's bar: the items it completed in the period.
+    case account(Provider)
+    /// One account's figures under one configuration commit, compared with the commit before it.
+    case commit(Provider, String)
 }
 
 /// A project's tabs (S-131). Queue is drawn today; Lanes and Roadmap land with their slices, and
@@ -531,6 +604,28 @@ private struct CapturePageKey: EnvironmentKey {
 
 private struct CaptureTraceKey: EnvironmentKey {
     static let defaultValue: String? = nil
+}
+
+private struct CaptureMetricsKey: EnvironmentKey {
+    static let defaultValue: MetricsPlace? = nil
+}
+
+private struct CaptureActivityReturnKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
+extension EnvironmentValues {
+    /// The Metrics place a capture draws (S-160): its period and selected figure, with no window.
+    public var captureMetrics: MetricsPlace? {
+        get { self[CaptureMetricsKey.self] }
+        set { self[CaptureMetricsKey.self] = newValue }
+    }
+
+    /// The destination a capture of Activity draws Back to (S-160), as evidence opened from it; nil for none.
+    public var captureActivityReturn: String? {
+        get { self[CaptureActivityReturnKey.self] }
+        set { self[CaptureActivityReturnKey.self] = newValue }
+    }
 }
 
 extension EnvironmentValues {

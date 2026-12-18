@@ -64,6 +64,8 @@ struct MetricsViewModel {
         let baseline: ImprovementEffect.Sample?
         let after: ImprovementEffect.Sample?
         let canMarkLanded: Bool
+        /// The filed item's events in Activity (S-160); nil until a snapshot's log is read.
+        var evidence: MetricsEvidence?
 
         var id: String { fingerprint }
         var itemsCounted: Int? { after?.items }
@@ -124,16 +126,119 @@ struct MetricsViewModel {
         }
     }
 
+    /// One account's figures under one configuration commit beside the commit used before it in the
+    /// same period (S-160), with the account's events in Activity.
+    struct Comparison: Equatable, Sendable {
+        let account: Provider
+        let days: Int
+        let current: CommitMetrics
+        /// Nil when no earlier configuration ran in the period: nothing to compare with.
+        let previous: CommitMetrics?
+        let evidence: MetricsEvidence
+    }
+
+    /// The period's worker-stage accounting (S-160), counted per attempt from worker records and
+    /// kept apart from the account totals, which count sessions.
+    struct WorkerStages: Equatable, Sendable {
+        let days: Int
+        /// By final status and starting tier: landed, unresolved, failed and parked work alike.
+        let cohorts: [WorkerCosts.Cohort]
+        /// The models attempts actually ran on, as their usage recorded them.
+        let models: [WorkerCosts.ModelShare]
+        /// Delivered, unresolved, failed and unknown items; nil when not worked out.
+        let outcomes: ItemPeriod?
+
+        var isEmpty: Bool { cohorts.isEmpty && outcomes == nil }
+    }
+
     let accounts: [Account]
     let improvements: [ImprovementRow]
+    /// The period and figure selected (S-160).
+    let place: MetricsPlace
+    /// Each account's events in Activity, in `Provider.allCases` order (S-160).
+    let evidence: [Provider: MetricsEvidence]
+    /// The open configuration comparison, if a commit is selected (S-160).
+    let comparison: Comparison?
+    let stages: WorkerStages
 
     init(metrics: MetricsState, period: MetricsPeriod, improvements: ImprovementState? = nil) {
-        accounts = Provider.allCases.map { provider in
+        self.init(metrics: metrics, place: MetricsPlace(days: period.rawValue), improvements: improvements, events: [])
+    }
+
+    /// Metrics at `place`, each figure linked to the snapshot's Activity (S-160).
+    init(snapshot: CroisquesseinSnapshot, place: MetricsPlace) {
+        self.init(metrics: snapshot.metrics, place: place, improvements: snapshot.improvements,
+                  events: ActivityModel(snapshot: snapshot).events)
+    }
+
+    init(metrics: MetricsState, place: MetricsPlace, improvements: ImprovementState?, events: [ActivityModel.Event]) {
+        let period = MetricsPeriod(rawValue: place.days) ?? .month
+        let accounts = Provider.allCases.map { provider in
             let account = metrics.account(provider)
             let periods = MetricsPeriod.allCases.compactMap { account?.period(days: $0.rawValue) }
             return Account(provider: provider, periods: periods, selected: account?.period(days: period.rawValue))
         }
-        self.improvements = (improvements?.checks ?? []).map(ImprovementRow.init(effect:))
+        self.accounts = accounts
+        var evidence: [Provider: MetricsEvidence] = [:]
+        for provider in Provider.allCases {
+            evidence[provider] = MetricsEvidence(filter: DecisionLogFilter(account: provider), in: events)
+        }
+        self.evidence = evidence
+        self.improvements = (improvements?.checks ?? []).map { effect in
+            var row = ImprovementRow(effect: effect)
+            row.evidence = MetricsEvidence.improvement(row, in: events)
+            return row
+        }
+        var comparison: Comparison?
+        if case .commit(let provider, let commit) = place.focus,
+           let selected = accounts.first(where: { $0.provider == provider })?.selected,
+           let current = selected.commits.first(where: { $0.commit == commit }) {
+            comparison = Comparison(
+                account: provider, days: selected.days, current: current, previous: selected.commit(before: commit),
+                evidence: evidence[provider] ?? MetricsEvidence(filter: DecisionLogFilter(account: provider), in: []))
+        }
+        self.comparison = comparison
+        // A selected commit no longer shown in the period reads as nothing selected.
+        if case .commit = place.focus, comparison == nil {
+            self.place = MetricsPlace(days: period.rawValue)
+        } else {
+            self.place = MetricsPlace(days: period.rawValue, focus: place.focus)
+        }
+        let costs = metrics.workerCosts(days: period.rawValue)
+        stages = WorkerStages(days: period.rawValue, cohorts: costs?.cohorts ?? [], models: costs?.models ?? [],
+                              outcomes: metrics.itemPeriod(days: period.rawValue))
+    }
+
+    /// The account whose bar is selected, if one is.
+    var focusedAccount: Provider? {
+        if case .account(let provider) = place.focus { provider } else { nil }
+    }
+
+    /// Selects `provider`'s bar for `days` days, switching to that period: the selection opens the
+    /// figure's evidence. Selecting it again clears it.
+    static func select(_ provider: Provider, days: Int, in place: MetricsPlace) -> MetricsPlace {
+        if place.days == days, place.focus == .account(provider) { return MetricsPlace(days: days) }
+        return MetricsPlace(days: days, focus: .account(provider))
+    }
+
+    /// Opens the comparison for `commit`, or closes it when it is already open.
+    static func compare(_ provider: Provider, _ commit: String, in place: MetricsPlace) -> MetricsPlace {
+        let focus = MetricsFocus.commit(provider, commit)
+        return MetricsPlace(days: place.days, focus: place.focus == focus ? nil : focus)
+    }
+
+    /// Switches period. A selected figure belongs to its period, so it is cleared.
+    static func choose(_ period: MetricsPeriod, in place: MetricsPlace) -> MetricsPlace {
+        place.days == period.rawValue ? place : MetricsPlace(days: period.rawValue)
+    }
+
+    /// Opens `evidence` in Activity, with Back to Metrics at `place`. Nothing when it holds no
+    /// events or outside a window.
+    @MainActor
+    static func open(_ evidence: MetricsEvidence, at place: MetricsPlace, in navigation: Navigation?) {
+        guard let navigation, evidence.isAvailable else { return }
+        navigation.metricsPlace = place
+        navigation.openActivity(evidence.filter, from: Navigation.metrics)
     }
 
     static func hue(for provider: Provider) -> PaletteRole {
@@ -192,6 +297,42 @@ struct MetricsViewModel {
     }
 }
 
+/// What one figure links to in Activity (S-160): the filters behind it, and how many of the
+/// log's events they keep. With none, there is nothing to open, and the figure says so.
+struct MetricsEvidence: Equatable, Sendable {
+    let filter: DecisionLogFilter
+    let events: Int
+
+    var isAvailable: Bool { events > 0 }
+
+    init(filter: DecisionLogFilter, events: Int) {
+        self.filter = filter
+        self.events = events
+    }
+
+    /// The events among `events`, an unfiltered Activity's, that `filter` keeps.
+    init(filter: DecisionLogFilter, in events: [ActivityModel.Event]) {
+        self.init(filter: filter, events: events.filter {
+            filter.keeps(project: $0.project, run: $0.run, item: $0.item, account: $0.account)
+        }.count)
+    }
+
+    /// The item an improvement was filed as: its row ID as an Activity item, in its repository. Two
+    /// projects' items both matching, with no repository to tell them apart, is no evidence.
+    static func improvement(_ row: MetricsViewModel.ImprovementRow, in events: [ActivityModel.Event]) -> MetricsEvidence {
+        var matches: [(project: String, item: String)] = []
+        for event in events where row.repository.map({ $0 == event.project }) ?? true {
+            guard event.item == row.rowID || event.item.hasSuffix("/" + row.rowID) else { continue }
+            if !matches.contains(where: { $0 == (event.project, event.item) }) { matches.append((event.project, event.item)) }
+        }
+        guard matches.count == 1, let match = matches.first else {
+            return MetricsEvidence(filter: DecisionLogFilter(project: row.repository, item: row.rowID), events: 0)
+        }
+        return MetricsEvidence(
+            filter: DecisionLogFilter(project: match.project.isEmpty ? nil : match.project, item: match.item), in: events)
+    }
+}
+
 enum MetricsStrings {
     static func string(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: "Metrics")
@@ -221,5 +362,136 @@ enum MetricsStrings {
 
     static func commit(_ commit: String) -> String {
         commit == MetricsQuery.commitName(nil) ? string("metrics.noCommit") : commit
+    }
+
+    // MARK: S-160, in the Workspace table
+
+    /// Every key S-160 adds to the Workspace table, counted ones included.
+    static let keys = [
+        "workspace.metrics.period.days", "workspace.metrics.completed", "workspace.metrics.axis.completed",
+        "workspace.metrics.axis.period", "workspace.metrics.inspect", "workspace.metrics.evidence.title",
+        "workspace.metrics.evidence.open", "workspace.metrics.evidence.none", "workspace.metrics.evidence.scope",
+        "workspace.metrics.back", "workspace.metrics.compare", "workspace.metrics.comparison.title",
+        "workspace.metrics.comparison.before", "workspace.metrics.comparison.first", "workspace.metrics.comparison.close",
+        "workspace.metrics.totals", "workspace.metrics.stages.title", "workspace.metrics.stages.detail",
+        "workspace.metrics.stages.empty", "workspace.metrics.stages.status.landed",
+        "workspace.metrics.stages.status.pending", "workspace.metrics.stages.status.failed",
+        "workspace.metrics.stages.status.abandoned", "workspace.metrics.stages.tier.fast",
+        "workspace.metrics.stages.tier.default", "workspace.metrics.stages.tier.none", "workspace.metrics.stages.items",
+        "workspace.metrics.stages.attempts", "workspace.metrics.stages.tokens", "workspace.metrics.stages.tokens.partial",
+        "workspace.metrics.stages.unknown", "workspace.metrics.stages.perLanding", "workspace.metrics.stages.models",
+        "workspace.metrics.stages.model.none", "workspace.metrics.stages.delivered", "workspace.metrics.stages.pending",
+        "workspace.metrics.stages.failed", "workspace.metrics.stages.unknownOutcome",
+        "workspace.metrics.improvements.evidence", "workspace.metrics.improvements.noEvidence",
+    ]
+
+    /// The keys whose text is a plural selector, the same in every table.
+    static let counted = [
+        "workspace.metrics.period.days", "workspace.metrics.completed", "workspace.metrics.evidence.open",
+        "workspace.metrics.stages.items", "workspace.metrics.stages.attempts",
+    ]
+
+    static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.text(key, bundle: bundle)
+    }
+
+    private static func counted(_ key: String, _ count: Int, bundle: Bundle?, locale: Locale) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, count)
+    }
+
+    private static func formatted(_ key: String, _ arguments: [CVarArg], bundle: Bundle?, locale: Locale) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, arguments: arguments)
+    }
+
+    /// "Last 7 days", "Last day": the period a figure covers.
+    static func period(_ days: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("workspace.metrics.period.days", days, bundle: bundle, locale: locale)
+    }
+
+    /// "No items completed", "1 item completed", "4 items completed".
+    static func completed(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("workspace.metrics.completed", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Open 5 events in Activity"; "No events in Activity" when there are none.
+    static func openEvidence(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("workspace.metrics.evidence.open", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Inspect Last 7 days": the spoken action that selects a bar.
+    static func inspect(_ period: String, bundle: Bundle? = nil) -> String {
+        formatted("workspace.metrics.inspect", [period], bundle: bundle, locale: .current)
+    }
+
+    /// Why Activity shows more than the period: it has no date filter, so the account's whole history.
+    static func evidenceScope(_ account: Provider, bundle: Bundle? = nil) -> String {
+        formatted("workspace.metrics.evidence.scope", [account.displayName], bundle: bundle, locale: .current)
+    }
+
+    /// "Back to Metrics": Activity's way back to the figure that opened it.
+    static func back(to origin: String, bundle: Bundle? = nil) -> String {
+        let title = origin == Navigation.metrics ? string("metrics.title", bundle: bundle) : origin
+        return formatted("workspace.metrics.back", [title], bundle: bundle, locale: .current)
+    }
+
+    /// "abc1234 against 9f8e7d6".
+    static func comparisonTitle(_ current: String, _ previous: String, bundle: Bundle? = nil) -> String {
+        formatted("workspace.metrics.comparison.title", [commit(current), commit(previous)], bundle: bundle,
+                  locale: .current)
+    }
+
+    static func status(_ status: WorkerCosts.Status, bundle: Bundle? = nil) -> String {
+        text("workspace.metrics.stages.status.\(status.rawValue)", bundle: bundle)
+    }
+
+    static func statusRole(_ status: WorkerCosts.Status) -> StatusRole {
+        switch status {
+        case .landed: .landed
+        case .pending: .waiting
+        case .failed: .failed
+        case .abandoned: .attention
+        }
+    }
+
+    /// The tier the cohort's items started at, or that none was recorded.
+    static func tier(_ tier: QueueItem.WorkerTier?, bundle: Bundle? = nil) -> String {
+        text("workspace.metrics.stages.tier.\(tier?.rawValue ?? "none")", bundle: bundle)
+    }
+
+    /// "No items", "1 item", "3 items".
+    static func items(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("workspace.metrics.stages.items", count, bundle: bundle, locale: locale)
+    }
+
+    /// "No attempts", "1 attempt", "4 attempts".
+    static func attempts(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("workspace.metrics.stages.attempts", count, bundle: bundle, locale: locale)
+    }
+
+    /// "12,400 tokens" when every attempt reported its usage, "At least 12,400 tokens" when some did
+    /// not, and "Cost unknown" when none did: a missing cost never reads as zero.
+    static func cost(_ tokens: Int?, complete: Bool, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard let tokens else { return text("workspace.metrics.stages.unknown", bundle: bundle) }
+        let number = tokens.formatted(.number.locale(locale))
+        return formatted(complete ? "workspace.metrics.stages.tokens" : "workspace.metrics.stages.tokens.partial",
+                         [number], bundle: bundle, locale: locale)
+    }
+
+    /// "8,200 tokens per landing", or nil when it could not be worked out.
+    static func perLanding(_ tokens: Double?, bundle: Bundle? = nil, locale: Locale = .current) -> String? {
+        tokens.map {
+            formatted("workspace.metrics.stages.perLanding", [Int($0.rounded()).formatted(.number.locale(locale))],
+                      bundle: bundle, locale: locale)
+        }
+    }
+
+    /// The model as its usage recorded it, or that none was recorded.
+    static func model(_ model: String?, bundle: Bundle? = nil) -> String {
+        model ?? text("workspace.metrics.stages.model.none", bundle: bundle)
+    }
+
+    /// Why an improvement's evidence cannot open: nothing in Activity names its filed row.
+    static func noEvidence(_ rowID: String, bundle: Bundle? = nil) -> String {
+        formatted("workspace.metrics.improvements.noEvidence", [rowID], bundle: bundle, locale: .current)
     }
 }

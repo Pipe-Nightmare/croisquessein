@@ -26,6 +26,7 @@ public struct DecisionLogView: View {
     @Environment(\.activityReplay) private var captureReplay
     @Environment(\.activityFocus) private var captureFocus
     @Environment(\.replayActions) private var replayActions
+    @Environment(\.captureActivityReturn) private var captureReturn
     /// The place chosen in the window; nil until anything is, when the link or capture applies.
     @State private var chosen: ActivityPlace?
 
@@ -36,9 +37,8 @@ public struct DecisionLogView: View {
     /// The place before anything is chosen: a run's link filters by run, an item's history link
     /// (S-137) by item; otherwise the capture's filters and selection.
     private var initial: ActivityPlace {
-        let linked = navigation?.item.map { key in
-            Navigation.historyItem(in: key).map { DecisionLogFilter(item: $0) } ?? DecisionLogFilter(run: key)
-        }
+        // A run, an item's history (S-137) or a figure's filters from Metrics (S-160).
+        let linked = navigation?.item.map(Navigation.activityFilter(in:))
         let filter = linked ?? captureFilter
         var place = ActivityPlace(filter: filter, replay: captureReplay)
         if let captureFocus {
@@ -58,6 +58,12 @@ public struct DecisionLogView: View {
         let place = chosen ?? initial
         let model = ActivityModel(snapshot: snapshot, filter: place.filter)
         let content = VStack(alignment: .leading, spacing: DecisionLogLayout.sectionGap) {
+            if let origin = navigation?.activityReturn ?? captureReturn {
+                // Evidence opened from a Metrics figure (S-160): back to that figure.
+                LinkButton(title: MetricsStrings.back(to: origin), symbol: "chevron.backward") {
+                    navigation?.returnFromActivity()
+                }
+            }
             ActivityHeader(model: model, hasResults: snapshot.results != nil) {
                 navigation?.show(Navigation.projects)
                 navigation?.showsResults = true

@@ -26,6 +26,17 @@ public struct MetricsState: Codable, Equatable, Sendable {
         accounts.first { $0.account == provider }
     }
 
+    /// The worker-stage lifecycle counts for the period of `days` days, or nil when none were worked
+    /// out (S-160). Kept apart from the account totals, which count sessions.
+    public func itemPeriod(days: Int) -> ItemPeriod? {
+        itemPeriods.first { $0.days == days }
+    }
+
+    /// The worker-stage costs for the period of `days` days, or nil when none were worked out (S-160).
+    public func workerCosts(days: Int) -> WorkerCosts? {
+        workerCosts.first { $0.days == days }
+    }
+
     private enum CodingKeys: String, CodingKey {
         case minimumItems, accounts, itemPeriods, workerCosts
     }
@@ -75,6 +86,17 @@ public struct PeriodMetrics: Codable, Equatable, Sendable {
     /// The figures for `commit`, or nil when no session of the period ran under it.
     public func commit(_ commit: String) -> MetricsFigures? {
         commits.first { $0.commit == commit }?.figures
+    }
+
+    /// The configuration `commit` is compared with (S-160): of the commits this account's sessions
+    /// ran under in this same period, the one first used most recently before `commit` was. Nil for
+    /// the earliest, and for a commit with no first use (`no commit`), which has no place in the
+    /// configuration history. A comparison never reaches into another account or period.
+    public func commit(before commit: String) -> CommitMetrics? {
+        guard let since = commits.first(where: { $0.commit == commit })?.firstSeenAt else { return nil }
+        return commits
+            .compactMap { entry in entry.firstSeenAt.flatMap { $0 < since ? (entry, $0) : nil } }
+            .max { $0.1 < $1.1 }?.0
     }
 }
 
