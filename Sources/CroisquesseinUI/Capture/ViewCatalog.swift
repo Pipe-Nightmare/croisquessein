@@ -97,6 +97,20 @@ public enum ViewCatalog {
             CatalogEntry("workspace-161-missing") { Workspace161.overview($0, .missing) },
             CatalogEntry("workspace-161-idle") { Workspace161.overview($0, .idle) },
             CatalogEntry("workspace-161-blocked") { Workspace161.blocked($0) },
+            // S-162 over Tests/Fixtures/state/workspace-162.json: the menu in each state it keeps
+            // (capture at 520x720), then the window (capture at 1280x1000) where each notification
+            // lands with it closed: an open request, closed work's saved result, closed work with
+            // nothing saved, a finished run's activity, cooling and the morning summary.
+            CatalogEntry("workspace-162") { Workspace162.menu($0, .attention) },
+            CatalogEntry("workspace-162-running") { Workspace162.menu($0, .running) },
+            CatalogEntry("workspace-162-cooling") { Workspace162.menu($0, .cooling) },
+            CatalogEntry("workspace-162-idle") { Workspace162.menu($0, .idle) },
+            CatalogEntry("workspace-162-request") { Workspace162.landing($0, .request) },
+            CatalogEntry("workspace-162-result") { Workspace162.landing($0, .result) },
+            CatalogEntry("workspace-162-missing") { Workspace162.landing($0, .missing) },
+            CatalogEntry("workspace-162-run") { Workspace162.landing($0, .run) },
+            CatalogEntry("workspace-162-accounts") { Workspace162.landing($0, .cooling) },
+            CatalogEntry("workspace-162-summary") { Workspace162.landing($0, .summary) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1794,5 +1808,76 @@ enum Workspace161 {
         state.hostedRun = nil
         state.runControl?.pending = nil
         return state
+    }
+}
+
+/// The `workspace-162` captures (S-162): the menu in each state it keeps, and the window where
+/// each Mac notification lands when it is opened with the window closed.
+@MainActor
+enum Workspace162 {
+    /// The menu states the slice keeps, each made from the one fixture.
+    enum Menu: String, CaseIterable, Sendable {
+        case attention, running, cooling, idle
+
+        /// The fixture as the menu reads it in this state: requests owed; none, with work running;
+        /// none, nothing running and every account cooling; none, nothing running, nothing cooling.
+        nonisolated func snapshot(_ base: CroisquesseinSnapshot) -> CroisquesseinSnapshot {
+            var state = base
+            guard self != .attention else { return state }
+            state.inbox = InboxState()
+            guard self != .running else { return state }
+            state.sessions = SessionsState(sessions: state.sessions.sessions.filter { $0.status != .running })
+            let cooling = state.ledger.accounts.compactMap(\.cooldown).first
+            state.ledger.accounts = state.ledger.accounts.map { usage in
+                var usage = usage
+                usage.cooldown = self == .cooling ? (usage.cooldown ?? cooling) : nil
+                return usage
+            }
+            if self == .cooling { state.ledger.bestAccount = nil }
+            return state
+        }
+
+        var expected: MenuBarIconState {
+            switch self {
+            case .attention: .needsAttention
+            case .running: .running
+            case .cooling: .allCooling
+            case .idle: .idle
+            }
+        }
+    }
+
+    static func menu(_ snapshot: CroisquesseinSnapshot, _ state: Menu) -> some View {
+        MenuBarContent.CaptureBody(snapshot: state.snapshot(snapshot))
+    }
+
+    enum Landing { case request, result, missing, run, cooling, summary }
+
+    /// The notification each landing is opened from.
+    nonisolated static func notification(_ landing: Landing, in snapshot: CroisquesseinSnapshot) -> NotificationMessage.Destination {
+        func closed(_ id: String, _ kind: InboxItem.Kind, _ subject: String) -> NotificationMessage.Destination {
+            NotificationMessage.inbox(InboxItem(id: id, kind: kind, subject: subject, repository: "example/alpha",
+                                                reason: "closed")).destination
+        }
+        switch landing {
+        case .request:
+            let entry = snapshot.inbox.entries.first { $0.id == "item:beta/S-18" } ?? snapshot.inbox.entries[0]
+            return NotificationMessage.inbox(entry).destination
+        case .result: return closed("item:alpha/S-44", .built, "alpha/S-44")
+        case .missing: return closed("item:alpha/S-45", .tierFailure, "alpha/S-45")
+        case .run: return NotificationMessage.runFinished(id: "run-20261217T140000Z").destination
+        case .cooling: return NotificationMessage.allAccountsCooling(since: .distantPast).destination
+        // The morning summary's destination, as `NotificationMessage.morningSummary` gives it.
+        case .summary: return .init(view: Navigation.overview)
+        }
+    }
+
+    /// The window as the notification leaves it, opened from the menu bar with the window closed.
+    static func landing(_ snapshot: CroisquesseinSnapshot, _ landing: Landing) -> some View {
+        let navigation = Navigation()
+        navigation.open(notification: notification(landing, in: snapshot), in: snapshot)
+        return MainWindow.workspaceCapture(
+            snapshot, selection: navigation.view ?? Navigation.overview, run: .running, memory: navigation.memory)
+            .environment(\.navigation, navigation)
     }
 }

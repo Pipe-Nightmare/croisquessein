@@ -26,7 +26,7 @@ import Testing
 
         #expect(await notifier.posted == [inbox, cooling, run])
         #expect(await notifier.permissionRequests == 0)
-        #expect(inbox.destination == .init(view: "inbox", item: entry.id))
+        #expect(inbox.destination == .init(view: "inbox", item: entry.id, target: .init(entry.target)))
         #expect(cooling.destination == .init(view: "accounts"))
         #expect(run.destination == .init(view: "decisions", item: "run-1"))
 

@@ -3,17 +3,21 @@ import CroisquesseinKit
 import Observation
 
 /// Keeps the notification center's weak delegate alive and routes a click to the app window.
+/// Since S-162 a click, or a menu line, opens its exact record from the app's latest snapshot by
+/// key, whether or not the window is open: the window comes back already there.
 @MainActor @Observable
 public final class NotificationAppIntegration {
     public let navigation = Navigation()
+    /// Bumped each time the window should come forward; the app opens the window on each change.
     public private(set) var activation = 0
     public let fixture: CroisquesseinSnapshot?
     @ObservationIgnored private(set) lazy var notifier = UserNotifier { [weak self] destination in
-        guard let self else { return }
-        self.navigation.show(destination.view, item: destination.item)
-        self.activation += 1
-        NSApplication.shared.activate()
+        await self?.open(destination)
     }
+    /// S-162: the menu model whose snapshot a click is read against. The app holds it.
+    @ObservationIgnored private weak var menuModel: MenuBarModel?
+    /// Brings the app forward after `activation` changes; tests replace it.
+    @ObservationIgnored var activate: @MainActor () -> Void = { NSApplication.shared.activate() }
     @ObservationIgnored private lazy var policy = NotificationPolicy(notifier: notifier)
     @ObservationIgnored private var relayTask: Task<Void, Never>?
     /// S-156: the installation settings the Settings command and the window's Settings destination
@@ -38,6 +42,7 @@ public final class NotificationAppIntegration {
     public func makeMenuBar() -> MenuBarModel {
         if fixture == nil {
             let model = MenuBarModel.launch()
+            menuModel = model
             startRelay(client: model.serviceClient)
             _ = installation(for: model)
             return model
@@ -61,6 +66,35 @@ public final class NotificationAppIntegration {
         installation = made
         model.window.installation = made
         return made
+    }
+
+    /// S-162: the snapshot clicks and menu lines are read against: the fixture's, or the menu
+    /// model's latest, which the app keeps reading while the window is closed.
+    var snapshot: CroisquesseinSnapshot {
+        fixture ?? menuModel?.window.snapshot ?? .empty
+    }
+
+    /// Opens a clicked notification's exact record and brings the window forward (S-162). A click
+    /// that launched the app is read against the service's first answer, not the empty snapshot
+    /// before it, so an open request is never mistaken for closed work.
+    func open(_ destination: NotificationMessage.Destination, model: MenuBarModel? = nil) async {
+        if let model { menuModel = model }
+        if fixture == nil, let window = menuModel?.window, window.lastRefresh == nil {
+            await window.reload()
+        }
+        navigation.open(notification: destination, in: snapshot)
+        bringForward()
+    }
+
+    /// Opens a menu line's record in the window, closed or not (S-162).
+    public func open(_ link: MenuBarLink) {
+        navigation.show(link.view, item: link.item)
+        bringForward()
+    }
+
+    private func bringForward() {
+        activation += 1
+        activate()
     }
 
     private struct FixtureConnector: ServiceConnector {

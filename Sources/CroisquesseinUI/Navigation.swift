@@ -452,6 +452,65 @@ public final class Navigation {
         item = place.selection
     }
 
+    // MARK: Notifications (S-162)
+
+    /// Opens what a clicked Mac notification names, read against `snapshot` by key, never by the
+    /// notification's title, so it lands the same with the window open or closed:
+    ///
+    /// - a request still in the Inbox opens that request;
+    /// - a request that has left it opens its work's saved result: the attempt it named, else the
+    ///   newest attempt at its item, else its answered question; with nothing saved, the surface
+    ///   that handled it, which says what is missing and offers history;
+    /// - a finished run with one saved attempt opens that result, and otherwise Activity on the
+    ///   run, which lists each attempt or says nothing was recorded;
+    /// - anything else opens its destination: Accounts for cooling, Overview for the summary.
+    public func open(notification destination: NotificationMessage.Destination, in snapshot: CroisquesseinSnapshot) {
+        switch destination.view {
+        case Self.inbox:
+            guard let request = destination.item else { return show(Self.inbox) }
+            if snapshot.inbox.entries.contains(where: { $0.id == request }) { return open(request: request) }
+            guard let target = destination.target, let surface = InboxTarget.Surface(rawValue: target.surface) else {
+                // Posted before S-162: nothing durable beyond the request itself.
+                return open(request: request)
+            }
+            openClosed(InboxTarget(surface: surface, request: request, project: target.project,
+                                   subject: target.subject, attempt: target.attempt), in: snapshot)
+        case Self.activity:
+            guard let run = destination.item else { return show(Self.activity) }
+            let attempts = snapshot.results?.results.filter { $0.run == run } ?? []
+            if attempts.count == 1, let only = attempts.first {
+                open(result: only.execution, project: only.repository)
+            } else {
+                show(Self.activity, item: run)
+            }
+        default:
+            show(destination.view, item: destination.item)
+        }
+    }
+
+    /// A request no longer in the Inbox: its work closed, so open what it came to.
+    private func openClosed(_ target: InboxTarget, in snapshot: CroisquesseinSnapshot) {
+        let history = snapshot.results
+        if let attempt = target.attempt {
+            // Results says so when the store no longer holds the attempt.
+            return open(result: attempt, project: history?.result(execution: attempt)?.repository ?? target.project)
+        }
+        switch target.surface {
+        case .result, .item, .landing, .stoppedAttempt, .handoffHistory:
+            if let newest = history?.results(item: target.subject, repository: target.project).first {
+                return open(result: newest.execution, project: newest.repository ?? target.project)
+            }
+            // Projects shows the item's saved outcome, or says its evidence is unavailable.
+            return reveal(target.subject, in: target.project)
+        case .question:
+            // Decisions keeps the answered question after the request has gone (S-144).
+            return open(question: target.request)
+        case .runReview, .toolHealth, .improvements:
+            break
+        }
+        open(target)
+    }
+
     private func remember(_ change: (inout WorkspaceMemory) -> Void) {
         var next = memory
         change(&next)
