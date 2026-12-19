@@ -101,6 +101,12 @@ private final class HeldConnection: ServiceConnector, ServiceConnection, @unchec
     private let lock = NSLock()
     private var requests: [ServiceRequest] = []
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private struct Holder {
+        let id: UUID
+        let count: Int
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+    private var holders: [Holder] = []
 
     var sent: [ServiceRequest] { lock.withLock { requests } }
     var held: Int { lock.withLock { waiting.count } }
@@ -110,10 +116,14 @@ private final class HeldConnection: ServiceConnector, ServiceConnection, @unchec
     func send(_ request: Data) async throws -> Data {
         let decoded = try ServiceWire.decode(ServiceRequest.self, from: request)
         await withCheckedContinuation { continuation in
-            lock.withLock {
+            let reached: [Holder] = lock.withLock {
                 requests.append(decoded)
                 waiting.append(continuation)
+                let reached = holders.filter { $0.count <= waiting.count }
+                holders.removeAll { $0.count <= waiting.count }
+                return reached
             }
+            reached.forEach { $0.continuation.resume() }
         }
         return try ServiceWire.encode(ServiceResponse.inboxAction(InboxActionAnswer(status: .waitingForDecisionSource)))
     }
@@ -128,8 +138,31 @@ private final class HeldConnection: ServiceConnector, ServiceConnection, @unchec
 
     func invalidate() {}
 
+    /// Returns once `count` requests are held. It waits on the requests themselves rather than
+    /// a number of polls: a busy machine only delays it, and a cancelled test ends it (B-34).
     func waitUntilHolding(_ count: Int) async throws {
-        for _ in 0..<500 where held < count { try await Task.sleep(for: .milliseconds(5)) }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let now: Bool = lock.withLock {
+                    if waiting.count >= count || Task.isCancelled { return true }
+                    holders.append(Holder(id: id, count: count, continuation: continuation))
+                    return false
+                }
+                guard now else { return }
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            let cancelled: Holder? = lock.withLock {
+                guard let index = holders.firstIndex(where: { $0.id == id }) else { return nil }
+                return holders.remove(at: index)
+            }
+            cancelled?.continuation.resume(throwing: CancellationError())
+        }
         try #require(held == count)
     }
 }
@@ -226,7 +259,9 @@ private final class LosingFirstReply: ServiceConnector, @unchecked Sendable {
         #expect(after.answered.isEmpty)
     }
 
-    @Test func duplicateTapsWhileARulingIsSendingMakeOneRequest() async throws {
+    // Its answers go through the main actor, which a capture drawing in a parallel suite can hold
+    // for minutes on a loaded machine. The limit only stops a request that never comes (B-34).
+    @Test(.timeLimit(.minutes(5))) func duplicateTapsWhileARulingIsSendingMakeOneRequest() async throws {
         let connection = HeldConnection()
         let client = ServiceClient(connector: connection)
         // The window makes a new value for each read; the Inbox and Decisions each hold one.

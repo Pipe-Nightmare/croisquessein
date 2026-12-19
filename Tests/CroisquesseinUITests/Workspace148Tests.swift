@@ -86,20 +86,17 @@ private struct ReviewBench {
         return snapshot.listingPendingReview()
     }
 
+    /// These poll until the run gets there. Only the suite's time limit bounds them, which cancels
+    /// the sleep, never a count of polls that a loaded machine spends first (B-34).
     func waitForReview(_ number: Int) async throws -> GateReview {
-        for _ in 0..<500 {
+        while true {
             if let review = await host.openReview(), review.number == number { return review }
             try await Task.sleep(for: .milliseconds(10))
         }
-        throw RunHostError("review #\(number) never opened")
     }
 
     func waitForEnd() async throws {
-        for _ in 0..<500 {
-            if await !host.read().running { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        throw RunHostError("the run never ended")
+        while await host.read().running { try await Task.sleep(for: .milliseconds(10)) }
     }
 
     func close() async {
@@ -110,87 +107,6 @@ private struct ReviewBench {
 
 @MainActor @Suite(.serialized, .timeLimit(.minutes(1)))
 struct Workspace148Tests {
-    // MARK: Waiting on the matching review
-
-    @Test func anAttendedStartWaitsOnTheMatchingReview() async throws {
-        let execution = ScriptedExecution(steps: [
-            .checkpoint(RunCheckpoint(number: 1, content: .gate(gate(["S-901", "S-902", "S-903"])))),
-            .checkpoint(RunCheckpoint(number: 2, content: .digest(milestone(taken: 1)))),
-        ])
-        let bench = try ReviewBench(execution)
-        defer { Task { await bench.close() } }
-
-        #expect(await bench.host.perform(.start(RunRequest(mode: .attended, bound: .items(3))), requestID: UUID()) == nil)
-        let first = try await bench.waitForReview(1)
-        #expect(first.beforeFirstItem)
-        #expect(first.answers == [.proceed, .stop])
-        // The run is held at the gate: one step read, nothing answered, nothing taken.
-        #expect(await execution.stepsTaken == 1)
-        #expect(await execution.answered.isEmpty)
-
-        // Before item one the review carries the owed ruling, the human action, the plan and bound.
-        guard case .gate(let shown) = first.content else { throw RunHostError("expected the gate") }
-        #expect(shown.decisions.map(\.id) == ["D-90"])
-        #expect(shown.maintainerRows.map(\.id) == ["B-91"])
-        #expect(shown.plan.map(\.id) == ["S-901", "S-902", "S-903"])
-        #expect(shown.bound == .items(3))
-
-        // An answer for another run or number does not release it.
-        let otherRun = await bench.host.answerCheckpoint(run: "run-other", number: 1, answer: .proceed, requestID: UUID())
-        #expect(otherRun != nil)
-        let wrongNumber = await bench.host.answerCheckpoint(run: first.run, number: 2, answer: .proceed, requestID: UUID())
-        #expect(wrongNumber?.contains("already settled") == true)
-        #expect(await execution.answered.isEmpty)
-
-        // The matching answer releases it, and the run goes on to its milestone.
-        #expect(await bench.host.answerCheckpoint(run: first.run, number: 1, answer: .proceed, requestID: UUID()) == nil)
-        let second = try await bench.waitForReview(2)
-        #expect(!second.beforeFirstItem)
-        #expect(second.answers == [.proceed, .replan, .stop])
-        #expect(await execution.answered.map(\.1) == [1])
-        #expect(await execution.answered.map(\.0) == [.proceed])
-
-        #expect(await bench.host.answerCheckpoint(run: second.run, number: 2, answer: .stop, requestID: UUID()) == nil)
-        try await bench.waitForEnd()
-        #expect(await bench.host.openReview() == nil)
-    }
-
-    @Test func anUnattendedRunFollowsNotificationPolicyAndNeverWaits() async throws {
-        let at = Date(timeIntervalSince1970: 1_800_000_000)
-        let logged = Inbox.Digest(run: "run-logged", number: 1, at: at, digest: milestone(taken: 2))
-        let execution = ScriptedExecution(steps: [], logged: [logged])
-        let bench = try ReviewBench(execution)
-        defer { Task { await bench.close() } }
-
-        #expect(await bench.host.perform(.start(RunRequest(mode: .unattended, bound: .items(2))), requestID: UUID()) == nil)
-        try await bench.waitForEnd()
-        #expect(await bench.host.openReview() == nil)
-        #expect(await execution.answered.isEmpty)
-        #expect(await bench.host.unattendedDigests().map(\.number) == [1])
-
-        // Even a checkpoint read beside an unattended run is never a review that holds it.
-        var state = HostedRunState(run: run, request: RunRequest(mode: .unattended, bound: .items(2)), running: true)
-        let checkpoint = RunCheckpoint(number: 1, content: .gate(gate(["S-901"])))
-        #expect(GateReview.pending(in: state, checkpoint: checkpoint) == nil)
-        state.request = RunRequest(mode: .attended, bound: .items(2))
-        #expect(GateReview.pending(in: state, checkpoint: checkpoint)?.id == GateReview.id(run: run, number: 1))
-        state.stopping = true
-        #expect(GateReview.pending(in: state, checkpoint: checkpoint) == nil)
-
-        // Its milestones open from the Inbox onto the run in Sessions, logged, with nothing to answer.
-        let snapshot = ViewCatalog.unattendedRun148(try fixture())
-        #expect(snapshot.pendingReview == nil)
-        let digest = try #require(snapshot.inbox.entries.first { $0.subject == unattendedRun })
-        let navigation = Navigation()
-        navigation.open(digest.target)
-        #expect(navigation.view == Navigation.sessions && navigation.item == unattendedRun)
-        let focus = GateReviewFocus(snapshot: snapshot, focus: navigation.item)
-        #expect(focus.pending == nil)
-        #expect(focus.focusedRun == unattendedRun)
-        #expect(focus.logged.count == 2)
-        #expect(focus.scrollTarget == GateReviewFocus.loggedID(unattendedRun))
-    }
-
     // MARK: The same review through either route
 
     @Test func theInboxAndSessionsOpenTheSameReview() throws {
@@ -220,62 +136,6 @@ struct Workspace148Tests {
         closed.runCheckpoint = nil
         #expect(closed.listingPendingReview().inbox.entries.map(\.id) == closed.inbox.entries.map(\.id))
         #expect(GateReviewFocus(snapshot: closed, focus: run).pending == nil)
-    }
-
-    @Test func eitherRouteAnswersOnceAndAStaleReviewReleasesNothingLater() async throws {
-        let first = GateReview(run: run, number: 1, content: .gate(gate(["S-901"])))
-        var answers = GateReviewAnswers()
-        let firstRoute = answers.claim(first)
-        let secondRoute = answers.claim(first)
-        #expect(firstRoute && !secondRoute)
-        #expect(answers.answered(first))
-        answers.release(first)
-        #expect(!answers.answered(first))
-        let retried = answers.claim(first)
-        #expect(retried)
-
-        let later = GateReview(run: run, number: 3, content: .gate(gate(["S-904", "S-902"], bound: 2)))
-        let laterClaimed = answers.claim(later)
-        #expect(laterClaimed)
-        #expect(first.settles(first) && !first.settles(later) && !first.settles(nil))
-        #expect(!GateReview(run: "run-other", number: 3, content: later.content).settles(later))
-
-        // At the service: a stale answer read from review #1 cannot release review #3.
-        let execution = ScriptedExecution(steps: [
-            .checkpoint(RunCheckpoint(number: 1, content: first.content)),
-            .checkpoint(RunCheckpoint(number: 2, content: .digest(milestone(taken: 1)))),
-            .checkpoint(RunCheckpoint(number: 3, content: later.content)),
-        ])
-        let bench = try ReviewBench(execution)
-        defer { Task { await bench.close() } }
-        #expect(await bench.host.perform(.start(RunRequest(mode: .attended, bound: .items(3))), requestID: UUID()) == nil)
-        let gateReview = try await bench.waitForReview(1)
-        let request = UUID()
-        #expect(await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: request) == nil)
-        // The same request again, as a retried send, settles nothing twice.
-        #expect(await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: request) == nil)
-        let digest = try await bench.waitForReview(2)
-        #expect(await bench.host.answerCheckpoint(run: digest.run, number: 2, answer: .replan, requestID: UUID()) == nil)
-        let replanned = try await bench.waitForReview(3)
-        guard case .gate(let plan) = replanned.content else { throw RunHostError("expected the replanned gate") }
-        #expect(plan.plan.map(\.id) == ["S-904", "S-902"])
-
-        let stale = await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: UUID())
-        #expect(stale?.contains("already settled") == true)
-        let staleDigest = await bench.host.answerCheckpoint(run: digest.run, number: 2, answer: .proceed, requestID: UUID())
-        #expect(staleDigest?.contains("already settled") == true)
-        #expect(await bench.host.openReview()?.number == 3)
-        #expect(await execution.answered.map(\.1) == [1, 2])
-        #expect(await execution.answered.map(\.0) == [.proceed, .replan])
-        // An answer the review does not offer is refused, and the review stays open.
-        let replanAtGate = await bench.host.answerCheckpoint(run: replanned.run, number: 3, answer: .replan, requestID: UUID())
-        #expect(replanAtGate?.contains("not a valid answer") == true)
-        #expect(await bench.host.openReview()?.number == 3)
-
-        // The window's snapshot lists the open review once, under the same id Sessions opens.
-        let shown = await bench.snapshot()
-        #expect(shown.inbox.entries.map(\.id) == [replanned.id])
-        #expect(GateReviewFocus(snapshot: shown, focus: replanned.run).scrollTarget == replanned.id)
     }
 
     // MARK: Milestones
@@ -351,5 +211,149 @@ struct Workspace148Tests {
             #expect(result.status == 0, "\(view): \(result.error)")
             #expect(result.written == folder.appendingPathComponent("\(view)-light.png"))
         }
+    }
+}
+
+/// The tests that drive the run host, off the main actor: a capture drawing in a parallel suite
+/// holds the main actor for seconds under load, and a test that awaits there waits for it (B-34).
+@Suite(.serialized, .timeLimit(.minutes(1)))
+struct Workspace148RunTests {
+    // MARK: Waiting on the matching review
+
+    @Test func anAttendedStartWaitsOnTheMatchingReview() async throws {
+        let execution = ScriptedExecution(steps: [
+            .checkpoint(RunCheckpoint(number: 1, content: .gate(gate(["S-901", "S-902", "S-903"])))),
+            .checkpoint(RunCheckpoint(number: 2, content: .digest(milestone(taken: 1)))),
+        ])
+        let bench = try ReviewBench(execution)
+        defer { Task { await bench.close() } }
+
+        #expect(await bench.host.perform(.start(RunRequest(mode: .attended, bound: .items(3))), requestID: UUID()) == nil)
+        let first = try await bench.waitForReview(1)
+        #expect(first.beforeFirstItem)
+        #expect(first.answers == [.proceed, .stop])
+        // The run is held at the gate: one step read, nothing answered, nothing taken.
+        #expect(await execution.stepsTaken == 1)
+        #expect(await execution.answered.isEmpty)
+
+        // Before item one the review carries the owed ruling, the human action, the plan and bound.
+        guard case .gate(let shown) = first.content else { throw RunHostError("expected the gate") }
+        #expect(shown.decisions.map(\.id) == ["D-90"])
+        #expect(shown.maintainerRows.map(\.id) == ["B-91"])
+        #expect(shown.plan.map(\.id) == ["S-901", "S-902", "S-903"])
+        #expect(shown.bound == .items(3))
+
+        // An answer for another run or number does not release it.
+        let otherRun = await bench.host.answerCheckpoint(run: "run-other", number: 1, answer: .proceed, requestID: UUID())
+        #expect(otherRun != nil)
+        let wrongNumber = await bench.host.answerCheckpoint(run: first.run, number: 2, answer: .proceed, requestID: UUID())
+        #expect(wrongNumber?.contains("already settled") == true)
+        #expect(await execution.answered.isEmpty)
+
+        // The matching answer releases it, and the run goes on to its milestone.
+        #expect(await bench.host.answerCheckpoint(run: first.run, number: 1, answer: .proceed, requestID: UUID()) == nil)
+        let second = try await bench.waitForReview(2)
+        #expect(!second.beforeFirstItem)
+        #expect(second.answers == [.proceed, .replan, .stop])
+        #expect(await execution.answered.map(\.1) == [1])
+        #expect(await execution.answered.map(\.0) == [.proceed])
+
+        #expect(await bench.host.answerCheckpoint(run: second.run, number: 2, answer: .stop, requestID: UUID()) == nil)
+        try await bench.waitForEnd()
+        #expect(await bench.host.openReview() == nil)
+    }
+
+    @Test func anUnattendedRunFollowsNotificationPolicyAndNeverWaits() async throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let logged = Inbox.Digest(run: "run-logged", number: 1, at: at, digest: milestone(taken: 2))
+        let execution = ScriptedExecution(steps: [], logged: [logged])
+        let bench = try ReviewBench(execution)
+        defer { Task { await bench.close() } }
+
+        #expect(await bench.host.perform(.start(RunRequest(mode: .unattended, bound: .items(2))), requestID: UUID()) == nil)
+        try await bench.waitForEnd()
+        #expect(await bench.host.openReview() == nil)
+        #expect(await execution.answered.isEmpty)
+        #expect(await bench.host.unattendedDigests().map(\.number) == [1])
+
+        // Even a checkpoint read beside an unattended run is never a review that holds it.
+        var state = HostedRunState(run: run, request: RunRequest(mode: .unattended, bound: .items(2)), running: true)
+        let checkpoint = RunCheckpoint(number: 1, content: .gate(gate(["S-901"])))
+        #expect(GateReview.pending(in: state, checkpoint: checkpoint) == nil)
+        state.request = RunRequest(mode: .attended, bound: .items(2))
+        #expect(GateReview.pending(in: state, checkpoint: checkpoint)?.id == GateReview.id(run: run, number: 1))
+        state.stopping = true
+        #expect(GateReview.pending(in: state, checkpoint: checkpoint) == nil)
+
+        // Its milestones open from the Inbox onto the run in Sessions, logged, with nothing to answer.
+        try await MainActor.run {
+            let snapshot = ViewCatalog.unattendedRun148(try fixture())
+            #expect(snapshot.pendingReview == nil)
+            let digest = try #require(snapshot.inbox.entries.first { $0.subject == unattendedRun })
+            let navigation = Navigation()
+            navigation.open(digest.target)
+            #expect(navigation.view == Navigation.sessions && navigation.item == unattendedRun)
+            let focus = GateReviewFocus(snapshot: snapshot, focus: navigation.item)
+            #expect(focus.pending == nil)
+            #expect(focus.focusedRun == unattendedRun)
+            #expect(focus.logged.count == 2)
+            #expect(focus.scrollTarget == GateReviewFocus.loggedID(unattendedRun))
+        }
+    }
+
+    @Test func eitherRouteAnswersOnceAndAStaleReviewReleasesNothingLater() async throws {
+        let first = GateReview(run: run, number: 1, content: .gate(gate(["S-901"])))
+        var answers = GateReviewAnswers()
+        let firstRoute = answers.claim(first)
+        let secondRoute = answers.claim(first)
+        #expect(firstRoute && !secondRoute)
+        #expect(answers.answered(first))
+        answers.release(first)
+        #expect(!answers.answered(first))
+        let retried = answers.claim(first)
+        #expect(retried)
+
+        let later = GateReview(run: run, number: 3, content: .gate(gate(["S-904", "S-902"], bound: 2)))
+        let laterClaimed = answers.claim(later)
+        #expect(laterClaimed)
+        #expect(first.settles(first) && !first.settles(later) && !first.settles(nil))
+        #expect(!GateReview(run: "run-other", number: 3, content: later.content).settles(later))
+
+        // At the service: a stale answer read from review #1 cannot release review #3.
+        let execution = ScriptedExecution(steps: [
+            .checkpoint(RunCheckpoint(number: 1, content: first.content)),
+            .checkpoint(RunCheckpoint(number: 2, content: .digest(milestone(taken: 1)))),
+            .checkpoint(RunCheckpoint(number: 3, content: later.content)),
+        ])
+        let bench = try ReviewBench(execution)
+        defer { Task { await bench.close() } }
+        #expect(await bench.host.perform(.start(RunRequest(mode: .attended, bound: .items(3))), requestID: UUID()) == nil)
+        let gateReview = try await bench.waitForReview(1)
+        let request = UUID()
+        #expect(await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: request) == nil)
+        // The same request again, as a retried send, settles nothing twice.
+        #expect(await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: request) == nil)
+        let digest = try await bench.waitForReview(2)
+        #expect(await bench.host.answerCheckpoint(run: digest.run, number: 2, answer: .replan, requestID: UUID()) == nil)
+        let replanned = try await bench.waitForReview(3)
+        guard case .gate(let plan) = replanned.content else { throw RunHostError("expected the replanned gate") }
+        #expect(plan.plan.map(\.id) == ["S-904", "S-902"])
+
+        let stale = await bench.host.answerCheckpoint(run: gateReview.run, number: 1, answer: .proceed, requestID: UUID())
+        #expect(stale?.contains("already settled") == true)
+        let staleDigest = await bench.host.answerCheckpoint(run: digest.run, number: 2, answer: .proceed, requestID: UUID())
+        #expect(staleDigest?.contains("already settled") == true)
+        #expect(await bench.host.openReview()?.number == 3)
+        #expect(await execution.answered.map(\.1) == [1, 2])
+        #expect(await execution.answered.map(\.0) == [.proceed, .replan])
+        // An answer the review does not offer is refused, and the review stays open.
+        let replanAtGate = await bench.host.answerCheckpoint(run: replanned.run, number: 3, answer: .replan, requestID: UUID())
+        #expect(replanAtGate?.contains("not a valid answer") == true)
+        #expect(await bench.host.openReview()?.number == 3)
+
+        // The window's snapshot lists the open review once, under the same id Sessions opens.
+        let shown = await bench.snapshot()
+        #expect(shown.inbox.entries.map(\.id) == [replanned.id])
+        #expect(GateReviewFocus(snapshot: shown, focus: replanned.run).scrollTarget == replanned.id)
     }
 }
