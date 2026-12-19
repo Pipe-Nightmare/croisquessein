@@ -269,7 +269,13 @@ public struct MainWindow: View {
                 }
                 Detail(snapshot: snapshot, selection: navigation.view)
             }
+            // S-173: no destination sets the window's height; each scrolls what does not fit.
+            // Without this, Decisions' wrapped lines measured at no width asked for over 1,300
+            // points and the window grew to match. Its width stays each destination's own, so
+            // nothing is cut off.
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         }
+        .frame(minWidth: WindowFrame.minimum.width, minHeight: WindowFrame.minimum.height)
         .toolbar {
             if let runControl, Self.showsRun(runControl) {
                 ToolbarItem {
@@ -437,6 +443,95 @@ public struct MainWindow: View {
     }
 }
 
+/// The main window's frame (S-173): a new window aims for `preferred`, a saved frame is kept
+/// while its title bar can be reached and it fits its display, and anything else moves and
+/// shrinks onto a display so every control can be reached again. Frames are in AppKit's screen
+/// coordinates, whose y grows upwards.
+public enum WindowFrame {
+    /// A new window's size, before it is fitted to the display.
+    public static let preferred = CGSize(width: 1280, height: 800)
+    /// The local window's smallest content. Every destination lays out at this height, so moving
+    /// between them never makes the window taller; one whose columns need more width than this
+    /// asks for it.
+    public static let minimum = CGSize(width: 700, height: 450)
+    /// How much of the title bar must stay on a display for the window to be dragged back.
+    static let reachableTitle = CGSize(width: 80, height: 20)
+    static let titleHeight: CGFloat = 28
+
+    /// `frame` as it should open on displays whose visible areas are `screens`, the main one
+    /// first; `minimum` is the smallest frame the window takes.
+    public static func recovered(_ frame: CGRect, screens: [CGRect], minimum: CGSize) -> CGRect {
+        guard let main = screens.first else { return frame }
+        func area(_ rect: CGRect) -> CGFloat { rect.isNull ? 0 : rect.width * rect.height }
+        // The display showing most of the window; the main one when it is on none (S-173: a
+        // display that was removed).
+        let showing = screens.max { area($0.intersection(frame)) < area($1.intersection(frame)) }
+        let target = showing.flatMap { area($0.intersection(frame)) > 0 ? $0 : nil } ?? main
+        let size = CGSize(width: max(min(frame.width, target.width), minimum.width),
+                          height: max(min(frame.height, target.height), minimum.height))
+        if size == frame.size, titleReachable(frame, on: screens) { return frame }
+        guard area(target.intersection(frame)) > 0 else {
+            return CGRect(x: (target.midX - size.width / 2).rounded(), y: (target.midY - size.height / 2).rounded(),
+                          width: size.width, height: size.height)
+        }
+        // Keep the window where it was, pulled inside the display, its title bar on screen.
+        let x = max(target.minX, min(frame.minX, target.maxX - size.width))
+        let top = size.height > target.height
+            ? target.maxY : min(max(frame.maxY, target.minY + size.height), target.maxY)
+        return CGRect(x: x.rounded(), y: (top - size.height).rounded(), width: size.width, height: size.height)
+    }
+
+    /// Whether enough of `frame`'s title bar lies on one display to drag the window by it.
+    static func titleReachable(_ frame: CGRect, on screens: [CGRect]) -> Bool {
+        let title = CGRect(x: frame.minX, y: frame.maxY - titleHeight, width: frame.width, height: titleHeight)
+        return screens.contains { screen in
+            let shown = screen.intersection(title)
+            return !shown.isNull && shown.width >= min(reachableTitle.width, frame.width)
+                && shown.height >= reachableTitle.height
+        }
+    }
+}
+
+extension View {
+    /// S-173: keeps the window this view is in on a display. When it opens, and whenever a display
+    /// is added, removed or rearranged, a frame that is off every display or larger than its own
+    /// moves and shrinks to fit; a frame that fits is left as the person chose it.
+    public func recoverableWindowFrame() -> some View {
+        background(WindowFrameKeeper().frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+}
+
+/// The AppKit side of `recoverableWindowFrame()`: it finds its window and checks the frame.
+private struct WindowFrameKeeper: NSViewRepresentable {
+    func makeNSView(context: Context) -> KeeperView { KeeperView() }
+    func updateNSView(_ nsView: KeeperView, context: Context) {}
+
+    final class KeeperView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard window != nil else { return }
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(screensChanged), name: NSApplication.didChangeScreenParametersNotification,
+                object: nil)
+            // After the window has taken its restored or default frame.
+            DispatchQueue.main.async { [weak self] in self?.recover() }
+        }
+
+        @objc private func screensChanged(_ notification: Notification) { recover() }
+
+        private func recover() {
+            guard let window, !window.styleMask.contains(.fullScreen) else { return }
+            let content = window.frameRect(forContentRect: CGRect(origin: .zero, size: window.contentMinSize)).size
+            let minimum = CGSize(width: max(window.minSize.width, content.width),
+                                 height: max(window.minSize.height, content.height))
+            let frame = WindowFrame.recovered(window.frame, screens: NSScreen.screens.map(\.visibleFrame),
+                                              minimum: minimum)
+            if frame != window.frame { window.setFrame(frame, display: true) }
+        }
+    }
+}
+
 /// The host and the last good refresh above every destination (S-130), and, after a failed
 /// refresh, that changes are off. Symbol and words for each, never colour alone.
 struct WorkspaceHeader: View {
@@ -444,33 +539,28 @@ struct WorkspaceHeader: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
-                Label {
-                    Text(verbatim: status.host)
-                } icon: {
-                    Image(systemName: "desktopcomputer")
+            // S-173: one line while it fits; in a narrow window or a longer language the failure
+            // moves to its own line and wraps rather than being cut off.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    host
+                    refresh
+                    failure.lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WorkspaceStrings.host(status.host))
-                Label {
-                    Text(WorkspaceStrings.lastRefresh(status.lastRefresh))
-                } icon: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                if status.failure != nil {
-                    Label {
-                        Text(WorkspaceStrings.text("workspace.refresh.failed"))
-                            .foregroundStyle(Palette.textPrimary)
-                    } icon: {
-                        Image(systemName: StatusRole.attention.symbol)
-                            .foregroundStyle(StatusRole.attention.role)
+                .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 16) {
+                        host
+                        refresh
+                        Spacer(minLength: 0)
                     }
+                    .lineLimit(1)
+                    failure.fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
             }
             .typeStyle(.detail)
             .foregroundStyle(Palette.textSecondary)
-            .lineLimit(1)
             .padding(.horizontal, 21)
             .padding(.vertical, 8)
             Rectangle()
@@ -479,6 +569,36 @@ struct WorkspaceHeader: View {
         }
         .background(Palette.ground)
         .accessibilityElement(children: .contain)
+    }
+
+    private var host: some View {
+        Label {
+            Text(verbatim: status.host)
+        } icon: {
+            Image(systemName: "desktopcomputer")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WorkspaceStrings.host(status.host))
+    }
+
+    private var refresh: some View {
+        Label {
+            Text(WorkspaceStrings.lastRefresh(status.lastRefresh))
+        } icon: {
+            Image(systemName: "arrow.clockwise")
+        }
+    }
+
+    @ViewBuilder private var failure: some View {
+        if status.failure != nil {
+            Label {
+                Text(WorkspaceStrings.text("workspace.refresh.failed"))
+                    .foregroundStyle(Palette.textPrimary)
+            } icon: {
+                Image(systemName: StatusRole.attention.symbol)
+                    .foregroundStyle(StatusRole.attention.role)
+            }
+        }
     }
 }
 

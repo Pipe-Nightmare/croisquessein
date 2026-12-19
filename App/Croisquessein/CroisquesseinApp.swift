@@ -26,14 +26,21 @@ struct CroisquesseinApp: App {
 
     var body: some Scene {
         WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
-            if let fixture = notifications.fixture {
-                MainWindow(snapshot: fixture, navigation: notifications.navigation)
-            } else if let menuBar {
-                MainWindow(model: menuBar.window, runControl: menuBar.runControl, navigation: notifications.navigation)
-            } else if let remote {
-                RemoteScene(session: remote)
+            Group {
+                if let fixture = notifications.fixture {
+                    MainWindow(snapshot: fixture, navigation: notifications.navigation)
+                } else if let menuBar {
+                    MainWindow(model: menuBar.window, runControl: menuBar.runControl, navigation: notifications.navigation)
+                } else if let remote {
+                    RemoteScene(session: remote)
+                }
             }
+            .recoverableWindowFrame()
         }
+        // S-173, both modes: a new window aims for 1280×800, fitted to its display; the content's
+        // minimum is the window's, and a restored frame stays as chosen while it fits a display.
+        .defaultSize(WindowFrame.preferred)
+        .windowResizability(.contentMinSize)
         .onChange(of: notifications.activation) { _, _ in
             openWindow(id: AppScenes.mainWindowID)
         }
