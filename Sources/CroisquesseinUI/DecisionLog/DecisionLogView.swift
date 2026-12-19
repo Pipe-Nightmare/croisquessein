@@ -77,6 +77,8 @@ public struct DecisionLogView: View {
                 LinkButton(title: MetricsStrings.back(to: origin), symbol: "chevron.backward") {
                     navigation?.returnFromActivity()
                 }
+                // S-180: by keyboard too, as every other Back in the window.
+                .keyboardShortcut("[", modifiers: .command)
             }
             ActivityHeader(model: model, hasResults: snapshot.results != nil) {
                 navigation?.show(Navigation.projects)
@@ -255,41 +257,75 @@ private struct ActivityFilterBar: View {
     let reset: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        // S-180: on two lines before a chip clips, as a period from Metrics adds one.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                scope
+                narrowing
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    scope
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 10) {
+                    narrowing
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    /// The project, run and account filters.
+    @ViewBuilder private var scope: some View {
+        FilterControl(
+            label: ActivityStrings.text("workspace.activity.filter.project"), value: model.filter.project,
+            choices: model.projectChoices.map { ($0, $0) }, interactive: interactive) { project in
+            var filter = model.filter
+            filter.project = project
+            change(filter)
+        }
+        FilterControl(
+            label: DecisionLogStrings.string("decisions.filter.run"), value: model.filter.run,
+            choices: model.runs.map { ($0, $0) }, interactive: interactive) { run in
+            var filter = model.filter
+            filter.run = run
+            change(filter)
+        }
+        FilterControl(
+            label: DecisionLogStrings.string("decisions.filter.account"), value: model.filter.account?.displayName,
+            choices: model.accounts.map { ($0.rawValue, $0.displayName) }, interactive: interactive) { name in
+            var filter = model.filter
+            filter.account = name.flatMap(Provider.init(rawValue:))
+            change(filter)
+        }
+    }
+
+    /// The period, when Metrics set one, the item filter and Reset filters.
+    @ViewBuilder private var narrowing: some View {
+        if let period = model.filter.period {
+            // S-180: the period a Metrics total covers; "All" clears it, and it cannot be chosen here.
+            let title = MetricsStrings.period(period.days)
             FilterControl(
-                label: ActivityStrings.text("workspace.activity.filter.project"), value: model.filter.project,
-                choices: model.projectChoices.map { ($0, $0) }, interactive: interactive) { project in
+                label: MetricsTraceStrings.text("followup.activity.filter.period"), value: title,
+                choices: [(String(period.days), title)], interactive: interactive) { days in
                 var filter = model.filter
-                filter.project = project
+                if days == nil { filter.period = nil }
                 change(filter)
             }
-            FilterControl(
-                label: DecisionLogStrings.string("decisions.filter.run"), value: model.filter.run,
-                choices: model.runs.map { ($0, $0) }, interactive: interactive) { run in
-                var filter = model.filter
-                filter.run = run
-                change(filter)
-            }
-            FilterControl(
-                label: DecisionLogStrings.string("decisions.filter.account"), value: model.filter.account?.displayName,
-                choices: model.accounts.map { ($0.rawValue, $0.displayName) }, interactive: interactive) { name in
-                var filter = model.filter
-                filter.account = name.flatMap(Provider.init(rawValue:))
-                change(filter)
-            }
-            FilterControl(
-                label: DecisionLogStrings.string("decisions.filter.item"), value: model.filter.item,
-                choices: model.items.map { ($0, $0) }, interactive: interactive) { item in
-                var filter = model.filter
-                filter.item = item
-                change(filter)
-            }
-            if interactive, !model.filter.isEmpty {
-                Button(ActivityStrings.text("workspace.activity.reset"), action: reset)
-                    .buttonStyle(.link)
-                    .typeStyle(.body)
-            }
-            Spacer(minLength: 0)
+        }
+        FilterControl(
+            label: DecisionLogStrings.string("decisions.filter.item"), value: model.filter.item,
+            choices: model.items.map { ($0, $0) }, interactive: interactive) { item in
+            var filter = model.filter
+            filter.item = item
+            change(filter)
+        }
+        if interactive, !model.filter.isEmpty {
+            Button(ActivityStrings.text("workspace.activity.reset"), action: reset)
+                .buttonStyle(.link)
+                .typeStyle(.body)
         }
     }
 }

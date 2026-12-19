@@ -62,13 +62,16 @@ struct MetricsView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         MetricsAccountCard(
                             account: account, maximum: maximum(model),
-                            focusedDays: model.focusedAccount == account.provider ? model.place.days : nil
-                        ) { days in
-                            move(to: MetricsViewModel.select(account.provider, days: days, in: model.place))
-                        }
+                            focusedDays: model.focusedAccount == account.provider ? model.place.days : nil,
+                            trace: model.traces[account.provider], interactive: navigation != nil,
+                            select: { days in
+                                move(to: MetricsViewModel.select(account.provider, days: days, in: model.place))
+                            },
+                            follow: { trace in open(trace.evidence, at: trace.place) })
                         if model.focusedAccount == account.provider, let selected = account.selected,
                            let evidence = model.evidence[account.provider] {
                             MetricsEvidencePanel(account: account.provider, period: selected, evidence: evidence,
+                                                 trace: model.traces[account.provider],
                                                  interactive: navigation != nil) {
                                 open(evidence, at: model.place)
                             }
@@ -180,11 +183,12 @@ struct MetricsView: View {
 }
 
 /// What is behind a selected bar (S-160): the account, its period and figure, and its events in
-/// Activity, or that none are recorded. Activity has no date filter, which the note says.
+/// Activity in that period (S-180), or why there are none: no session ended, or Activity holds none.
 private struct MetricsEvidencePanel: View {
     let account: Provider
     let period: PeriodMetrics
     let evidence: MetricsEvidence
+    let trace: MetricsViewModel.Trace?
     let interactive: Bool
     let open: () -> Void
     @Environment(\.drawsForCapture) private var drawsForCapture
@@ -202,7 +206,7 @@ private struct MetricsEvidencePanel: View {
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textPrimary)
             if evidence.isAvailable {
-                Text(MetricsStrings.evidenceScope(account))
+                Text(MetricsTraceStrings.scope(account, days: period.days, locale: locale))
                     .typeStyle(.detail)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -211,10 +215,14 @@ private struct MetricsEvidencePanel: View {
                 }
                 .buttonStyle(MetricsActionButtonStyle())
                 .disabled(!interactive && !drawsForCapture)
+                .accessibilityHint(MetricsTraceStrings.hint(account, days: period.days, locale: locale))
             } else {
-                Label(MetricsStrings.text("workspace.metrics.evidence.none"), systemImage: "info.circle")
+                // S-180: zero observations and evidence Activity does not hold read differently.
+                Label(trace.map { MetricsTraceStrings.trace($0, locale: locale) }
+                      ?? MetricsStrings.text("workspace.metrics.evidence.none"), systemImage: "info.circle")
                     .typeStyle(.detail)
                     .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -574,8 +582,15 @@ private struct MetricsAccountCard: View {
     let maximum: Int
     /// The period whose bar is selected, or nil (S-160).
     var focusedDays: Int?
+    /// The total traced to its sessions in the chosen period (S-180), or nil without figures.
+    var trace: MetricsViewModel.Trace?
+    /// Whether the trace's link can open Activity: only in a window.
+    var interactive = false
     /// Selects the bar of the period of so many days (S-160).
     var select: (Int) -> Void = { _ in }
+    /// Opens the trace's evidence in Activity (S-180).
+    var follow: (MetricsViewModel.Trace) -> Void = { _ in }
+    @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -587,15 +602,18 @@ private struct MetricsAccountCard: View {
                     .typeStyle(.title)
             }
             if let selected = account.selected {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(selected.figures.completedItems, format: .number)
-                        .typeStyle(.numeral)
-                        .accessibilityHidden(true)
-                    Text(MetricsStrings.string("metrics.completed"))
-                        .accessibilityLabel(Text(
-                            MetricsStrings.count("metrics.itemsCompleted", selected.figures.completedItems)))
-                        .typeStyle(.body)
-                        .foregroundStyle(Palette.textSecondary)
+                // S-180: the total, and beside it its contributing sessions or why there are none;
+                // under it where the card is too narrow for both on one line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        total(selected)
+                        Spacer(minLength: 12)
+                        traceLink
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        total(selected)
+                        traceLink
+                    }
                 }
             } else {
                 Text(MetricsStrings.string("metrics.noData"))
@@ -608,6 +626,51 @@ private struct MetricsAccountCard: View {
         .foregroundStyle(Palette.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(.surface)
+    }
+
+    private func total(_ selected: PeriodMetrics) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(selected.figures.completedItems, format: .number.locale(locale))
+                .typeStyle(.numeral)
+                .accessibilityHidden(true)
+            Text(MetricsStrings.string("metrics.completed"))
+                .accessibilityLabel(Text(
+                    MetricsStrings.count("metrics.itemsCompleted", selected.figures.completedItems)))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .fixedSize()
+        .probedFrame("metrics.total.\(account.provider.rawValue)")
+    }
+
+    /// The link to the total's contributing sessions or its events in Activity, or, where there is
+    /// nothing to open, why: zero observations or evidence Activity does not hold (S-180).
+    @ViewBuilder private var traceLink: some View {
+        if let trace {
+            traceContent(trace).probedFrame("metrics.trace.\(trace.account.rawValue)")
+        }
+    }
+
+    @ViewBuilder private func traceContent(_ trace: MetricsViewModel.Trace) -> some View {
+        switch trace.state {
+        case .sessions, .activity:
+            Button { follow(trace) } label: {
+                Label(MetricsTraceStrings.trace(trace, locale: locale), systemImage: "list.bullet.rectangle")
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .fixedSize()
+            .disabled(!interactive && !drawsForCapture)
+            .help(MetricsTraceStrings.hint(trace.account, days: trace.days, locale: locale))
+            .accessibilityHint(MetricsTraceStrings.hint(trace.account, days: trace.days, locale: locale))
+        case .none, .unrecorded:
+            Label(MetricsTraceStrings.trace(trace, locale: locale), systemImage: "info.circle")
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var chart: some View {
@@ -634,8 +697,9 @@ private struct MetricsAccountCard: View {
         .chartXScale(domain: 0...Double(maximum) * 1.15 + 1)
         .chartXAxis(.hidden)
         .chartYAxis {
-            AxisMarks(position: .leading) { _ in
-                AxisValueLabel().foregroundStyle(Palette.textSecondary)
+            // S-180: labels in their own column beside the plot, so a zero bar's count never sits on one.
+            AxisMarks(preset: .extended, position: .leading) { _ in
+                AxisValueLabel(horizontalSpacing: 8).foregroundStyle(Palette.textSecondary)
             }
         }
         .chartOverlay { proxy in
@@ -689,8 +753,10 @@ private struct MetricsDetails: View {
         .foregroundStyle(Palette.textPrimary)
     }
 
+    /// The rate beside the observations it counts (S-180), or that there were none to count.
     private func rate(_ key: String, _ ratio: MetricsRatio) -> some View {
-        figure(key, MetricsStrings.rate(ratio, locale: locale))
+        let observed = MetricsTraceStrings.observed(ratio, locale: locale)
+        return figure(key, ratio.of > 0 ? MetricsStrings.rate(ratio, locale: locale) + " · " + observed : observed)
     }
 
     private func figure(_ key: String, _ value: String) -> some View {

@@ -114,6 +114,15 @@ public final class Navigation {
         trail.removeAll()
         // S-175: any other way to a destination is not a setting's route, so Back leads nowhere.
         routeReturn = nil
+        // S-180: Activity reopened in place after following one of its results keeps its link and Back.
+        let held = heldActivity
+        heldActivity = nil
+        if view == Self.activity, item == nil, let held, self.view != Self.activity {
+            self.view = view
+            self.item = held.link
+            activityReturn = held.origin
+            return
+        }
         self.view = view
         if let item, view == Self.projects {
             // Not yet any project's row: Projects reveals it in the project that holds it.
@@ -598,6 +607,10 @@ public final class Navigation {
     /// Opens one stored attempt from Activity or a result's attempt list: Projects on `project`,
     /// its Results filter on, with that attempt selected. Every other project's place stays.
     public func open(result execution: String, project: String?) {
+        // S-180: a result followed from evidence Metrics opened waits to return to that evidence.
+        if view == Self.activity, let origin = activityReturn, let link = item {
+            heldActivity = HeldActivity(link: link, origin: origin)
+        }
         endTrace()
         remember { memory in
             memory.project = project
@@ -653,11 +666,24 @@ public final class Navigation {
         show(origin)
     }
 
+    /// Evidence a figure opened in Activity, left to follow one of its results (S-180): its link and
+    /// where its Back leads. Opening Activity again from the sidebar returns to exactly that.
+    public struct HeldActivity: Equatable, Sendable {
+        public let link: String
+        public let origin: String
+    }
+
+    /// The evidence waiting for Activity to reopen, or nil. Any other way to a destination forgets it.
+    public private(set) var heldActivity: HeldActivity?
+
     /// Activity's link for a set of filters, which intersect: each filter set, as a query.
     nonisolated public static func activityKey(_ filter: DecisionLogFilter) -> String {
         var components = URLComponents()
         components.queryItems = [
             ("project", filter.project), ("run", filter.run), ("item", filter.item), ("account", filter.account?.rawValue),
+            // S-180: the period a figure covers, its length and the moment it ends.
+            ("days", filter.period.map { String($0.days) }),
+            ("until", filter.period.map { $0.end.formatted(.iso8601) }),
         ].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
         return filterPrefix + (components.percentEncodedQuery ?? "")
     }
@@ -668,9 +694,15 @@ public final class Navigation {
         guard key.hasPrefix(filterPrefix) else { return DecisionLogFilter(run: key) }
         let query = URLComponents(string: "?" + key.dropFirst(filterPrefix.count))?.queryItems ?? []
         func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        // A period needs both a positive length and a readable end; either alone is no period.
+        let period = value("days").flatMap(Int.init).flatMap { days in
+            value("until").flatMap { try? Date($0, strategy: .iso8601) }.flatMap { end in
+                days > 0 ? ActivityPeriod(days: days, end: end) : nil
+            }
+        }
         return DecisionLogFilter(
             project: value("project"), run: value("run"), item: value("item"),
-            account: value("account").flatMap(Provider.init(rawValue:)))
+            account: value("account").flatMap(Provider.init(rawValue:)), period: period)
     }
 
     nonisolated private static let filterPrefix = "filter:"

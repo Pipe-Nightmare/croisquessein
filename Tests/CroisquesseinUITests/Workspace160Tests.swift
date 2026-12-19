@@ -128,7 +128,9 @@ private final class RecordingActions: MetricsActions, @unchecked Sendable {
         #expect(comparison.account == .claudeCode && comparison.days == 30)
         #expect(comparison.current.commit == newer && comparison.previous?.commit == older)
         #expect(comparison.current.figures.completedItems == 3 && comparison.previous?.figures.completedItems == 4)
-        #expect(comparison.evidence.filter == DecisionLogFilter(account: .claudeCode))
+        // S-180: the account's events in the comparison's period.
+        #expect(comparison.evidence.filter
+            == DecisionLogFilter(account: .claudeCode, period: ActivityPeriod(days: 30, end: try #require(state.now))))
         // Compare again closes it; the first configuration compares with nothing.
         #expect(MetricsViewModel.compare(.claudeCode, newer, in: place) == MetricsPlace(days: 30))
         let first = MetricsViewModel(snapshot: state, place: MetricsPlace(focus: .commit(.codex, newer)))
@@ -152,15 +154,18 @@ private final class RecordingActions: MetricsActions, @unchecked Sendable {
         let model = MetricsViewModel(snapshot: state, place: navigation.metricsPlace)
         #expect(model.focusedAccount == .claudeCode)
         let evidence = try #require(model.evidence[.claudeCode])
-        #expect(evidence.filter == DecisionLogFilter(account: .claudeCode) && evidence.events == 4 && evidence.isAvailable)
+        // S-180: only the account's events in the selected period, not its whole history.
+        let week = ActivityPeriod(days: 7, end: try #require(state.now))
+        #expect(evidence.filter == DecisionLogFilter(account: .claudeCode, period: week))
+        #expect(evidence.events == 2 && evidence.isAvailable)
 
         MetricsViewModel.open(evidence, at: model.place, in: navigation)
         #expect(navigation.view == Navigation.activity && navigation.activityReturn == Navigation.metrics)
         let filter = Navigation.activityFilter(in: try #require(navigation.item))
-        #expect(filter == DecisionLogFilter(account: .claudeCode))
+        #expect(filter == DecisionLogFilter(account: .claudeCode, period: week))
         let activity = ActivityModel(snapshot: state, filter: filter)
-        #expect(activity.shown == 4 && activity.events.allSatisfy { $0.account == .claudeCode })
-        #expect(Set(activity.events.map(\.item)) == ["croisquessein/H-41", "tools/H-45", "alpha/S-121"])
+        #expect(activity.shown == 2 && activity.events.allSatisfy { $0.account == .claudeCode })
+        #expect(Set(activity.events.map(\.item)) == ["tools/H-45", "alpha/S-121"])
 
         // Back lands on Metrics at the same period with the same bar selected, and is then gone.
         navigation.returnFromActivity()
