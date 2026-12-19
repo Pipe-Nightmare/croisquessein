@@ -59,9 +59,25 @@ struct OverviewView: View {
         HStack(alignment: .top, spacing: Surfaces.gap) {
             OverviewPanel(title: InboxStrings.string("inbox.title"), role: model.requests > 0 ? .attention : nil) {
                 OverviewLinkButton(title: OverviewStrings.requests(model.requests), symbol: "tray", action: { open(.inbox) })
-                OverviewLinkButton(title: OverviewStrings.decisions(model.decisions), symbol: "questionmark.bubble") {
+                // S-185: the questions the user can answer, apart from the work waiting on decisions,
+                // which need not have one. Each opens exactly what it counts.
+                OverviewLinkButton(title: PolishProjectsStrings.questions(model.questions), symbol: "questionmark.bubble") {
                     open(.decisions)
                 }
+                .probedFrame("overview.questions")
+                VStack(alignment: .leading, spacing: 3) {
+                    OverviewLinkButton(title: PolishProjectsStrings.blocked(model.blocked.count),
+                                       symbol: BoardStatus.waitingOnDecision.symbol) { open(OverviewModel.blockedLink) }
+                    if model.unanswerable > 0 {
+                        Text(PolishProjectsStrings.unanswerable(model.unanswerable))
+                            .typeStyle(.detail)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 10)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .probedFrame("overview.blocked")
             }
             OverviewPanel(title: OverviewStrings.text("workspace.overview.work"),
                           role: model.running > 0 ? .running : model.capacity.isBlocked ? .attention : nil) {
@@ -145,12 +161,8 @@ struct OverviewView: View {
     @ViewBuilder private func projects(_ model: OverviewModel) -> some View {
         SectionTitle(text: OverviewStrings.text("workspace.overview.projects"))
         if model.exceptions.isEmpty {
-            Label {
-                Text(OverviewStrings.text("workspace.overview.projects.none")).foregroundStyle(Palette.textPrimary)
-            } icon: {
-                Image(systemName: StatusRole.landed.symbol).foregroundStyle(StatusRole.landed.role)
-            }
-            .typeStyle(.body)
+            OverviewEmpty(text: OverviewStrings.text("workspace.overview.projects.none"), role: .landed)
+                .probedFrame("overview.projects.none")
         } else {
             VStack(spacing: 8) {
                 ForEach(model.exceptions) { project in
@@ -183,12 +195,8 @@ struct OverviewView: View {
             .padding(16)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
         } else {
-            Label {
-                Text(OverviewStrings.text("workspace.overview.summary.unavailable")).foregroundStyle(Palette.textPrimary)
-            } icon: {
-                Image(systemName: StatusRole.waiting.symbol).foregroundStyle(StatusRole.waiting.role)
-            }
-            .typeStyle(.body)
+            OverviewEmpty(text: OverviewStrings.text("workspace.overview.summary.unavailable"), role: .waiting)
+                .probedFrame("overview.summary.none")
         }
     }
 }
@@ -205,7 +213,10 @@ private struct HealthLine: View {
         }
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(OverviewStrings.health(model.health)).foregroundStyle(Palette.textPrimary)
+                // S-185: the window's header names the refresh time, so this line does not repeat it.
+                Text(PolishProjectsStrings.health(model.health, timed: model.namesRefreshTime))
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Image(systemName: role.symbol).foregroundStyle(role.role)
             }
@@ -217,6 +228,30 @@ private struct HealthLine: View {
                     .foregroundStyle(Palette.textSecondary)
             }
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// S-185: a section with nothing in it, centred in its own surface so it reads as a state, not a
+/// stray line: its symbol and words, never colour alone.
+private struct OverviewEmpty: View {
+    let text: String
+    let role: StatusRole
+
+    var body: some View {
+        Label {
+            Text(text)
+                .foregroundStyle(Palette.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: role.symbol).foregroundStyle(role.role)
+        }
+        .typeStyle(.body)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 16)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -278,9 +313,10 @@ struct OverviewLinkButton: View {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .foregroundStyle(Color.accentColor)
+                // S-185: a long reason in a narrow panel wraps in full rather than being cut off.
                 Text(title)
                     .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -300,62 +336,26 @@ struct OverviewLinkButton: View {
 }
 
 /// One project: its name and the last-opened mark, then each held state and its requests as links.
+/// S-185: and its ready rows and every other state they are in, so the counts add up to its total.
+/// The counts stay on the name's line while they fit, and wrap under it before anything clips.
 private struct ProjectLine: View {
     let project: OverviewModel.Project
     let name: String
     let open: (OverviewModel.Link) -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Button {
-                open(.list(project: project.repository, state: nil))
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "folder")
-                        .foregroundStyle(Color.accentColor)
-                    Text(verbatim: name)
-                        .typeStyle(.body)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Palette.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(WorkspaceStrings.items(project.total))
-                        .typeStyle(.detail)
-                        .foregroundStyle(Palette.textSecondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                heading
+                Spacer(minLength: 8)
+                HStack(spacing: 8) { counts }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    heading
+                    Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(OverviewStrings.openProject(name))
-            if project.isLast {
-                Text(OverviewStrings.text("workspace.overview.project.last"))
-                    .typeStyle(.detail)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.18), in: Capsule())
-            }
-            Spacer(minLength: 8)
-            ForEach(project.held) { held in
-                OverviewLinkButton(title: OverviewStrings.held(held), symbol: held.state.symbol) {
-                    open(.list(project: project.repository, state: held.state))
-                }
-            }
-            if project.requests > 0 {
-                // The Inbox has no project filter, so this count is a fact, not a link: the
-                // requests total above opens them, each once.
-                Label(OverviewStrings.projectRequests(project.requests), systemImage: "tray")
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .overlay(Capsule().strokeBorder(Palette.raised))
-            }
-            if !project.needsAttention {
-                OverviewLinkButton(title: WorkspaceStrings.ready(project.ready), symbol: BoardStatus.eligible.symbol) {
-                    open(.list(project: project.repository, state: .eligible))
-                }
+                WrappingRow(spacing: 8, lineSpacing: 6) { counts }
             }
         }
         .padding(.horizontal, 14)
@@ -365,6 +365,72 @@ private struct ProjectLine: View {
             if project.isLast {
                 Rectangle().fill(Color.accentColor).frame(width: 3).padding(.vertical, 6)
             }
+        }
+    }
+
+    @ViewBuilder private var heading: some View {
+        Button {
+            open(.list(project: project.repository, state: nil))
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .foregroundStyle(Color.accentColor)
+                Text(verbatim: name)
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(WorkspaceStrings.items(project.total))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(OverviewStrings.openProject(name))
+        if project.isLast {
+            Text(OverviewStrings.text("workspace.overview.project.last"))
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Color.accentColor.opacity(0.18), in: Capsule())
+                .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var counts: some View {
+        ForEach(project.held) { held in
+            OverviewLinkButton(title: OverviewStrings.held(held), symbol: held.state.symbol) {
+                open(.list(project: project.repository, state: held.state))
+            }
+            .fixedSize()
+        }
+        if project.requests > 0 {
+            // The Inbox has no project filter, so this count is a fact, not a link: the
+            // requests total above opens them, each once.
+            Label(OverviewStrings.projectRequests(project.requests), systemImage: "tray")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .overlay(Capsule().strokeBorder(Palette.raised))
+                .fixedSize()
+        }
+        if !project.needsAttention || project.ready > 0 {
+            OverviewLinkButton(title: WorkspaceStrings.ready(project.ready), symbol: BoardStatus.eligible.symbol) {
+                open(.list(project: project.repository, state: .eligible))
+            }
+            .fixedSize()
+        }
+        ForEach(project.residual) { other in
+            OverviewLinkButton(title: OverviewStrings.held(other), symbol: other.state.symbol) {
+                open(.list(project: project.repository, state: other.state))
+            }
+            .fixedSize()
         }
     }
 }

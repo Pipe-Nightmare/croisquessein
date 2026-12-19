@@ -80,6 +80,9 @@ public struct OverviewModel: Sendable {
         public let total: Int
         /// The project last open in Projects, which Overview keeps marked on return.
         public let isLast: Bool
+        /// S-185: each other state its rows are in (running, built, in a landing and so on), with how
+        /// many, in the board's status order, so held, ready and these add up to `total`.
+        public let residual: [Held]
 
         public var id: String { repository }
         /// Whether anything in it waits on a person or holds work back.
@@ -98,11 +101,33 @@ public struct OverviewModel: Sendable {
     /// The states that hold work back, in the order Overview names them.
     public static let heldStates: [BoardStatus] = [.parked, .rejected, .waitingOnDecision, .waitingOnItem]
 
+    /// S-185: one row waiting on a decision, and which of its decisions the user can answer: those
+    /// Decisions lists as open questions. A row may wait on decisions none of which is one.
+    public struct Blocked: Identifiable, Equatable, Sendable {
+        /// The row's queue key.
+        public let id: String
+        public let repository: String
+        /// The decisions it waits on, as the queue names them.
+        public let decisions: [String]
+        /// The open questions among them, by their Decisions id.
+        public let questions: [String]
+        /// Whether the user can answer anything that frees it.
+        public var answerable: Bool { !questions.isEmpty }
+    }
+
     public let health: Health
+    /// S-185: whether the health line names the refresh time itself. In the window the header
+    /// above every destination already names it, so Overview shows it once, there.
+    public let namesRefreshTime: Bool
     /// Every open request, each once: the Inbox badge's count.
     public let requests: Int
     /// The open human decisions among them, each once whether the decisions read, the Inbox or both list it.
     public let decisions: Int
+    /// S-185: the open questions Decisions lists, each once: what Questions for you counts and opens.
+    public let questions: Int
+    /// S-185: every row waiting on a decision, across every project, in queue order: what the
+    /// blocked count counts and the list filtered to that state shows.
+    public let blocked: [Blocked]
     /// Sessions whose process is live.
     public let running: Int
     /// When a scheduled run starts, or nil for none.
@@ -139,11 +164,22 @@ public struct OverviewModel: Sendable {
         let decisionIDs = Set(inbox.filter { $0.kind == .deferredDecision }.map(\.id))
             .union(snapshot.queue.decisions.map(\.inboxID))
         decisions = decisionIDs.count
+        namesRefreshTime = status == nil
+        let open = DecisionsViewModel(snapshot: snapshot).questions.map(\.id)
+        questions = open.count
         running = snapshot.sessions.running.count
         scheduled = (snapshot.hostedRun?.pending ?? snapshot.runControl?.pending)?.reset.at
 
         let list = ProjectsListModel(snapshot: snapshot)
         ready = list.ready
+        let items = Dictionary(snapshot.queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let asked = Set(open)
+        blocked = list.rows.filter { $0.status == .waitingOnDecision }.map { row in
+            let decisions = items[row.id]?.waitsOnDecisions ?? []
+            // The Inbox names a decision by its project and id, as `OwedDecision.inboxID` does.
+            let linked = decisions.map { "decision:\(row.repository):\($0)" }.filter(asked.contains)
+            return Blocked(id: row.id, repository: row.repository, decisions: decisions, questions: linked)
+        }
         let usage = Dictionary(snapshot.ledger.accounts.map { ($0.provider, $0) }, uniquingKeysWith: { first, _ in first })
         accounts = snapshot.accounts.accounts.count
         available = snapshot.accounts.accounts.filter { account in
@@ -162,9 +198,16 @@ public struct OverviewModel: Sendable {
                 let count = rows.filter { $0.status == state }.count
                 return count > 0 ? Held(state: state, count: count) : nil
             }
+            // S-185: and every other state its rows are in, so the counts add up to its total.
+            let residual = BoardStatus.allCases.compactMap { state -> Held? in
+                guard state != .eligible, !Self.heldStates.contains(state) else { return nil }
+                let count = rows.filter { $0.status == state }.count
+                return count > 0 ? Held(state: state, count: count) : nil
+            }
             return Project(
                 repository: repository, requests: inbox.filter { $0.repository == repository }.count, held: held,
-                ready: rows.filter { $0.status == .eligible }.count, total: rows.count, isLast: repository == lastProject)
+                ready: rows.filter { $0.status == .eligible }.count, total: rows.count, isLast: repository == lastProject,
+                residual: residual)
         }
         let attention = rows.enumerated().filter { $0.element.needsAttention }.sorted { left, right in
             left.element.weight != right.element.weight ? left.element.weight > right.element.weight : left.offset < right.offset
@@ -198,6 +241,16 @@ public struct OverviewModel: Sendable {
         guard case .current = health else { return false }
         return requests == 0 && running == 0 && scheduled == nil && !projects.contains(where: \.needsAttention)
     }
+
+    /// S-185: the rows waiting on a decision that no open question can free: what the line under
+    /// the blocked count explains before the list opens.
+    public var unanswerable: Int { blocked.filter { !$0.answerable }.count }
+
+    /// S-185: the open questions that some blocked row waits on, each once.
+    public var linkedQuestions: Int { Set(blocked.flatMap(\.questions)).count }
+
+    /// S-185: where the blocked count leads: every project's rows waiting on a decision.
+    public static let blockedLink = Link.list(project: nil, state: .waitingOnDecision)
 
     /// The projects needing attention, in Overview's order.
     public var exceptions: [Project] { projects.filter(\.needsAttention) }
@@ -247,8 +300,12 @@ public struct OverviewModel: Sendable {
         case let .result(execution, project): navigation.open(result: execution, project: project)
         case .history(let item): navigation.openHistory(item: item)
         case .item(let item): navigation.show(Navigation.projects, item: item)
-        case let .route(view, item): navigation.follow(SettingRoute(view: view, item: item), link: "overview.capacity")
+        case let .route(view, item):
+            // A setting's route keeps its own Back to Overview (S-171).
+            return navigation.follow(SettingRoute(view: view, item: item), link: "overview.capacity")
         }
+        // S-185: whatever a count opened offers Back to Overview.
+        navigation.openedFromOverview()
     }
 
     /// Accounts' catalog name.
@@ -357,5 +414,52 @@ public enum OverviewStrings {
         let style = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).hour().minute()
         return String(format: text("workspace.overview.summary.period", bundle: bundle), locale: locale,
                       summary.since.formatted(style), summary.cutoff.formatted(style))
+    }
+}
+
+extension PolishProjectsStrings {
+    /// S-185's keys: what Overview's question and blocked counts say, and its health line in the
+    /// window, where the header names the refresh time.
+    public static let overviewKeys = [
+        "projects.overview.questions", "projects.overview.blocked", "projects.overview.unanswerable",
+        "projects.overview.health.current", "projects.overview.health.stale",
+    ]
+
+    private static func overviewCount(_ key: String, _ count: Int, bundle: Bundle?, locale: Locale) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, count)
+    }
+
+    /// "No questions for you", "1 question for you", "2 questions for you": the open questions
+    /// Decisions lists.
+    public static func questions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        overviewCount("projects.overview.questions", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Nothing waits on a decision", "1 item waits on a decision", "2 items wait on decisions".
+    public static func blocked(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        overviewCount("projects.overview.blocked", count, bundle: bundle, locale: locale)
+    }
+
+    /// Under the blocked count: "1 of them has no question for you to answer".
+    public static func unanswerable(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        overviewCount("projects.overview.unanswerable", count, bundle: bundle, locale: locale)
+    }
+
+    /// Overview's health line. With `timed` (no header above it) it names the time, as S-161 did;
+    /// in the window "Up to date", or that the counts are from the last good refresh.
+    public static func health(
+        _ health: OverviewModel.Health, timed: Bool, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        switch health {
+        case .current where !timed: text("projects.overview.health.current", bundle: bundle)
+        case .stale where !timed: text("projects.overview.health.stale", bundle: bundle)
+        default: OverviewStrings.health(health, bundle: bundle, locale: locale, timeZone: timeZone)
+        }
+    }
+
+    /// "Back to Overview", in Settings' words for every Back to a destination.
+    public static func backToOverview(bundle: Bundle? = nil) -> String {
+        PolishSetupStrings.back(to: OverviewStrings.text("workspace.overview.title", bundle: bundle), bundle: bundle)
     }
 }

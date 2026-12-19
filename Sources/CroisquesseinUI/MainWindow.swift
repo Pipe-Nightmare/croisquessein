@@ -285,6 +285,12 @@ public struct MainWindow: View {
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                // S-185: what an Overview count opened leads back to Overview.
+                if navigation.returnsToOverview {
+                    OverviewReturnBar(takesShortcut: navigation.overviewBackTakesShortcut) {
+                        navigation.returnToOverview()
+                    }
+                }
                 if let recovery {
                     EmptyWindow(state: recovery, retrying: model?.retrying ?? false, retry: retry) {
                         navigation.follow(.queueCommand)
@@ -386,6 +392,8 @@ public struct MainWindow: View {
         let status: WorkspaceStatus?
         let runControl: RunControlModel?
         let memory: WorkspaceMemory
+        /// S-185: whether the capture draws Back to Overview, as a destination an Overview count opened.
+        let returnsToOverview: Bool
 
         public init(snapshot: CroisquesseinSnapshot, selection: String? = nil) {
             self.init(snapshot: snapshot, selection: selection, status: nil, runControl: nil)
@@ -393,13 +401,14 @@ public struct MainWindow: View {
 
         init(
             snapshot: CroisquesseinSnapshot, selection: String?, status: WorkspaceStatus?, runControl: RunControlModel?,
-            memory: WorkspaceMemory = WorkspaceMemory()
+            memory: WorkspaceMemory = WorkspaceMemory(), returnsToOverview: Bool = false
         ) {
             self.snapshot = snapshot
             self.selection = selection
             self.status = status
             self.runControl = runControl
             self.memory = memory
+            self.returnsToOverview = returnsToOverview
         }
 
         /// The sidebar tag the capture highlights: an open pinned project's shortcut, as the window
@@ -473,6 +482,9 @@ public struct MainWindow: View {
                             ServiceUnavailableLine(reason: reason, retrying: false) {}
                         }
                     }
+                    if returnsToOverview {
+                        OverviewReturnBar(takesShortcut: false) {}
+                    }
                     if let recovery {
                         EmptyWindow(state: recovery)
                     } else {
@@ -506,7 +518,7 @@ public struct MainWindow: View {
     /// a capture never names the machine that drew it.
     static func workspaceCapture(
         _ snapshot: CroisquesseinSnapshot, selection: String, run: CaptureRun, failed: Bool = false,
-        memory: WorkspaceMemory = WorkspaceMemory()
+        memory: WorkspaceMemory = WorkspaceMemory(), returnsToOverview: Bool = false
     ) -> some View {
         var state = snapshot
         switch run {
@@ -524,7 +536,8 @@ public struct MainWindow: View {
                               failure: "the connection to the background service was interrupted")
             : WorkspaceStatus(host: "Studio", lastRefresh: now)
         let runControl = RunControlModel(capture: state.runControl ?? .init(), now: state.now, run: state.hostedRun)
-        return CaptureBody(snapshot: state, selection: selection, status: status, runControl: runControl, memory: memory)
+        return CaptureBody(snapshot: state, selection: selection, status: status, runControl: runControl, memory: memory,
+                           returnsToOverview: returnsToOverview)
     }
 }
 
@@ -787,6 +800,47 @@ public enum WorkspaceStrings {
     /// A pinned shortcut's spoken name: "Open pinned project alpha".
     public static func openPin(_ name: String, bundle: Bundle? = nil) -> String {
         String(format: text("workspace.pin.open", bundle: bundle), name)
+    }
+}
+
+/// Back to Overview above a destination an Overview count opened (S-185), in the place every
+/// destination shares, so Projects, Decisions and the rest need no Back of their own for it. It
+/// takes Command-[ only where the destination has no Back of its own.
+struct OverviewReturnBar: View {
+    let takesShortcut: Bool
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                button
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 21)
+            .padding(.vertical, 6)
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(height: 1)
+        }
+        .background(Palette.ground)
+    }
+
+    @ViewBuilder private var button: some View {
+        let back = Button(action: action) {
+            Label(PolishProjectsStrings.backToOverview(), systemImage: "chevron.backward")
+                .lineLimit(1)
+        }
+        .buttonStyle(.plain)
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(Color.accentColor)
+        .fixedSize()
+        .accessibilityIdentifier("overview.back")
+        .probedFrame("overview.back")
+        if takesShortcut {
+            back.keyboardShortcut("[", modifiers: .command)
+        } else {
+            back
+        }
     }
 }
 

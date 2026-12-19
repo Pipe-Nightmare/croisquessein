@@ -26,6 +26,8 @@ public final class Navigation {
         didSet {
             guard view != oldValue else { return }
             remember { $0.view = view }
+            // S-185: back on Overview, there is nowhere further back to return to.
+            if view == Self.overview { returnsToOverview = false }
             // Leaving Activity any other way forgets where its Back led (S-160).
             if view != Self.activity { activityReturn = nil }
             // Leaving a setting's destination any other way forgets its caller (S-175).
@@ -73,6 +75,7 @@ public final class Navigation {
         endTrace()
         lifted = nil
         opened = nil
+        returnsToOverview = false
         self.store = nil
         self.host = host
         memory = store.load(host: host)
@@ -153,6 +156,8 @@ public final class Navigation {
         get { view }
         set {
             guard newValue != view else { return }
+            // S-185: a destination chosen in the sidebar is the user's own, not Overview's.
+            returnsToOverview = false
             if let newValue { show(newValue) } else { view = nil; item = nil }
         }
     }
@@ -262,9 +267,11 @@ public final class Navigation {
         }
         set {
             if let newValue, newValue.hasPrefix(Self.pinPrefix) {
+                returnsToOverview = false
                 open(project: String(newValue.dropFirst(Self.pinPrefix.count)))
             } else if newValue == Self.projects, view == Self.projects, memory.project != nil {
                 // Projects itself from a pinned project's page: all projects, at their own place.
+                returnsToOverview = false
                 open(project: nil)
             } else {
                 destination = newValue
@@ -751,6 +758,40 @@ public final class Navigation {
         }
         view = Self.projects
         item = place.selection
+    }
+
+    // MARK: Back to Overview (S-185)
+
+    /// Whether the window offers Back to Overview: an Overview count or link opened what it shows,
+    /// and every move since has been a link followed from there, such as a row's owed ruling. A
+    /// destination chosen in the sidebar, Overview itself or another host forgets it. A setting's
+    /// route keeps its own Back instead. Not remembered between launches.
+    public private(set) var returnsToOverview = false
+
+    /// Marks the destination an Overview link has just opened, so it offers Back to Overview.
+    public func openedFromOverview() {
+        returnsToOverview = view != nil && view != Self.overview
+    }
+
+    /// Back to Overview. Every destination keeps its own place, so the list the count opened is
+    /// still filtered to it when Projects is opened again. Nothing moves without a way back.
+    public func returnToOverview() {
+        guard returnsToOverview else { return }
+        show(Self.overview)
+    }
+
+    /// Whether Back to Overview answers Command-[ too: only where the open destination shows no
+    /// Back of its own, which takes the shortcut first. A followed item, an attempt opened in
+    /// Results, a question opened in Decisions, a setting's route and evidence opened in Activity
+    /// each have one.
+    public var overviewBackTakesShortcut: Bool {
+        guard returnsToOverview, routeReturn == nil else { return false }
+        switch view {
+        case Self.projects: return !isTracing && Self.execution(in: item) == nil
+        case Self.questions: return item == nil && request == nil
+        case Self.activity: return activityReturn == nil
+        default: return true
+        }
     }
 
     // MARK: Notifications (S-162)
