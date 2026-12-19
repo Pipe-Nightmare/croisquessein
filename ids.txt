@@ -39,3 +39,4 @@ B-37	2026-12-19T03:15:57Z	gregsMacStudio-1752-1447414811	S-179: result followed 
 B-38	2026-12-19T06:47:08Z	gregsMacStudio-44858-2420123813	S-180: Activity's open timeline overflows a 760pt window
 B-39	2026-12-19T06:48:41Z	gregsMacStudio-71925-962528723	Projects pager's Next to dispatch line truncates at 900x450 (found by S-170)
 B-40	2026-12-19T08:26:02Z	gregsMacStudio-21395-690511559	S-181: Back to Inbox in the result inspector after Open saved result (needs BoardView.swift)
+B-41	2026-12-19T08:26:39Z	gregsMacStudio-31690-149741975	Overview accounts available count ignores setup check (found under S-171)
