@@ -368,8 +368,18 @@ public struct WorkFilters: Equatable, Sendable {
     }
 
     func admits(_ row: ProjectsListModel.Row) -> Bool {
-        (lane == nil || row.lane == lane) && (version == nil || row.version == version)
-            && (state == nil || row.status == state) && (kind == nil || row.kind == kind)
+        hiding(row).isEmpty
+    }
+    /// The set filters that leave `row` out, in dimension order (S-168).
+    func hiding(_ row: ProjectsListModel.Row) -> [Dimension] {
+        Dimension.allCases.filter { dimension in
+            switch dimension {
+            case .lane: lane != nil && row.lane != lane
+            case .version: version != nil && row.version != version
+            case .state: state != nil && row.status != state
+            case .kind: kind != nil && row.kind != kind
+            }
+        }
     }
 }
 
@@ -448,6 +458,32 @@ public struct WorkQuery: Equatable, Sendable {
     }
 }
 
+/// Rows whose number or queue key is exactly the search but which the filters hide (S-168): what
+/// Projects offers to show without retyping the search or losing the filters. One row, or several
+/// where projects share the number; none is no value at all.
+public struct HiddenMatches: Equatable, Sendable {
+    /// The search, trimmed: the number the rows share.
+    public let number: String
+    /// The hidden rows, in dispatch order.
+    public let rows: [ProjectsListModel.Row]
+    /// The set filters that hide at least one of them, in dimension order: what a lift clears.
+    public let hiding: [WorkFilters.Dimension]
+    /// The rows among `rows` of the open list, with the search `query` and its filters: nil when
+    /// the search is not a single word, no filter is set, or no row it names exactly is hidden.
+    init?(rows all: [ProjectsListModel.Row], query: WorkQuery) {
+        let terms = query.terms
+        guard terms.count == 1, let number = terms.first, !query.filters.isEmpty else { return nil }
+        func exact(_ field: String) -> Bool {
+            field.compare(number, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        let rows = all.filter { (exact($0.number) || exact($0.id)) && !query.filters.admits($0) }
+        guard !rows.isEmpty else { return nil }
+        let hiding = Set(rows.flatMap(query.filters.hiding))
+        self.number = number
+        self.rows = rows
+        self.hiding = WorkFilters.Dimension.allCases.filter(hiding.contains)
+    }
+}
 /// One page of the rows Projects shows (S-132): which rows, and where they sit among them all.
 public struct WorkPage: Equatable, Sendable {
     public let rows: [ProjectsListModel.Row]

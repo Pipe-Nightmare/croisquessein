@@ -321,6 +321,8 @@ public struct ProjectsListModel: Equatable, Sendable {
     }
 
     public var total: Int { rows.count }
+    /// The rows the search names exactly but the filters hide (S-168), or nil for none.
+    public var hiddenMatches: HiddenMatches? { HiddenMatches(rows: rows, query: query) }
 
     /// The lanes, versions, states and work kinds among the list's rows, in dispatch order: what
     /// each filter offers. A filter's own value stays on offer even when no row has it.
@@ -401,6 +403,8 @@ public enum ProjectsInspection: Equatable, Sendable {
             case tab(ProjectTab)
             /// A queue row while the Results filter shows attempts.
             case results
+            /// A queue row on another page of the list (S-168), from 1.
+            case page(Int)
         }
         /// The selection's key, never shown.
         public let key: String
@@ -425,7 +429,8 @@ public enum ProjectsInspection: Equatable, Sendable {
     /// - `lane`, `release`: the lane or release opened from Lanes or Roadmap, if any.
     public init(
         snapshot: CroisquesseinSnapshot, list: ProjectsListModel, place: ProjectPlace, selection: String?,
-        tracing: Bool = false, opened: String? = nil, lane: LaneKey? = nil, release: ReleaseKey? = nil
+        tracing: Bool = false, opened: String? = nil, lane: LaneKey? = nil, release: ReleaseKey? = nil,
+        page: (index: Int, size: Int)? = nil
     ) {
         let results = place.results == true
         guard let selection else {
@@ -473,6 +478,11 @@ public enum ProjectsInspection: Equatable, Sendable {
             shown = list.shown.contains { $0.id == selection }
             if !shown, linked {
                 self = .item(selection, linked: true)
+                return
+            }
+            // S-168: a row the open page does not hold, left there by Next or Previous.
+            if shown, let page, let held = list.pageIndex(of: selection, size: page.size), held != page.index {
+                self = Self.hidden(queued, list: list, reason: .page(held + 1))
                 return
             }
         case .lanes:
@@ -558,6 +568,9 @@ public struct ProjectsView: View {
     @State private var restoring = true
     @State private var pageIndex = 0
     @State private var pageSize = 8
+    /// The tallest row drawn at `measuredWidth` (S-168), which sets how many rows a page holds.
+    @State private var tallestRow: CGFloat = 0
+    @State private var measuredWidth: CGFloat = 0
     /// In the narrow layout, the selection the user went back to the list at (S-133, S-163); nil
     /// while the detail is shown. Choosing another row opens its detail again.
     @State private var listedAt: String??
@@ -645,21 +658,51 @@ public struct ProjectsView: View {
         (status?.writesEnabled ?? true) && (hasRunControl || capture)
     }
 
-    /// The height one row takes in the list, in points, which sets how many fit on a page.
-    static let rowPitch: CGFloat = 58
+    /// The height one row takes in the list, in points, until the list has measured its rows: a
+    /// one-line title's row and the gap below it (S-168).
+    static let rowPitch: CGFloat = 59
+    /// The list's inset above its first row, less the gap the last row does not need (S-168).
+    static let listInset: CGFloat = 6
     /// The pager's line below the list.
     static let footerHeight: CGFloat = 44
 
-    /// How many rows a page holds in `height` points of list and pager: as many as fit, at least 3.
-    static func pageSize(for height: CGFloat) -> Int {
-        max(3, Int((height - footerHeight) / rowPitch))
+    /// How many rows a page holds in `height` points of list and pager, each `pitch` points: as many
+    /// as are wholly visible, at least one (S-168). The range in the pager counts no row it cuts.
+    static func pageSize(for height: CGFloat, pitch: CGFloat = rowPitch) -> Int {
+        max(1, Int((height - footerHeight - listInset) / max(1, pitch)))
     }
+    /// The pitch to page by once rows at this width have been measured (S-168): the tallest row seen
+    /// and the gap below it, never less than a one-line row's. A title that wraps to two lines makes
+    /// every page shorter rather than letting a row fall below the pager.
+    static func pitch(tallestRow: CGFloat) -> CGFloat {
+        max(rowPitch, (tallestRow + rowGap).rounded(.up))
+    }
+    /// The list's gap between rows.
+    static let rowGap: CGFloat = 8
 
     /// Return in a search field (S-132): opens the first row shown, in whichever project holds it.
-    /// All projects stay on all projects; nothing is dispatched.
+    /// All projects stay on all projects; nothing is dispatched. S-168: where nothing is shown and
+    /// the filters hide the one row the search names exactly, it shows that row, as Show it does.
     static func openFirstMatch(_ model: ProjectsListModel, in navigation: Navigation?) {
-        guard let first = model.shown.first else { return }
+        guard let first = model.shown.first else {
+            if let hidden = model.hiddenMatches, hidden.rows.count == 1, let row = hidden.rows.first {
+                showMatch(row, of: hidden, in: navigation)
+            }
+            return
+        }
         navigation?.item = first.id
+    }
+    /// Show it (S-168): lifts the filters that hide `row`, keeping the search, and selects it. Back
+    /// restores the filters and the row selected before.
+    static func showMatch(_ row: ProjectsListModel.Row, of hidden: HiddenMatches, in navigation: Navigation?) {
+        let filters = WorkFilters(names: navigation?.place.filters ?? [])
+        navigation?.lift(filters.hiding(row), select: row.id)
+    }
+    /// A page after the queue refreshes (S-168): the one holding the row that was at the top of the
+    /// page, wherever the refresh moved it; the same page when that row has gone.
+    static func page(refreshing shown: [String], top: String?, at index: Int, size: Int) -> Int {
+        guard let top, let place = shown.firstIndex(of: top) else { return index }
+        return place / max(1, size)
     }
 
     private var memory: WorkspaceMemory { navigation?.memory ?? captureMemory ?? WorkspaceMemory() }
@@ -724,9 +767,16 @@ public struct ProjectsView: View {
                   let owner = ProjectsListModel.project(of: item, in: snapshot) else { return }
             navigation.reveal(item, in: owner)
         }
-        .onChange(of: model.query) {
-            // A new search, filter or sort starts on the selected row's page, else the first.
-            pageIndex = model.pageIndex(of: navigation?.item, size: pageSize) ?? 0
+        .onChange(of: ListedRows(query: model.query, shown: model.shown.map(\.id))) { old, new in
+            if old.query != new.query {
+                // A new search, filter or sort starts on the selected row's page, else the first.
+                pageIndex = model.pageIndex(of: navigation?.item, size: pageSize) ?? 0
+            } else {
+                // S-168: a refresh keeps the row that was at the top of the page in view.
+                let start = pageIndex * max(1, pageSize)
+                let top = old.shown.indices.contains(start) ? old.shown[start] : nil
+                pageIndex = Self.page(refreshing: new.shown, top: top, at: pageIndex, size: pageSize)
+            }
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
         .onChange(of: openRelease) { releasePage = 0 }
@@ -736,6 +786,18 @@ public struct ProjectsView: View {
         }
     }
 
+    /// Show it and Search all states for an exact number the filters hide (S-168).
+    private func matchHandlers(_ hidden: HiddenMatches) -> HiddenMatchCallout.Handlers {
+        let navigation = navigation
+        return HiddenMatchCallout.Handlers(
+            show: { Self.showMatch($0, of: hidden, in: navigation) },
+            searchAll: { navigation?.lift(hidden.hiding) })
+    }
+    /// What the list shows, for telling a new query from a refresh of the same one (S-168).
+    private struct ListedRows: Equatable {
+        let query: WorkQuery
+        let shown: [String]
+    }
     // MARK: Queue, Lanes and Roadmap (S-135, S-136)
 
     /// The tab the open project shows, as its place remembers it.
@@ -861,7 +923,19 @@ public struct ProjectsView: View {
         switch tab {
         case .lanes: lanesColumn(model)
         case .roadmap: roadmapColumn(model)
-        case .queue: listColumn(model)
+        case .queue:
+            // S-168: an exact number the filters hide is offered above the list, which keeps the
+            // rest of the height for its pages.
+            if let hidden = model.hiddenMatches {
+                VStack(alignment: .leading, spacing: 10) {
+                    HiddenMatchCallout(matches: hidden, filters: model.query.filters,
+                                       projects: model.project == nil ? model.projects : nil,
+                                       handlers: drawsForCapture ? nil : matchHandlers(hidden))
+                    listColumn(model)
+                }
+            } else {
+                listColumn(model)
+            }
         }
     }
 
@@ -1083,9 +1157,14 @@ public struct ProjectsView: View {
     /// A new page size from the list's height (S-163): the page turns to wherever the selected row
     /// now falls, else keeps its first row in view, so a row found on a late page of a long queue
     /// is still the one drawn once the list knows how many rows it holds.
+    ///
+    /// S-168: only a selection on the page being resized pulls the page to it. One left on another
+    /// page by Next or Previous does not, so the page keeps the row at its top.
     static func page(resizedFrom old: Int, to new: Int, at index: Int, selected: Int?) -> Int {
         guard old != new, new > 0 else { return index }
-        return selected.map { $0 / new } ?? (index * old) / new
+        let start = index * max(1, old)
+        if let selected, selected >= start, selected < start + max(1, old) { return selected / new }
+        return start / new
     }
 
     private func resize(to size: Int, _ model: ProjectsListModel) {
@@ -1093,6 +1172,15 @@ public struct ProjectsView: View {
         let selected = navigation?.item.flatMap { item in model.shown.firstIndex { $0.id == item } }
         pageIndex = Self.page(resizedFrom: pageSize, to: size, at: pageIndex, selected: selected)
         pageSize = size
+    }
+    /// Records a drawn row's height at `width` (S-168): rows measured at another width start again
+    /// from a one-line row.
+    private func measured(_ height: CGFloat, width: CGFloat) {
+        if width != measuredWidth {
+            measuredWidth = width
+            tallestRow = 0
+        }
+        if height > tallestRow { tallestRow = height }
     }
 
     /// The narrow layout's Back: the whole trace unwinds to the row the list was left from, in its
@@ -1103,26 +1191,32 @@ public struct ProjectsView: View {
         focusesList = true
     }
 
-    /// The ranked rows, page by page, with the pager below.
+    /// The ranked rows, page by page, with the pager below. S-168: a page holds only the rows wholly
+    /// visible at the tallest row measured at this width.
     private func listColumn(_ model: ProjectsListModel) -> some View {
         GeometryReader { proxy in
-            let size = Self.pageSize(for: proxy.size.height)
+            let pitch = Self.pitch(tallestRow: measuredWidth == proxy.size.width ? tallestRow : 0)
+            let size = Self.pageSize(for: proxy.size.height, pitch: pitch)
             let page = model.page(drawsForCapture ? (capturePage ?? 0) : pageIndex, size: size)
             VStack(alignment: .leading, spacing: 0) {
                 if model.shown.isEmpty {
-                    noMatches
+                    // S-168: the callout above already says what the search found.
+                    if model.hiddenMatches == nil { noMatches } else { Spacer(minLength: 0) }
                 } else if drawsForCapture {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(page.rows) { row in
                             ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
                                        selected: row.id == (captureFocus ?? place.selection))
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                    measured(height, width: proxy.size.width)
+                                }
                         }
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
                     Spacer(minLength: 0)
                 } else {
-                    list(model, page: page)
+                    list(model, page: page, width: proxy.size.width)
                 }
                 footer(model, page: page)
                     .probedFrame("footer")
@@ -1138,7 +1232,12 @@ public struct ProjectsView: View {
         let opened = drawsForCapture ? (captureLinked ? selected : nil) : navigation?.opened
         return ProjectsInspection(
             snapshot: snapshot, list: model, place: place, selection: selected, tracing: tracing, opened: opened,
-            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease,
+            page: drawsForCapture ? nil : (Self.clamped(pageIndex, in: model, size: pageSize), pageSize))
+    }
+    /// The page the list draws for `index`: past either end, the nearest one.
+    static func clamped(_ index: Int, in model: ProjectsListModel, size: Int) -> Int {
+        model.page(index, size: size).index
     }
 
     /// The selected row's full item, or a line saying how to open one. Work this item opens the
@@ -1206,6 +1305,9 @@ public struct ProjectsView: View {
         case .results:
             navigation.showsResults = false
             navigation.item = hidden.key
+        case let .page(page):
+            // S-168: back to the page that holds it, where its detail and actions open again.
+            pageIndex = page - 1
         }
     }
 
@@ -1247,10 +1349,13 @@ public struct ProjectsView: View {
                 showResults: { navigation?.showsResults = true }))
     }
 
-    private func list(_ model: ProjectsListModel, page: WorkPage) -> some View {
+    private func list(_ model: ProjectsListModel, page: WorkPage, width: CGFloat) -> some View {
         ScrollViewReader { proxy in
             List(page.rows, selection: Self.selection(in: navigation, shown: Set(page.rows.map(\.id)))) { row in
                 rowShortcuts(row, ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        measured(height, width: width)
+                    }
                     .id(row.id)
                     .onAppear { visible.insert(row.id) }
                     .onDisappear { visible.remove(row.id) }
@@ -1258,6 +1363,7 @@ public struct ProjectsView: View {
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
+            .probedFrame("list")
             .focused($listFocused)
             .onAppear {
                 restore(model, proxy)
@@ -1268,6 +1374,10 @@ public struct ProjectsView: View {
                 }
             }
             .onChange(of: model.project) { restore(model, proxy) }
+            // S-168: a turned page opens at its first row, whatever the last page had scrolled to.
+            .onChange(of: page.index) {
+                if let first = page.rows.first { proxy.scrollTo(first.id, anchor: .top) }
+            }
             .onChange(of: visible) {
                 guard !restoring, let top = model.topRow(among: visible), top != place.scrollAnchor else { return }
                 navigation?.updatePlace { $0.scrollAnchor = top }
@@ -1523,6 +1633,18 @@ public struct ProjectsView: View {
     }
 
     @ViewBuilder private func outcome(_ model: ProjectsListModel) -> some View {
+        if !drawsForCapture, let lifted = navigation?.liftedHere.map({ WorkFilters(names: $0.filters) }) {
+            // S-168: filters lifted to show a hidden match come back, with the search as it is.
+            Button {
+                navigation?.restoreFilters()
+            } label: {
+                Label(PolishProjectsStrings.restore(lifted), systemImage: "chevron.left")
+                    .lineLimit(1)
+            }
+            .buttonStyle(WorkspaceQuietStyle())
+            .fixedSize()
+            .probedFrame("lifted.back")
+        }
         if model.query.narrows {
             Text(WorkspaceStrings.matches(model.shown.count))
                 .typeStyle(.body)
@@ -1713,14 +1835,18 @@ public struct ProjectsView: View {
                     .fixedSize(horizontal: !compact, vertical: false)
             }
             Spacer(minLength: 12)
-            pageControls(page, compact: compact) { pageIndex = $0 }
+            pageControls(page, compact: compact, whole: !model.query.narrows) { pageIndex = $0 }
         }
     }
 
     /// A page's range and its named previous and next actions, which turn to the page given.
-    @ViewBuilder private func pageControls(_ page: WorkPage, compact: Bool, turn: @escaping (Int) -> Void) -> some View {
+    /// S-168: `whole` says the queue's range is the whole queue, nothing searched or filtered out.
+    @ViewBuilder private func pageControls(
+        _ page: WorkPage, compact: Bool, whole: Bool = false, turn: @escaping (Int) -> Void
+    ) -> some View {
         if page.total > 0 {
-            Text(WorkspaceStrings.pageRange(page))
+            let range = whole ? PolishProjectsStrings.wholeQueue(page) : WorkspaceStrings.pageRange(page)
+            Text(range)
                 .typeStyle(.body)
                 .monospacedDigit()
                 .foregroundStyle(Palette.textSecondary)
@@ -1732,6 +1858,7 @@ public struct ProjectsView: View {
             }
             .buttonStyle(WorkspaceQuietStyle())
             .disabled(!page.hasPrevious)
+            .probedFrame("page.previous")
             Button {
                 turn(page.index + 1)
             } label: {
@@ -1739,6 +1866,7 @@ public struct ProjectsView: View {
             }
             .buttonStyle(WorkspaceQuietStyle())
             .disabled(!page.hasNext)
+            .probedFrame("page.next")
         }
     }
 }
@@ -1926,6 +2054,7 @@ private struct ProjectRow: View {
         .accessibilityLabel(WorkspaceStrings.row(row, project: showsProject ? ProjectName.short(row.repository, among: projects) : nil))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .probedRow(row.id)
+        .probedFrame("row.\(row.id)")
     }
 }
 
@@ -3351,7 +3480,7 @@ struct HiddenSelectionPrompt: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: hidden.reason == .narrowed ? "line.3.horizontal.decrease.circle" : "eye.slash")
+            Image(systemName: Self.headline(hidden.reason))
                 .font(.system(size: TypeScale.numeral, weight: .regular))
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityHidden(true)
@@ -3388,10 +3517,18 @@ struct HiddenSelectionPrompt: View {
         .accessibilityLabel(PolishProjectsStrings.hiddenTitle(hidden))
     }
 
+    static func headline(_ reason: ProjectsInspection.Hidden.Reason) -> String {
+        switch reason {
+        case .narrowed: "line.3.horizontal.decrease.circle"
+        case .page: "doc.on.doc"
+        case .tab, .results: "eye.slash"
+        }
+    }
     static func symbol(_ reason: ProjectsInspection.Hidden.Reason) -> String {
         switch reason {
         case .narrowed: "xmark.circle"
         case .tab, .results: "list.number"
+        case .page: "arrow.uturn.backward"
         }
     }
 }
@@ -3472,7 +3609,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ]
+    ] + matchKeys
 
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
@@ -3494,14 +3631,19 @@ public enum PolishProjectsStrings {
         case .tab(.roadmap): text("projects.hidden.tab.roadmap", bundle: bundle)
         case .tab(.queue): text("projects.hidden.narrowed", bundle: bundle)
         case .results: text("projects.hidden.results", bundle: bundle)
+        case .page: text("projects.hidden.page", bundle: bundle)
         }
     }
 
     /// The one action that shows it: "Clear search and filters", or "Show S-12 in Queue".
-    public static func hiddenAction(_ hidden: ProjectsInspection.Hidden, bundle: Bundle? = nil) -> String {
+    public static func hiddenAction(
+        _ hidden: ProjectsInspection.Hidden, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
         switch hidden.reason {
         case .narrowed, .tab(.queue):
             return text("projects.hidden.clear", bundle: bundle)
+        case let .page(page):
+            return String(format: text("projects.hidden.page.show", bundle: bundle), locale: locale, page)
         case .tab, .results:
             if let project = hidden.project {
                 return String(format: text("projects.hidden.queue.project", bundle: bundle), hidden.number, project)
@@ -3531,5 +3673,185 @@ extension EnvironmentValues {
     var captureLinked: Bool {
         get { self[CaptureLinkedKey.self] }
         set { self[CaptureLinkedKey.self] = newValue }
+    }
+}
+
+// MARK: Hidden matches (S-168)
+/// Above the queue when the search is exactly a number the filters hide (S-168): which row, or how
+/// many share the number, and the actions that show it without retyping the search: Show it, by
+/// project where several share it, and Search all states (or lanes, versions, kinds) to lift the
+/// filters that hide it. Back in the find bar restores them.
+struct HiddenMatchCallout: View {
+    struct Handlers {
+        var show: (ProjectsListModel.Row) -> Void
+        var searchAll: () -> Void
+    }
+    let matches: HiddenMatches
+    /// The filters the list is shown with.
+    let filters: WorkFilters
+    /// Every project, where the list shows them all; nil in one project.
+    let projects: [String]?
+    /// Nil in a capture.
+    var handlers: Handlers?
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .probedFrame("match.title")
+                    Text(PolishProjectsStrings.hiddenBy(filters, hiding: matches.hiding))
+                        .font(.callout)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                actions
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .probedFrame("match")
+    }
+    private var title: String {
+        PolishProjectsStrings.matchTitle(matches, project: project(of:))
+    }
+    private func project(of row: ProjectsListModel.Row) -> String? {
+        projects.map { ProjectName.short(row.repository, among: $0) }
+    }
+    /// The actions wrap onto lines of their own before any label clips.
+    private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { buttons }
+            VStack(alignment: .leading, spacing: 6) { buttons }
+        }
+    }
+    @ViewBuilder private var buttons: some View {
+        if matches.rows.count == 1, let row = matches.rows.first {
+            Button {
+                handlers?.show(row)
+            } label: {
+                Label(PolishProjectsStrings.text("projects.match.show"), systemImage: "eye")
+            }
+            .buttonStyle(MatchActionStyle(prominent: true))
+            .fixedSize()
+            .accessibilityLabel(PolishProjectsStrings.showLabel(row.number, project: project(of: row)))
+            .probedFrame("match.show")
+        } else {
+            ForEach(matches.rows) { row in
+                Button {
+                    handlers?.show(row)
+                } label: {
+                    Label(PolishProjectsStrings.showIn(project(of: row) ?? row.number), systemImage: "eye")
+                }
+                .buttonStyle(MatchActionStyle(prominent: false))
+                .fixedSize()
+                .accessibilityLabel(PolishProjectsStrings.showLabel(row.number, project: project(of: row)))
+                .probedFrame("match.show.\(row.id)")
+            }
+        }
+        Button {
+            handlers?.searchAll()
+        } label: {
+            Label(PolishProjectsStrings.searchAll(matches.hiding), systemImage: "magnifyingglass")
+        }
+        .buttonStyle(MatchActionStyle(prominent: false))
+        .fixedSize()
+        .probedFrame("match.all")
+    }
+}
+/// The callout's actions: the one Show it filled, the others quiet; drawn without an AppKit
+/// backing view so captures show them.
+private struct MatchActionStyle: ButtonStyle {
+    let prominent: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(prominent ? Color.white : Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(prominent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.surface),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+extension PolishProjectsStrings {
+    /// S-168's keys in the `PolishProjects` table.
+    public static let matchKeys = [
+        "projects.match.one", "projects.match.one.project", "projects.match.several", "projects.match.hiddenBy",
+        "projects.match.show", "projects.match.show.in", "projects.match.show.label",
+        "projects.match.show.label.project", "projects.match.all.lane", "projects.match.all.version",
+        "projects.match.all.state", "projects.match.all.kind", "projects.match.all", "projects.lifted.back",
+        "projects.page.whole", "projects.hidden.page", "projects.hidden.page.show",
+    ]
+    /// "S-12 matches the search, but the filters hide it"; with a project, "B-26 in beta …"; where
+    /// several share the number, "2 items numbered B-26 match, but the filters hide them".
+    public static func matchTitle(
+        _ matches: HiddenMatches, project: (ProjectsListModel.Row) -> String?, bundle: Bundle? = nil,
+        locale: Locale = .current
+    ) -> String {
+        guard matches.rows.count == 1, let row = matches.rows.first else {
+            return String(format: text("projects.match.several", bundle: bundle), locale: locale,
+                          matches.rows.count, matches.number)
+        }
+        if let project = project(row) {
+            return String(format: text("projects.match.one.project", bundle: bundle), row.number, project)
+        }
+        return String(format: text("projects.match.one", bundle: bundle), row.number)
+    }
+    /// "Hidden by State: Waiting on an item", naming each filter that hides a match.
+    public static func hiddenBy(
+        _ filters: WorkFilters, hiding: [WorkFilters.Dimension], bundle: Bundle? = nil, boardBundle: Bundle? = nil
+    ) -> String {
+        String(format: text("projects.match.hiddenBy", bundle: bundle), faces(filters, hiding, bundle, boardBundle))
+    }
+    /// The faces of `dimensions` in `filters`, as the chips show them, listed for the locale.
+    static func faces(
+        _ filters: WorkFilters, _ dimensions: [WorkFilters.Dimension], _ bundle: Bundle?, _ boardBundle: Bundle?
+    ) -> String {
+        let faces = dimensions.map { dimension in
+            WorkspaceStrings.filter(dimension, value: filters.value(dimension), bundle: bundle,
+                                    boardBundle: boardBundle)
+        }
+        return ListFormatter.localizedString(byJoining: faces)
+    }
+    /// The spoken name of a Show it: "Show S-12", or "Show B-26 in beta".
+    public static func showLabel(_ number: String, project: String?, bundle: Bundle? = nil) -> String {
+        guard let project else { return String(format: text("projects.match.show.label", bundle: bundle), number) }
+        return String(format: text("projects.match.show.label.project", bundle: bundle), number, project)
+    }
+    /// One of several Show actions: "Show in beta".
+    public static func showIn(_ project: String, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.match.show.in", bundle: bundle), project)
+    }
+    /// "Search all states" where the state filter alone hides the matches, and so on for each
+    /// filter; "Search without filters" where several do.
+    public static func searchAll(_ hiding: [WorkFilters.Dimension], bundle: Bundle? = nil) -> String {
+        guard hiding.count == 1, let dimension = hiding.first else { return text("projects.match.all", bundle: bundle) }
+        return text("projects.match.all.\(dimension.rawValue)", bundle: bundle)
+    }
+    /// Back from a lift: "Back to State: Waiting on an item".
+    public static func restore(
+        _ filters: WorkFilters, bundle: Bundle? = nil, boardBundle: Bundle? = nil
+    ) -> String {
+        let set = WorkFilters.Dimension.allCases.filter { filters.value($0) != nil }
+        return String(format: text("projects.lifted.back", bundle: bundle), faces(filters, set, bundle, boardBundle))
+    }
+    /// The unfiltered queue's range: "Whole queue · 1–8 of 12".
+    public static func wholeQueue(_ page: WorkPage, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.page.whole", bundle: bundle), locale: locale, page.first, page.last, page.total)
     }
 }
