@@ -25,3 +25,9 @@ extension TypeStyle {
         }
     }
 }
+/// The window's page margin (S-186). Every local destination insets its page by this much, the
+/// same as the workspace header above it, so the title and the first row stay in one place when
+/// the destination changes.
+enum PageLayout {
+    static let margin: CGFloat = 21
+}

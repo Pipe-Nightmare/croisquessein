@@ -788,7 +788,7 @@ public struct ProjectsView: View {
                 }
             }
         }
-        .padding(21)
+        .padding(PageLayout.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
         .dispatchReview($review, projects: model.projects)
@@ -2066,13 +2066,19 @@ public struct ProjectsView: View {
     private func footerLine(_ model: ProjectsListModel, page: WorkPage, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
             if let next = model.next {
-                Label(WorkspaceStrings.next(next, project: model.project == nil
-                                                ? ProjectName.short(next.repository, among: model.projects) : nil),
+                let project = model.project == nil ? ProjectName.short(next.repository, among: model.projects) : nil
+                let line = WorkspaceStrings.next(next, project: project)
+                // S-186: beside the inspector a shorter line, without the project, wraps within the
+                // footer's height rather than cutting the item it names; the full line stays its
+                // spoken name and its help.
+                Label(compact ? PolishShellStrings.nextCompact(next) : line,
                       systemImage: "arrow.forward.circle")
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: !compact, vertical: false)
+                    .lineLimit(compact ? 2 : 1)
+                    .fixedSize(horizontal: !compact, vertical: compact)
+                    .help(line)
+                    .accessibilityLabel(line)
             }
             Spacer(minLength: 12)
             pageControls(page, compact: compact, whole: !model.query.narrows) { pageIndex = $0 }
@@ -2209,6 +2215,16 @@ extension WorkspaceStrings {
     ) -> String {
         let number = project.map { String(format: text("workspace.row.project", bundle: bundle), row.number, $0) } ?? row.number
         return String(format: text("workspace.next", bundle: bundle), locale: locale, row.rank, number)
+    }
+}
+extension PolishShellStrings {
+    /// S-186: the footer's next-dispatch line where the full one does not fit: "Next: rank 1, GATE-01".
+    public static func nextCompact(
+        _ row: ProjectsListModel.Row, project: String? = nil, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let number = project.map { String(format: WorkspaceStrings.text("workspace.row.project", bundle: bundle), row.number, $0) }
+            ?? row.number
+        return String(format: text("shell.next.compact", bundle: bundle), locale: locale, row.rank, number)
     }
 }
 

@@ -335,11 +335,23 @@ struct InstallationSettingsPage: View {
     @Environment(\.installationCapture) private var capture
 
     var body: some View {
-        if let settings {
-            InstallationSettingsForm(settings: settings)
-        } else {
-            InstallationSettingsCapture(state: capture ?? InstallationCaptureState())
+        // S-186: titled like every other destination; the Settings command's window has its own.
+        VStack(alignment: .leading, spacing: 0) {
+            Text(WorkspaceStrings.text("workspace.settings"))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .padding([.horizontal, .top], PageLayout.margin)
+            if let settings {
+                // On the page's ground, as the other destinations are, under the title.
+                InstallationSettingsForm(settings: settings)
+                    .scrollContentBackground(.hidden)
+            } else {
+                InstallationSettingsCapture(state: capture ?? InstallationCaptureState())
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.ground)
     }
 }
 

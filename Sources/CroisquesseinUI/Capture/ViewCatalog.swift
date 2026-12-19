@@ -786,7 +786,7 @@ public enum ViewCatalog {
             },
             CatalogEntry("runcontrol") { RunControl.capture($0) },
             CatalogEntry("menubar") { MenuBarContent.CaptureBody(snapshot: $0) },
-        ]
+        ] + Polish186.entries // S-186: all ten destinations in the window, over polish-186 or empty.json.
     }
 
     /// The completed run the `workspace-150` captures filter by.

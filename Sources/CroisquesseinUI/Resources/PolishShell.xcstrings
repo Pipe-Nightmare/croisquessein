@@ -468,6 +468,42 @@
           }
         }
       }
+    },
+    "shell.next.compact": {
+      "comment": "Projects' footer beside the inspector, where the full next-dispatch line does not fit: the rank and the item the service starts next (S-186).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: rank %1$lld, %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente: puesto %1$lld, %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes: Rang %1$lld, %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suivant : rang %1$lld, %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次：%1$lld位、%2$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

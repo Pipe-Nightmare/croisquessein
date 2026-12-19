@@ -1012,3 +1012,19 @@ private struct Detail: View {
         }
     }
 }
+/// S-186's closing pass: every local destination in the whole window, so one state file draws
+/// all ten beside the sidebar at any `--size`. Over `Tests/Fixtures/state/polish-186.json` they are
+/// populated; over `Tests/Fixtures/state/empty.json` they are idle.
+@MainActor enum Polish186 {
+    /// The ten destinations in sidebar order. Read from the group order, not the catalog, which
+    /// lists these captures.
+    static var destinations: [String] {
+        SidebarGroup.allCases.flatMap { ViewCatalog.groupOrder[$0] ?? [] }
+    }
+    /// `polish-186-<destination>` for each destination: the window with it chosen, idle and refreshed.
+    static var entries: [CatalogEntry] {
+        destinations.map { name in
+            CatalogEntry("polish-186-\(name)") { MainWindow.workspaceCapture($0, selection: name, run: .idle) }
+        }
+    }
+}

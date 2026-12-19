@@ -64,12 +64,14 @@ public struct InboxView: View {
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
             }
-            .padding(22)
+            .padding(PageLayout.margin)
             if model.entries.isEmpty && model.filed.isEmpty {
                 // S-181: nothing owed is said once, in the middle of the page.
                 emptyState
             } else if drawsForCapture {
-                rows
+                // S-186: taller than the window, keep the top in view and cut the rest, as a scroll
+                // would, so the title stays where every other destination draws it.
+                rows.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
             } else {
                 ScrollViewReader { proxy in
                     ScrollView { rows.textSelection(.enabled) }
@@ -165,8 +167,8 @@ public struct InboxView: View {
                     open: (drawsForCapture || navigation != nil) ? { navigation?.reveal($0.item, in: $0.project) } : nil)
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 22)
+        .padding(.horizontal, PageLayout.margin)
+        .padding(.bottom, PageLayout.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -1062,10 +1064,10 @@ public struct DecisionsView: View {
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 22)
+            .padding(.horizontal, PageLayout.margin)
+            .padding(.top, PageLayout.margin)
             tabs
-                .padding(.horizontal, 22)
+                .padding(.horizontal, PageLayout.margin)
                 .padding(.vertical, 12)
             if showsAnswered {
                 answeredPage
@@ -1075,8 +1077,8 @@ public struct DecisionsView: View {
                 GeometryReader { proxy in
                     openPage(width: proxy.size.width)
                 }
-                .padding(.horizontal, 22)
-                .padding(.bottom, 22)
+                .padding(.horizontal, PageLayout.margin)
+                .padding(.bottom, PageLayout.margin)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1347,8 +1349,8 @@ public struct DecisionsView: View {
                     navigation?.show(Navigation.questions, item: answer.id)
                 }, showAll: { answeredChosen = true })
             }
-            .padding(.horizontal, 22)
-            .padding(.bottom, 22)
+            .padding(.horizontal, PageLayout.margin)
+            .padding(.bottom, PageLayout.margin)
             .frame(maxWidth: .infinity)
         )
     }
@@ -1361,14 +1363,14 @@ public struct DecisionsView: View {
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, PageLayout.margin)
         } else {
             HStack(alignment: .top, spacing: 16) {
                 scrolling(answeredList).frame(width: 300)
                 scrolling(answeredDetail).frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 22)
-            .padding(.bottom, 22)
+            .padding(.horizontal, PageLayout.margin)
+            .padding(.bottom, PageLayout.margin)
         }
     }
 
