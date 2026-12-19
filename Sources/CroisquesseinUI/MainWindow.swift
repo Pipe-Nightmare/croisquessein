@@ -304,6 +304,9 @@ public struct MainWindow: View {
             // points and the window grew to match. Its width stays each destination's own, so
             // nothing is cut off.
             .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            // B-44: the title bar above the detail wears the page's ground, not the system grey.
+            .toolbarBackground(Palette.ground, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
         }
         .frame(minWidth: WindowFrame.minimum.width, minHeight: WindowFrame.minimum.height)
         .toolbar {
