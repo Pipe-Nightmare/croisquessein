@@ -192,6 +192,14 @@ public enum ViewCatalog {
             CatalogEntry("polish-172-open") { polish172($0, .open) },
             CatalogEntry("polish-172-stale") { polish172($0, .stale) },
             CatalogEntry("polish-172-list") { polish172($0, .list) },
+            // S-184 over polish-184.json, where no project declares lanes: Lanes in all projects with the
+            // tab's summary, Ungrouped work and one explanation with its settings link; alpha's HISTORY
+            // lane opened at its 1 Held item; Roadmap's summary, beta's history unknown and its
+            // unversioned work in no release; alpha's partial v1.5.0 opened, its denominator a lower bound.
+            CatalogEntry("polish-184") { polish184($0, .lanes) },
+            CatalogEntry("polish-184-lane") { polish184($0, .lane) },
+            CatalogEntry("polish-184-roadmap") { polish184($0, .roadmap) },
+            CatalogEntry("polish-184-release") { polish184($0, .release) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1020,6 +1028,21 @@ public enum ViewCatalog {
 
     /// A `polish-172` capture: alpha's Lanes tab with WORKSPACE open under its checked review, or
     /// the queue searched to one row of that lane.
+    /// The states S-184's captures show.
+    enum Totals184 { case lanes, lane, roadmap, release }
+
+    /// An S-184 capture: Projects in all projects with the inspector on the opened tab's, lane's or
+    /// release's summary, as it is until an item is chosen. alpha's S-139 stays selected throughout.
+    private static func polish184(_ snapshot: CroisquesseinSnapshot, _ state: Totals184) -> some View {
+        let alpha = "example/alpha"
+        let tab: ProjectTab = state == .lanes || state == .lane ? .lanes : .roadmap
+        return workspace136(snapshot, ProjectPlace(tab: tab, selection: "alpha/S-139"),
+                            release: state == .release ? ReleaseKey(repository: alpha, version: "v1.5.0") : nil)
+            .environment(\.captureLane, state == .lane ? LaneKey(repository: alpha, lane: "HISTORY") : nil)
+            .environment(\.captureCount, state == .lane ? .state(.held) : nil)
+            .environment(\.captureSummary, true)
+    }
+
     private static func polish172(_ snapshot: CroisquesseinSnapshot, _ state: Scope172) -> some View {
         let project = "example/alpha"
         let lane = LaneKey(repository: project, lane: "WORKSPACE")
