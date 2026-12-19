@@ -44,15 +44,41 @@ import Testing
         #expect(second.status == .enabled)
     }
 
-    @Test func aLaunchLeavesAnAgentWaitingForApprovalOrNotFoundToTheUser() async throws {
-        for status in [LoginItemStatus.requiresApproval, .notFound] {
-            let folder = try TemporaryFolder()
-            let registrar = FakeLoginRegistrar(status: status)
-            let controller = Self.launch(registrar, folder: folder)
-            await controller.launch()
-            #expect(registrar.calls.isEmpty, "\(status)")
-            #expect(controller.status == status)
-        }
+    @Test func aLaunchLeavesAnAgentWaitingForApprovalToTheUser() async throws {
+        let folder = try TemporaryFolder()
+        let registrar = FakeLoginRegistrar(status: .requiresApproval)
+        let controller = Self.launch(registrar, folder: folder)
+        await controller.launch()
+        #expect(registrar.calls.isEmpty)
+        #expect(controller.status == .requiresApproval)
+    }
+    /// B-12: macOS reports `notFound` for an agent this copy never registered. The switch read on,
+    /// the service ran from the launcher, and Settings said macOS could not find it.
+    @Test func aLaunchRegistersAnAgentTheSystemDoesNotFind() async throws {
+        let folder = try TemporaryFolder()
+        let registrar = FakeLoginRegistrar(status: .notFound)
+        let controller = Self.launch(registrar, folder: folder)
+        await controller.launch()
+        #expect(registrar.calls == [.bootOut, .register])
+        #expect(controller.status == .enabled)
+        #expect(controller.failure == nil)
+    }
+    @Test func turningTheSwitchOnRegistersAnAgentTheSystemDoesNotFind() async throws {
+        let folder = try TemporaryFolder()
+        let registrar = FakeLoginRegistrar(status: .notFound)
+        let controller = Self.launch(registrar, folder: folder)
+        await controller.setStartsAtLogin(true).value
+        #expect(registrar.calls == [.bootOut, .register])
+        #expect(controller.status == .enabled)
+    }
+    @Test func aLaunchDoesNotRegisterAnAgentTheSystemDoesNotFindWhenTheSwitchIsOff() async throws {
+        let folder = try TemporaryFolder()
+        try await Store(folder: folder.url).setLoginSettings(LoginSettings(startsAtLogin: false))
+        let registrar = FakeLoginRegistrar(status: .notFound)
+        let controller = Self.launch(registrar, folder: folder)
+        await controller.launch()
+        #expect(registrar.calls.isEmpty)
+        #expect(controller.status == .notFound)
     }
 
     @Test func turningTheSwitchOffUnregistersTheAgentAndItStaysOffAcrossARelaunch() async throws {
