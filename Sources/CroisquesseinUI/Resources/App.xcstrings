@@ -224,31 +224,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS findet den Hintergrunddienst in dieser Kopie von Croisquessein nicht"
+            "value" : "Noch nicht bei macOS für den Start bei der Anmeldung registriert"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS cannot find the background service in this copy of Croisquessein"
+            "value" : "Not yet registered with macOS to start at login"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS no encuentra el servicio en segundo plano en esta copia de Croisquessein"
+            "value" : "Aún no está registrado en macOS para abrirse al iniciar sesión"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS ne trouve pas le service en arrière-plan dans cette copie de Croisquessein"
+            "value" : "Pas encore enregistré auprès de macOS pour démarrer à l’ouverture de session"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このコピーの Croisquessein にバックグラウンドサービスが見つかりません"
+            "value" : "ログイン時に起動するよう macOS にまだ登録されていません"
           }
         }
       }

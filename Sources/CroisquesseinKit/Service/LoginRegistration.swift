@@ -30,11 +30,17 @@ public enum LoginItemStatus: String, CaseIterable, Codable, Sendable {
     case notRegistered
     /// Registered, but waiting for the user to allow it in System Settings → Login Items.
     case requiresApproval
-    /// The system cannot find the agent's property list in this copy of the app.
+    /// The system has no login item for the agent. macOS also reports this for an agent this copy
+    /// of the app has never registered, so it is registered like `notRegistered` (B-12).
     case notFound
 
     /// The status line's key in the `App` table, `Resources/App.xcstrings`.
     public var textKey: String { "serviceSettings.status.\(rawValue)" }
+
+    /// B-12: whether turning Start at login on registers the agent. A copy of the app that never
+    /// registered it reads `notFound`, not `notRegistered`; leaving that alone meant the switch
+    /// read on while nothing was registered.
+    public var needsRegistering: Bool { self == .notRegistered || self == .notFound }
 }
 
 /// The system's login-item service for the background agent: `SystemLoginRegistrar` in the app,
@@ -131,8 +137,8 @@ public enum LoginRegistrationError: Error, Equatable, LocalizedError {
 /// step with what the system reports.
 ///
 /// The setting lives in the agent's store (S-08), read and written through `client`. At each
-/// launch, with the setting on and the agent not registered, it registers once; any other status
-/// is left for the user, and a failure is shown, never retried. Before registering, the job
+/// launch, with the setting on and the agent not registered (or not found, B-12), it registers once;
+/// any other status is left for the user, and a failure is shown, never retried. Before registering, the job
 /// `AgentLauncher` loaded under the same label is booted out (D-16), since launchd holds one job
 /// per label.
 @MainActor @Observable
@@ -185,7 +191,7 @@ public final class LoginItemController {
             failure = Self.reason(error)
             return
         }
-        if startsAtLogin, status == .notRegistered {
+        if startsAtLogin, status.needsRegistering {
             await register(registrar)
         }
     }
@@ -225,7 +231,7 @@ public final class LoginItemController {
             return
         }
         let current = registrar.status
-        if on, current == .notRegistered {
+        if on, current.needsRegistering {
             await register(registrar)
         } else if !on, current == .enabled || current == .requiresApproval {
             await unregister(registrar)
