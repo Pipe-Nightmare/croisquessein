@@ -140,6 +140,13 @@ public enum ViewCatalog {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
                     ProjectPlace(filters: ["state=waitingOnItem"], selection: "alpha/S-132", search: "B-26")))
             },
+            // S-178 over polish-178.json: alpha's S-123 held on its first attempt, opened by a link,
+            // inside its item's group under the later landing, with the attempt's evidence open.
+            CatalogEntry("polish-178") {
+                workspace137($0, selection: result137(5))
+                    .environment(\.captureLinked, true)
+                    .environment(\.captureEvidence, true)
+            },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
