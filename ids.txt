@@ -33,3 +33,4 @@ B-31	2026-12-18T13:01:33Z	gregsMacStudio-60309-17783108	B-30 sibling: fixture wa
 B-32	2026-12-18T14:03:50Z	gregsMacStudio-53301-57776972	
 B-33	2026-12-18T14:42:54Z	gregsMacStudio-6535-265076761	
 B-34	2026-12-18T23:51:05Z	gregsMacStudio-45121-2632824318	Workspace146 flake, work-project run 20261218
+B-35	2026-12-19T00:11:54Z	gregsMacStudio-58798-2342032320	Bounded-poll test waits repo-wide, found under B-34
