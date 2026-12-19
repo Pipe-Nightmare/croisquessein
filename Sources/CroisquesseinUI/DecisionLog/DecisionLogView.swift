@@ -17,6 +17,11 @@ import SwiftUI
 /// Since S-151 a dispatch or wait opens Replay run: its run's decisions judged again through the
 /// window's `replayActions`, first as recorded, then with one account's reserve changed. Nothing is
 /// applied, and Back to event returns to it. A capture draws `\.activityReplay` instead.
+///
+/// Since S-179 each item is one line until its timeline opens: who started each attempt, the
+/// hand-off that moved it, each end and the final result, in order, each attempt's result linked
+/// once. The place is kept per host (`ActivityMemory`), so following a result and coming back finds
+/// the same filtered timeline.
 public struct DecisionLogView: View {
     public let snapshot: CroisquesseinSnapshot
     @Environment(\.navigation) private var navigation
@@ -27,6 +32,7 @@ public struct DecisionLogView: View {
     @Environment(\.activityFocus) private var captureFocus
     @Environment(\.replayActions) private var replayActions
     @Environment(\.captureActivityReturn) private var captureReturn
+    @Environment(\.timeZone) private var timeZone
     /// The place chosen in the window; nil until anything is, when the link or capture applies.
     @State private var chosen: ActivityPlace?
 
@@ -37,6 +43,11 @@ public struct DecisionLogView: View {
     /// The place before anything is chosen: a run's link filters by run, an item's history link
     /// (S-137) by item; otherwise the capture's filters and selection.
     private var initial: ActivityPlace {
+        // Where Activity was left on this host, unless another link opened it (S-179).
+        if !drawsForCapture, let navigation,
+           let kept = ActivityMemory.shared.place(host: navigation.host, link: navigation.item) {
+            return kept
+        }
         // A run, an item's history (S-137) or a figure's filters from Metrics (S-160).
         let linked = navigation?.item.map(Navigation.activityFilter(in:))
         let filter = linked ?? captureFilter
@@ -54,6 +65,9 @@ public struct DecisionLogView: View {
     /// Whether events offer Replay run: in the window while the service answers, and in a capture.
     private var canReplay: Bool { replayActions != nil || drawsForCapture }
 
+    /// The reader's zone; UTC in a capture, which must draw the same everywhere (S-179).
+    private var zone: TimeZone { drawsForCapture ? ResultTime.utc : timeZone }
+
     public var body: some View {
         let place = chosen ?? initial
         let model = ActivityModel(snapshot: snapshot, filter: place.filter)
@@ -68,6 +82,7 @@ public struct DecisionLogView: View {
                 navigation?.show(Navigation.projects)
                 navigation?.showsResults = true
             }
+            .probedFrame("activity.header")
             if let replay = place.replay {
                 ReplayPanel(
                     replay: replay, interactive: !drawsForCapture,
@@ -86,6 +101,7 @@ public struct DecisionLogView: View {
                 EmptyView()
             } else if let empty = model.emptyState {
                 ActivityEmpty(state: empty) { update(place) { $0.reset() } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ForEach(model.projects) { project in
                     VStack(alignment: .leading, spacing: DecisionLogLayout.rowGap) {
@@ -96,7 +112,10 @@ public struct DecisionLogView: View {
                             .accessibilityAddTraits(.isHeader)
                         ForEach(project.items) { group in
                             ActivityItemCard(
-                                group: group, place: place, canOpen: navigation != nil,
+                                group: group, place: place, isOpen: place.isOpen(group, in: model),
+                                canOpen: navigation != nil, zone: zone,
+                                disclose: { update(place) { $0.toggle(item: group, in: model) } },
+                                follow: { execution in update(place) { $0.follow(execution, in: model) } },
                                 select: { execution in update(place) { $0.select(execution, in: model) } },
                                 toggle: { event in update(place) { $0.toggle(event) } },
                                 open: { link in if let navigation { ActivityModel.open(link, in: navigation) } },
@@ -113,6 +132,9 @@ public struct DecisionLogView: View {
             if drawsForCapture {
                 // Taller than the window: keep the top in view and cut the rest, as a scroll would.
                 content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+            } else if model.emptyState != nil, place.replay == nil {
+                // Nothing to scroll: the empty state sits in the middle of the page (S-179).
+                content.frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ScrollViewReader { reader in
                     ScrollView(.vertical) { content }
@@ -132,13 +154,16 @@ public struct DecisionLogView: View {
         var next = place
         change(&next)
         chosen = next
+        if !drawsForCapture, let navigation {
+            ActivityMemory.shared.keep(next, host: navigation.host, link: navigation.item)
+        }
     }
 
     /// Opens a replay of `event`'s run and asks for it with the recorded settings.
     private func openReplay(_ event: ActivityModel.Event, from place: ActivityPlace) {
         var next = place
         guard let replay = next.openReplay(event) else { return }
-        chosen = next
+        update(place) { $0 = next }
         ask(replay, nil)
     }
 
@@ -171,7 +196,8 @@ enum DecisionLogLayout {
     static let margin: CGFloat = 28
     static let sectionGap: CGFloat = 18
     static let rowGap: CGFloat = 10
-    /// The width of the time column, wide enough for `2026-12-11 09:14:05Z` in the detail style.
+    /// The width of the time column, wide enough for a local `17 Dec 2026 at 09:14` (S-179); a longer
+    /// translation wraps.
     static let timeWidth: CGFloat = 150
     /// The width of the kind and account column.
     static let kindWidth: CGFloat = 150
@@ -181,6 +207,10 @@ enum DecisionLogLayout {
     static let detailLabelWidth: CGFloat = 110
     /// The widest an attempt's card in the comparison grows.
     static let compareWidth: CGFloat = 300
+    /// The width of a timeline event's role mark (S-179).
+    static let markWidth: CGFloat = 16
+    /// The widest the centred empty state's text runs (S-179).
+    static let emptyWidth: CGFloat = 420
 }
 
 /// "Activity", the count shown, and View results.
@@ -314,12 +344,18 @@ private struct FilterControl: View {
     }
 }
 
-/// One item: its key and title, opening it in Projects; its attempts compared; then its events,
-/// oldest first, under the attempt each belongs to.
+/// One item (S-179): its number and title, opening it in Projects, its attempts, events and final
+/// result, and Show timeline. Closed, its attempts are summed up side by side; open, its timeline
+/// reads oldest first under the attempt each event belongs to, each attempt's result linked once.
 private struct ActivityItemCard: View {
     let group: ActivityModel.ItemGroup
     let place: ActivityPlace
+    let isOpen: Bool
     let canOpen: Bool
+    let zone: TimeZone
+    let disclose: () -> Void
+    /// Opens the timeline on an attempt chosen from the summary.
+    let follow: (String) -> Void
     let select: (String) -> Void
     let toggle: (String) -> Void
     let open: (ActivityModel.Link) -> Void
@@ -329,61 +365,128 @@ private struct ActivityItemCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Button(action: show) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(verbatim: group.item)
-                            .typeStyle(.detail)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Palette.textPrimary)
-                        if let title = group.title {
-                            Text(verbatim: title)
-                                .typeStyle(.body)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Palette.textPrimary)
-                                .lineLimit(1)
+            header
+            if isOpen {
+                ForEach(group.sections) { section in
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let attempt = section.attempt {
+                            AttemptHeader(
+                                attempt: attempt, selected: place.selection == attempt.execution,
+                                continued: group.continuation(after: section)?.number,
+                                unavailable: section.unavailable,
+                                select: { select(attempt.execution) }) {
+                                if let link = section.link(project: group.project) { open(link) }
+                            }
+                        }
+                        ForEach(section.events) { event in
+                            EventRow(event: event, isFinal: group.final?.id == event.id, zone: zone,
+                                     link: section.link(of: event), unavailable: section.unavailable(of: event),
+                                     expanded: place.expanded.contains(event.id),
+                                     toggle: { toggle(event.id) }, open: open,
+                                     replay: replay.flatMap { replay in
+                                         ActivityReplay(opening: event) == nil ? nil : { replay(event) }
+                                     })
+                                .padding(.leading, section.attempt == nil ? 0 : DecisionLogLayout.attemptIndent)
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .help(canOpen ? DecisionLogStrings.string("decisions.action.show") : "")
-                .accessibilityHint(canOpen ? DecisionLogStrings.string("decisions.action.show") : "")
-                Spacer(minLength: 0)
-                Text(WorkspaceStrings.attempts(group.attempts.count))
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            if group.attempts.count > 1 {
-                AttemptComparison(attempts: group.attempts, selection: place.selection, select: select)
-            }
-            ForEach(group.sections) { section in
-                VStack(alignment: .leading, spacing: 6) {
-                    if let attempt = section.attempt {
-                        AttemptHeader(attempt: attempt, selected: place.selection == attempt.execution,
-                                      select: { select(attempt.execution) }) {
-                            open(.result(execution: attempt.execution, project: group.project.isEmpty ? nil : group.project))
-                        }
-                    }
-                    ForEach(section.events) { event in
-                        EventRow(event: event, expanded: place.expanded.contains(event.id),
-                                 toggle: { toggle(event.id) }, open: open,
-                                 replay: replay.flatMap { replay in
-                                     ActivityReplay(opening: event) == nil ? nil : { replay(event) }
-                                 })
-                            .padding(.leading, section.attempt == nil ? 0 : DecisionLogLayout.attemptIndent)
-                    }
+            } else if !group.attempts.isEmpty {
+                AttemptComparison(attempts: group.attempts, selection: place.selection, select: follow)
+                    .probedFrame("activity.summary.\(group.id)")
+            } else if let latest = group.events.last {
+                // No stored attempt to sum up: the newest event, in one line.
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(ActivityStrings.kind(latest))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                    Text(verbatim: ActivityTimelineStrings.time(latest, timeZone: zone))
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: latest.text)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
+                .typeStyle(.body)
             }
         }
         .padding(Surfaces.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface)
         .clipShape(RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
+        .probedFrame("activity.item.\(group.id)")
+    }
+
+    /// The disclosure, the item's name opening it in Projects, then its counts and final result,
+    /// which move below the name where the width cannot hold both.
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button(action: disclose) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // Sit on the name's line rather than lowering it to the frame's bottom edge.
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            .help(ActivityTimelineStrings.disclosure(open: isOpen))
+            .accessibilityLabel(ActivityTimelineStrings.disclosure(open: isOpen))
+            .accessibilityValue(ActivityTimelineStrings.spoken(group))
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    name
+                    Spacer(minLength: 12)
+                    summary
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    summary
+                }
+            }
+        }
+    }
+
+    private var name: some View {
+        Button(action: show) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: group.title == nil ? group.item : group.number)
+                    .typeStyle(.detail)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                if let title = group.title {
+                    Text(verbatim: title)
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .help(canOpen ? DecisionLogStrings.string("decisions.action.show") : "")
+        .accessibilityHint(canOpen ? DecisionLogStrings.string("decisions.action.show") : "")
+    }
+
+    private var summary: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(WorkspaceStrings.attempts(group.attempts.count))
+            Text(ActivityStrings.count(group.events.count))
+            Text(ActivityTimelineStrings.final(group))
+                .fontWeight(group.final == nil ? .regular : .semibold)
+                .foregroundStyle(group.final == nil ? Palette.textSecondary : Palette.textPrimary)
+        }
+        .typeStyle(.body)
+        .foregroundStyle(Palette.textSecondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
     }
 }
 
 /// Every attempt at an item side by side: its number, what it came to, its account and the reason
-/// for its latest step. Choosing one selects it.
+/// for its latest step. Choosing one opens the item's timeline on it (S-179).
 private struct AttemptComparison: View {
     let attempts: [ActivityModel.Attempt]
     let selection: String?
@@ -429,40 +532,62 @@ private struct AttemptComparison: View {
     }
 }
 
-/// An attempt's header above its events: number, state, account and run, selecting it, and View
-/// result beside it.
+/// An attempt's header above its events: number, state, account and run, selecting it; where it
+/// was handed off, the attempt that continued it; why its evidence is incomplete, said once; and
+/// its one View result.
 private struct AttemptHeader: View {
     let attempt: ActivityModel.Attempt
     let selected: Bool
+    /// The attempt a hand-off continued this one in, if any (S-179).
+    let continued: Int?
+    let unavailable: ActivityModel.Unavailable?
     let select: () -> Void
     let open: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Button(action: select) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                        .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
-                    Text(WorkspaceStrings.attempt(attempt.number))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Palette.textPrimary)
-                    ResultStateLabel(state: attempt.state)
-                        .foregroundStyle(Palette.textPrimary)
-                    AccountLabel(account: attempt.account)
-                    Text(verbatim: attempt.run)
-                        .typeStyle(.detail)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Button(action: select) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
+                        Text(WorkspaceStrings.attempt(attempt.number))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Palette.textPrimary)
+                        ResultStateLabel(state: attempt.state)
+                            .foregroundStyle(Palette.textPrimary)
+                        AccountLabel(account: attempt.account)
+                        Text(verbatim: attempt.run)
+                            .typeStyle(.detail)
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .layoutPriority(-1)
+                    }
+                    .typeStyle(.body)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityHint(ActivityStrings.text("workspace.activity.attempt.select"))
+                Spacer(minLength: 0)
+                if let continued {
+                    Label(ActivityTimelineStrings.continued(continued), systemImage: "arrow.turn.down.right")
+                        .typeStyle(.body)
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
+                        .fixedSize()
                 }
-                .typeStyle(.body)
-                .contentShape(Rectangle())
+                LinkButton(title: WorkspaceStrings.text("workspace.result.view"), symbol: "doc.text.magnifyingglass",
+                           action: open)
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityHint(ActivityStrings.text("workspace.activity.attempt.select"))
-            Spacer(minLength: 0)
-            LinkButton(title: WorkspaceStrings.text("workspace.result.view"), symbol: "doc.text.magnifyingglass",
-                       action: open)
+            if let unavailable {
+                Label(ActivityStrings.unavailable(unavailable), systemImage: "info.circle")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 26)
+            }
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 8)
@@ -471,10 +596,17 @@ private struct AttemptHeader: View {
     }
 }
 
-/// One event: its time, what happened and for which account, the reason or ruling as recorded,
-/// where it leads or why its evidence cannot be opened, and its technical evidence on request.
+/// One event in a timeline: its role's mark, its local time, what happened and for which account,
+/// the reason or ruling as recorded, a hand-off or final result said as such, where it leads or why
+/// its evidence cannot be opened, and its technical evidence, exact time included, on request.
 private struct EventRow: View {
     let event: ActivityModel.Event
+    /// Whether this is the item's final result (S-179).
+    let isFinal: Bool
+    let zone: TimeZone
+    /// Where the row leads; nil where the attempt's header already links its result (S-179).
+    let link: ActivityModel.Link?
+    let unavailable: ActivityModel.Unavailable?
     let expanded: Bool
     let toggle: () -> Void
     let open: (ActivityModel.Link) -> Void
@@ -483,11 +615,14 @@ private struct EventRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(verbatim: ResultTime.text(event.at))
-                        .typeStyle(.detail)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    RoleMark(role: event.role, isFinal: isFinal)
+                    Text(verbatim: ActivityTimelineStrings.time(event, timeZone: zone))
+                        .typeStyle(.body)
+                        .monospacedDigit()
                         .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(width: DecisionLogLayout.timeWidth, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ActivityStrings.kind(event))
@@ -500,6 +635,9 @@ private struct EventRow: View {
                     }
                     .frame(width: DecisionLogLayout.kindWidth, alignment: .leading)
                     VStack(alignment: .leading, spacing: 4) {
+                        if isFinal || event.role == .handoff {
+                            RoleBadge(isFinal: isFinal)
+                        }
                         if let state = event.state {
                             HStack(spacing: 10) {
                                 ResultStateLabel(state: state)
@@ -514,7 +652,7 @@ private struct EventRow: View {
                                 .foregroundStyle(Palette.textPrimary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        if let unavailable = event.unavailable {
+                        if let unavailable {
                             Label(ActivityStrings.unavailable(unavailable), systemImage: "info.circle")
                                 .typeStyle(.body)
                                 .foregroundStyle(Palette.textSecondary)
@@ -524,8 +662,8 @@ private struct EventRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(ActivityStrings.spoken(event))
-                if let link = event.link {
+                .accessibilityLabel(spoken)
+                if let link {
                     LinkButton(title: ActivityStrings.link(link), symbol: ActivityStrings.symbol(link)) { open(link) }
                 }
                 if let replay {
@@ -545,27 +683,93 @@ private struct EventRow: View {
                     expanded ? "workspace.activity.details.hide" : "workspace.activity.details.show"))
             }
             if expanded {
-                EventDetails(details: event.details)
-                    .padding(.leading, DecisionLogLayout.timeWidth + 14)
+                EventDetails(event: event)
+                    .padding(.leading, DecisionLogLayout.markWidth + DecisionLogLayout.timeWidth + 24)
             }
         }
         .accessibilityIdentifier("activity.\(event.id)")
+        .id("activity.\(event.id)")
+        .probedFrame("activity.\(event.id)")
+    }
+
+    /// The row as spoken: a final result or hand-off said first, then the event as recorded.
+    private var spoken: String {
+        let said = ActivityStrings.spoken(event)
+        if isFinal { return ActivityTimelineStrings.text("followup.activity.final") + ", " + said }
+        if event.role == .handoff { return ActivityTimelineStrings.text("followup.activity.handoff") + ", " + said }
+        return said
     }
 }
 
-/// An event's technical evidence: each field's label and its value exactly as recorded.
+/// An event's place in its timeline, drawn as a mark: a start, a hand-off's turn, an end, an
+/// outcome's flag, filled for the final result, or a dot for anything else.
+private struct RoleMark: View {
+    let role: ActivityModel.Role
+    let isFinal: Bool
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(isFinal || role == .handoff ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
+            .frame(width: DecisionLogLayout.markWidth)
+            .accessibilityHidden(true)
+    }
+
+    private var symbol: String {
+        switch role {
+        case .start: "play.circle"
+        case .handoff: "arrow.turn.down.right"
+        case .end: "stop.circle"
+        case .outcome: isFinal ? "flag.checkered" : "flag"
+        case .note: "circle.fill"
+        }
+    }
+}
+
+/// "Final result", filled, or "Hand-off", outlined, so a hand-off never reads as where the item
+/// ended (S-179).
+private struct RoleBadge: View {
+    let isFinal: Bool
+
+    var body: some View {
+        Text(ActivityTimelineStrings.text(isFinal ? "followup.activity.final" : "followup.activity.handoff"))
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isFinal ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.accentColor))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background {
+                if isFinal {
+                    Capsule().fill(Color.accentColor)
+                } else {
+                    Capsule().strokeBorder(Color.accentColor, lineWidth: 1)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// An event's technical evidence: its exact recorded time (S-179), then each field's label and its
+/// value exactly as recorded.
 private struct EventDetails: View {
-    let details: [ActivityModel.Detail]
+    let event: ActivityModel.Event
+
+    private var rows: [(label: String, value: String)] {
+        // An ended attempt already carries its exact start and end.
+        let recorded = event.kind == .attempt ? [] : [
+            (ActivityTimelineStrings.text("followup.activity.detail.recorded"), ResultTime.text(event.at)),
+        ]
+        return recorded + event.details.map { (ActivityStrings.detail($0.key), $0.value) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(ActivityStrings.detail(detail.key))
+                    Text(verbatim: row.label)
                         .typeStyle(.body)
                         .foregroundStyle(Palette.textSecondary)
                         .frame(width: DecisionLogLayout.detailLabelWidth, alignment: .leading)
-                    Text(verbatim: detail.value)
+                    Text(verbatim: row.value)
                         .typeStyle(.detail)
                         .foregroundStyle(Palette.textPrimary)
                         .textSelection(.enabled)
@@ -622,20 +826,27 @@ private struct LinkButton: View {
     }
 }
 
-/// Nothing recorded yet, or nothing the filters keep, with Reset filters.
+/// Nothing recorded yet, or nothing the filters keep, with Reset filters: centred on the page with
+/// a symbol, so it reads as the page's state rather than a missing row (S-179).
 private struct ActivityEmpty: View {
     let state: DecisionLogEmptyState
     let reset: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .center, spacing: 8) {
+            Image(systemName: state == .noMatch ? "line.3.horizontal.decrease.circle" : "clock.arrow.circlepath")
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
             Text(ActivityStrings.text(ActivityStrings.emptyKey(state)))
                 .typeStyle(.body)
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
             Text(ActivityStrings.text(ActivityStrings.emptyKey(state) + ".detail"))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
             if state == .noMatch {
                 // Drawn by hand: a capture renders no AppKit control, and Reset must show there too.
                 Button(action: reset) {
@@ -650,8 +861,9 @@ private struct ActivityEmpty: View {
                 .padding(.top, 6)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surface(.surface)
+        .frame(maxWidth: DecisionLogLayout.emptyWidth)
+        .padding(.vertical, 24)
+        .probedFrame("activity.empty")
     }
 }
 
