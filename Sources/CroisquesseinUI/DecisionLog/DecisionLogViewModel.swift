@@ -10,12 +10,16 @@ public struct DecisionLogFilter: Equatable, Sendable {
     public var run: String?
     public var item: String?
     public var account: Provider?
+    /// The Metrics period a figure covers (S-180): only what happened in it.
+    public var period: ActivityPeriod?
 
-    public init(project: String? = nil, run: String? = nil, item: String? = nil, account: Provider? = nil) {
+    public init(project: String? = nil, run: String? = nil, item: String? = nil, account: Provider? = nil,
+                period: ActivityPeriod? = nil) {
         self.project = project
         self.run = run
         self.item = item
         self.account = account
+        self.period = period
     }
 
     /// No filter set: every entry is kept.
@@ -25,17 +29,35 @@ public struct DecisionLogFilter: Equatable, Sendable {
 
     /// Whether `entry` matches every filter that is set.
     public func keeps(_ entry: DecisionEntryModel) -> Bool {
-        keeps(project: entry.repository, run: entry.run, item: entry.item, account: entry.account)
+        keeps(project: entry.repository, run: entry.run, item: entry.item, account: entry.account, at: entry.at)
     }
 
     /// Whether an event with these fields matches every filter that is set. An event without a
-    /// run or an account, such as a recorded answer, matches no run or account filter.
-    public func keeps(project: String, run: String?, item: String, account: Provider?) -> Bool {
+    /// run or an account, such as a recorded answer, matches no run or account filter; one without a
+    /// time matches no period.
+    public func keeps(project: String, run: String?, item: String, account: Provider?, at: Date? = nil) -> Bool {
         (self.project.map { $0 == project } ?? true)
             && (self.run.map { $0 == run } ?? true)
             && (self.item.map { $0 == item } ?? true)
             && (self.account.map { $0 == account } ?? true)
+            && (self.period.map { period in at.map(period.contains) ?? false } ?? true)
     }
+}
+
+/// A Metrics period as an Activity filter (S-180): the `days` days up to `end`, the moment the figures
+/// describe, bounded as `Metrics` bounds them: after the start, up to and including the end.
+public struct ActivityPeriod: Equatable, Sendable {
+    public let days: Int
+    public let end: Date
+
+    public init(days: Int, end: Date) {
+        self.days = days
+        self.end = end
+    }
+
+    public var start: Date { end - TimeInterval(days) * 86_400 }
+
+    public func contains(_ date: Date) -> Bool { date > start && date <= end }
 }
 
 /// One logged decision as the view draws it: its time and item in the monospaced detail style, its
@@ -416,7 +438,9 @@ public struct ActivityModel: Equatable, Sendable {
     public init(snapshot: CroisquesseinSnapshot, filter: DecisionLogFilter = .none) {
         let all = Self.events(in: snapshot)
         let attempts = Self.attempts(in: snapshot, events: all)
-        let kept = all.filter { filter.keeps(project: $0.project, run: $0.run, item: $0.item, account: $0.account) }
+        let kept = all.filter {
+            filter.keeps(project: $0.project, run: $0.run, item: $0.item, account: $0.account, at: $0.at)
+        }
         self.filter = filter
         total = all.count
         shown = kept.count

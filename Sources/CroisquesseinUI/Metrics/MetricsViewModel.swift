@@ -151,28 +151,71 @@ struct MetricsViewModel {
         var isEmpty: Bool { cohorts.isEmpty && outcomes == nil }
     }
 
+    /// One account's total in the chosen period traced to what contributed to it (S-180): how many of
+    /// its sessions ended in the period, and its events in Activity in that same period.
+    struct Trace: Equatable, Sendable {
+        /// What the link beside a total offers.
+        enum State: Equatable, Sendable {
+            /// The total's contributing sessions, in Activity.
+            case sessions
+            /// No session ended, but Activity holds the account's events in the period.
+            case activity
+            /// Zero observations: no session ended in the period, and nothing happened in it.
+            case none
+            /// Sessions ended in the period, yet Activity holds no event of them: unavailable evidence.
+            case unrecorded
+        }
+
+        let account: Provider
+        let days: Int
+        /// The account's sessions that ended in the period, as the figures count them.
+        let sessions: Int
+        let evidence: MetricsEvidence
+
+        var state: State {
+            switch (sessions > 0, evidence.isAvailable) {
+            case (true, true): .sessions
+            case (false, true): .activity
+            case (false, false): .none
+            case (true, false): .unrecorded
+            }
+        }
+
+        /// The place Metrics returns to from this trace: its account's total selected in its period.
+        var place: MetricsPlace { MetricsPlace(days: days, focus: .account(account)) }
+    }
+
     let accounts: [Account]
     let improvements: [ImprovementRow]
     /// The period and figure selected (S-160).
     let place: MetricsPlace
-    /// Each account's events in Activity, in `Provider.allCases` order (S-160).
+    /// Each account's events in Activity in the chosen period, in `Provider.allCases` order (S-160;
+    /// S-180 scoped them to the period).
     let evidence: [Provider: MetricsEvidence]
+    /// Each account's total in the chosen period traced to its sessions (S-180); none for an account
+    /// without figures for the period.
+    let traces: [Provider: Trace]
     /// The open configuration comparison, if a commit is selected (S-160).
     let comparison: Comparison?
     let stages: WorkerStages
 
     init(metrics: MetricsState, period: MetricsPeriod, improvements: ImprovementState? = nil) {
-        self.init(metrics: metrics, place: MetricsPlace(days: period.rawValue), improvements: improvements, events: [])
+        self.init(metrics: metrics, place: MetricsPlace(days: period.rawValue), improvements: improvements, events: [],
+                  now: Date())
     }
 
-    /// Metrics at `place`, each figure linked to the snapshot's Activity (S-160).
+    /// Metrics at `place`, each figure linked to the snapshot's Activity (S-160) in the period ending at
+    /// the moment the snapshot describes (S-180).
     init(snapshot: CroisquesseinSnapshot, place: MetricsPlace) {
         self.init(metrics: snapshot.metrics, place: place, improvements: snapshot.improvements,
-                  events: ActivityModel(snapshot: snapshot).events)
+                  events: ActivityModel(snapshot: snapshot).events, now: snapshot.now ?? Date())
     }
 
-    init(metrics: MetricsState, place: MetricsPlace, improvements: ImprovementState?, events: [ActivityModel.Event]) {
+    /// `now` is the moment the figures were worked out, where each period ends.
+    init(metrics: MetricsState, place: MetricsPlace, improvements: ImprovementState?, events: [ActivityModel.Event],
+         now: Date) {
         let period = MetricsPeriod(rawValue: place.days) ?? .month
+        let window = ActivityPeriod(days: period.rawValue, end: now)
         let accounts = Provider.allCases.map { provider in
             let account = metrics.account(provider)
             let periods = MetricsPeriod.allCases.compactMap { account?.period(days: $0.rawValue) }
@@ -180,10 +223,17 @@ struct MetricsViewModel {
         }
         self.accounts = accounts
         var evidence: [Provider: MetricsEvidence] = [:]
+        var traces: [Provider: Trace] = [:]
         for provider in Provider.allCases {
-            evidence[provider] = MetricsEvidence(filter: DecisionLogFilter(account: provider), in: events)
+            let scoped = MetricsEvidence(filter: DecisionLogFilter(account: provider, period: window), in: events)
+            evidence[provider] = scoped
+            if let selected = accounts.first(where: { $0.provider == provider })?.selected {
+                traces[provider] = Trace(account: provider, days: period.rawValue, sessions: selected.figures.sessions,
+                                         evidence: scoped)
+            }
         }
         self.evidence = evidence
+        self.traces = traces
         self.improvements = (improvements?.checks ?? []).map { effect in
             var row = ImprovementRow(effect: effect)
             row.evidence = MetricsEvidence.improvement(row, in: events)
@@ -195,7 +245,8 @@ struct MetricsViewModel {
            let current = selected.commits.first(where: { $0.commit == commit }) {
             comparison = Comparison(
                 account: provider, days: selected.days, current: current, previous: selected.commit(before: commit),
-                evidence: evidence[provider] ?? MetricsEvidence(filter: DecisionLogFilter(account: provider), in: []))
+                evidence: evidence[provider]
+                    ?? MetricsEvidence(filter: DecisionLogFilter(account: provider, period: window), in: []))
         }
         self.comparison = comparison
         // A selected commit no longer shown in the period reads as nothing selected.
@@ -313,7 +364,7 @@ struct MetricsEvidence: Equatable, Sendable {
     /// The events among `events`, an unfiltered Activity's, that `filter` keeps.
     init(filter: DecisionLogFilter, in events: [ActivityModel.Event]) {
         self.init(filter: filter, events: events.filter {
-            filter.keeps(project: $0.project, run: $0.run, item: $0.item, account: $0.account)
+            filter.keeps(project: $0.project, run: $0.run, item: $0.item, account: $0.account, at: $0.at)
         }.count)
     }
 
@@ -493,5 +544,71 @@ enum MetricsStrings {
     /// Why an improvement's evidence cannot open: nothing in Activity names its filed row.
     static func noEvidence(_ rowID: String, bundle: Bundle? = nil) -> String {
         formatted("workspace.metrics.improvements.noEvidence", [rowID], bundle: bundle, locale: .current)
+    }
+}
+
+/// S-180's strings, in the FOLLOWUP lane's `PolishFollowup` table: each Metrics total traced to its
+/// sessions in Activity in the chosen period, and each rate beside the observations it counts.
+enum MetricsTraceStrings {
+    static let keys = [
+        "followup.metrics.sessions", "followup.metrics.none", "followup.metrics.unrecorded", "followup.metrics.within",
+        "followup.metrics.scope", "followup.metrics.hint", "followup.metrics.observed", "followup.metrics.observed.none",
+        "followup.activity.filter.period",
+    ]
+
+    /// The keys whose text is a plural selector.
+    static let counted = ["followup.metrics.sessions", "followup.metrics.unrecorded", "followup.metrics.within"]
+
+    static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        PolishFollowupStrings.text(key, bundle: bundle)
+    }
+
+    private static func counted(_ key: String, _ count: Int, bundle: Bundle?, locale: Locale) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, count)
+    }
+
+    /// "View 4 contributing sessions", "View 1 contributing session".
+    static func sessions(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("followup.metrics.sessions", count, bundle: bundle, locale: locale)
+    }
+
+    /// "Activity holds no record of these 4 sessions."
+    static func unrecorded(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("followup.metrics.unrecorded", count, bundle: bundle, locale: locale)
+    }
+
+    /// "in the last 7 days": the period inside a sentence.
+    static func within(_ days: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        counted("followup.metrics.within", days, bundle: bundle, locale: locale)
+    }
+
+    /// "Activity shows only Claude Code events in the last 7 days."
+    static func scope(_ account: Provider, days: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("followup.metrics.scope", bundle: bundle), locale: locale, account.displayName,
+               within(days, bundle: bundle, locale: locale))
+    }
+
+    /// "Opens Activity with only Claude Code events in the last 7 days.": the link's spoken hint.
+    static func hint(_ account: Provider, days: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("followup.metrics.hint", bundle: bundle), locale: locale, account.displayName,
+               within(days, bundle: bundle, locale: locale))
+    }
+
+    /// What the link beside a total says, or why there is none: its sessions, its events, zero
+    /// observations, or evidence Activity does not hold.
+    static func trace(_ trace: MetricsViewModel.Trace, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        switch trace.state {
+        case .sessions: sessions(trace.sessions, bundle: bundle, locale: locale)
+        case .activity: MetricsStrings.openEvidence(trace.evidence.events, bundle: bundle, locale: locale)
+        case .none: text("followup.metrics.none", bundle: bundle)
+        case .unrecorded: unrecorded(trace.sessions, bundle: bundle, locale: locale)
+        }
+    }
+
+    /// "1 of 3" beside a rate; "No observations" when there was nothing to count.
+    static func observed(_ ratio: MetricsRatio, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        guard ratio.of > 0 else { return text("followup.metrics.observed.none", bundle: bundle) }
+        return String(format: text("followup.metrics.observed", bundle: bundle), locale: locale,
+                      ratio.count.formatted(.number.locale(locale)), ratio.of.formatted(.number.locale(locale)))
     }
 }

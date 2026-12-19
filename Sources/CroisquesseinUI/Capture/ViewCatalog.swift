@@ -530,6 +530,13 @@ public enum ViewCatalog {
             // S-179 over workspace-150.json: Activity unfiltered, every item one line, S-121's timeline
             // open on its hand-off attempt: who started it, the hand-off, each end and the final result.
             CatalogEntry("polish-179") { workspace150($0, selection: execution150(4)) },
+            // S-180 over polish-180.json: Claude Code's 7-day total followed to Activity, which holds only
+            // that account's events in that period under its Period chip, with Back to Metrics.
+            CatalogEntry("polish-180") { state in
+                workspace150(state, filter: DecisionLogFilter(
+                    account: .claudeCode, period: ActivityPeriod(days: 7, end: state.now ?? .distantPast)))
+                    .environment(\.captureActivityReturn, Navigation.metrics)
+            },
             // S-151 over Tests/Fixtures/state/workspace-151.json: the run's events offering Replay run;
             // its replay as recorded, waiting, with Codex's reserve raised to 80%, and refused; a run
             // logged before inputs were recorded; a run with no decisions; and Back to event.
