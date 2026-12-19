@@ -169,6 +169,10 @@ public enum ViewCatalog {
             // and new beside each provider's default and fast settings; over polish-176.json Codex has no
             // default model, so Save waits for one, and Claude Code's fast settings are inherited.
             CatalogEntry("polish-176") { WorkerPolicySection.compareCapture($0) },
+            // S-177 over polish-177.json: Claude Code paused at zero use, its headline leading with the
+            // pause and Resume, and Codex free with no usage read, available with its usage unknown.
+            // workspace-152-ready shows a timed wait (Codex cooling) and workspace-152 two blockers.
+            CatalogEntry("polish-177") { AccountsView(snapshot: $0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
