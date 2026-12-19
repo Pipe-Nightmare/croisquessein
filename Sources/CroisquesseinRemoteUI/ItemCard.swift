@@ -193,17 +193,30 @@ package struct StatusLine: View {
     package private(set) var seen: [String] = []
     /// Each named part's last frame, in window coordinates.
     package private(set) var frames: [String: CGRect] = [:]
+    /// How many copies of each row are drawn now (S-165): two lists of one Board would draw two.
+    package private(set) var copies: [String: Int] = [:]
+    /// The named parts drawn now (S-165).
+    package private(set) var shown: Set<String> = []
 
     package init() {}
 
     func appeared(_ id: String) {
         drawn.insert(id)
+        copies[id, default: 0] += 1
         if !seen.contains(id) { seen.append(id) }
     }
 
-    func disappeared(_ id: String) { drawn.remove(id) }
+    func disappeared(_ id: String) {
+        copies[id, default: 1] -= 1
+        if copies[id] == 0 { drawn.remove(id) }
+    }
 
-    func framed(_ name: String, _ frame: CGRect) { frames[name] = frame }
+    func framed(_ name: String, _ frame: CGRect) {
+        frames[name] = frame
+        shown.insert(name)
+    }
+
+    func unframed(_ name: String) { shown.remove(name) }
 }
 
 private struct LayoutProbeKey: EnvironmentKey {
@@ -240,6 +253,7 @@ private struct FrameProbeModifier: ViewModifier {
                     let frame = proxy.frame(in: .global)
                     Color.clear
                         .onAppear { probe.framed(name, frame) }
+                        .onDisappear { probe.unframed(name) }
                         .onChange(of: frame) { _, frame in probe.framed(name, frame) }
                 }
             }

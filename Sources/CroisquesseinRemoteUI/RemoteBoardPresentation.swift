@@ -178,9 +178,65 @@ package struct RemoteBoardPresentation {
         return BoardStrings.string(board.configured ? "board.empty.notRead" : "board.empty.noWorkSource")
     }
 
+    /// A search that keeps none of the Board's items (S-165): the place shows a way back instead.
+    package var searchMissed: Bool { searching && matches.isEmpty && !board.rows.isEmpty }
+
     func emphasis(_ id: String) -> CardEmphasis {
         guard let selection else { return .none }
         if selection.id == id { return .focused }
         return selection.waitsOn.contains(id) || dependents.contains(id) ? .related : .none
+    }
+}
+
+/// How a remote client draws its Board (S-165): the cards in their columns, or one list of rows in
+/// the Board's order. One search narrows whichever is shown, and either opens the same review.
+package enum RemoteBoardLayout: String, CaseIterable, Hashable, Sendable {
+    case cards, list
+
+    package func title(bundle: Bundle? = nil) -> String {
+        RemoteBoardText.text("polish.clients.layout." + rawValue, bundle: bundle)
+    }
+
+    package var symbol: String { self == .cards ? "rectangle.split.3x1" : "list.bullet" }
+}
+
+/// The one search over a client's Board (S-165), held by the scene so switching between cards
+/// and list, or to another destination and back, keeps it. Another host's Board starts unsearched:
+/// what was typed about one host's items never narrows the next host's.
+package struct BoardSearch: Equatable, Sendable {
+    package var query = ""
+    /// The enrollment the query was typed against.
+    private(set) var client: UUID?
+
+    package init(query: String = "") { self.query = query }
+
+    /// Follows the scene's enrollment: a reconnect to the same one keeps the query; another clears it.
+    package mutating func follow(_ enrollment: UUID?) {
+        guard let enrollment else { return }
+        if let client, client != enrollment { query = "" }
+        client = enrollment
+    }
+}
+
+/// S-165's strings, in this package's `Resources/PolishClients.xcstrings`.
+package enum RemoteBoardText {
+    package static let keys = [
+        "polish.clients.layout", "polish.clients.layout.cards", "polish.clients.layout.list",
+        "polish.clients.search.none", "polish.clients.search.clear", "polish.clients.search.all",
+        "polish.clients.choose", "polish.clients.row.hint",
+    ]
+
+    package static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: PolishClientsText.table)
+    }
+
+    /// "Nothing on the Board matches “Z-99”".
+    package static func none(_ query: String, bundle: Bundle? = nil) -> String {
+        String(format: text("polish.clients.search.none", bundle: bundle), query.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// "Clear the search to see all 5 items", with each locale's zero, one and plural forms.
+    package static func all(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("polish.clients.search.all", bundle: bundle), locale: locale, count)
     }
 }
