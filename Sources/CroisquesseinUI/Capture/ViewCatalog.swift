@@ -502,6 +502,9 @@ public enum ViewCatalog {
                 workspace150(withoutHistory150($0), filter: DecisionLogFilter(run: run150))
             },
             CatalogEntry("workspace-150-none") { _ in workspace150(CroisquesseinSnapshot()) },
+            // S-179 over workspace-150.json: Activity unfiltered, every item one line, S-121's timeline
+            // open on its hand-off attempt: who started it, the hand-off, each end and the final result.
+            CatalogEntry("polish-179") { workspace150($0, selection: execution150(4)) },
             // S-151 over Tests/Fixtures/state/workspace-151.json: the run's events offering Replay run;
             // its replay as recorded, waiting, with Codex's reserve raised to 80%, and refused; a run
             // logged before inputs were recorded; a run with no decisions; and Back to event.
