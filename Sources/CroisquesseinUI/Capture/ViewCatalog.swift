@@ -537,6 +537,13 @@ public enum ViewCatalog {
                     account: .claudeCode, period: ActivityPeriod(days: 7, end: state.now ?? .distantPast)))
                     .environment(\.captureActivityReturn, Navigation.metrics)
             },
+            // S-181 over polish-181.json: the Inbox with alpha's S-23 stopped at 6.4 times its normal rate
+            // against a recorded limit of 3, its saved result one click away; S-41's long diff open, the
+            // other long evidence collapsed, and beta's S-61 asking to confirm Drop.
+            CatalogEntry("polish-181") { state in
+                MainWindow.workspaceCapture(state, selection: Navigation.inbox, run: .idle)
+                    .environment(\.captureInbox, InboxCapture(expanded: ["item:alpha/S-41"], dropping: "item:beta/S-61"))
+            },
             // S-151 over Tests/Fixtures/state/workspace-151.json: the run's events offering Replay run;
             // its replay as recorded, waiting, with Codex's reserve raised to 80%, and refused; a run
             // logged before inputs were recorded; a run with no decisions; and Back to event.

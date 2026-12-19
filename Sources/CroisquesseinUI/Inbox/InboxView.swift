@@ -26,6 +26,9 @@ public struct InboxView: View {
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
     @Environment(\.drawsForCapture) private var drawsForCapture
+    @Environment(\.captureInbox) private var capture
+    /// Open evidence where no window's navigation keeps it (S-181).
+    @State private var expandedHere: Set<String> = []
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.init(snapshot: snapshot, captureDraft: nil)
@@ -62,7 +65,10 @@ public struct InboxView: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             .padding(22)
-            if drawsForCapture {
+            if model.entries.isEmpty && model.filed.isEmpty {
+                // S-181: nothing owed is said once, in the middle of the page.
+                emptyState
+            } else if drawsForCapture {
                 rows
             } else {
                 ScrollViewReader { proxy in
@@ -81,9 +87,42 @@ public struct InboxView: View {
     /// The request to show: the one selected, else the one last opened from here.
     private var focused: String? { navigation?.item ?? navigation?.request }
 
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "tray")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(InboxStrings.empty())
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22)
+        .probedFrame("inbox.empty")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Whether `entry`'s long output and diff are open: as the window left them, or as a capture draws.
+    private func isExpanded(_ entry: InboxItem) -> Bool {
+        if drawsForCapture { return capture.expanded.contains(entry.id) }
+        return navigation?.inboxExpanded.contains(entry.id) ?? expandedHere.contains(entry.id)
+    }
+
+    private func toggleEvidence(_ entry: InboxItem) {
+        if let navigation {
+            navigation.toggleEvidence(entry.id)
+        } else if expandedHere.remove(entry.id) == nil {
+            expandedHere.insert(entry.id)
+        }
+    }
+
     private var rows: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.entries.isEmpty {
+                // Filed work is still listed below, so the line stays at the top.
                 Label(InboxStrings.empty(), systemImage: "tray")
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
@@ -100,8 +139,18 @@ public struct InboxView: View {
                     question: model.question(entry),
                     showInDecisions: (drawsForCapture || navigation != nil) ? { navigation?.open(question: entry.id) } : nil,
                     discussion: inbox.discussion(entry.id), review: model.review(entry),
-                    retierChoices: model.retierChoices(entry))
+                    retierChoices: model.retierChoices(entry),
+                    recovery: model.recovery(entry), collapses: model.collapsesEvidence(entry),
+                    evidenceLines: model.evidenceLines(entry), expanded: isExpanded(entry),
+                    toggleEvidence: drawsForCapture ? {} : { toggleEvidence(entry) },
+                    age: model.age(entry),
+                    openResult: (drawsForCapture || navigation != nil) ? { result in
+                        navigation?.open(savedResult: result.execution, request: entry.id,
+                                         project: result.repository ?? entry.repository)
+                    } : nil,
+                    captureDropping: capture.dropping == entry.id)
                     .id(entry.id)
+                    .probedFrame("inbox.row.\(entry.id)")
                     .overlay {
                         if focused == entry.id {
                             RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
@@ -191,7 +240,25 @@ struct InboxRow: View {
     var review: ResultReviewModel? = nil
     /// The tiers a retier offers (S-146): every allowed tier but the item's own.
     var retierChoices: [Int] = Array(QueueItem.Tier.allowed)
+    /// A stop's reason, saved comparison and saved result (S-181), or nil for any other request.
+    var recovery: StopRecovery? = nil
+    /// Whether the output and diff are long enough to start collapsed (S-181).
+    var collapses = false
+    /// How many lines the collapsed output and diff hold.
+    var evidenceLines = 0
+    /// Whether long output and diff are open.
+    var expanded = true
+    var toggleEvidence: (() -> Void)? = nil
+    /// How long ago the request was raised, from the snapshot's moment; nil without one.
+    var age: TimeInterval? = nil
+    /// Opens a stop's saved result in Results (S-181); nil where nothing can be opened.
+    var openResult: ((ItemResult) -> Void)? = nil
+    /// Whether the row opens with Drop waiting for confirmation (S-181): a capture draws it so, and
+    /// a window opens it once, after which Cancel and Drop close it as usual.
+    var captureDropping = false
     @Environment(\.drawsForCapture) private var drawsForCapture
+    @State private var dropping = false
+    @FocusState private var cancelFocused: Bool
     @State private var editing = false
     @State private var ruling = ""
     @State private var running = false
@@ -205,15 +272,17 @@ struct InboxRow: View {
                     .typeStyle(.body)
                     .fontWeight(.semibold)
                     .foregroundStyle(entry.kind.role)
-                if needsAttention {
-                    Label(InboxStrings.blocked(entry.blockedItems), systemImage: StatusRole.attention.symbol)
+                // S-181: every request says what it blocks; the most blocking stands out.
+                if entry.blockedItems > 0 {
+                    Label(InboxStrings.blocked(entry.blockedItems),
+                          systemImage: needsAttention ? StatusRole.attention.symbol : "link")
                         .typeStyle(.body)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(StatusRole.attention.role)
+                        .fontWeight(needsAttention ? .semibold : .regular)
+                        .foregroundStyle(needsAttention ? StatusRole.attention.role : Palette.textSecondary)
                 }
                 Spacer(minLength: 0)
                 if let at = entry.at {
-                    Text(at.formatted(.dateTime.day().month().hour().minute()))
+                    Text(InboxRecoveryStrings.raised(at, age: age))
                         .typeStyle(.detail)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -240,11 +309,17 @@ struct InboxRow: View {
                     InboxStrings.sightings(entry.sightingCount ?? 0), text: entry.lastOutput,
                     missing: InboxStrings.string("inbox.noOutput"))
             } else {
-                Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
-                    .typeStyle(.body)
+                if let recovery {
+                    StopRecoveryPanel(recovery: recovery)
+                } else {
+                    Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
+                        .typeStyle(.body)
+                }
                 if let question { QuestionPanel(question: question) }
                 if let review { ResultReviewPanel(review: review) }
-                if showsChanges {
+                if collapses && !expanded {
+                    evidenceToggle
+                } else if showsChanges {
                     ViewThatFits(in: .horizontal) {
                         HStack(alignment: .top, spacing: 16) {
                             output.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
@@ -258,12 +333,16 @@ struct InboxRow: View {
                 } else {
                     output
                 }
+                if collapses && expanded { evidenceToggle }
             }
-            if showActions && !offered.isEmpty && !offered.contains(.accept) && !offered.contains(.answer) {
+            if let recovery {
+                // S-181: a stop's recovery first, then what retrying does, with Drop behind a menu.
+                stopActions(recovery)
+            } else if showActions && !offered.isEmpty && !offered.contains(.accept) && !offered.contains(.answer) {
                 // The surface first, then the actions the request offers here, on one line.
                 itemActions
             } else {
-                openButton
+                openButton(prominent: offered.isEmpty)
             }
             if let showInDecisions, question != nil {
                 Button(action: showInDecisions) {
@@ -295,6 +374,7 @@ struct InboxRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
         .accessibilityElement(children: .contain)
+        .onAppear { if captureDropping && !drawsForCapture { dropping = true } }
     }
 
     private var refusal: String? {
@@ -486,38 +566,170 @@ struct InboxRow: View {
     }
 
     /// The button to the surface that handles the request, when it is handled elsewhere.
-    @ViewBuilder private var openButton: some View {
+    @ViewBuilder private func openButton(prominent: Bool) -> some View {
         if let open, let label = target.surface.openLabel() {
             Button(action: open) {
                 Label(label, systemImage: target.surface.symbol)
             }
-            .buttonStyle(InboxButtonStyle(prominent: offered.isEmpty))
+            .buttonStyle(InboxButtonStyle(prominent: prominent))
+        }
+    }
+
+    /// Opens or closes long output and diff (S-181), saying how much is hidden.
+    private var evidenceToggle: some View {
+        Button { toggleEvidence?() } label: {
+            Label(expanded ? InboxRecoveryStrings.text("followup.inbox.evidence.hide")
+                           : InboxRecoveryStrings.showEvidence(evidenceLines),
+                  systemImage: expanded ? "chevron.down" : "chevron.right")
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentColor)
+        .probedFrame("inbox.evidence.\(entry.id)")
+        .accessibilityValue(PolishFollowupStrings.text(expanded ? "followup.result.evidence.open"
+                                                                : "followup.result.evidence.closed"))
+    }
+
+    /// A stop's next step (S-181): its saved result when one is stored, else the stopped attempt in
+    /// Sessions, which stays one click away either way. Requeue says what it does; Drop waits in a
+    /// labelled menu and states its consequence before it is confirmed.
+    @ViewBuilder private func stopActions(_ recovery: StopRecovery) -> some View {
+        let result = recovery.result
+        if dropping || (drawsForCapture && captureDropping) {
+            dropConfirmation
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        recoverButtons(result)
+                        if showActions { retryButtons }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) { recoverButtons(result) }
+                        if showActions { HStack(spacing: 8) { retryButtons } }
+                    }
+                }
+                if showActions && offered.contains(.requeue) {
+                    Label(InboxRecoveryStrings.requeue(entry.subject), systemImage: "info.circle")
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .probedFrame("inbox.stop.\(entry.id)")
+            .disabled(running)
+        }
+    }
+
+    @ViewBuilder private func recoverButtons(_ result: ItemResult?) -> some View {
+        if let result, let openResult {
+            Button { openResult(result) } label: {
+                Label(InboxRecoveryStrings.text("followup.inbox.openResult"), systemImage: "checkmark.seal")
+            }
+            .buttonStyle(InboxButtonStyle(prominent: true))
+            .accessibilityLabel(InboxRecoveryStrings.openResultSpoken(result))
+            .probedFrame("inbox.openResult.\(entry.id)")
+        }
+        openButton(prominent: result == nil || openResult == nil)
+    }
+
+    @ViewBuilder private var retryButtons: some View {
+        if offered.contains(.requeue) {
+            Button(InboxStrings.string("inbox.requeue")) { submit(.requeue) }
+                .buttonStyle(InboxButtonStyle())
+                .accessibilityHint(InboxRecoveryStrings.requeue(entry.subject))
+                .probedFrame("inbox.requeue.\(entry.id)")
+        }
+        if offered.contains(.retier) { tierMenu }
+        if offered.contains(.drop) {
+            if drawsForCapture {
+                Button {} label: { moreLabel }
+                    .buttonStyle(InboxButtonStyle())
+            } else {
+                Menu {
+                    Button(InboxRecoveryStrings.text("followup.inbox.drop"), role: .destructive) {
+                        error = nil
+                        dropping = true
+                    }
+                } label: {
+                    moreLabel
+                }
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(InboxRecoveryStrings.text("followup.inbox.more"))
+            }
+        }
+    }
+
+    private var moreLabel: some View {
+        Label(InboxRecoveryStrings.text("followup.inbox.more"), systemImage: "ellipsis.circle")
+    }
+
+    /// Drop, waiting for a yes (S-181): what it does to the item, then Drop or Cancel. Cancel, or
+    /// Escape, closes it and sends nothing.
+    private var dropConfirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(InboxRecoveryStrings.dropTitle(entry.subject), systemImage: StatusRole.attention.symbol)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(StatusRole.attention.role)
+                .accessibilityAddTraits(.isHeader)
+            Text(InboxRecoveryStrings.drop(entry.subject))
+                .typeStyle(.body)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(InboxRecoveryStrings.text("followup.inbox.drop.confirm")) {
+                    dropping = false
+                    submit(.drop)
+                }
+                .buttonStyle(InboxButtonStyle(prominent: true))
+                .probedFrame("inbox.drop.confirm.\(entry.id)")
+                Button(InboxStrings.string("inbox.answer.cancel")) {
+                    dropping = false
+                }
+                .buttonStyle(InboxButtonStyle())
+                .keyboardShortcut(.cancelAction)
+                .focused($cancelFocused)
+                .probedFrame("inbox.drop.cancel.\(entry.id)")
+                if running { ProgressView().controlSize(.small) }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(StatusRole.attention.role, lineWidth: 1.5))
+        .accessibilityElement(children: .contain)
+        .probedFrame("inbox.drop.\(entry.id)")
+        .onAppear { if !drawsForCapture { cancelFocused = true } }
+        .disabled(running)
+    }
+
+    @ViewBuilder private var tierMenu: some View {
+        if drawsForCapture {
+            Button {} label: { tierMenuLabel }
+                .buttonStyle(InboxButtonStyle())
+        } else {
+            Menu {
+                ForEach(retierChoices, id: \.self) { tier in
+                    Button(String(tier)) { submit(.retier(tier)) }
+                }
+            } label: {
+                tierMenuLabel
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
         }
     }
 
     private var itemActions: some View {
         HStack {
-            openButton
+            openButton(prominent: offered.isEmpty)
             if offered.contains(.requeue) {
                 Button(InboxStrings.string("inbox.requeue")) { submit(.requeue) }
                     .buttonStyle(InboxButtonStyle())
             }
-            if offered.contains(.retier) {
-                if drawsForCapture {
-                    Button {} label: { tierMenuLabel }
-                        .buttonStyle(InboxButtonStyle())
-                } else {
-                    Menu {
-                        ForEach(retierChoices, id: \.self) { tier in
-                            Button(String(tier)) { submit(.retier(tier)) }
-                        }
-                    } label: {
-                        tierMenuLabel
-                    }
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                }
-            }
+            if offered.contains(.retier) { tierMenu }
             if offered.contains(.drop) {
                 Button(InboxStrings.string("inbox.drop")) { submit(.drop) }
                     .buttonStyle(InboxButtonStyle())
@@ -1303,6 +1515,101 @@ public enum DiscussionStrings {
 /// A built or merge-bound result's review in its Inbox row (S-146): the branch, what holds it back
 /// and the project's policy before any disposition; or the pull request whose merge the forge
 /// confirms. Opening the request changes nothing.
+/// Why a stopped request stopped and what it left (S-181): the rule or limit as recorded, a
+/// burn-rate stop's saved multiple and limit, and the saved result, branch, worktree diff and
+/// session evidence. Each missing piece says so rather than being left out.
+struct StopRecoveryPanel: View {
+    let recovery: StopRecovery
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                why.frame(minWidth: 220, maxWidth: .infinity, alignment: .leading)
+                saved.frame(minWidth: 220, maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                why
+                saved
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var why: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            heading("followup.inbox.why")
+            Text(verbatim: recovery.rule)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .fixedSize(horizontal: false, vertical: true)
+            if let comparison = recovery.comparison {
+                Label(InboxRecoveryStrings.comparison(comparison, locale: locale), systemImage: "gauge.with.needle")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(StatusRole.failed.role)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(InboxRecoveryStrings.comparisonSpoken(comparison, locale: locale))
+            } else if recovery.comparisonMissing {
+                line(InboxRecoveryStrings.text("followup.inbox.comparison.missing"), symbol: "questionmark.circle",
+                     known: false)
+            }
+            if let detail = recovery.detail {
+                Text(verbatim: detail)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var saved: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            heading("followup.inbox.saved")
+            switch recovery.saved {
+            case .result(let result):
+                line(InboxRecoveryStrings.savedResult(result, locale: locale), symbol: "checkmark.seal", known: true)
+            case .missing:
+                line(InboxRecoveryStrings.text("followup.inbox.saved.missing"), symbol: "questionmark.circle",
+                     known: false)
+            case .none:
+                line(InboxRecoveryStrings.text("followup.inbox.saved.none"), symbol: "questionmark.circle", known: false)
+            }
+            if let branch = recovery.branch {
+                line(InboxRecoveryStrings.branch(branch, locale: locale), symbol: "arrow.triangle.branch", known: true)
+            } else {
+                line(InboxRecoveryStrings.text("followup.inbox.saved.noBranch"), symbol: "arrow.triangle.branch",
+                     known: false)
+            }
+            line(InboxRecoveryStrings.text(recovery.keptDiff ? "followup.inbox.saved.diff" : "followup.inbox.saved.noDiff"),
+                 symbol: "doc.text.magnifyingglass", known: recovery.keptDiff)
+            if recovery.result != nil {
+                line(InboxRecoveryStrings.text(recovery.keptEvidence ? "followup.inbox.saved.evidence"
+                                                                     : "followup.inbox.saved.noEvidence"),
+                     symbol: "folder", known: recovery.keptEvidence)
+            }
+        }
+    }
+
+    private func heading(_ key: String) -> some View {
+        Text(InboxRecoveryStrings.text(key))
+            .typeStyle(.detail)
+            .fontWeight(.semibold)
+            .foregroundStyle(Palette.textSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func line(_ text: String, symbol: String, known: Bool) -> some View {
+        Label(text, systemImage: symbol)
+            .typeStyle(.detail)
+            .foregroundStyle(known ? Palette.textPrimary : Palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct ResultReviewPanel: View {
     let review: ResultReviewModel
 
