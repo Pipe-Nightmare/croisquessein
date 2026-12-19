@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "now": "2026-12-18T15:00:00Z",
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": false
+      },
+      {
+        "provider": "codex",
+        "paused": true
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "S-641",
+        "provider": "claude-code",
+        "status": "running",
+        "startedAt": "2026-12-18T14:32:00Z",
+        "tokens": 48120,
+        "tail": [
+          "Running HostSwitchTests"
+        ],
+        "diffstat": {
+          "files": 3,
+          "insertions": 88,
+          "deletions": 9
+        },
+        "lease": {
+          "state": "holding",
+          "kind": "build"
+        },
+        "worktree": "/fixtures/worktrees/alpha-S-641",
+        "run": "run-157",
+        "repository": "example/alpha"
+      }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "S-641",
+        "title": "Change host without losing the review",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CLIENTS",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "sourceRevision": "1640a0c2b7d4e816f0a1b2c3d4e5f60718293a4b"
+      },
+      {
+        "id": "S-642",
+        "title": "Keep the old host refreshing behind the chooser",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CLIENTS",
+        "tier": 1,
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "sourceRevision": "1641a0c2b7d4e816f0a1b2c3d4e5f60718293a4b"
+      },
+      {
+        "id": "S-643",
+        "title": "Offer Retry and Return when a check fails",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CLIENTS",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "waitsOnItems": [
+          "S-641"
+        ],
+        "sourceRevision": "1642a0c2b7d4e816f0a1b2c3d4e5f60718293a4b"
+      },
+      {
+        "id": "B-64",
+        "title": "Start one new watch after a saved switch",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CLIENTS",
+        "tier": 3,
+        "landing": "origin/master",
+        "skill": "fix-issue",
+        "sourceRevision": "1643a0c2b7d4e816f0a1b2c3d4e5f60718293a4b"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T14:59:30Z"
+    }
+  }
+}
