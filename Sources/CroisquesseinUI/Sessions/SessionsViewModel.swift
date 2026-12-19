@@ -122,6 +122,13 @@ public struct SessionRunsModel: Equatable, Sendable {
         public let current: Attempt
         public let repository: String?
         public let earlier: [Attempt]
+        /// What the worker is doing now (S-182), apart from how its run stands.
+        public var activity: Activity = .working
+        /// What its waited-on lease guards (`ui-gate`, `build`); nil when unnamed or not waiting.
+        public var waitKind: String?
+        /// How long it has waited, from the lease command's own start to the snapshot's `now`; nil
+        /// when either is unknown, so no wait is ever guessed.
+        public var waited: TimeInterval?
 
         public var id: String { current.id }
         public var item: String { current.row.item }
@@ -131,6 +138,12 @@ public struct SessionRunsModel: Equatable, Sendable {
 
         /// Whether it is one of the active workers: running, or stopped and still listed.
         public var isRunning: Bool { current.row.status == .running }
+    }
+
+    /// What one worker is doing (S-182): working, held waiting for a lease such as UI access, or
+    /// stopped. A run can be running while one of its workers waits and another has stopped.
+    public enum Activity: String, Equatable, Sendable, CaseIterable {
+        case working, waiting, stopped
     }
 
     /// Where a run stands, as its header says it.
@@ -198,12 +211,22 @@ public struct SessionRunsModel: Equatable, Sendable {
                 ran.handoff = nil
                 return ran
             }, now: snapshot.now)
-            return (session, Worker(
+            var worker = Worker(
                 current: Self.attempt(session, row: row, tailLines: lines, history: history, parent: session),
                 repository: session.repository,
                 earlier: zip(session.earlier, earlierRows).map {
                     Self.attempt($0, row: $1, tailLines: lines, history: history, parent: session)
-                }))
+                })
+            if session.status != .running {
+                worker.activity = .stopped
+            } else if session.lease.state == .waiting {
+                worker.activity = .waiting
+                worker.waitKind = session.lease.kind.flatMap { $0.isEmpty ? nil : $0 }
+                if let since = session.lease.since, let now = snapshot.now, now >= since {
+                    worker.waited = now.timeIntervalSince(since)
+                }
+            }
+            return (session, worker)
         }
         var order: [String?] = []
         var grouped: [String: [Worker]] = [:]
@@ -231,7 +254,16 @@ public struct SessionRunsModel: Equatable, Sendable {
             scheduled = nil
         }
         focus = Self.focus(key, workers: workers.map(\.1), history: history)
+        // The latest stored attempts, newest end first, for an idle page (S-182).
+        recent = Array(history.sorted { $0.endedAt > $1.endedAt }.prefix(Self.recentLimit))
     }
+
+    /// The most recent attempts an idle page lists.
+    public static let recentLimit = 3
+
+    /// The latest stored attempts, newest first, at most `recentLimit`: what an idle page offers
+    /// instead of workers. Empty when nothing has been stored.
+    public let recent: [ItemResult]
 
     /// Every worker, run by run.
     public var workers: [Worker] { runs.flatMap(\.workers) }
@@ -403,4 +435,80 @@ public enum SessionRunsStrings {
 
     /// A commit as the views show it: its first seven characters.
     public static func short(_ commit: String) -> String { String(commit.prefix(7)) }
+}
+
+/// The words of S-182's worker states, idle page and earlier output, in the lane's
+/// `PolishFollowup` table.
+public enum SessionStateStrings {
+    public static let keys = [
+        "followup.sessions.working", "followup.sessions.waiting.ui", "followup.sessions.waiting.build",
+        "followup.sessions.waiting.other", "followup.sessions.waiting.unnamed", "followup.sessions.waited",
+        "followup.sessions.waited.short", "followup.sessions.stopped", "followup.sessions.parked",
+        "followup.sessions.finished", "followup.sessions.earlier.show", "followup.sessions.earlier.hide",
+        "followup.sessions.earlier.spoken", "followup.sessions.idle.recent", "followup.sessions.idle.none",
+        "followup.sessions.recent",
+    ]
+    /// The keys whose text is a plural selector.
+    static let counted = ["followup.sessions.earlier.show", "followup.sessions.recent"]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        PolishFollowupStrings.text(key, bundle: bundle)
+    }
+
+    private static func format(_ key: String, bundle: Bundle?, locale: Locale, _ arguments: any CVarArg...) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, arguments: arguments)
+    }
+
+    /// What the worker is doing, in words: "Working", "Waiting for UI access", "Stopped and parked".
+    public static func activity(_ worker: SessionRunsModel.Worker, bundle: Bundle? = nil,
+                                locale: Locale = .current) -> String {
+        switch worker.activity {
+        case .working: return text("followup.sessions.working", bundle: bundle)
+        case .waiting:
+            switch worker.waitKind {
+            case "ui-gate": return text("followup.sessions.waiting.ui", bundle: bundle)
+            case "build": return text("followup.sessions.waiting.build", bundle: bundle)
+            case let kind?: return format("followup.sessions.waiting.other", bundle: bundle, locale: locale, kind)
+            case nil: return text("followup.sessions.waiting.unnamed", bundle: bundle)
+            }
+        case .stopped:
+            switch worker.current.row.status {
+            case .parked: return text("followup.sessions.parked", bundle: bundle)
+            case .finished: return text("followup.sessions.finished", bundle: bundle)
+            case .running, .stopped: return text("followup.sessions.stopped", bundle: bundle)
+            }
+        }
+    }
+
+    /// The worker's headline: its activity, and how long it has waited when the start is known:
+    /// "Waiting for UI access, 4 minutes so far".
+    public static func headline(_ worker: SessionRunsModel.Worker, bundle: Bundle? = nil,
+                                locale: Locale = .current) -> String {
+        let words = activity(worker, bundle: bundle, locale: locale)
+        guard worker.activity == .waiting, let waited = worker.waited else { return words }
+        guard waited >= 60 else { return format("followup.sessions.waited.short", bundle: bundle, locale: locale, words) }
+        return format("followup.sessions.waited", bundle: bundle, locale: locale, words,
+                      BoardStrings.duration(waited, locale: locale))
+    }
+
+    /// "Show 3 lines" of an earlier session's output.
+    public static func showEarlier(_ lines: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.sessions.earlier.show", bundle: bundle, locale: locale, lines)
+    }
+
+    /// "The earlier session of beta/S-50 on Claude Code", for VoiceOver on its output toggle.
+    public static func earlierSpoken(item: String, account: String, bundle: Bundle? = nil,
+                                     locale: Locale = .current) -> String {
+        format("followup.sessions.earlier.spoken", bundle: bundle, locale: locale, item, account)
+    }
+
+    /// The idle page's detail: with stored attempts to offer, or the honest fallback.
+    public static func idle(hasHistory: Bool, bundle: Bundle? = nil) -> String {
+        text(hasHistory ? "followup.sessions.idle.recent" : "followup.sessions.idle.none", bundle: bundle)
+    }
+
+    /// "Latest 3 attempts" over the idle page's list.
+    public static func recent(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.sessions.recent", bundle: bundle, locale: locale, count)
+    }
 }

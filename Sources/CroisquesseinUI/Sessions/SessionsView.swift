@@ -6,8 +6,10 @@ import SwiftUI
 /// mark breathing while the session is live and working, with its tail, changes, resource wait and
 /// local folder; a worker that replaced another keeps the earlier session apart, with its own
 /// output, reason and checkpoint. A start booked for a reset is shown on its own, never as a worker.
-/// Ended work says why and links to its result. With nothing on the page it says No active sessions
-/// and offers history. Built from the snapshot alone, every elapsed time taken from its `now`.
+/// Ended work says why and links to its result. Each worker leads with what it is doing now, apart
+/// from its run's state, and keeps replaced sessions' output collapsed under how they ended (S-182).
+/// With nothing on the page it says No active sessions once, centred, with the latest stored
+/// attempts and a way to history, or plainly that nothing has run yet. Built from the snapshot alone, every elapsed time taken from its `now`.
 ///
 /// A link from the Inbox opens the attempt it names: its worker when it is live, its stored result
 /// when only the store holds it.
@@ -30,6 +32,8 @@ public struct SessionsView: View {
     @State private var pending: SessionStops.Choice?
     /// A request action's refusal, said beside the request.
     @State private var requestProblem: String?
+    /// The earlier sessions whose own output is open (S-182), by execution.
+    @State private var openEarlier: Set<String> = []
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -47,8 +51,11 @@ public struct SessionsView: View {
             confirm: { confirm($0) }, cancel: { pending = nil },
             request: request, requestProblem: requestProblem,
             canAct: act != nil || drawsForCapture, act: { perform($0, on: $1) })
+        let earlier = EarlierOutput(open: openEarlier) { id in
+            if openEarlier.contains(id) { openEarlier.remove(id) } else { openEarlier.insert(id) }
+        }
         let content = SessionRunsList(model: model, projects: projects, navigation: navigation, reviews: reviews,
-                                      controls: controls) { attempt in
+                                      controls: controls, earlier: earlier) { attempt in
             WorkerActions(
                 canStop: actions != nil || drawsForCapture, stopping: stopping.contains(attempt.id),
                 stop: {
@@ -166,6 +173,17 @@ struct StopControls {
     let act: (InboxAction, InboxItem) -> Void
 }
 
+/// Which earlier sessions show their own output (S-182). Each starts collapsed under its hand-off
+/// reason; a link that opened one shows it open.
+struct EarlierOutput {
+    var open: Set<String> = []
+    var toggle: (String) -> Void = { _ in }
+
+    func isOpen(_ attempt: String, focus: SessionRunsModel.Focus?, worker: String) -> Bool {
+        open.contains(attempt) || focus == .attempt(attempt, worker: worker)
+    }
+}
+
 /// The title and running count, a booked start, what a link opened, then each run's workers, or
 /// No active sessions with a way to history.
 struct SessionRunsList: View {
@@ -174,7 +192,11 @@ struct SessionRunsList: View {
     let navigation: Navigation?
     var reviews = GateReviewFocus()
     var controls: StopControls?
+    var earlier = EarlierOutput()
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
+
+    /// No worker and no review: the idle state below says so, once (S-182).
+    private var idle: Bool { model.runs.isEmpty && reviews.pending == nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -182,10 +204,13 @@ struct SessionRunsList: View {
                 Text(SessionsStrings.string("sessions.title"))
                     .typeStyle(.title)
                     .foregroundStyle(Palette.textPrimary)
-                Text(SessionRunsStrings.running(model.runningCount))
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
-                    .accessibilityIdentifier("sessions.running")
+                if !idle {
+                    Text(SessionRunsStrings.running(model.runningCount))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityIdentifier("sessions.running")
+                        .probedFrame("sessions.running")
+                }
                 Spacer(minLength: 0)
             }
             if let controls, !controls.stops.isEmpty { StopPanel(controls: controls) }
@@ -202,12 +227,12 @@ struct SessionRunsList: View {
             case .missing: FocusMissing(navigation: navigation)
             case .worker, .attempt, nil: EmptyView()
             }
-            if model.runs.isEmpty, reviews.pending == nil {
-                NoActiveSessions(navigation: navigation, scheduled: model.scheduled != nil)
+            if idle {
+                NoActiveSessions(recent: model.recent, navigation: navigation)
             }
             ForEach(model.runs) { group in
                 RunSection(group: group, focus: model.focus, projects: projects, navigation: navigation,
-                           controls: controls, actions: actions)
+                           controls: controls, earlier: earlier, actions: actions)
             }
         }
     }
@@ -337,6 +362,7 @@ private struct RunSection: View {
     let projects: [String]
     let navigation: Navigation?
     let controls: StopControls?
+    let earlier: EarlierOutput
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
 
     var body: some View {
@@ -361,7 +387,7 @@ private struct RunSection: View {
             .accessibilityAddTraits(.isHeader)
             ForEach(group.workers) { worker in
                 WorkerCard(worker: worker, focus: focus, projects: projects, navigation: navigation,
-                           controls: controls, actions: actions)
+                           controls: controls, earlier: earlier, actions: actions)
                     .id(worker.id)
             }
         }
@@ -384,9 +410,10 @@ private struct RunSection: View {
     }
 }
 
-/// One worker: its current session (item, account, state and resource wait, elapsed time, tokens,
-/// changes, project and local folder, then its live tail), how it ended with a link to its result,
-/// and the sessions it replaced, each with its own output. Sized for the workspace's content
+/// One worker: its current session (item and account, then what it is doing now, such as waiting
+/// for UI access and for how long, elapsed time, tokens, changes, project and local folder, then its
+/// live tail), how it ended with a link to its result, and the sessions it replaced, each collapsed
+/// under how it ended and opening to its own output (S-182). Sized for the workspace's content
 /// column, so the tail sits under the figures rather than beside them.
 private struct WorkerCard: View {
     let worker: SessionRunsModel.Worker
@@ -394,6 +421,7 @@ private struct WorkerCard: View {
     let projects: [String]
     let navigation: Navigation?
     let controls: StopControls?
+    let earlier: EarlierOutput
     let actions: (SessionRunsModel.Attempt) -> WorkerActions
     @Environment(\.motionPhase) private var phase
 
@@ -405,8 +433,11 @@ private struct WorkerCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 header
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    StateMark(mark: row.status.mark, text: row.status.mark.word)
-                    StateMark(mark: row.lease.mark, text: row.lease.text())
+                    WorkerHeadline(worker: worker)
+                    // A held lease is worth saying beside Working; a wait is the headline itself.
+                    if worker.activity == .working, row.lease.state == .holding {
+                        StateMark(mark: row.lease.mark, text: row.lease.text())
+                    }
                     if !worker.earlier.isEmpty {
                         Label(SessionRunsStrings.resumed(worker.resumedFrom), systemImage: "arrow.triangle.capsulepath")
                             .typeStyle(.body)
@@ -419,6 +450,7 @@ private struct WorkerCard: View {
                 }
                 figures
                 TailLines(label: SessionsStrings.string("sessions.label.output"), lines: row.tail)
+                    .probedFrame("sessions.tail.\(worker.item)")
                 if worker.current.ended {
                     Ending(attempt: worker.current, item: worker.item, repository: worker.repository,
                            navigation: navigation)
@@ -431,7 +463,8 @@ private struct WorkerCard: View {
                     ForEach(worker.earlier) { attempt in
                         EarlierSession(attempt: attempt, item: worker.item, repository: worker.repository,
                                        focused: focus == .attempt(attempt.id, worker: worker.id),
-                                       navigation: navigation)
+                                       open: earlier.isOpen(attempt.id, focus: focus, worker: worker.id),
+                                       toggle: { earlier.toggle(attempt.id) }, navigation: navigation)
                     }
                 }
             }
@@ -452,58 +485,103 @@ private struct WorkerCard: View {
         .accessibilityIdentifier("sessions.worker.\(worker.item)")
     }
 
+    /// The item and account, then Stop cleanly and Open worktree beside them, or on their own line
+    /// below once the card is too narrow, so neither the item nor a button clips (S-182).
     private var header: some View {
-        let controls = actions(worker.current)
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(verbatim: row.item)
-                .typeStyle(.title)
-                .foregroundStyle(Palette.textPrimary)
-                .lineLimit(1)
-            HStack(spacing: 6) {
-                // S-38: while the item travels, an arrow in the destination's hue leads the words.
-                if let destination = row.handoffTo {
-                    Image(systemName: "arrow.right.circle.fill")
-                        .font(.system(size: TypeScale.body + 2, weight: .semibold))
-                        .foregroundStyle(destination.hue)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                title
+                Spacer(minLength: 8)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    title
+                    Spacer(minLength: 0)
                 }
-                Text(row.accountText())
-                    .typeStyle(.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
+                HStack(spacing: 12) {
+                    buttons
+                    Spacer(minLength: 0)
+                }
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            Button(action: controls.stop) {
-                Label(SessionsStrings.string("sessions.action.stop"), systemImage: "stop.circle")
-            }
-            .buttonStyle(SessionLinkStyle())
-            .disabled(!controls.canStop || !row.canStop || controls.stopping)
-            .accessibilityLabel(Text(SessionsStrings.stopLabel(item: row.item, account: row.name)))
-            .accessibilityHint(Text(SessionStops.choice(for: worker).map {
-                SessionStopsStrings.consequence($0, running: 0)
-            } ?? ""))
-            Button(action: controls.open) {
-                Label(SessionsStrings.string("sessions.action.open"), systemImage: "folder")
-            }
-            .buttonStyle(SessionLinkStyle())
-            .disabled(row.worktree == nil)
         }
     }
 
+    @ViewBuilder private var title: some View {
+        Text(verbatim: row.item)
+            .typeStyle(.title)
+            .foregroundStyle(Palette.textPrimary)
+            .lineLimit(1)
+        HStack(spacing: 6) {
+            // S-38: while the item travels, an arrow in the destination's hue leads the words.
+            if let destination = row.handoffTo {
+                Image(systemName: "arrow.right.circle.fill")
+                    .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                    .foregroundStyle(destination.hue)
+            }
+            Text(row.accountText())
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        let controls = actions(worker.current)
+        Button(action: controls.stop) {
+            Label(SessionsStrings.string("sessions.action.stop"), systemImage: "stop.circle")
+        }
+        .buttonStyle(SessionLinkStyle())
+        .disabled(!controls.canStop || !row.canStop || controls.stopping)
+        .accessibilityLabel(Text(SessionsStrings.stopLabel(item: row.item, account: row.name)))
+        .accessibilityHint(Text(SessionStops.choice(for: worker).map {
+            SessionStopsStrings.consequence($0, running: 0)
+        } ?? ""))
+        .probedFrame("sessions.stop.\(worker.item)")
+        Button(action: controls.open) {
+            Label(SessionsStrings.string("sessions.action.open"), systemImage: "folder")
+        }
+        .buttonStyle(SessionLinkStyle())
+        .disabled(row.worktree == nil)
+        .probedFrame("sessions.open.\(worker.item)")
+    }
+
+    /// The figures in one row, or in two once the card is too narrow (S-182).
     private var figures: some View {
-        HStack(alignment: .top, spacing: 22) {
-            figure(SessionsStrings.string("sessions.label.elapsed"), row.elapsedText())
-            figure(SessionsStrings.string("sessions.label.tokens"), row.tokensText())
-            figure(SessionsStrings.string("sessions.label.changes"),
-                   [row.filesText(), row.linesText].compactMap { $0 }.joined(separator: "  "))
-            if let repository = worker.repository {
-                figure(SessionRunsStrings.text("workspace.sessions.project"), ProjectName.short(repository, among: projects))
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 22) {
+                usage
+                place
+                Spacer(minLength: 0)
             }
-            if let folder = row.worktree {
-                figure(SessionRunsStrings.text("workspace.sessions.folder"), folder.lastPathComponent)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 22) {
+                    usage
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .top, spacing: 22) {
+                    place
+                    Spacer(minLength: 0)
+                }
             }
-            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var usage: some View {
+        figure(SessionsStrings.string("sessions.label.elapsed"), row.elapsedText())
+        figure(SessionsStrings.string("sessions.label.tokens"), row.tokensText())
+        figure(SessionsStrings.string("sessions.label.changes"),
+               [row.filesText(), row.linesText].compactMap { $0 }.joined(separator: "  "))
+    }
+
+    @ViewBuilder private var place: some View {
+        if let repository = worker.repository {
+            figure(SessionRunsStrings.text("workspace.sessions.project"), ProjectName.short(repository, among: projects))
+        }
+        if let folder = row.worktree {
+            figure(SessionRunsStrings.text("workspace.sessions.folder"), folder.lastPathComponent)
         }
     }
 
@@ -528,6 +606,36 @@ struct WorkerActions {
     let stopping: Bool
     let stop: () -> Void
     let open: () -> Void
+}
+
+/// What a worker is doing now (S-182), as a symbol in its role and words, with the wait's length
+/// once its start is known: "Waiting for UI access, 4 minutes so far". Never colour alone.
+private struct WorkerHeadline: View {
+    let worker: SessionRunsModel.Worker
+
+    private var mark: (role: PaletteRole, symbol: String) {
+        let status = worker.current.row.status.mark
+        return worker.activity == .waiting ? (StatusRole.waiting.role, StatusRole.waiting.symbol)
+            : (status.role, status.symbol)
+    }
+
+    var body: some View {
+        let text = SessionStateStrings.headline(worker)
+        HStack(spacing: 6) {
+            Image(systemName: mark.symbol)
+                .font(.system(size: TypeScale.body + 2, weight: .semibold))
+                .foregroundStyle(mark.role)
+            Text(text)
+                .typeStyle(.body)
+                .fontWeight(.bold)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(text))
+        .accessibilityIdentifier("sessions.headline.\(worker.item)")
+        .probedFrame("sessions.headline.\(worker.item)")
+    }
 }
 
 /// A state as its symbol in its role, then its words: never colour alone.
@@ -588,24 +696,24 @@ private struct Ending: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Label(SessionRunsStrings.exit(attempt.exit), systemImage: attempt.row.status.mark.symbol)
-                    .typeStyle(.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(attempt.row.status.mark.role)
-                if let handedTo = attempt.handedTo {
-                    Text(SessionRunsStrings.handedOff(handedTo))
-                        .typeStyle(.body)
-                        .foregroundStyle(Palette.textPrimary)
+            // The result link beside how it ended, or under it once the card is too narrow (S-182).
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    outcome
+                    Spacer(minLength: 0)
+                    link
                 }
-                if let checkpoint = attempt.checkpoint {
-                    Text(SessionRunsStrings.checkpoint(checkpoint))
-                        .typeStyle(.detail)
-                        .monospaced()
-                        .foregroundStyle(Palette.textSecondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        outcome
+                        Spacer(minLength: 0)
+                    }
+                    link
                 }
-                Spacer(minLength: 0)
-                ResultLink(result: attempt.result, item: item, repository: repository, navigation: navigation)
+                VStack(alignment: .leading, spacing: 4) {
+                    outcome
+                    link
+                }
             }
             if let reason = attempt.reason {
                 Text(SessionRunsStrings.reason(reason))
@@ -616,14 +724,42 @@ private struct Ending: View {
         }
         .accessibilityElement(children: .contain)
     }
+
+    @ViewBuilder private var outcome: some View {
+        Label(SessionRunsStrings.exit(attempt.exit), systemImage: attempt.row.status.mark.symbol)
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(attempt.row.status.mark.role)
+            .lineLimit(1)
+        if let handedTo = attempt.handedTo {
+            Text(SessionRunsStrings.handedOff(handedTo))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+        }
+        if let checkpoint = attempt.checkpoint {
+            Text(SessionRunsStrings.checkpoint(checkpoint))
+                .typeStyle(.detail)
+                .monospaced()
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var link: some View {
+        ResultLink(result: attempt.result, item: item, repository: repository, navigation: navigation)
+    }
 }
 
-/// A session the worker replaced: its account, time, how it ended and its own last output.
+/// A session the worker replaced: its account, time and how it ended, with its result, then its own
+/// last output, collapsed under that reason until asked for (S-182) or opened by a link.
 private struct EarlierSession: View {
     let attempt: SessionRunsModel.Attempt
     let item: String
     let repository: String?
     let focused: Bool
+    let open: Bool
+    let toggle: () -> Void
     let navigation: Navigation?
 
     var body: some View {
@@ -645,7 +781,20 @@ private struct EarlierSession: View {
             }
             Ending(attempt: attempt, item: item, repository: repository, navigation: navigation)
             if !attempt.row.tail.isEmpty {
-                TailLines(label: SessionRunsStrings.text("workspace.sessions.lastOutput"), lines: attempt.row.tail)
+                Button(action: toggle) {
+                    Label(open ? SessionStateStrings.text("followup.sessions.earlier.hide")
+                               : SessionStateStrings.showEarlier(attempt.row.tail.count),
+                          systemImage: open ? "chevron.down" : "chevron.right")
+                }
+                .buttonStyle(SessionLinkStyle())
+                .accessibilityLabel(Text(SessionStateStrings.earlierSpoken(item: item, account: attempt.row.name)))
+                .accessibilityValue(Text(PolishFollowupStrings.text(open ? "followup.result.evidence.open"
+                                                                         : "followup.result.evidence.closed")))
+                .probedFrame("sessions.earlier.toggle.\(attempt.id)")
+                if open {
+                    TailLines(label: SessionRunsStrings.text("workspace.sessions.lastOutput"), lines: attempt.row.tail)
+                        .probedFrame("sessions.earlier.output.\(attempt.id)")
+                }
             }
         }
         .surface(.ground, padding: 12)
@@ -676,6 +825,7 @@ private struct ResultLink: View {
             }
             .buttonStyle(SessionLinkStyle())
             .accessibilityLabel(Text(SessionRunsStrings.resultSpoken(item)))
+            .probedFrame("sessions.result.\(result)")
         } else {
             Text(SessionRunsStrings.text("workspace.sessions.result.none"))
                 .typeStyle(.detail)
@@ -974,27 +1124,88 @@ private struct FocusMissing: View {
     }
 }
 
-/// No active sessions, and a way to what ran before.
+/// No active sessions, said once and centred (S-182): with the latest stored attempts and a way to
+/// history when there are any, or plainly that nothing has run yet.
 private struct NoActiveSessions: View {
+    let recent: [ItemResult]
     let navigation: Navigation?
-    let scheduled: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 14) {
+            Image(systemName: "moon.zzz")
+                .font(.system(size: TypeScale.title + 10, weight: .semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
             Text(SessionRunsStrings.text("workspace.sessions.empty"))
-                .typeStyle(.body)
-                .fontWeight(.semibold)
+                .typeStyle(.title)
                 .foregroundStyle(Palette.textPrimary)
-            Text(SessionRunsStrings.text("workspace.sessions.empty.detail"))
+                .accessibilityAddTraits(.isHeader)
+                .probedFrame("sessions.empty.title")
+            Text(SessionStateStrings.idle(hasHistory: !recent.isEmpty))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            HistoryButton(navigation: navigation)
+                .frame(maxWidth: 560)
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(SessionStateStrings.recent(recent.count))
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    // One grid, so item, outcome, time and link line up down the list.
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
+                        ForEach(recent, id: \.execution) { result in
+                            RecentAttempt(result: result, navigation: navigation)
+                        }
+                    }
+                    .padding(12)
+                    .background(Palette.ground,
+                                in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
+                }
+                .frame(maxWidth: 820)
+                HistoryButton(navigation: navigation)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
         .surface(.surface)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sessions.empty")
+        .probedFrame("sessions.empty")
+    }
+}
+
+/// One stored attempt on the idle page, as a row of its grid: its item, how it ended and when, and
+/// its result. The time wraps rather than clips.
+private struct RecentAttempt: View {
+    let result: ItemResult
+    let navigation: Navigation?
+
+    var body: some View {
+        GridRow {
+            Text(verbatim: result.item)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+            Text(SessionRunsStrings.exit(result.exit))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(SessionRunsStrings.stored(result))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ResultLink(result: result.execution, item: result.item, repository: result.repository,
+                       navigation: navigation)
+                .gridColumnAlignment(.trailing)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sessions.recent.\(result.execution)")
+        .probedFrame("sessions.recent.\(result.execution)")
     }
 }
 
@@ -1010,6 +1221,7 @@ private struct HistoryButton: View {
         }
         .buttonStyle(SessionLinkStyle())
         .accessibilityIdentifier("sessions.history")
+        .probedFrame("sessions.history")
     }
 }
 

@@ -138,10 +138,10 @@ public actor LiveSessions {
     private static func lease(_ status: LeaseStatus) -> SessionLease {
         guard case .read(let leases) = status else { return .none }
         if let held = leases.first(where: { $0.state == .holding }) {
-            return SessionLease(state: .holding, kind: held.kind)
+            return SessionLease(state: .holding, kind: held.kind, since: held.since)
         }
         if let waiting = leases.first(where: { $0.state == .waiting }) {
-            return SessionLease(state: .waiting, kind: waiting.kind)
+            return SessionLease(state: .waiting, kind: waiting.kind, since: waiting.since)
         }
         return .none
     }

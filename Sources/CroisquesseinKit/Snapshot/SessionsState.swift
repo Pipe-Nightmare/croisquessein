@@ -212,14 +212,39 @@ public struct SessionLease: Codable, Equatable, Sendable {
     public var state: State
     /// What the lease guards, as the lease command names it (`build`, `ui-gate`). Nil when unnamed.
     public var kind: String?
+    /// When the session took or started waiting on it, as the lease command said (S-182). Nil when
+    /// not said, and then no wait is timed.
+    public var since: Date?
 
-    public init(state: State, kind: String? = nil) {
+    public init(state: State, kind: String? = nil, since: Date? = nil) {
         self.state = state
         self.kind = kind
+        self.since = since
     }
 
     /// No lease held or waited for.
     public static let none = SessionLease(state: .none)
+
+    private enum CodingKeys: String, CodingKey {
+        case state, kind, since
+    }
+
+    /// `state` is required; `since` is ISO 8601 text, absent in state files written before S-182.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        state = try container.decode(State.self, forKey: .state)
+        kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        since = try container.decodeIfPresent(String.self, forKey: .since).map {
+            try ISO8601Text.date($0, key: CodingKeys.since, in: container)
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(state, forKey: .state)
+        try container.encodeIfPresent(kind, forKey: .kind)
+        try container.encodeIfPresent(since.map(ISO8601Text.text), forKey: .since)
+    }
 }
 
 /// A hand-off of a session's item to another account (S-22), as the views draw it (S-38): on its
