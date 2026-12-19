@@ -123,6 +123,21 @@ public struct ItemInspectorModel: Equatable, Sendable {
 
     /// Whether Work this item may lead to review: a ready row from a read that did not fail.
     public var canWork: Bool { status == .eligible && !isStale }
+
+    /// S-170: the source supplied the title and nothing to read under it: no brief prose, no
+    /// completion criteria and no files. The inspector then shows one notice with the reason and
+    /// any source, in place of four empty sections. Nothing is written in for what is missing.
+    /// `source` as a web address the inspector opens as a link, or nil for a path or anything else.
+    public static func webAddress(_ source: String) -> URL? {
+        guard let url = URL(string: source), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.isEmpty == false else { return nil }
+        return url
+    }
+
+    public var isTitleOnly: Bool {
+        if case .prose = brief { return false }
+        return criteria.isEmpty && files.isEmpty
+    }
 }
 
 /// The inspector beside Projects' list (S-133). Its header holds the row's one primary action,
@@ -166,6 +181,7 @@ struct ItemInspector: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(trail.map { PolishProjectsStrings.inspector($0) } ?? WorkspaceStrings.inspector(model.number))
+        .probedFrame("inspector")
     }
 
     private var content: some View {
@@ -189,20 +205,29 @@ struct ItemInspector: View {
                 .font(.system(size: TypeScale.body + 4, weight: .semibold))
                 .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
+                .readingWidth()
                 .accessibilityAddTraits(.isHeader)
                 .probedFrame("inspector.title")
             readLine
                 .probedFrame("inspector.read")
             if let trace {
                 ItemTraceCallout(trace: trace, projects: projects, handlers: traceHandlers)
+                    .probedFrame("inspector.next")
             }
             metadata(WorkspaceStrings.metadata(model).filter { !$0.isRouting })
-            section("workspace.inspector.brief") { briefBody }
-            section("workspace.inspector.doneWhen") { criteriaBody }
-            section("workspace.inspector.files") { filesBody }
-            section("workspace.inspector.source") { sourceBody }
+            if model.isTitleOnly {
+                titleOnlyNotice
+            } else {
+                section("workspace.inspector.brief") { briefBody.readingWidth() }
+                section("workspace.inspector.doneWhen") { criteriaBody.readingWidth() }
+                section("workspace.inspector.files") { filesBody }
+                section("workspace.inspector.source") { sourceBody }
+            }
             if let trace {
-                ItemTraceLists(trace: trace, projects: projects, handlers: traceHandlers)
+                // S-170: an item that waits on nothing and unblocks nothing leaves no empty gap.
+                if !trace.waits.isEmpty || !trace.unblocks.isEmpty {
+                    ItemTraceLists(trace: trace, projects: projects, handlers: traceHandlers)
+                }
                 ItemTraceActions(actions: trace.actions, handlers: traceHandlers)
             } else if !model.waits.isEmpty {
                 section("workspace.inspector.waits") {
@@ -236,27 +261,42 @@ struct ItemInspector: View {
         }
     }
 
+    /// S-170: the status moves below the project and number where one line cannot hold it whole.
     private var identity: some View {
-        HStack(alignment: .center, spacing: 12) {
-            if let project = trail?.target.project {
-                Text(verbatim: project)
-                    .typeStyle(.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.textPrimary)
-                    .fixedSize()
-                    .probedFrame("inspector.project")
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                place
+                status
             }
-            Text(verbatim: model.number)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 12) { place }
+                status
+            }
+        }
+    }
+
+    private var status: some View {
+        StatusLine(status: model.status)
+            .fixedSize()
+            .probedFrame("inspector.status")
+    }
+
+    @ViewBuilder private var place: some View {
+        if let project = trail?.target.project {
+            Text(verbatim: project)
                 .typeStyle(.body)
                 .fontWeight(.semibold)
-                .monospacedDigit()
-                .foregroundStyle(Palette.textSecondary)
+                .foregroundStyle(Palette.textPrimary)
                 .fixedSize()
-                .probedFrame("inspector.number")
-            StatusLine(status: model.status)
-                .fixedSize()
-                .probedFrame("inspector.status")
+                .probedFrame("inspector.project")
         }
+        Text(verbatim: model.number)
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+            .probedFrame("inspector.number")
     }
 
     @ViewBuilder private var workButton: some View {
@@ -410,21 +450,7 @@ struct ItemInspector: View {
     @ViewBuilder private var sourceBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let source = model.source {
-                if let url = URL(string: source), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                    // A capture draws the link's face: `ImageRenderer` cannot draw a `Link`.
-                    let face = Label { Text(verbatim: source) } icon: { Image(systemName: "link") }
-                        .typeStyle(.body)
-                        .foregroundStyle(Color.accentColor)
-                    if drawsForCapture {
-                        face
-                    } else {
-                        Link(destination: url) { face }
-                    }
-                } else {
-                    Label { Text(verbatim: source) } icon: { Image(systemName: "doc.text") }
-                        .typeStyle(.body)
-                        .foregroundStyle(Palette.textPrimary)
-                }
+                sourceLine(source)
             } else {
                 absence(WorkspaceStrings.text("workspace.inspector.source.none"))
             }
@@ -438,6 +464,68 @@ struct ItemInspector: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Where the record lives: a link where it is a web address, else its path as text.
+    @ViewBuilder private func sourceLine(_ source: String) -> some View {
+        if let url = ItemInspectorModel.webAddress(source) {
+            // A capture draws the link's face: `ImageRenderer` cannot draw a `Link`.
+            let face = Label { Text(verbatim: source).fixedSize(horizontal: false, vertical: true) } icon: {
+                Image(systemName: "link")
+            }
+                .typeStyle(.body)
+                .foregroundStyle(Color.accentColor)
+            if drawsForCapture {
+                face
+            } else {
+                Link(destination: url) { face }
+            }
+        } else {
+            Label { Text(verbatim: source).fixedSize(horizontal: false, vertical: true) } icon: {
+                Image(systemName: "doc.text")
+            }
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+        }
+    }
+
+    /// S-170: one compact notice for an item with only its title: what the source said, then where
+    /// the record lives when it named one, as a link where it is a web address.
+    private var titleOnlyNotice: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
+                Text(verbatim: PolishProjectsStrings.text("projects.titleOnly"))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: model.brief.isRejected ? StatusRole.attention.symbol : "text.alignleft")
+                    .foregroundStyle(model.brief.isRejected ? StatusRole.attention.role : Palette.textSecondary)
+            }
+            .typeStyle(.body)
+            .accessibilityAddTraits(.isHeader)
+            Text(verbatim: PolishProjectsStrings.titleOnlyReason(model.brief))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .probedFrame("inspector.titleOnly.reason")
+            if let source = model.source {
+                sourceLine(source)
+                    .probedFrame("inspector.titleOnly.source")
+            }
+            if let revision = model.revision {
+                Text(WorkspaceStrings.revision(revision))
+                    .typeStyle(.detail)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .readingWidth()
+        .accessibilityElement(children: .combine)
+        .probedFrame("inspector.titleOnly")
+    }
+
     private func absence(_ words: String) -> some View {
         Text(verbatim: words)
             .typeStyle(.body)
@@ -445,6 +533,25 @@ struct ItemInspector: View {
             .foregroundStyle(Palette.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+extension ItemInspectorModel.Brief {
+    /// The source's detail was dropped.
+    var isRejected: Bool {
+        if case .rejected = self { true } else { false }
+    }
+}
+
+extension View {
+    /// S-170: prose keeps a comfortable line length in a wide inspector, leading-aligned.
+    func readingWidth() -> some View {
+        frame(maxWidth: ItemInspector.readingWidth, alignment: .leading)
+    }
+}
+
+extension ItemInspector {
+    /// The widest a line of the inspector's prose runs, in points: about 85 characters of body text.
+    static let readingWidth: CGFloat = 680
 }
 
 /// Nothing selected: one line saying how to open a row's brief.

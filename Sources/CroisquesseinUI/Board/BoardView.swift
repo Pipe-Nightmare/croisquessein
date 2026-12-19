@@ -2056,21 +2056,18 @@ private struct ProjectRow: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
-                HStack(spacing: 10) {
-                    Text(verbatim: row.number)
-                        .typeStyle(.detail)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.textSecondary)
-                    if showsProject {
-                        Label(ProjectName.short(row.repository, among: projects), systemImage: "folder")
-                            .typeStyle(.detail)
-                            .foregroundStyle(Palette.textSecondary)
+                // S-170: the status moves below where one line cannot hold it whole.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        place
+                        StatusLine(status: row.status).fixedSize().probedFrame("row.\(row.id).status")
                     }
-                    Text(verbatim: row.lane)
-                        .typeStyle(.detail)
-                        .foregroundStyle(Palette.textSecondary)
-                    StatusLine(status: row.status)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 10) { place }
+                        StatusLine(status: row.status).probedFrame("row.\(row.id).status")
+                    }
                 }
+                .probedFrame("row.\(row.id).meta")
             }
             Spacer(minLength: 0)
         }
@@ -2091,6 +2088,24 @@ private struct ProjectRow: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .probedRow(row.id)
         .probedFrame("row.\(row.id)")
+    }
+    /// The row's number, project and lane.
+    @ViewBuilder private var place: some View {
+        Text(verbatim: row.number)
+            .typeStyle(.detail)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize()
+        if showsProject {
+            Label(ProjectName.short(row.repository, among: projects), systemImage: "folder")
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
+        Text(verbatim: row.lane)
+            .typeStyle(.detail)
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
     }
 }
 
@@ -2204,6 +2219,8 @@ public struct ItemTraceModel: Equatable, Sendable {
     public let actions: ItemActionsModel
     /// S-138: the item's way to master once its worker reported one, and what the evidence says.
     public let landing: LandingDetailModel?
+    /// S-170: the numbers more than one project's rows show, which Next names project first.
+    public let sharedNumbers: Set<String>
 
     /// The trace of `id` in `snapshot`, or nil when the queue does not hold it.
     /// - Parameter writesEnabled: false after a failed refresh, or without anything to send
@@ -2247,6 +2264,8 @@ public struct ItemTraceModel: Equatable, Sendable {
         }
         actions = ItemActionsModel(item: item, decisions: snapshot.decisions, enabled: writesEnabled)
         landing = LandingDetailModel(snapshot: snapshot, item: item.id, repository: item.repository)
+        sharedNumbers = Set(Dictionary(grouping: snapshot.queue.items, by: \.shownID)
+            .filter { Set($0.value.map(\.repository)).count > 1 }.keys)
     }
 
     /// Follows the first open wait from `item` until a decision, a ready or busy row, a row the
@@ -2381,19 +2400,30 @@ extension WorkspaceStrings {
         }
     }
 
-    /// The next step in words: "Answer D-12 to free this item", "Work B-26 in beta first: it is ready".
+    /// Next's target: "B-26 in beta", or where another project shows the same number (`shared`),
+    /// the project first, "beta B-26" (S-170).
+    public static func nextTarget(_ link: TraceLink, among projects: [String] = [], shared: Set<String> = [],
+                                  bundle: Bundle? = nil) -> String {
+        shared.contains(link.number)
+            ? PolishProjectsStrings.nextTarget(link, among: projects, bundle: bundle)
+            : traceNumber(link, among: projects, bundle: bundle)
+    }
+    /// The next step in words: "Answer D-12 to free this item", "Work B-26 in beta first: it is ready";
+    /// S-170: "Work beta B-26 first: it is ready" where alpha also has a B-26.
     public static func nextStep(
-        _ step: ItemTraceModel.NextStep, among projects: [String] = [], bundle: Bundle? = nil, boardBundle: Bundle? = nil
+        _ step: ItemTraceModel.NextStep, among projects: [String] = [], shared: Set<String> = [], bundle: Bundle? = nil,
+        boardBundle: Bundle? = nil
     ) -> String {
         switch step {
         case .answer(let decision, _):
             return String(format: text("workspace.trace.next.answer", bundle: bundle), decision)
         case .work(let link):
-            return String(format: text("workspace.trace.next.work", bundle: bundle), traceNumber(link, among: projects, bundle: bundle))
+            return String(format: text("workspace.trace.next.work", bundle: bundle),
+                          nextTarget(link, among: projects, shared: shared, bundle: bundle))
         case .waitFor(let link):
             let state = boardBundle.map { link.status.word(bundle: $0) } ?? link.status.word
             return String(format: text("workspace.trace.next.wait", bundle: bundle),
-                          traceNumber(link, among: projects, bundle: bundle), state)
+                          nextTarget(link, among: projects, shared: shared, bundle: bundle), state)
         case .missing(let key):
             return String(format: text("workspace.trace.next.missing", bundle: bundle), key)
         case .cycle(let numbers):
@@ -2483,16 +2513,18 @@ struct ItemTraceCallout: View {
     @ViewBuilder private var next: some View {
         if let step = trace.nextStep {
             callout(symbol: "arrow.turn.down.right", title: WorkspaceStrings.text("workspace.trace.next"),
-                    lines: [WorkspaceStrings.nextStep(step, among: projects)]) {
+                    lines: [WorkspaceStrings.nextStep(step, among: projects, shared: trace.sharedNumbers)]) {
                 switch step {
                 case .answer(_, let request?):
                     TraceActionButton(WorkspaceStrings.text("workspace.trace.ruling.open"), symbol: "tray") {
                         handlers.openRequest?(request)
                     }
                 case .work(let link), .waitFor(let link):
-                    TraceActionButton(WorkspaceStrings.traceNumber(link, among: projects), symbol: "arrow.right.circle") {
+                    TraceActionButton(WorkspaceStrings.nextTarget(link, among: projects, shared: trace.sharedNumbers),
+                                      symbol: "arrow.right.circle") {
                         handlers.follow?(link.id)
                     }
+                    .probedFrame("inspector.next.follow")
                     .accessibilityLabel(WorkspaceStrings.traceOpen(link, among: projects))
                 case .answer, .missing, .cycle:
                     EmptyView()
@@ -2667,14 +2699,13 @@ struct ItemTraceActions: View {
                     .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 10) {
-                let park: ItemActionsModel.Action = actions.parked ? .unpark : .park
-                TraceActionButton(WorkspaceStrings.action(park), symbol: actions.parked ? "play.circle" : "parkingsign.circle") {
-                    run(park)
+            // S-170: the two actions stack where one line cannot hold both.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    buttons
+                    Spacer(minLength: 0)
                 }
-                .disabled(!actions.allows(park))
-                tierMenu
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 8) { buttons }
             }
             if !actions.enabled {
                 Text(WorkspaceStrings.text("workspace.actions.off"))
@@ -2693,6 +2724,14 @@ struct ItemTraceActions: View {
         .onChange(of: actions.item) { result = nil }
     }
 
+    @ViewBuilder private var buttons: some View {
+        let park: ItemActionsModel.Action = actions.parked ? .unpark : .park
+        TraceActionButton(WorkspaceStrings.action(park), symbol: actions.parked ? "play.circle" : "parkingsign.circle") {
+            run(park)
+        }
+        .disabled(!actions.allows(park))
+        tierMenu
+    }
     /// Change tier: a menu of the other numeric tiers, drawn as its face in a capture.
     @ViewBuilder private var tierMenu: some View {
         let title = WorkspaceStrings.text("workspace.actions.tier")
@@ -3701,7 +3740,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys + trailKeys
+    ] + matchKeys + trailKeys + briefKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }
@@ -3711,6 +3750,27 @@ public enum PolishProjectsStrings {
         "projects.trail.return.label", "projects.trail.work", "projects.trail.workProject",
         "projects.trail.inspector", "projects.trail.missing", "projects.trail.missing.detail",
     ]
+    /// S-170's keys: the one notice for an item that has only its title, and Next's project-first target.
+    public static let briefKeys = [
+        "projects.titleOnly", "projects.titleOnly.none", "projects.titleOnly.empty", "projects.titleOnly.locator",
+        "projects.next.target",
+    ]
+    /// Why only the title is shown, from what the source said about the brief (S-170). A dropped
+    /// detail gives the reader's own reason; prose is never title-only.
+    public static func titleOnlyReason(_ brief: ItemInspectorModel.Brief, bundle: Bundle? = nil) -> String {
+        switch brief {
+        case .none, .prose: text("projects.titleOnly.none", bundle: bundle)
+        case .emptyAtSource: text("projects.titleOnly.empty", bundle: bundle)
+        case .locatorOnly: text("projects.titleOnly.locator", bundle: bundle)
+        case .rejected(let warning): WorkspaceStrings.text("workspace.inspector.detail.\(warning.rawValue)", bundle: bundle)
+        }
+    }
+    /// Next's target where another project shows the same number (S-170): "beta B-26", project first
+    /// and never split across lines.
+    public static func nextTarget(_ link: TraceLink, among projects: [String] = [], bundle: Bundle? = nil) -> String {
+        String(format: text("projects.next.target", bundle: bundle), ProjectName.short(link.repository, among: projects),
+               link.number)
+    }
     /// "B-26 in beta"; a stop with no number is Projects itself, and one with no project its number.
     public static func stop(_ stop: TraceTrail.Stop, bundle: Bundle? = nil) -> String {
         guard let number = stop.number else {
