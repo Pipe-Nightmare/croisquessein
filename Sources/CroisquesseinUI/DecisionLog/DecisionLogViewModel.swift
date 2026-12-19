@@ -263,6 +263,24 @@ public struct ActivityModel: Equatable, Sendable {
         /// the order recorded.
         let phase: Int
         let sequence: Int
+
+        /// Its place in an item's timeline (S-179).
+        public var role: Role {
+            switch kind {
+            case .routing(.dispatch): .start
+            case .routing(.resume): .handoff
+            case .routing(.outcome): .outcome
+            case .attempt: .end
+            case .routing, .answer: .note
+            }
+        }
+    }
+
+    /// What an event is in an item's timeline (S-179): who started an attempt, the hand-off that
+    /// moved it to another account, an attempt's end, an outcome step, or anything else. A hand-off
+    /// is never an outcome: the item went on after it.
+    public enum Role: Equatable, Sendable {
+        case start, handoff, end, outcome, note
     }
 
     /// One stored attempt, as an item's comparison and its section header show it.
@@ -291,13 +309,44 @@ public struct ActivityModel: Equatable, Sendable {
         public let events: [Event]
 
         public var id: String { attempt.map { "attempt:\($0.execution)" } ?? "events:\(events.first?.id ?? "")" }
+
+        /// The section's one result link (S-179): its stored attempt, in its project.
+        public func link(project: String) -> Link? {
+            attempt.map { .result(execution: $0.execution, project: project.isEmpty ? nil : project) }
+        }
+
+        /// Why the attempt's evidence is incomplete, said once for the section (S-179).
+        public var unavailable: Unavailable? {
+            guard let attempt else { return nil }
+            return attempt.hasEvidence ? nil : .noEvidence
+        }
+
+        /// Where `event` leads from its row (S-179): nothing that repeats the section's own result
+        /// link, so each available result is linked once.
+        public func link(of event: Event) -> Link? {
+            guard attempt != nil, case .result = event.link else { return event.link }
+            return nil
+        }
+
+        /// Why `event`'s evidence cannot be opened, unless the section already says it (S-179).
+        public func unavailable(of event: Event) -> Unavailable? {
+            event.unavailable == unavailable ? nil : event.unavailable
+        }
+
+        /// The hand-off that began the section's attempt, if one did (S-179).
+        public var handoff: Event? {
+            events.first.flatMap { $0.role == .handoff ? $0 : nil }
+        }
     }
 
     /// One item's activity.
     public struct ItemGroup: Identifiable, Equatable, Sendable {
         public let project: String
         public let item: String
-        /// The item's title while the queue lists it.
+        /// The project's own number while the queue lists the item, else its queue key (S-179).
+        public let number: String
+        /// The item's title while the queue lists it in this project, the same rule as Results
+        /// (S-178): another project's item of the same key never lends its title.
         public let title: String?
         /// Every attempt with a shown event, oldest first: the comparison.
         public let attempts: [Attempt]
@@ -309,6 +358,35 @@ public struct ActivityModel: Equatable, Sendable {
         public var events: [Event] { sections.flatMap(\.events) }
         /// When the newest shown event happened.
         public var latest: Date { events.last?.at ?? .distantPast }
+
+        /// Every shown event's place in the timeline, oldest first (S-179).
+        public var roles: [Role] { events.map(\.role) }
+
+        /// One link per available result, in the order the timeline shows them (S-179).
+        public var resultLinks: [Link] { sections.compactMap { $0.link(project: project) } }
+
+        /// The item's final result as shown (S-179): its last outcome step, or its last attempt's end
+        /// where no outcome is shown, once nothing has started or been handed off after it. Nil while
+        /// the item is still going on, or before any result.
+        public var final: Event? {
+            for event in events.reversed() {
+                switch event.role {
+                case .outcome, .end: return event
+                case .start, .handoff: return nil
+                case .note: continue
+                }
+            }
+            return nil
+        }
+
+        /// The attempt whose section begins with a hand-off right after `section` (S-179).
+        public func continuation(after section: Section) -> Attempt? {
+            guard let index = sections.firstIndex(where: { $0.id == section.id }), index + 1 < sections.count else {
+                return nil
+            }
+            let next = sections[index + 1]
+            return next.handoff == nil ? nil : next.attempt
+        }
     }
 
     /// One project's items, newest activity first.
@@ -343,7 +421,8 @@ public struct ActivityModel: Equatable, Sendable {
         total = all.count
         shown = kept.count
         let groups = Dictionary(grouping: kept) { ItemKey(project: $0.project, item: $0.item) }.map { key, events in
-            Self.group(key, events: events.sorted(by: Self.chronological), attempts: attempts, queue: snapshot.queue)
+            Self.group(key, events: events.sorted(by: Self.chronological), attempts: attempts, queue: snapshot.queue,
+                       history: snapshot.results?.results ?? [])
         }
         projects = Dictionary(grouping: groups, by: \.project)
             .map { project, items in
@@ -490,7 +569,7 @@ public struct ActivityModel: Equatable, Sendable {
     }
 
     private static func group(
-        _ key: ItemKey, events: [Event], attempts: [String: Attempt], queue: QueueState
+        _ key: ItemKey, events: [Event], attempts: [String: Attempt], queue: QueueState, history: [ItemResult]
     ) -> ItemGroup {
         var sections: [(attempt: Attempt?, events: [Event])] = []
         for event in events {
@@ -504,9 +583,13 @@ public struct ActivityModel: Equatable, Sendable {
         var seen: Set<String> = []
         let compared = sections.compactMap(\.attempt).filter { seen.insert($0.execution).inserted }
             .sorted { $0.startedAt != $1.startedAt ? $0.startedAt < $1.startedAt : $0.number < $1.number }
-        let title = queue.items.first { $0.id == key.item && (key.project.isEmpty || $0.repository == key.project) }?.title
+        // S-178's rule: the same key in the same repository; without one, only a key no two
+        // repositories share.
+        let row = ProjectResultsModel.queueRow(
+            item: key.item, repository: key.project.nonEmpty, in: queue.items, history: history)
         return ItemGroup(
-            project: key.project, item: key.item, title: title, attempts: compared,
+            project: key.project, item: key.item, number: row?.shownID ?? key.item, title: row?.title,
+            attempts: compared,
             sections: sections.map { Section(attempt: $0.attempt, events: $0.events) })
     }
 
@@ -558,6 +641,10 @@ public struct ActivityPlace: Equatable, Sendable {
     public var replay: ActivityReplay?
     /// The event to bring into view: the one a replay was opened from, once it closes (S-151).
     public var focus: String?
+    /// The items whose timeline the person opened, by group id, overriding the default (S-179).
+    public var opened: Set<String> = []
+    /// The items whose timeline the person closed, by group id, overriding the default (S-179).
+    public var closed: Set<String> = []
 
     public init(
         filter: DecisionLogFilter = .none, selection: String? = nil, expanded: Set<String> = [],
@@ -608,6 +695,82 @@ public struct ActivityPlace: Equatable, Sendable {
     /// Opens or closes one event's evidence.
     public mutating func toggle(_ event: String) {
         if expanded.remove(event) == nil { expanded.insert(event) }
+    }
+
+    // MARK: Timelines (S-179)
+
+    /// Whether `group` shows its timeline. The person's own choice wins. Otherwise it is open when
+    /// a filter narrows Activity to what was asked for, when it is the only item shown, or when it
+    /// holds the selected attempt or the event a replay returned to; unfiltered, every item reads
+    /// as one line, its attempts summed up, so the whole log stays short.
+    public func isOpen(_ group: ActivityModel.ItemGroup, in model: ActivityModel) -> Bool {
+        if closed.contains(group.id) { return false }
+        if opened.contains(group.id) { return true }
+        if !model.filter.isEmpty || model.projects.flatMap(\.items).count == 1 { return true }
+        if let selection, group.attempts.contains(where: { $0.execution == selection }) { return true }
+        if let focus, group.events.contains(where: { $0.id == focus }) { return true }
+        return false
+    }
+
+    /// Opens `group`'s timeline, or closes it when open. The selection and open evidence stay.
+    public mutating func toggle(item group: ActivityModel.ItemGroup, in model: ActivityModel) {
+        if isOpen(group, in: model) {
+            opened.remove(group.id)
+            closed.insert(group.id)
+        } else {
+            closed.remove(group.id)
+            opened.insert(group.id)
+        }
+    }
+
+    /// Selects `execution` from an item's summary: its timeline opens on that attempt.
+    public mutating func follow(_ execution: String, in model: ActivityModel) {
+        if let group = model.projects.lazy.flatMap(\.items).first(where: {
+            $0.attempts.contains { $0.execution == execution }
+        }) {
+            closed.remove(group.id)
+            opened.insert(group.id)
+        }
+        if selection != execution { select(execution, in: model) }
+    }
+
+    /// The place as it is kept while the person is elsewhere (S-179): a replay is closed onto the
+    /// event it was opened from, since its answer would arrive for a view no longer shown.
+    public var kept: ActivityPlace {
+        var place = self
+        place.closeReplay()
+        return place
+    }
+}
+
+/// Where each host's Activity was left (S-179), so following an event's result to Projects and
+/// coming back, by the sidebar or the keyboard, finds the same filters, open timelines, selected
+/// attempt and open evidence. A link into Activity (a run, an item's history, a Metrics figure)
+/// starts from its own filters unless it is the link the kept place came from. Kept in memory for
+/// the window's life, per host, so another host never inherits it.
+@MainActor public final class ActivityMemory {
+    /// The window's memory.
+    public static let shared = ActivityMemory()
+
+    private var places: [String: (link: String?, place: ActivityPlace)] = [:]
+
+    public init() {}
+
+    /// Keeps `place` for `host`, reached by `link`.
+    public func keep(_ place: ActivityPlace, host: String?, link: String?) {
+        places[host ?? ""] = (link, place.kept)
+    }
+
+    /// The place kept for `host` when Activity opens with `link`: kept when it opens with no link
+    /// or the same one; nil for another link, which starts from its own filters.
+    public func place(host: String?, link: String?) -> ActivityPlace? {
+        guard let kept = places[host ?? ""], link == nil || link == kept.link else { return nil }
+        return kept.place
+    }
+
+    /// Forgets every host's place.
+    public func forget() {
+        places.removeAll()
     }
 }
 
@@ -727,6 +890,62 @@ public enum ActivityStrings {
         case .noDecisions: "workspace.activity.empty"
         case .noMatch: "workspace.activity.noMatch"
         }
+    }
+}
+
+/// An item's timeline words (S-179), in the FOLLOWUP lane's `PolishFollowup` table.
+public enum ActivityTimelineStrings {
+    public static let keys = [
+        "followup.activity.open", "followup.activity.close", "followup.activity.final",
+        "followup.activity.final.summary", "followup.activity.going", "followup.activity.handoff",
+        "followup.activity.continued", "followup.activity.detail.recorded",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        PolishFollowupStrings.text(key, bundle: bundle)
+    }
+
+    /// The item's name as Results gives it (S-178): its number and title while the queue lists it,
+    /// else its queue key.
+    public static func name(_ group: ActivityModel.ItemGroup) -> String {
+        group.title.map { "\(group.number) \($0)" } ?? group.item
+    }
+
+    /// "Final result: Landed", or "No final result yet" while the item goes on.
+    public static func final(_ group: ActivityModel.ItemGroup, bundle: Bundle? = nil) -> String {
+        guard let final = group.final else { return text("followup.activity.going", bundle: bundle) }
+        // An outcome step names the state its attempt came to; one the store holds no attempt for
+        // keeps its words as logged.
+        let state = final.state ?? group.attempts.first { $0.execution == final.execution }?.state
+        // The logged step without its reason, which the timeline gives in full: "built → held".
+        let step = final.text.range(of: " (").map { String(final.text[..<$0.lowerBound]) } ?? final.text
+        let outcome = state.map { WorkspaceStrings.resultState($0, bundle: bundle) } ?? step
+        return String(format: text("followup.activity.final.summary", bundle: bundle), outcome)
+    }
+
+    /// "Continued in attempt 2", beside an attempt that was handed off.
+    public static func continued(_ attempt: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("followup.activity.continued", bundle: bundle), locale: locale, attempt)
+    }
+
+    /// Show timeline or Hide timeline.
+    public static func disclosure(open: Bool, bundle: Bundle? = nil) -> String {
+        text(open ? "followup.activity.close" : "followup.activity.open", bundle: bundle)
+    }
+
+    /// An item's spoken summary: its name and project, how many attempts and events, and its final
+    /// result or that it has none yet.
+    public static func spoken(_ group: ActivityModel.ItemGroup, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        [
+            name(group), ActivityStrings.project(group.project, bundle: bundle),
+            WorkspaceStrings.attempts(group.attempts.count, bundle: bundle, locale: locale),
+            ActivityStrings.count(group.events.count, bundle: bundle, locale: locale), final(group, bundle: bundle),
+        ].joined(separator: ", ")
+    }
+
+    /// When an event happened in the reader's locale and zone, as Results shows an attempt's end.
+    public static func time(_ event: ActivityModel.Event, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        ResultTime.local(event.at, locale: locale, timeZone: timeZone)
     }
 }
 
