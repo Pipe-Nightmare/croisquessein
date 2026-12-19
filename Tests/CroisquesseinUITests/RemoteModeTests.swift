@@ -203,10 +203,10 @@ import Testing
 
     private static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
-    /// The MacBook's window with a hundred dispatchable entries, the column scrolled deep: a click
-    /// on an entry's Review in the real view tree opens that entry's review (S-158), and a click on
-    /// the review's Dispatch sends one request for it and shows its outcome, as a tap on the MacBook
-    /// should have.
+    /// The MacBook's window with a hundred dispatchable entries, the Board scrolled deep: a click
+    /// on a card in the real view tree opens that card's review beside the Board (S-158, S-165), and
+    /// a click on the review's Dispatch sends one request for it and shows its outcome, as a tap on
+    /// the MacBook should have.
     @Test func aClickOnAScrolledDispatchInTheWindowSendsOneRequest() async throws {
         let fixture = DispatchFixture.long(count: 100)
         let studio = Studio(board: fixture.board)
@@ -238,16 +238,23 @@ import Testing
         func scrollers(_ view: NSView) -> [NSScrollView] {
             ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollers)
         }
+        // S-165: the cards scroll beside the review column, which keeps to the window's trailing edge.
         let column = try #require(scrollers(host).first { scroller in
             let frame = scroller.convert(scroller.bounds, to: host)
             return frame.maxX >= size.width - 1 && frame.width < 400
         })
-        let document = try #require(column.documentView)
-        column.contentView.scroll(to: NSPoint(x: 0, y: 5_000))
-        column.reflectScrolledClipView(column.contentView)
+        let cards = try #require(scrollers(host).first { scroller in
+            let frame = scroller.convert(scroller.bounds, to: host)
+            return frame.maxX < column.convert(column.bounds, to: host).minX && frame.width > 300
+        })
+        let document = try #require(cards.documentView)
+        cards.contentView.scroll(to: NSPoint(x: 0, y: 5_000))
+        cards.reflectScrolledClipView(cards.contentView)
         settle()
-        func click(_ document: NSView, _ y: CGFloat) async throws {
-            let point = document.convert(NSPoint(x: 74, y: document.isFlipped ? y : document.bounds.height - y), to: nil)
+        // The second column holds the hundred eligible cards; the first, the three S-2xx items.
+        let cardX = RemoteBoardPanel.cardWidth + 16 + 20 + 74
+        func click(_ document: NSView, _ y: CGFloat, x: CGFloat = 74) async throws {
+            let point = document.convert(NSPoint(x: x, y: document.isFlipped ? y : document.bounds.height - y), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 shell.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -258,17 +265,18 @@ import Testing
                 await Task.yield()
             }
         }
-        // Click down the column's Review buttons, as a person would, until one opens; nothing sends.
-        let visible = column.contentView.documentVisibleRect
+        // Click down the scrolled cards, as a person would, until one opens; nothing sends.
+        let visible = cards.contentView.documentVisibleRect
         var y = visible.minY + 5
         while mode.selectedItem == nil, y < visible.maxY - 5 {
-            try await click(document, y)
+            try await click(document, y, x: cardX)
             y += 10
         }
         let reviewed = try #require(mode.selectedItem)
-        #expect(await studio.sent.isEmpty, "a list sends nothing")
+        #expect(await studio.sent.isEmpty, "a card sends nothing")
+        #expect(try #require(Int(reviewed.dropFirst(2))) > 320, "\(reviewed) lies below the Board's first screen")
         settle()
-        // The review takes the column's place: click up from its foot to its Dispatch, short of Back.
+        // The review fills the column beside the Board: click up from its foot to its Dispatch, short of Back.
         let review = try #require(column.documentView)
         let shownReview = column.contentView.documentVisibleRect
         y = shownReview.maxY - 5

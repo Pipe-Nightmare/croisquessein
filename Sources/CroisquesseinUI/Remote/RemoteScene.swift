@@ -1,3 +1,4 @@
+import AppKit
 import CroisquesseinKit
 import CroisquesseinRemote
 import SwiftUI
@@ -41,6 +42,10 @@ public struct RemoteScene: View {
     /// connection, and only the window asked shows the sheet. Its code stays here, never in the model.
     @State private var choosing = false
     @State private var replacement = ""
+    /// S-165: the Board's one search and its layout live with the window, so switching between cards
+    /// and list, or to Sessions or Settings and back, keeps both; another host's Board starts unsearched.
+    @State private var search = BoardSearch()
+    @State private var layout = RemoteBoardLayout.cards
     @Environment(\.scenePhase) private var phase
     private let session: RemoteSession?
     private let preview: Bool
@@ -54,11 +59,12 @@ public struct RemoteScene: View {
         _model = State(initialValue: session.model)
     }
 
-    init(model: RemoteMode, settingsOnly: Bool = false) {
+    init(model: RemoteMode, settingsOnly: Bool = false, query: String = "") {
         session = nil
         preview = true
         self.settingsOnly = settingsOnly
         _model = State(initialValue: model)
+        _search = State(initialValue: BoardSearch(query: query))
     }
 
     public var body: some View {
@@ -154,6 +160,7 @@ public struct RemoteScene: View {
         .onChange(of: model.hostChange == nil) { _, closed in
             if closed { choosing = false; replacement = "" }
         }
+        .onChange(of: model.pollID, initial: true) { _, enrollment in search.follow(enrollment) }
         // S-164: the chooser opens over the review, search and scroll, which stay as they were behind it.
         .sheet(isPresented: chooserShown) {
             HostChooser(host: model.host, change: model.hostChange ?? .choosing, open: model.openRequests,
@@ -206,7 +213,8 @@ public struct RemoteScene: View {
                              stopNotices: model.stopNotices, dispatches: model.dispatchEntries,
                              followed: model.followNotices,
                              selected: Binding(get: { model.selectedItem }, set: { model.selectedItem = $0 }),
-                             review: model.dispatchControl(for:), showSessions: { model.destination = .sessions }) {
+                             review: model.dispatchControl(for:), search: $search.query, layoutChoice: $layout,
+                             showSessions: { model.destination = .sessions }) {
                 openChooser()
             }
         } else if preview {
@@ -411,6 +419,9 @@ struct RemoteBoardPanel: View {
     let stale: Bool
     @State var pane = StudioPane.board
     @Environment(\.drawsForCapture) private var drawsForCapture
+    /// The width a scroll view's bar takes from what it shows: none for overlay scroll bars, a
+    /// track's width when the Mac always shows them, as with a mouse and no trackpad (S-165).
+    @State private var scrollerInset = Self.scrollerInset()
     /// Each account card's pause control (S-104); nil draws the cards without one.
     let accountControl: (@MainActor (AccountCapacity) -> AccountControl)?
     /// Each session row's Stop cleanly, and stops whose rows have gone (S-105); nil draws none.
@@ -432,8 +443,13 @@ struct RemoteBoardPanel: View {
     /// Each row's Dispatch, for browsing and reviewing one item (S-158). With it the column searches
     /// every item and a Dispatch is sent only from that item's review; nil keeps the plain column.
     let review: (@MainActor (RemoteBoardState.Row) -> DispatchControl)?
-    /// The search over the Board's items, titles and lanes (S-158).
+    /// The search over the Board's items, titles and lanes (S-158), when the scene holds none.
     @State var query: String
+    /// The scene's one search (S-165), so switching layout or destination keeps it; nil keeps the panel's own.
+    private let search: Binding<String>?
+    /// Cards or list (S-165), when the scene holds none.
+    @State private var layout: RemoteBoardLayout
+    private let layoutChoice: Binding<RemoteBoardLayout>?
     let changeHost: () -> Void
 
     init(board: RemoteBoardState, sessions: RemoteSessionsState?, accounts: RemoteAccountsState? = nil, updated: Date,
@@ -442,7 +458,9 @@ struct RemoteBoardPanel: View {
          sessionStop: (@MainActor (SessionRowModel) -> SessionStopControl)? = nil, stopNotices: [SessionStop] = [],
          dispatches: [DispatchEntry]? = nil, followed: [RemoteBoardState.Execution] = [],
          selected: Binding<String?>? = nil, review: (@MainActor (RemoteBoardState.Row) -> DispatchControl)? = nil,
-         query: String = "", showSessions: (() -> Void)? = nil, changeHost: @escaping () -> Void) {
+         query: String = "", search: Binding<String>? = nil, layout: RemoteBoardLayout = .cards,
+         layoutChoice: Binding<RemoteBoardLayout>? = nil, showSessions: (() -> Void)? = nil,
+         changeHost: @escaping () -> Void) {
         self.board = board
         self.sessions = sessions
         self.accounts = accounts
@@ -460,8 +478,14 @@ struct RemoteBoardPanel: View {
         self.selected = selected
         self.review = review
         _query = State(initialValue: query)
+        self.search = search
+        _layout = State(initialValue: layout)
+        self.layoutChoice = layoutChoice
         self.changeHost = changeHost
     }
+
+    private var text: Binding<String> { search ?? $query }
+    private var shown: Binding<RemoteBoardLayout> { layoutChoice ?? $layout }
 
     /// The pane drawn: the sidebar's choice, or the panel's own.
     private var current: StudioPane { chosen ?? pane }
@@ -476,6 +500,7 @@ struct RemoteBoardPanel: View {
             .font(.headline)
             .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
             .accessibilityIdentifier("remote.freshness")
+            .probedFrame("remote.freshness")
     }
 
     private var updateLabel: some View {
@@ -532,6 +557,8 @@ struct RemoteBoardPanel: View {
                 sessionsPane
             } else if current == .accounts {
                 accountsPane
+            } else if let review {
+                browsePane(review)
             } else {
                 if board.failedAt != nil, let readAt = board.readAt {
                     Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
@@ -546,7 +573,7 @@ struct RemoteBoardPanel: View {
                     } else {
                         BoardView(remote: board)
                     }
-                    if review != nil || dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
+                    if dispatches != nil || !followed.isEmpty || !board.outcomes.isEmpty {
                         dispatchColumn
                     }
                 }
@@ -580,16 +607,14 @@ struct RemoteBoardPanel: View {
     /// (B-18); a capture draws its top, as the window first shows it.
     @ViewBuilder private var dispatchColumn: some View {
         let column = VStack(alignment: .leading, spacing: 24) {
-            if let review {
-                browse(review)
-            } else if let dispatches {
+            if let dispatches {
                 DispatchList(entries: dispatches, followed: followed) { openSessions() }
             } else {
                 FollowedList(executions: followed)
             }
             if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
         }
-        .frame(width: review == nil ? 250 : 300, alignment: .leading)
+        .frame(width: 250, alignment: .leading)
         .padding(20)
         Group {
             if drawsForCapture {
@@ -607,21 +632,194 @@ struct RemoteBoardPanel: View {
         if let showSessions { showSessions() } else { pane = .sessions }
     }
 
-    /// Browse or review (S-158): the search and every matching item with Review, or the selected
-    /// item's review in their place, with Back to the same search.
-    @ViewBuilder private func browse(_ control: @escaping @MainActor (RemoteBoardState.Row) -> DispatchControl) -> some View {
-        let model = RemoteBoardPresentation(board, selected: selected?.wrappedValue, query: query)
-        if let row = model.selection {
-            RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
-                                                  control: control(row)),
-                             back: { selected?.wrappedValue = nil }, showSession: openSessions)
-        } else {
-            let onBoard = Set(board.rows.map(\.id))
-            BrowseList(entries: model.matches.map { DispatchEntry(id: $0.id, title: $0.title, control: control($0)) },
-                       gone: (dispatches ?? []).filter { !onBoard.contains($0.id) }, followed: followed,
-                       query: $query, capture: drawsForCapture, review: { selected?.wrappedValue = $0 },
-                       showSession: openSessions)
+    /// One search and one review (S-165): the search, the Board's count and the switch between its
+    /// cards and its list, above whichever is shown; beside it the chosen item's review with Back,
+    /// or what to do before one is chosen, then this client's Dispatches whose items have left the
+    /// Board and what the Studio follows. Every card or row opens the same single review.
+    private func browsePane(_ control: @escaping @MainActor (RemoteBoardState.Row) -> DispatchControl) -> some View {
+        let model = RemoteBoardPresentation(board, selected: selected?.wrappedValue, query: text.wrappedValue)
+        let choice = selected ?? .constant(nil)
+        return VStack(alignment: .leading, spacing: 0) {
+            if board.failedAt != nil, let readAt = board.readAt {
+                Label(RemoteText.sourceStale.text() + " · " + readAt.formatted(),
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline).padding(.horizontal, 20).padding(.top, 14)
+            }
+            browseBar(model).padding(.horizontal, 20).padding(.vertical, 14).probedFrame("board.bar")
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(height: 1)
+            HStack(alignment: .top, spacing: 0) {
+                browseContent(model, selected: choice)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .probedFrame("board.content")
+                Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+                reviewColumn(model, control: control, selected: choice)
+                    .probedFrame("board.review")
+            }
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .clipped()
         }
+    }
+
+    /// The search, its count, and Cards or List. A narrow window or a long translation takes two lines.
+    private func browseBar(_ model: RemoteBoardPresentation) -> some View {
+        let count = Text(model.searching ? ReviewText.matches(model.matches.count) : BoardStrings.itemCount(board.rows.count))
+            .typeStyle(.body)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textSecondary)
+            .lineLimit(1)
+            .accessibilityIdentifier("review.matches")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                searchField.frame(width: 320).probedFrame("board.search")
+                count.probedFrame("board.count")
+                Spacer(minLength: 12)
+                BoardLayoutSwitch(layout: shown).probedFrame("board.layout")
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 14) {
+                    searchField.frame(maxWidth: .infinity).probedFrame("board.search")
+                    BoardLayoutSwitch(layout: shown).probedFrame("board.layout")
+                }
+                count.probedFrame("board.count")
+            }
+        }
+    }
+
+    /// The one search field; Escape or its clear button empties it. A capture draws it as a caption.
+    @ViewBuilder private var searchField: some View {
+        let query = text.wrappedValue
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary).accessibilityHidden(true)
+            if drawsForCapture {
+                Text(query.isEmpty ? ReviewText.text("review.search") : query)
+                    .foregroundStyle(query.isEmpty ? Palette.textSecondary : Palette.textPrimary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(ReviewText.text("review.search"), text: text)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .onExitCommand { text.wrappedValue = "" }
+                    .accessibilityIdentifier("review.search")
+            }
+            if !query.isEmpty {
+                Button { text.wrappedValue = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .help(RemoteBoardText.text("polish.clients.search.clear"))
+                .accessibilityLabel(RemoteBoardText.text("polish.clients.search.clear"))
+                .accessibilityIdentifier("review.search.clear")
+                .probedFrame("review.search.clear")
+            }
+        }
+        .typeStyle(.body)
+        .padding(.horizontal, 10).frame(minHeight: 30)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.tier2.opacity(0.5)))
+    }
+
+    /// The matching cards in their columns or the matching rows, or the way back from a search
+    /// that keeps nothing. In the window both scroll; a capture draws their top.
+    @ViewBuilder private func browseContent(_ model: RemoteBoardPresentation, selected: Binding<String?>) -> some View {
+        if model.searchMissed {
+            SearchMiss(query: text.wrappedValue, total: board.rows.count) { text.wrappedValue = "" }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if board.rows.isEmpty, let message = model.emptyMessage {
+            Label(message, systemImage: "rectangle.split.3x1")
+                .font(.title.bold()).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if shown.wrappedValue == .list {
+            let list = RemoteItemList(model: model, selected: selected)
+                .frame(maxWidth: 820, alignment: .leading)
+                .padding(20)
+            if drawsForCapture {
+                list
+            } else {
+                ScrollView(.vertical) { list.frame(maxWidth: .infinity, alignment: .leading) }
+                    .accessibilityIdentifier("board.scroll")
+            }
+        } else {
+            // The columns narrow to keep two beside the review in the narrowest window, whatever
+            // width the scroll bars take.
+            GeometryReader { proxy in
+                let visible = proxy.size.width - (drawsForCapture ? 0 : scrollerInset)
+                let cards = HStack(alignment: .top, spacing: 16) {
+                    RemoteCardColumns(model: model, selected: selected, width: Self.cardWidth(fitting: visible))
+                }
+                .padding(20)
+                if drawsForCapture {
+                    cards
+                } else {
+                    ScrollView([.horizontal, .vertical]) { cards }
+                        .accessibilityIdentifier("board.scroll")
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+                scrollerInset = Self.scrollerInset()
+            }
+        }
+    }
+
+    /// A card column's widest: two columns sit beside the review in the narrowest window.
+    static let cardWidth: CGFloat = 228
+    /// A card column's narrowest, before the columns scroll sideways instead.
+    static let narrowestCard: CGFloat = 200
+    /// The width of each card column when the Board shows `visible` points: two columns fit, less
+    /// the Board's 20-point margins and the 16 between them, up to the widest.
+    static func cardWidth(fitting visible: CGFloat) -> CGFloat {
+        min(cardWidth, max(narrowestCard, ((visible - 40 - 16) / 2).rounded(.down)))
+    }
+    /// What a vertical scroll bar takes from the width beside it in the Mac's current style.
+    static func scrollerInset() -> CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+    /// The review column's content width.
+    static let reviewWidth: CGFloat = 300
+
+    /// The chosen item's review, or what choosing one does; then Dispatches whose items have left the
+    /// Board, the executions the Studio follows and recent outcomes. It scrolls on its own (B-18).
+    @ViewBuilder private func reviewColumn(_ model: RemoteBoardPresentation,
+                                           control: @escaping @MainActor (RemoteBoardState.Row) -> DispatchControl,
+                                           selected: Binding<String?>) -> some View {
+        let onBoard = Set(board.rows.map(\.id))
+        let gone = (dispatches ?? []).filter { !onBoard.contains($0.id) }
+        let column = VStack(alignment: .leading, spacing: 24) {
+            if let row = model.selection {
+                RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
+                                                      control: control(row)),
+                                 back: { selected.wrappedValue = nil }, showSession: openSessions)
+            } else {
+                Label(RemoteBoardText.text("polish.clients.choose"), systemImage: "hand.point.up.left")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("review.choose")
+                    .probedFrame("review.choose")
+            }
+            if !gone.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(RemoteText.dispatchTitle.text())
+                        .typeStyle(.body).fontWeight(.bold).foregroundStyle(Palette.textPrimary)
+                    ForEach(gone) { DispatchItem(entry: $0, showSession: openSessions) }
+                }
+            }
+            FollowedList(executions: followed)
+            if !board.outcomes.isEmpty { RecentOutcomes(board.outcomes) }
+        }
+        .frame(width: Self.reviewWidth, alignment: .leading)
+        .padding(20)
+        .probedFrame("review.column")
+        Group {
+            if drawsForCapture {
+                column.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+            } else {
+                ScrollView(.vertical) { column }
+                    .accessibilityIdentifier("dispatch.column")
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Palette.surface)
     }
 
     /// The Board with a Dispatch column longer than the window (B-18): `count` eligible cards.
@@ -1362,6 +1560,67 @@ enum Polish164 {
         }
         .overlay(Color.black.opacity(0.28))
         .overlay { sheet(variant, width: 540) }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+}
+
+/// S-165's capture states over `Tests/Fixtures/state/workspace-158.json`: one search over the remote
+/// Board, "client", keeping four of its five items with S-82's review open beside them, as cards and
+/// as the list, in the Mac's narrowest window and a large one; the same list with the link dropped,
+/// so the review explains and offers no start; a search that keeps nothing, with its way back; and
+/// the iPad in landscape with the same search as cards and as the list, and its way back.
+@MainActor
+enum Polish165 {
+    enum State: String, CaseIterable { case cards, list, stale, none }
+
+    nonisolated static let query = "client"
+    nonisolated static let review = "S-82"
+    nonisolated static let narrow = CGSize(width: 1033, height: 562)
+    nonisolated static let large = CGSize(width: 1920, height: 1080)
+    nonisolated static let pad = CGSize(width: 1194, height: 834)
+    /// Each registered state and its capture size.
+    nonisolated static let captures: [(String, CGSize)] = [
+        ("polish-165", narrow), ("polish-165-list", narrow), ("polish-165-large", large),
+        ("polish-165-list-large", large), ("polish-165-stale", narrow), ("polish-165-none", narrow),
+        ("polish-165-pad", pad), ("polish-165-pad-list", pad), ("polish-165-pad-none", pad),
+    ]
+
+    static func layout(_ state: State) -> RemoteBoardLayout { state == .cards ? .cards : .list }
+    static func search(_ state: State) -> String { state == .none ? "Z-99" : query }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        let variant: Workspace158.Variant = state == .stale ? .stale : .review
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: read.board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: state == .stale,
+                             chosen: .board, permitted: permitted,
+                             selected: .constant(state == .none ? nil : review),
+                             review: { Workspace158.control($0, variant) }, query: search(state),
+                             layout: layout(state), changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad in landscape (capture at 1194x834): the real queue, drawn in plain stacks.
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects, width: 320) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            PadQueue(board: read.board, updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: false,
+                     selected: .constant(state == .none ? nil : review),
+                     dispatch: { Workspace158.control($0, .review) }, scope: permitted,
+                     query: .constant(search(state)), layout: .constant(layout(state)), capture: true,
+                     changeHost: {}, refresh: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
     }
 }

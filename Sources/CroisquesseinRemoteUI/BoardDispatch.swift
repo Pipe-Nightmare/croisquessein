@@ -226,6 +226,7 @@ package struct DispatchItem: View {
                 .opacity(entry.control.canTap ? 1 : 0.45)
                 .accessibilityLabel(Text(RemoteText.dispatchLabel(item: entry.id)))
                 .accessibilityIdentifier("dispatch.\(entry.id)")
+                .probedFrame("dispatch.\(entry.id)")
             }
             if let text = entry.control.noteText() {
                 DispatchNote(outcome: entry.control.outcome, text: text)
@@ -515,6 +516,7 @@ package struct RemoteReviewView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Palette.tier2)
                 .accessibilityIdentifier("review.back")
+                .probedFrame("review.back")
             }
             Text(review.title)
                 .typeStyle(.title)
@@ -566,71 +568,6 @@ package struct RemoteReviewView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(review.accessibilityLabel)
         .accessibilityIdentifier("review")
-    }
-}
-
-/// The Mac's browse column (S-158): a search over the Board, every matching item in the Board's
-/// order with Review, then this client's Dispatches whose items have left the Board.
-package struct BrowseList: View {
-    let entries: [DispatchEntry]
-    let gone: [DispatchEntry]
-    let followed: [RemoteBoardState.Execution]
-    @Binding var query: String
-    let searching: Bool
-    /// Draws the search field as a caption, as a capture must: ImageRenderer draws no text field.
-    let capture: Bool
-    let review: (String) -> Void
-    let showSession: () -> Void
-
-    package init(entries: [DispatchEntry], gone: [DispatchEntry] = [], followed: [RemoteBoardState.Execution] = [],
-                 query: Binding<String>, capture: Bool = false, review: @escaping (String) -> Void,
-                 showSession: @escaping () -> Void) {
-        self.entries = entries
-        self.gone = gone
-        self.followed = followed
-        _query = query
-        searching = !query.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
-        self.capture = capture
-        self.review = review
-        self.showSession = showSession
-    }
-
-    package var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(ReviewText.text("review.browse"))
-                .typeStyle(.body)
-                .fontWeight(.bold)
-                .foregroundStyle(Palette.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Group {
-                if capture {
-                    Label(query.isEmpty ? ReviewText.text("review.search") : query, systemImage: "magnifyingglass")
-                        .foregroundStyle(query.isEmpty ? Palette.textSecondary : Palette.textPrimary)
-                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
-                } else {
-                    TextField(ReviewText.text("review.search"), text: $query)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("review.search")
-                }
-            }
-            .typeStyle(.body)
-            if searching {
-                Text(ReviewText.matches(entries.count))
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
-                    .accessibilityIdentifier("review.matches")
-            }
-            ForEach(entries) { entry in
-                DispatchItem(entry: entry, review: { review(entry.id) }, showSession: showSession)
-            }
-            ForEach(gone) { entry in
-                DispatchItem(entry: entry, showSession: showSession)
-            }
-            FollowedList(executions: followed)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("review.browse")
+        .probedFrame("review")
     }
 }

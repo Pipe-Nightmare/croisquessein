@@ -14,6 +14,10 @@ public struct StudioBoard: View {
     /// This scene opened the host chooser (S-164); the code typed into it stays here, never in the model.
     @State private var choosing = false
     @State private var replacement = ""
+    /// S-165: the Board's one search and its layout live with the scene, so switching between cards
+    /// and list, or to Sessions and back, keeps both; another host's Board starts unsearched.
+    @State private var search = BoardSearch()
+    @State private var layout = RemoteBoardLayout.cards
 
     public init() {}
 
@@ -50,6 +54,7 @@ public struct StudioBoard: View {
         .task(id: phase == .active ? model.pollID : nil) {
             await model.scene(active: phase == .active)
         }
+        .onChange(of: model.pollID, initial: true) { _, enrollment in search.follow(enrollment) }
         // S-164: the chooser opens over the queue, review and search, which stay as they were behind it.
         .onChange(of: model.hostChange == nil) { _, closed in
             if closed { choosing = false; replacement = "" }
@@ -115,8 +120,8 @@ public struct StudioBoard: View {
         case (.projects, let board?, let updated?):
             PadQueue(board: board, updated: updated, stale: stale, selected: selected,
                      dispatch: model.dispatchControl(for:), notices: model.dispatchNotices,
-                     followed: model.followNotices, scope: model.destinations,
-                     showSession: { model.destination = .sessions }) {
+                     followed: model.followNotices, scope: model.destinations, query: $search.query,
+                     layout: $layout, showSession: { model.destination = .sessions }) {
                 openChooser()
             } refresh: {
                 await model.refresh()
@@ -204,6 +209,7 @@ package struct ClientSidebar: View {
                 .padding(.horizontal, 4)
                 .accessibilityIdentifier("client." + choice.rawValue)
                 .accessibilityAddTraits(choice == shown ? .isSelected : [])
+                .probedFrame("client." + choice.rawValue)
             }
             Spacer(minLength: 0)
         }
@@ -560,8 +566,15 @@ package struct PadQueue: View {
     var showSession: () -> Void = {}
     let changeHost: () -> Void
     let refresh: () async -> Void
-    /// The search over the Board's items, titles and lanes (S-158).
+    /// The scene's search and Board layout (S-165), so either survives a view switch; nil keeps the queue's own.
+    private let search: Binding<String>?
+    private let layoutChoice: Binding<RemoteBoardLayout>?
+    /// Draws plain stacks and the search as a caption, as a capture must: ImageRenderer draws no
+    /// scroll view or search field.
+    private let capture: Bool
+    /// The search over the Board's items, titles and lanes (S-158), when the scene holds none.
     @State private var query = ""
+    @State private var layout = RemoteBoardLayout.cards
     /// S-163: the card a compact review was opened from, which the queue scrolls back to on Back.
     @State private var returnTo: String?
 
@@ -572,6 +585,7 @@ package struct PadQueue: View {
         board: RemoteBoardState, updated: Date, stale: Bool, selected: Binding<String?>,
         dispatch: (@MainActor (RemoteBoardState.Row) -> DispatchControl)? = nil, notices: [DispatchEntry] = [],
         followed: [RemoteBoardState.Execution] = [], scope: [RemoteDestination] = RemoteDestination.allCases,
+        query: Binding<String>? = nil, layout: Binding<RemoteBoardLayout>? = nil, capture: Bool = false,
         showSession: @escaping () -> Void = {}, changeHost: @escaping () -> Void, refresh: @escaping () async -> Void
     ) {
         self.board = board
@@ -582,30 +596,44 @@ package struct PadQueue: View {
         self.notices = notices
         self.followed = followed
         self.scope = scope
+        search = query
+        layoutChoice = layout
+        self.capture = capture
         self.showSession = showSession
         self.changeHost = changeHost
         self.refresh = refresh
     }
 
+    private var text: Binding<String> { search ?? $query }
+    private var shown: Binding<RemoteBoardLayout> { layoutChoice ?? $layout }
+
     package var body: some View {
-        let model = RemoteBoardPresentation(board, selected: selected, query: query)
+        let model = RemoteBoardPresentation(board, selected: selected, query: text.wrappedValue)
         let notices = notices.filter { $0.id != model.selection?.id }
         GeometryReader { proxy in
             let compact = proxy.size.width < 600
             if compact, let row = model.selection {
                 // S-158: at compact widths the review replaces the queue, with Back to it.
-                ScrollView {
-                    RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
-                                                          control: dispatch?(row)),
-                                     back: { selected = nil }, showSession: showSession)
-                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                let review = RemoteReviewView(review: RemoteReview(row: row, host: board.host.name,
+                                                                   dependents: model.dependents, control: dispatch?(row)),
+                                              back: { selected = nil }, showSession: showSession)
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                if capture {
+                    review.frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    ScrollView { review }.refreshable { await refresh() }
                 }
-                .refreshable { await refresh() }
+            } else if capture {
+                VStack(spacing: 0) {
+                    content(model, notices: notices, width: proxy.size.width, compact: compact)
+                        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                    selection(model).fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 queue(model, notices: notices, proxy: proxy, compact: compact)
             }
         }
-        .searchable(text: $query, prompt: Text(ReviewText.text("review.search")))
+        .searchable(text: text, prompt: Text(ReviewText.text("review.search")))
         // S-163: whichever way the review closes, the queue comes back at the card it came from.
         .onChange(of: selected) { _, opened in if let opened { returnTo = opened } }
         .onChange(of: model.selection?.id) { if model.selection == nil { selected = nil } }
@@ -614,90 +642,194 @@ package struct PadQueue: View {
     private func queue(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
                        compact: Bool) -> some View {
         ScrollViewReader { reader in
-            queueScroll(model, notices: notices, proxy: proxy, compact: compact)
-                .onAppear {
-                    // S-163: no animation, so the place is kept the same with Reduce Motion on.
-                    guard let target = returnTo else { return }
-                    returnTo = nil
-                    reader.scrollTo(target, anchor: .center)
-                }
-        }
-    }
-
-    private func queueScroll(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
-                             compact: Bool) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
-                        Spacer()
-                        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
-                    }
-                    Label((stale ? RemoteText.stale : .fresh).text(),
-                          systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
-                        .font(.headline).foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
-                    Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
-                        .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
-                    if board.failedAt != nil, let read = board.readAt {
-                        Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
-                              systemImage: "exclamationmark.triangle.fill")
-                    }
-                    ScopeNote(permitted: scope)
-                }.surface(.surface)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
-                    Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
-                }
-                if !board.rows.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 18) {
-                            ForEach(model.statuses, id: \.self) { status in
-                                HStack(spacing: 6) {
-                                    StatusLine(status: status)
-                                    Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
-                                }.accessibilityElement(children: .combine)
-                            }
-                        }
-                    }
-                }
-                if model.searching {
-                    Text(ReviewText.matches(model.matches.count))
-                        .font(.headline).foregroundStyle(Palette.textSecondary)
-                }
-                RecentOutcomes(model.recent)
-                if !notices.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
-                        ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
-                    }.surface(.surface)
-                }
-                if !followed.isEmpty {
-                    FollowedList(executions: followed).surface(.surface)
-                }
-                if let message = model.emptyMessage {
-                    Label(message, systemImage: "rectangle.split.3x1").font(.headline)
-                } else if compact {
-                    columns(model, width: nil)
-                } else {
-                    ScrollView(.horizontal) {
-                        HStack(alignment: .top, spacing: 16) {
-                            columns(model, width: max(246, (proxy.size.width - 80) / 3))
-                        }
-                    }
-                }
-            }.padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .refreshable { await refresh() }
-        .safeAreaInset(edge: .bottom) {
-            if let row = model.selection {
-                PadSelection(row: row, dependents: model.dependents, dispatch: dispatch?(row), host: board.host.name,
-                             showSession: showSession) { selected = nil }
+            ScrollView {
+                content(model, notices: notices, width: proxy.size.width, compact: compact)
+            }
+            .refreshable { await refresh() }
+            .safeAreaInset(edge: .bottom) { selection(model) }
+            .onAppear {
+                // S-163: no animation, so the place is kept the same with Reduce Motion on.
+                guard let target = returnTo else { return }
+                returnTo = nil
+                reader.scrollTo(target, anchor: .center)
             }
         }
     }
 
-    private func columns(_ model: RemoteBoardPresentation, width: CGFloat?) -> some View {
+    /// The selected item's one review under the queue (S-158), whichever layout chose it.
+    @ViewBuilder private func selection(_ model: RemoteBoardPresentation) -> some View {
+        if let row = model.selection {
+            PadSelection(row: row, dependents: model.dependents, dispatch: dispatch?(row), host: board.host.name,
+                         showSession: showSession) { selected = nil }
+        }
+    }
+
+    private func content(_ model: RemoteBoardPresentation, notices: [DispatchEntry], width: CGFloat,
+                         compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
+                    Spacer()
+                    if capture {
+                        // ImageRenderer draws no system button: the same words in the same capsule.
+                        Text(RemoteText.changeHost.text()).font(.headline).foregroundStyle(Palette.tier2)
+                            .padding(.horizontal, 16).frame(minHeight: 44)
+                            .background(Palette.raised, in: Capsule())
+                    } else {
+                        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
+                    }
+                }
+                Label((stale ? RemoteText.stale : .fresh).text(),
+                      systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+                    .font(.headline).foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
+                Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
+                if board.failedAt != nil, let read = board.readAt {
+                    Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
+                          systemImage: "exclamationmark.triangle.fill")
+                }
+                ScopeNote(permitted: scope)
+            }.surface(.surface)
+            if capture {
+                // The search field, as the window draws it above the queue.
+                Label(text.wrappedValue.isEmpty ? ReviewText.text("review.search") : text.wrappedValue,
+                      systemImage: "magnifyingglass")
+                    .foregroundStyle(text.wrappedValue.isEmpty ? Palette.textSecondary : Palette.textPrimary)
+                    .padding(10).frame(maxWidth: 420, alignment: .leading)
+                    .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10))
+            }
+            // S-165: the Board's title and count, then the one switch between its cards and its list.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 12) {
+                    title
+                    Spacer(minLength: 12)
+                    if !board.rows.isEmpty { BoardLayoutSwitch(layout: shown) }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    title
+                    if !board.rows.isEmpty { BoardLayoutSwitch(layout: shown) }
+                }
+            }
+            if !board.rows.isEmpty {
+                let counts = HStack(spacing: 18) {
+                    ForEach(model.statuses, id: \.self) { status in
+                        HStack(spacing: 6) {
+                            StatusLine(status: status)
+                            Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
+                        }.accessibilityElement(children: .combine)
+                    }
+                }
+                if capture { counts } else { ScrollView(.horizontal) { counts } }
+            }
+            if model.searching, !model.searchMissed {
+                Text(ReviewText.matches(model.matches.count))
+                    .font(.headline).foregroundStyle(Palette.textSecondary)
+                    .accessibilityIdentifier("review.matches")
+            }
+            RecentOutcomes(model.recent)
+            if !notices.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(RemoteText.dispatchTitle.text()).font(.title3.bold())
+                    ForEach(notices) { DispatchItem(entry: $0, showSession: showSession) }
+                }.surface(.surface)
+            }
+            if !followed.isEmpty {
+                FollowedList(executions: followed).surface(.surface)
+            }
+            if model.searchMissed {
+                SearchMiss(query: text.wrappedValue, total: board.rows.count) { text.wrappedValue = "" }
+            } else if let message = model.emptyMessage {
+                Label(message, systemImage: "rectangle.split.3x1").font(.headline)
+            } else if shown.wrappedValue == .list {
+                RemoteItemList(model: model, selected: $selected)
+                    .frame(maxWidth: 820, alignment: .leading)
+            } else if compact {
+                RemoteCardColumns(model: model, selected: $selected, width: nil)
+            } else if capture {
+                HStack(alignment: .top, spacing: 16) {
+                    RemoteCardColumns(model: model, selected: $selected, width: Self.columnWidth(width))
+                }
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        RemoteCardColumns(model: model, selected: $selected, width: Self.columnWidth(width))
+                    }
+                }
+            }
+        }
+        .padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Three columns across the queue's width, none narrower than a card's title needs.
+    static func columnWidth(_ width: CGFloat) -> CGFloat { max(246, (width - 80) / 3) }
+
+    private var title: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
+            Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+        }
+    }
+}
+
+// MARK: One search and review (S-165)
+
+/// The switch between a remote Board's cards and its list (S-165), drawn by SwiftUI so a capture
+/// draws it too. Switching keeps the search, the open review, the host and its freshness.
+package struct BoardLayoutSwitch: View {
+    @Binding var layout: RemoteBoardLayout
+
+    package init(layout: Binding<RemoteBoardLayout>) { _layout = layout }
+
+    /// Touch keeps 44 points; the Mac's pointer is content with a toolbar's height.
+    #if os(iOS)
+    static let height: CGFloat = 44
+    #else
+    static let height: CGFloat = 30
+    #endif
+
+    package var body: some View {
+        HStack(spacing: 2) {
+            ForEach(RemoteBoardLayout.allCases, id: \.self) { choice in
+                Button { layout = choice } label: {
+                    Label(choice.title(), systemImage: choice.symbol)
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: Self.height)
+                        .foregroundStyle(Palette.textPrimary)
+                        .background { if choice == layout { Capsule().fill(Palette.raised) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(choice == layout ? .isSelected : [])
+                .accessibilityIdentifier("board.layout." + choice.rawValue)
+                .probedFrame("board.layout." + choice.rawValue)
+            }
+        }
+        .padding(3)
+        .overlay(Capsule().stroke(Palette.tier2))
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(RemoteBoardText.text("polish.clients.layout"))
+    }
+}
+
+/// A remote Board's matching cards in their columns (S-158, S-165): each card opens its own review.
+/// With a width the columns sit side by side; without one they stack at the width offered.
+package struct RemoteCardColumns: View {
+    let model: RemoteBoardPresentation
+    @Binding var selected: String?
+    let width: CGFloat?
+
+    package init(model: RemoteBoardPresentation, selected: Binding<String?>, width: CGFloat?) {
+        self.model = model
+        _selected = selected
+        self.width = width
+    }
+
+    package var body: some View {
         ForEach(model.columns, id: \.self) { column in
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -716,10 +848,11 @@ package struct PadQueue: View {
                         Button { selected = row.id } label: {
                             ItemCard(card: row, emphasis: model.emphasis(row.id))
                         }
+                        .probedFrame("card." + row.id)
                         .buttonStyle(.plain)
-                        .frame(minHeight: Self.minimumTarget)
+                        .frame(minHeight: PadQueue.minimumTarget)
                         .accessibilityIdentifier(row.id)
-                        .accessibilityHint(RemoteText.details.text())
+                        .accessibilityHint(RemoteBoardText.text("polish.clients.row.hint"))
                         .accessibilityAddTraits(selected == row.id ? .isSelected : [])
                         .probedRow(row.id)
                         .id(row.id)
@@ -728,6 +861,166 @@ package struct PadQueue: View {
             }
             .frame(width: width, alignment: .leading)
         }
+    }
+}
+
+/// A remote Board's matching items as one list in the Board's order (S-165), the same rows the
+/// cards show: each row opens its own review.
+package struct RemoteItemList: View {
+    let model: RemoteBoardPresentation
+    @Binding var selected: String?
+
+    package init(model: RemoteBoardPresentation, selected: Binding<String?>) {
+        self.model = model
+        _selected = selected
+    }
+
+    package var body: some View {
+        LazyVStack(alignment: .leading, spacing: 8) {
+            ForEach(model.matches, id: \.id) { row in
+                Button { selected = row.id } label: {
+                    RemoteItemRow(row: row, emphasis: model.emphasis(row.id))
+                }
+                .probedFrame("row." + row.id)
+                .buttonStyle(.plain)
+                .frame(minHeight: PadQueue.minimumTarget)
+                .accessibilityIdentifier(row.id)
+                .accessibilityHint(RemoteBoardText.text("polish.clients.row.hint"))
+                .accessibilityAddTraits(selected == row.id ? .isSelected : [])
+                .probedRow(row.id)
+                .id(row.id)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("board.list")
+        .probedFrame("board.list")
+    }
+}
+
+/// One list row: its tier down the leading edge, the item and its complete title, then its
+/// status, tier and lane, and what it waits on. The open review's row rises with a ring, as its card does.
+struct RemoteItemRow: View {
+    let row: RemoteBoardState.Row
+    let emphasis: CardEmphasis
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: row.id)
+                        .typeStyle(.detail)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textSecondary)
+                    Text(verbatim: row.title)
+                        .typeStyle(.body)
+                        .fontWeight(.medium)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) { details }
+                    VStack(alignment: .leading, spacing: 6) { details }
+                }
+                if let line = row.journeyLine {
+                    Text(verbatim: line)
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !row.waitsOn.isEmpty {
+                    Text(BoardStrings.waitsOn(row.waitsOn))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.forward")
+                .font(.system(size: TypeScale.body, weight: .semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 10).padding(.horizontal, ItemCard.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, ItemCard.stripeWidth)
+        .background(alignment: .leading) { TierStripe(card: row) }
+        .background(emphasis == .focused ? Palette.raised : Palette.surface)
+        .clipShape(shape)
+        .overlay {
+            if emphasis != .none {
+                shape.strokeBorder(row.tierRole, lineWidth: emphasis == .focused ? 2.5 : 1.5)
+            }
+        }
+        .contentShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var details: some View {
+        StatusLine(status: row.status)
+        TierTag(card: row)
+        if !row.lane.isEmpty {
+            Text(verbatim: row.lane)
+                .font(.caption.monospaced().bold())
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous)
+    }
+}
+
+/// A search that keeps nothing (S-165): what was asked, how many items clearing it brings back,
+/// and the one way back.
+package struct SearchMiss: View {
+    let query: String
+    let total: Int
+    let clear: () -> Void
+
+    package init(query: String, total: Int, clear: @escaping () -> Void) {
+        self.query = query
+        self.total = total
+        self.clear = clear
+    }
+
+    package var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(RemoteBoardText.none(query))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(RemoteBoardText.all(total))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: clear) {
+                Label(RemoteBoardText.text("polish.clients.search.clear"), systemImage: "xmark.circle")
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(Palette.raised, in: Capsule())
+                    .overlay { Capsule().strokeBorder(Palette.tier2, lineWidth: 2) }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("search.clear")
+            .probedFrame("search.clear")
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("search.none")
+        .probedFrame("search.none")
     }
 }
 
