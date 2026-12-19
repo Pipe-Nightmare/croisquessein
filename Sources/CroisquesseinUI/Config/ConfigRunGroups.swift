@@ -112,6 +112,12 @@ public enum ConfigRunSection: String, CaseIterable, Identifiable, Sendable {
     func setHeldSettings(_ settings: HeldSettings) -> Task<Void, Never>
     func setRemoteCISettings(_ settings: RemoteCISettings) -> Task<Void, Never>
     func setImprovementSettings(_ settings: ImprovementSettings) -> Task<Void, Never>
+    /// S-176: why the last model and effort save was refused, or nil once stored.
+    var workerSettingsRefusal: String? { get }
+}
+extension RunSettingsEditor {
+    /// The menu model reports a failed write as the service being unavailable, never as a refusal.
+    public var workerSettingsRefusal: String? { nil }
 }
 
 private struct RunSettingsEditorKey: EnvironmentKey {
@@ -178,7 +184,9 @@ struct RunSectionEditor: View {
         case .run: RunSettingsSection(settings: binding(\.stopSettings) { editor.setStopSettings($0) })
         case .runWorker:
             RunWorkerSettingsSection(settings: binding(\.workerPoolSettings) { editor.setWorkerPoolSettings($0) })
-        case .workerPolicy: WorkerPolicySection(settings: binding(\.workerSettings) { editor.setWorkerSettings($0) })
+        case .workerPolicy:
+            // S-176: a draft, stored once on Save.
+            WorkerPolicySection(settings: editor.workerSettings, save: Self.storeWorkers(editor))
         case .environment:
             EnvironmentSettingsSection(settings: binding(\.environmentSettings) { editor.setEnvironmentSettings($0) })
         case .runCapture:
@@ -206,6 +214,14 @@ struct RunSectionEditor: View {
         }
     }
 
+    /// S-176: stores reviewed model and effort settings through `editor` in one write, answering
+    /// its refusal, or nil once they are stored.
+    static func storeWorkers(_ editor: any RunSettingsEditor) -> (WorkerSettings) async -> String? {
+        { settings in
+            await editor.setWorkerSettings(settings).value
+            return editor.workerSettingsRefusal
+        }
+    }
     /// A binding that reads `editor`'s value and hands every edit to `set`.
     private func binding<Value>(
         _ keyPath: KeyPath<any RunSettingsEditor, Value>, set: @escaping (Value) -> Task<Void, Never>
@@ -289,11 +305,20 @@ extension ConfigSetupModel {
                 let name = { (key: String) in "\(provider.displayName) · \(label(key))" }
                 let pid = { (key: String) in id("\(provider.rawValue).\(key)") }
                 let allowance = policy.allowance.map { "\($0.model) ×\(number($0.factor))" }
+                // S-176: an empty fast field names what it inherits, drawn as a prompt is.
+                let account = execution.worker[provider]
+                let inherited = { (field: WorkerField) -> String in
+                    let value = WorkerOverrides.effective(account, field)
+                    guard value.source == .inherited, !value.value.isEmpty else { return label("automatic") }
+                    return String(format: WorkerOverrides.text("setup.workers.inherits", bundle: bundle), value.value)
+                }
+                let fastEffort = WorkerOverrides.effective(account, .fastEffort).source == .inherited ? "" : policy.fastEffort
                 return [
                     ConfigField(id: pid("default"), label: name("default"), value: policy.capable),
                     ConfigField(id: pid("effort"), label: name("effort"), value: policy.effort, prompt: label("automatic")),
-                    ConfigField(id: pid("fast"), label: name("fast"), value: policy.fast),
-                    ConfigField(id: pid("fastEffort"), label: name("fastEffort"), value: policy.fastEffort, prompt: label("automatic")),
+                    ConfigField(id: pid("fast"), label: name("fast"), value: policy.fast, prompt: inherited(.fastModel)),
+                    ConfigField(id: pid("fastEffort"), label: name("fastEffort"), value: fastEffort,
+                                prompt: inherited(.fastEffort)),
                     ConfigField(id: pid("exclude"), label: name("exclude"), value: policy.excluded.joined(separator: ", ")),
                     ConfigField(id: pid("promotion"), label: name("promotion"),
                                 value: allowance ?? WorkspaceStrings.text("workspace.config.off", bundle: bundle)),

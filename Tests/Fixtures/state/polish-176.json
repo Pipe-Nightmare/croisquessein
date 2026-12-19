@@ -1,0 +1,727 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:00:00Z",
+  "config": {
+    "render": {
+      "source": "/Users/example/claude-config",
+      "renderedAt": "2026-12-18T08:40:00Z",
+      "commit": {
+        "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+        "dirty": false
+      }
+    },
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-18T08:20:00Z",
+        "nextAllowed": "2026-12-18T08:50:00Z",
+        "target": {
+          "renderedAt": "2026-12-18T08:40:00Z",
+          "written": true,
+          "commit": {
+            "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+            "dirty": false
+          },
+          "readsInPlace": true
+        }
+      },
+      {
+        "provider": "codex",
+        "status": "unconfigured",
+        "reason": "codex was not found on the CLI search path",
+        "lastRun": "2026-12-18T08:45:00Z",
+        "nextAllowed": "2026-12-18T09:15:00Z",
+        "target": {
+          "renderedAt": "2026-12-18T08:40:00Z",
+          "written": true,
+          "commit": {
+            "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+            "dirty": false
+          },
+          "readsInPlace": false
+        }
+      }
+    ],
+    "setup": {
+      "searchPath": [
+        "~/.local/bin",
+        "/opt/homebrew/bin"
+      ],
+      "clis": [
+        {
+          "provider": "claude-code",
+          "status": {
+            "found": {
+              "path": "/opt/homebrew/bin/claude",
+              "version": "2.1.0"
+            }
+          }
+        },
+        {
+          "provider": "codex",
+          "status": {
+            "notFound": {
+              "rejected": []
+            }
+          }
+        }
+      ],
+      "settings": {
+        "sourceFolder": "/Users/example/claude-config",
+        "sharedRulesFile": "AGENTS.md",
+        "skillsFolder": "skills",
+        "codexRulesFile": "~/.codex/AGENTS.md",
+        "codexSkillsFolder": "~/.agents/skills",
+        "claudeCanaryFile": "~/.claude/croisquessein-canary.md",
+        "settleSeconds": 60
+      },
+      "workSource": {
+        "queueCommand": "work-queue --json",
+        "decisionsCommand": "decisions-owed --json",
+        "decisionToolCommand": "decision-resolve --repo {repository} --id {decision} --ruling {ruling}"
+      },
+      "worktrees": {
+        "root": "~/BuildDrive/worktrees",
+        "snapshotMinutes": 3,
+        "abandonDays": 7
+      },
+      "prompts": {
+        "slice": "Build slice {id}: {title}. Brief: {brief}.",
+        "urgentDefect": "Fix {id}: {title}."
+      },
+      "checkouts": [
+        {
+          "repository": "example/alpha",
+          "folder": "~/Projects/alpha"
+        },
+        {
+          "repository": "example/beta",
+          "folder": "~/Projects/beta",
+          "warning": "its origin names example/beta-mirror"
+        },
+        {
+          "repository": "example/gamma",
+          "folder": ""
+        }
+      ],
+      "execution": {
+        "stop": {
+          "gracePeriod": 15,
+          "verificationStopCommand": "lease-stop --session {session}"
+        },
+        "workerPool": {
+          "allowThirdWorker": true
+        },
+        "worker": {
+          "accounts": {
+            "codex": {
+              "policy": {
+                "revision": 2,
+                "capable": "",
+                "fast": "Swiftlet",
+                "effort": "high",
+                "fastEffort": "low",
+                "excluded": [
+                  "Legacy"
+                ]
+              },
+              "preview": {}
+            },
+            "claude-code": {
+              "policy": {
+                "revision": 1,
+                "capable": "Opus",
+                "fast": "",
+                "effort": "",
+                "fastEffort": "",
+                "excluded": []
+              },
+              "preview": {}
+            }
+          }
+        },
+        "environment": {
+          "claudeCodeVariables": "LANG, GH_HOST",
+          "claudeCodePaths": "~/BuildDrive/scratch",
+          "codexVariables": "LANG",
+          "codexPaths": ""
+        },
+        "capture": {
+          "runsFolder": "~/BuildDrive/runs",
+          "tailLines": 400,
+          "testCommands": "test/run.sh\nverify-app.sh"
+        },
+        "resume": {
+          "waitLimitMinutes": 240,
+          "handoffLimit": 2
+        },
+        "runaway": {
+          "noProgressMinutes": 20,
+          "repeatLimit": 4,
+          "leaseStatusCommand": "build-lease-status.sh --json",
+          "burnMultiple": 2.5,
+          "accounts": {}
+        }
+      },
+      "landing": {
+        "outcomes": {
+          "pullRequestStatusCommand": "gh pr view {number} --json state,mergedAt",
+          "pullRequestUpdateCommand": "gh pr update-branch {number}",
+          "pullRequestUpdateLimit": 3,
+          "landed": "Outcome: landed\nmerged into master"
+        },
+        "mergeQueues": {
+          "settings": {
+            "rows": [
+              {
+                "repository": "example/alpha",
+                "key": "alpha-queue",
+                "home": "~/BuildDrive/lockkeeper/alpha"
+              },
+              {
+                "repository": "example/beta",
+                "key": "beta-queue",
+                "home": "/Volumes/Queue/beta"
+              }
+            ]
+          },
+          "issues": {
+            "example/beta": "missing"
+          }
+        },
+        "held": {
+          "batchSize": 4
+        }
+      },
+      "integrations": {
+        "remoteCI": {
+          "command": "ci-queue --json",
+          "intervalMinutes": 5,
+          "threshold": 8,
+          "repositoryRunners": {
+            "example/beta": "ubuntu-latest"
+          }
+        },
+        "improvements": {
+          "filingCommand": "file-improvement --repo {repository}",
+          "flagFactor": 2.5
+        }
+      }
+    }
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "canary:codex",
+        "kind": "failedCanary",
+        "subject": "Codex",
+        "at": "2026-12-18T08:45:00Z",
+        "reason": "codex was not found on the CLI search path",
+        "lastOutput": ""
+      }
+    ]
+  },
+  "metrics": {
+    "accounts": [
+      {
+        "account": "claude-code",
+        "periods": [
+          {
+            "commits": [
+              {
+                "commit": "b2b2b2b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 2,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 1,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 25200,
+                  "escalation": {
+                    "count": 0,
+                    "of": 5,
+                    "rate": 0,
+                    "text": "0% (0 of 5)"
+                  },
+                  "firstAttempt": {
+                    "count": 3,
+                    "of": 4,
+                    "rate": 0.75,
+                    "text": "75% (3 of 4)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 5,
+                    "rate": 0.2,
+                    "text": "20% (1 of 5)"
+                  },
+                  "items": 5,
+                  "runawayStops": 0,
+                  "sessions": 5,
+                  "tokens": 530000,
+                  "tokensPerCompletedItem": 132500,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-12-20T10:00:00Z"
+              }
+            ],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 2,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 1,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 25200,
+              "escalation": {
+                "count": 0,
+                "of": 5,
+                "rate": 0,
+                "text": "0% (0 of 5)"
+              },
+              "firstAttempt": {
+                "count": 3,
+                "of": 4,
+                "rate": 0.75,
+                "text": "75% (3 of 4)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 5,
+                "rate": 0.2,
+                "text": "20% (1 of 5)"
+              },
+              "items": 5,
+              "runawayStops": 0,
+              "sessions": 5,
+              "tokens": 530000,
+              "tokensPerCompletedItem": 132500,
+              "tooFewItems": false
+            }
+          },
+          {
+            "commits": [
+              {
+                "commit": "a1a1a1a",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 2,
+                      "tier": 1
+                    },
+                    {
+                      "items": 3,
+                      "tier": 2
+                    },
+                    {
+                      "items": 1,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 6,
+                    "rate": 0,
+                    "text": "0% (0 of 6)"
+                  },
+                  "firstAttempt": {
+                    "count": 6,
+                    "of": 6,
+                    "rate": 1,
+                    "text": "100% (6 of 6)"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 6,
+                    "rate": 0,
+                    "text": "0% (0 of 6)"
+                  },
+                  "items": 6,
+                  "runawayStops": 0,
+                  "sessions": 6,
+                  "tokens": 600000,
+                  "tokensPerCompletedItem": 100000,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-11-20T10:00:00Z"
+              },
+              {
+                "commit": "b2b2b2b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 3,
+                      "tier": 1
+                    },
+                    {
+                      "items": 4,
+                      "tier": 2
+                    },
+                    {
+                      "items": 1,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 32400,
+                  "escalation": {
+                    "count": 0,
+                    "of": 9,
+                    "rate": 0,
+                    "text": "0% (0 of 9)"
+                  },
+                  "firstAttempt": {
+                    "count": 6,
+                    "of": 8,
+                    "rate": 0.75,
+                    "text": "75% (6 of 8)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 9,
+                    "rate": 0.1111111111111111,
+                    "text": "11% (1 of 9)"
+                  },
+                  "items": 9,
+                  "runawayStops": 0,
+                  "sessions": 10,
+                  "tokens": 1070000,
+                  "tokensPerCompletedItem": 133750,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-12-20T10:00:00Z"
+              }
+            ],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 5,
+                  "tier": 1
+                },
+                {
+                  "items": 7,
+                  "tier": 2
+                },
+                {
+                  "items": 2,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 32400,
+              "escalation": {
+                "count": 0,
+                "of": 15,
+                "rate": 0,
+                "text": "0% (0 of 15)"
+              },
+              "firstAttempt": {
+                "count": 12,
+                "of": 14,
+                "rate": 0.8571428571428571,
+                "text": "86% (12 of 14)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 15,
+                "rate": 0.06666666666666667,
+                "text": "7% (1 of 15)"
+              },
+              "items": 15,
+              "runawayStops": 0,
+              "sessions": 16,
+              "tokens": 1670000,
+              "tokensPerCompletedItem": 119286,
+              "tooFewItems": false
+            }
+          }
+        ]
+      },
+      {
+        "account": "codex",
+        "periods": [
+          {
+            "commits": [
+              {
+                "commit": "a1a1a1a",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 1,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 1,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "items": 2,
+                  "runawayStops": 0,
+                  "sessions": 2,
+                  "tokens": 140000,
+                  "tooFewItems": true
+                },
+                "firstSeenAt": "2026-11-20T10:00:00Z"
+              },
+              {
+                "commit": "b2b2b2b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 1,
+                      "tier": 1
+                    },
+                    {
+                      "items": 0,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "items": 2,
+                  "runawayStops": 1,
+                  "sessions": 2,
+                  "tokens": 260000,
+                  "tooFewItems": true
+                },
+                "firstSeenAt": "2026-12-20T10:00:00Z"
+              }
+            ],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 2,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 0,
+                "of": 4,
+                "rate": 0,
+                "text": "0% (0 of 4)"
+              },
+              "firstAttempt": {
+                "count": 2,
+                "of": 3,
+                "rate": 0.6666666666666666,
+                "text": "67% (2 of 3)"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 4,
+                "rate": 0,
+                "text": "0% (0 of 4)"
+              },
+              "items": 4,
+              "runawayStops": 1,
+              "sessions": 4,
+              "tokens": 400000,
+              "tokensPerCompletedItem": 133333,
+              "tooFewItems": false
+            }
+          },
+          {
+            "commits": [
+              {
+                "commit": "a1a1a1a",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 6,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 1,
+                    "of": 8,
+                    "rate": 0.125,
+                    "text": "13% (1 of 8)"
+                  },
+                  "firstAttempt": {
+                    "count": 6,
+                    "of": 7,
+                    "rate": 0.8571428571428571,
+                    "text": "86% (6 of 7)"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 8,
+                    "rate": 0,
+                    "text": "0% (0 of 8)"
+                  },
+                  "items": 8,
+                  "runawayStops": 0,
+                  "sessions": 9,
+                  "tokens": 560000,
+                  "tokensPerCompletedItem": 80000,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-11-20T10:00:00Z"
+              },
+              {
+                "commit": "b2b2b2b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 1,
+                      "tier": 1
+                    },
+                    {
+                      "items": 0,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "items": 2,
+                  "runawayStops": 1,
+                  "sessions": 2,
+                  "tokens": 260000,
+                  "tooFewItems": true
+                },
+                "firstSeenAt": "2026-12-20T10:00:00Z"
+              }
+            ],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 7,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 1,
+                "of": 10,
+                "rate": 0.1,
+                "text": "10% (1 of 10)"
+              },
+              "firstAttempt": {
+                "count": 7,
+                "of": 9,
+                "rate": 0.7777777777777778,
+                "text": "78% (7 of 9)"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 10,
+                "rate": 0,
+                "text": "0% (0 of 10)"
+              },
+              "items": 10,
+              "runawayStops": 1,
+              "sessions": 11,
+              "tokens": 820000,
+              "tokensPerCompletedItem": 102500,
+              "tooFewItems": false
+            }
+          }
+        ]
+      }
+    ],
+    "minimumItems": 3
+  }
+}
