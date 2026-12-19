@@ -20,10 +20,14 @@ package protocol CardContent {
 package struct ItemCard: View {
     let card: any CardContent
     let emphasis: CardEmphasis
+    /// S-166: the whole title and everything it waits on, as a remote client's narrow column and
+    /// large type need; the local Board keeps its three and two lines.
+    let complete: Bool
 
-    package init(card: any CardContent, emphasis: CardEmphasis) {
+    package init(card: any CardContent, emphasis: CardEmphasis, complete: Bool = false) {
         self.card = card
         self.emphasis = emphasis
+        self.complete = complete
     }
 
     static let stripeWidth: CGFloat = 6
@@ -44,7 +48,7 @@ package struct ItemCard: View {
                 .typeStyle(.body)
                 .fontWeight(.medium)
                 .foregroundStyle(Palette.textPrimary)
-                .lineLimit(3)
+                .lineLimit(complete ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
             StatusLine(status: card.status)
             if let line = card.journeyLine {
@@ -64,7 +68,7 @@ package struct ItemCard: View {
                 Text(BoardStrings.waitsOn(card.waitsOn))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(2)
+                    .lineLimit(complete ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let placement = card.placementLabel {

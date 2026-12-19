@@ -226,18 +226,15 @@ public struct RemoteScene: View {
         }
     }
 
-    /// This client's connection, then the choice of mode at the next launch.
+    /// This client's connection, then the choice of mode at the next launch (above the fold of the
+    /// narrowest window, S-166), then pairing with a code.
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ClientSettings(state: model.state, host: model.host, updated: model.updated,
-                           permitted: model.destinations, code: $code, capture: preview) { input in
-                pair(input)
-            } changeHost: {
-                openChooser()
-            }
-            ModeChoice(preview: preview ? true : nil)
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+        ClientSettings(state: model.state, host: model.host, updated: model.updated,
+                       permitted: model.destinations, code: $code, capture: preview,
+                       mode: AnyView(ModeChoice(preview: preview ? true : nil))) { input in
+            pair(input)
+        } changeHost: {
+            openChooser()
         }
     }
 }
@@ -492,6 +489,7 @@ struct RemoteBoardPanel: View {
 
     private var hostLabel: some View {
         Label(board.host.name, systemImage: "desktopcomputer").font(.title2.bold()).lineLimit(1)
+            .probedFrame("remote.host")
     }
 
     /// Fresh, or the pane's own words for its last read, as a symbol, a role and words.
@@ -547,7 +545,8 @@ struct RemoteBoardPanel: View {
             }
             .padding(20).background(Palette.surface)
             if let permitted {
-                ScopeNote(permitted: permitted)
+                // S-166: one short line, so the narrowest window keeps its height for the cards.
+                ScopeNote(permitted: permitted, short: true)
                     .foregroundStyle(Palette.textPrimary)
                     .padding(.horizontal, 20).padding(.bottom, 14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -740,17 +739,24 @@ struct RemoteBoardPanel: View {
             }
         } else {
             // The columns narrow to keep two beside the review in the narrowest window, whatever
-            // width the scroll bars take.
+            // width the scroll bars take. S-166: columns that do not fit beside them wrap whole to the
+            // next row, so no column is cut at the edge and the Board scrolls one way only.
             GeometryReader { proxy in
                 let visible = proxy.size.width - (drawsForCapture ? 0 : scrollerInset)
-                let cards = HStack(alignment: .top, spacing: 16) {
-                    RemoteCardColumns(model: model, selected: selected, width: Self.cardWidth(fitting: visible))
+                let rows = Self.columnRows(model.columns, fitting: visible)
+                let cards = VStack(alignment: .leading, spacing: 24) {
+                    ForEach(rows, id: \.self) { row in
+                        HStack(alignment: .top, spacing: 16) {
+                            RemoteCardColumns(model: model, selected: selected, width: Self.cardWidth(fitting: visible),
+                                              only: row)
+                        }
+                    }
                 }
                 .padding(20)
                 if drawsForCapture {
                     cards
                 } else {
-                    ScrollView([.horizontal, .vertical]) { cards }
+                    ScrollView(.vertical) { cards.frame(maxWidth: .infinity, alignment: .leading) }
                         .accessibilityIdentifier("board.scroll")
                 }
             }
@@ -768,6 +774,17 @@ struct RemoteBoardPanel: View {
     /// the Board's 20-point margins and the 16 between them, up to the widest.
     static func cardWidth(fitting visible: CGFloat) -> CGFloat {
         min(cardWidth, max(narrowestCard, ((visible - 40 - 16) / 2).rounded(.down)))
+    }
+    /// How many whole columns sit side by side in `visible` points (S-166): at least one, and as
+    /// many as fit at their width with 16 points between them inside the Board's margins.
+    static func columnsPerRow(fitting visible: CGFloat) -> Int {
+        max(1, Int(((visible - 40 + 16) / (cardWidth(fitting: visible) + 16)).rounded(.down)))
+    }
+    /// The Board's columns in rows of whole columns, in their order (S-166).
+    static func columnRows(_ columns: [RemoteBoardPresentation.Column], fitting visible: CGFloat)
+        -> [[RemoteBoardPresentation.Column]] {
+        let count = columnsPerRow(fitting: visible)
+        return stride(from: 0, to: columns.count, by: count).map { Array(columns[$0..<min($0 + count, columns.count)]) }
     }
     /// What a vertical scroll bar takes from the width beside it in the Mac's current style.
     static func scrollerInset() -> CGFloat {
@@ -1622,5 +1639,78 @@ enum Polish165 {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+    }
+}
+
+/// S-166's capture states over `Tests/Fixtures/state/polish-166.json`: five items with long titles,
+/// one to a lane, so the Board has five columns. The Mac's narrowest remote window (capture at
+/// 1033x562) reflows them whole, two to a row, under a one-line scope with host and freshness in
+/// view, and its Settings keep the local mode above the fold. The iPad in narrow Split View at the
+/// largest accessibility type (capture at 414x834) stacks its search under the Board's heading and
+/// opens a review in place of the queue, with Back.
+@MainActor
+enum Polish166 {
+    enum State: String, CaseIterable { case cards, list, settings, pad, padReview }
+    nonisolated static let narrow = CGSize(width: 1033, height: 562)
+    nonisolated static let split = CGSize(width: 414, height: 834)
+    nonisolated static let review = "S-83"
+    /// Each registered state and its capture size.
+    nonisolated static let captures: [(String, CGSize)] = [
+        ("polish-166", narrow), ("polish-166-list", narrow), ("polish-166-settings", narrow),
+        ("polish-166-pad", split), ("polish-166-pad-review", split),
+    ]
+
+    static func view(_ snapshot: CroisquesseinSnapshot, _ state: State) -> AnyView {
+        switch state {
+        case .cards, .list: AnyView(mac(snapshot, state))
+        case .settings: AnyView(settings(snapshot))
+        case .pad, .padReview: AnyView(pad(snapshot, state))
+        }
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: read.board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: false,
+                             chosen: .board, permitted: permitted, selected: .constant(nil),
+                             review: { Workspace158.control($0, .review) },
+                             layout: state == .list ? .list : .cards, changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The Mac client's own Settings, connected, as the window first shows them.
+    static func settings(_ snapshot: CroisquesseinSnapshot) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .settings) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            ClientSettings(state: .fresh, host: read.board.host.name, updated: snapshot.now, permitted: permitted,
+                           code: .constant(""), capture: true, mode: AnyView(ModeChoice(preview: true)),
+                           connect: { _ in }, changeHost: {})
+                .padding(30).frame(maxWidth: 640).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+
+    /// The iPad's queue alone, as narrow Split View shows it with the sidebar collapsed.
+    static func pad(_ snapshot: CroisquesseinSnapshot, _ state: State) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return PadQueue(board: read.board, updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: false,
+                        selected: .constant(state == .padReview ? review : nil),
+                        dispatch: { Workspace158.control($0, .review) }, scope: permitted,
+                        query: .constant(""), layout: .constant(.cards), capture: true, changeHost: {}, refresh: {})
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+            .environment(\.dynamicTypeSize, .accessibility5)
     }
 }
