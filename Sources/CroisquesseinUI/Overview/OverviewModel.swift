@@ -35,6 +35,30 @@ public struct OverviewModel: Sendable {
         case result(execution: String, project: String?)
         /// An item's history in Activity, when no attempt of it is stored.
         case history(item: String)
+        /// S-171: one queue row, opened in the project that holds it.
+        case item(String)
+        /// S-171: a setting route's destination and target (an account's card, its setup check),
+        /// followed with Back to Overview.
+        case route(view: String, item: String?)
+
+        /// S-171: the link that follows `route`.
+        public static func follow(_ route: SettingRoute) -> Link { .route(view: route.view, item: route.item) }
+    }
+
+    /// S-171: what the eligible rows can do now, apart from whether the queue counts them eligible.
+    /// Only a current review verifies one start; this never counts a row startable on less.
+    public enum Capacity: Equatable, Sendable {
+        /// The service's chooser names an account whose usage was read and that takes new work,
+        /// and the setup was read: `startable` eligible rows have no missing prompt or checkout.
+        case verified(startable: Int, account: Provider)
+        /// Every account refuses new work: each one's leading reason and remedy, in account order.
+        case blocked([StartCheck.Blocker])
+        /// Not known: no setup read, no usage read, or no account named by the chooser.
+        case unknown
+
+        public var isBlocked: Bool {
+            if case .blocked = self { true } else { false }
+        }
     }
 
     /// One line of the morning summary and the record it opens, if any. A count heads the lines
@@ -83,8 +107,12 @@ public struct OverviewModel: Sendable {
     public let running: Int
     /// When a scheduled run starts, or nil for none.
     public let scheduled: Date?
-    /// Rows nothing holds back, across every project.
+    /// Rows nothing holds back, across every project: the queue's eligible rows.
     public let ready: Int
+    /// S-171: whether those rows can start now, kept apart from their eligibility.
+    public let capacity: Capacity
+    /// S-171: the row the service dispatches next, or the first eligible one, with its number.
+    public let next: ProjectsListModel.Row?
     /// Accounts that may take work now.
     public let available: Int
     /// Every account the service knows.
@@ -122,6 +150,8 @@ public struct OverviewModel: Sendable {
             !account.paused && usage[account.provider]?.eligibility.mayTakeWork == true
         }.count
         unread = snapshot.accounts.accounts.filter { usage[$0.provider] == nil }.count
+        next = list.next ?? list.rows.first { $0.status == .eligible }
+        capacity = Self.capacity(snapshot, eligible: list.rows.filter { $0.status == .eligible }.map(\.id))
 
         self.lastProject = lastProject
         var seen: Set<String> = []
@@ -143,6 +173,23 @@ public struct OverviewModel: Sendable {
         let summary = snapshot.morningSummary(minute: morningMinute, calendar: calendar)
         self.summary = summary
         attempts = summary.map { summary in (snapshot.results?.results ?? []).filter { $0.endedAt <= summary.cutoff } } ?? []
+    }
+
+    /// S-171: the eligible rows' capacity from the snapshot's accounts, setup and the chooser's best
+    /// account. Every account refusing is blocked whatever else is known; otherwise anything the
+    /// snapshot does not say leaves it unknown.
+    static func capacity(_ snapshot: CroisquesseinSnapshot, eligible: [String]) -> Capacity {
+        let cards = AccountsViewModel(snapshot: snapshot).cards
+        if !cards.isEmpty, cards.allSatisfy({ $0.availability.verdict == .blocked }) {
+            return .blocked(cards.map { .account($0.provider, $0.availability) })
+        }
+        guard let setup = snapshot.config.setup, let best = snapshot.ledger.bestAccount,
+              cards.first(where: { $0.provider == best })?.availability.verdict == .available else { return .unknown }
+        let items = Dictionary(snapshot.queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let startable = eligible.compactMap { items[$0] }.filter {
+            StartBlocker.setup(for: $0, in: setup)?.isEmpty == true
+        }.count
+        return .verified(startable: startable, account: best)
     }
 
     /// Nothing running, scheduled, owed or held, on a current reading: clean idle, which is not
@@ -199,6 +246,8 @@ public struct OverviewModel: Sendable {
         case .project(let project): navigation.open(project: project)
         case let .result(execution, project): navigation.open(result: execution, project: project)
         case .history(let item): navigation.openHistory(item: item)
+        case .item(let item): navigation.show(Navigation.projects, item: item)
+        case let .route(view, item): navigation.follow(SettingRoute(view: view, item: item), link: "overview.capacity")
         }
     }
 

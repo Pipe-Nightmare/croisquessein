@@ -1372,6 +1372,7 @@ public struct ProjectsView: View {
             follow: { navigation?.trace(to: $0) },
             openRequest: { navigation?.open(request: $0) },
             openAccount: { $0.open(in: navigation) },
+            followRoute: { navigation?.follow($0, link: "start.remedy") },
             perform: boardActions.flatMap { actions in
                 trace.map { trace in { action in await trace.actions.perform(action, with: actions) } }
             },
@@ -2216,6 +2217,9 @@ public struct ItemTraceModel: Equatable, Sendable {
     /// For a ready item that no account can start now: every account's reason. Nil when an
     /// account can, or when the item is not ready.
     public let noAccount: [AccountBlock]?
+    /// S-171: for a ready item, what stops a start and what is unknown, read from the snapshot.
+    /// Nil for an item that is not ready.
+    public let start: StartCheck?
     public let actions: ItemActionsModel
     /// S-138: the item's way to master once its worker reported one, and what the evidence says.
     public let landing: LandingDetailModel?
@@ -2255,12 +2259,16 @@ public struct ItemTraceModel: Equatable, Sendable {
         }
         if status == .eligible {
             // S-152: each account's first reason from its card, so Projects and Accounts agree.
-            let blocks = AccountsViewModel(snapshot: snapshot).cards.map { card -> AccountBlock? in
+            let cards = AccountsViewModel(snapshot: snapshot).cards
+            let blocks = cards.map { card -> AccountBlock? in
                 card.readiness.first.map { AccountBlock(provider: card.provider, reason: $0) }
             }
             noAccount = !blocks.isEmpty && blocks.allSatisfy { $0 != nil } ? blocks.compactMap { $0 } : nil
+            // S-171: and what else stops a start, from the same snapshot, before any review.
+            start = StartCheck(snapshot: snapshot, item: item, cards: cards)
         } else {
             noAccount = nil
+            start = nil
         }
         actions = ItemActionsModel(item: item, decisions: snapshot.decisions, enabled: writesEnabled)
         landing = LandingDetailModel(snapshot: snapshot, item: item.id, repository: item.repository)
@@ -2490,6 +2498,8 @@ struct ItemTraceHandlers {
     var openRequest: ((String) -> Void)?
     /// S-152: opens one blocker, its account's card or its setup check, with Projects keeping the row.
     var openAccount: ((AccountLink) -> Void)?
+    /// S-171: opens a start blocker's remedy, the exact setting, with Back to this item.
+    var followRoute: ((SettingRoute) -> Void)?
     /// Sends an action for the open row and gives back what the service answered.
     var perform: ((ItemActionsModel.Action) async -> String?)?
     /// S-138: the landing page's links.
@@ -2530,6 +2540,10 @@ struct ItemTraceCallout: View {
                     EmptyView()
                 }
             }
+        } else if let start = trace.start, start.isBlocked || !start.unknowns.isEmpty {
+            // S-171: every reason a start would be refused, each with its remedy and a route to the
+            // exact setting, with Back to this item; S-152's account links are among them.
+            StartBlockersCallout(check: start, follow: handlers.followRoute)
         } else if let blocks = trace.noAccount {
             // S-152: each blocker is its own link, to the account's card or its setup check.
             callout(symbol: StatusRole.waiting.symbol, title: WorkspaceStrings.text("workspace.accounts.none"),
@@ -3740,7 +3754,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys + trailKeys + briefKeys
+    ] + matchKeys + trailKeys + briefKeys + startKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }
@@ -3858,6 +3872,81 @@ public enum PolishProjectsStrings {
         case .roadmap: text("projects.prompt.roadmap", bundle: bundle)
         case .results: text("projects.prompt.results", bundle: bundle)
         }
+    }
+
+    // MARK: Start blockers (S-171)
+
+    /// S-171's keys: what stops a start and its remedy, what is unknown, the review's conditional
+    /// account, and Overview's eligible, startable and next lines.
+    public static let startKeys = [
+        "projects.start.blocked", "projects.start.checkout", "projects.start.checkout.action",
+        "projects.start.prompt.action", "projects.start.account.action", "projects.start.setup.action",
+        "projects.start.spoken", "projects.start.unknown.setup", "projects.start.unknown.capacity",
+        "projects.review.account.conditional",
+        "projects.overview.eligible", "projects.overview.startable", "projects.overview.next",
+    ] + QueueItem.ItemClass.allCases.map { "projects.start.prompt.\($0.settingName)" }
+
+    /// One blocker in words: the reason, the remedy below it when there is more to say than the
+    /// action, the action's own words and what VoiceOver reads for the action.
+    public struct BlockerWords: Equatable, Sendable {
+        public let reason: String
+        public let remedy: String?
+        public let action: String
+        public let spokenAction: String
+    }
+
+    /// "Needs an urgent defect prompt" with Set up prompt; "Needs a checkout of example/alpha" with
+    /// Set checkout; "Codex is paused", "Press Resume to give it new work" with Open Codex.
+    public static func blocker(
+        _ blocker: StartCheck.Blocker, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> BlockerWords {
+        let reason: String, remedy: String?, action: String
+        switch blocker {
+        case .setup(.noPrompt(let itemClass)):
+            reason = text("projects.start.prompt.\(itemClass.settingName)", bundle: bundle)
+            remedy = nil
+            action = text("projects.start.prompt.action", bundle: bundle)
+        case .setup(.noCheckout(let repository)):
+            reason = String(format: text("projects.start.checkout", bundle: bundle), repository)
+            remedy = nil
+            action = text("projects.start.checkout.action", bundle: bundle)
+        case .account(let provider, let availability):
+            let lead = availability.lead ?? .unreadable
+            reason = WorkspaceStrings.accountBlock(ItemTraceModel.AccountBlock(provider: provider, reason: lead),
+                                                   bundle: bundle, locale: locale)
+            remedy = AccountAvailabilityStrings.remedy(availability, now: now, bundle: bundle, locale: locale,
+                                                       timeZone: timeZone)
+            action = String(format: text(lead == .unconfigured ? "projects.start.setup.action"
+                                         : "projects.start.account.action", bundle: bundle), provider.displayName)
+        }
+        return BlockerWords(reason: reason, remedy: remedy, action: action,
+                            spokenAction: String(format: text("projects.start.spoken", bundle: bundle), action, reason))
+    }
+
+    /// What the snapshot does not know, said as unknown rather than as either answer.
+    public static func unknown(_ unknown: StartCheck.Unknown, bundle: Bundle? = nil) -> String {
+        switch unknown {
+        case .setup: text("projects.start.unknown.setup", bundle: bundle)
+        case .capacity: text("projects.start.unknown.capacity", bundle: bundle)
+        }
+    }
+
+    /// "Nothing eligible in the queue", "1 eligible in the queue", "3 eligible in the queue".
+    public static func eligible(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.overview.eligible", bundle: bundle), locale: locale, count)
+    }
+
+    /// "None can start on Codex now", "1 can start on Codex now", "2 can start on Codex now".
+    public static func startable(
+        _ count: Int, on account: Provider, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        String(format: text("projects.overview.startable", bundle: bundle), locale: locale, count, account.displayName)
+    }
+
+    /// "Next in queue: B-26 in alpha".
+    public static func next(_ target: String, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.overview.next", bundle: bundle), target)
     }
 }
 

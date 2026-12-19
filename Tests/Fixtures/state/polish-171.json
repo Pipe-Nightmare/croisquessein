@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/B-26",
+        "displayID": "B-26",
+        "title": "The queue drops a row read twice",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-139",
+        "displayID": "S-139",
+        "title": "Review a single local start",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-139.md",
+        "skill": "do-slice",
+        "ownedPaths": [
+          "Sources/Board/DispatchReview.swift",
+          "Sources/Dispatch/Dispatcher.swift"
+        ],
+        "sourceRevision": "9b1e4c27d05a8f3e6c2b1a0d9e8f7c6b5a4d3e2f"
+      },
+      {
+        "id": "alpha/S-12",
+        "displayID": "S-12",
+        "title": "Draw the board's dependency lines",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "BOARD",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-12.md",
+        "skill": "do-slice",
+        "ownedPaths": [
+          "Sources/Board/"
+        ],
+        "sourceRevision": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
+      },
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "The harbour chart drops soundings past the reef line",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue",
+        "ownedPaths": [
+          "Sources/Chart/Soundings.swift"
+        ],
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    }
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 41,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 52,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      }
+    ],
+    "bestAccount": "codex"
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ],
+    "setup": {
+      "prompts": {
+        "slice": "Work on {id}: {title}."
+      },
+      "checkouts": [
+        {
+          "repository": "example/alpha",
+          "folder": "~/Projects/alpha"
+        },
+        {
+          "repository": "example/beta",
+          "folder": "~/Projects/beta"
+        }
+      ]
+    }
+  }
+}
