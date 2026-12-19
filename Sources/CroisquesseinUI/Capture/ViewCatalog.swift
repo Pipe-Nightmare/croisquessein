@@ -200,6 +200,13 @@ public enum ViewCatalog {
             CatalogEntry("polish-184-lane") { polish184($0, .lane) },
             CatalogEntry("polish-184-roadmap") { polish184($0, .roadmap) },
             CatalogEntry("polish-184-release") { polish184($0, .release) },
+            // S-185 over polish-185.json, workspace-161 with D-04 no longer asked and gamma's S-8 in a
+            // reported landing: Overview with 1 question for you apart from 2 items waiting on
+            // decisions, one of which has no question; the same with no questions left; and the
+            // blocked list it opens, with Back to Overview.
+            CatalogEntry("polish-185") { polish185($0, .overview) },
+            CatalogEntry("polish-185-none") { polish185($0, .none) },
+            CatalogEntry("polish-185-list") { polish185($0, .list) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1049,6 +1056,29 @@ public enum ViewCatalog {
             .environment(\.captureSummary, true)
     }
 
+    /// The states S-185's captures show.
+    enum Counts185 { case overview, none, list }
+    /// An S-185 capture: Overview in the window with beta last opened, as S-161 draws it, with no
+    /// question left for `.none`; or what its blocked count opens, every project's rows waiting on
+    /// a decision, with Back to Overview above them.
+    private static func polish185(_ snapshot: CroisquesseinSnapshot, _ state: Counts185) -> some View {
+        let memory = WorkspaceMemory(view: Navigation.overview, project: Workspace161.last)
+        switch state {
+        case .overview:
+            return AnyView(MainWindow.workspaceCapture(snapshot, selection: Navigation.overview, run: .running, memory: memory))
+        case .none:
+            var asked = snapshot
+            asked.queue.decisions = []
+            asked.inbox = InboxState(entries: asked.inbox.entries.filter { $0.kind != .deferredDecision })
+            return AnyView(MainWindow.workspaceCapture(asked, selection: Navigation.overview, run: .running, memory: memory))
+        case .list:
+            let navigation = Navigation(memory: memory)
+            navigation.openList(project: nil, state: .waitingOnDecision)
+            navigation.item = "beta/S-21"
+            return AnyView(MainWindow.workspaceCapture(snapshot, selection: Navigation.projects, run: .running,
+                                                       memory: navigation.memory, returnsToOverview: true))
+        }
+    }
     private static func polish172(_ snapshot: CroisquesseinSnapshot, _ state: Scope172) -> some View {
         let project = "example/alpha"
         let lane = LaneKey(repository: project, lane: "WORKSPACE")
