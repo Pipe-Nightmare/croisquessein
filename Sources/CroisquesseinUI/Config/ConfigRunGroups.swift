@@ -156,6 +156,9 @@ struct RunGroupForm: View {
                         RunSectionEditor(section: section, editor: editor)
                     }
                     .formStyle(.columns)
+                    // B-45: a columns form asks for its unwrapped width, so long footers made the
+                    // whole page wider than the window and cut both edges off. Take the page's.
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .padding(target == section ? 10 : 0)
                     .overlay {
                         if target == section {
