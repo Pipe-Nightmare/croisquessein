@@ -427,10 +427,11 @@ public enum ProjectsInspection: Equatable, Sendable {
     /// - `opened`: the target an explicit link opened (`Navigation.opened`), shown labelled even
     ///   where the search or filters hide it, on the queue or in Results.
     /// - `lane`, `release`: the lane or release opened from Lanes or Roadmap, if any.
+    /// - `count`: the count whose rows the opened lane or release lists (S-184), nil for all.
     public init(
         snapshot: CroisquesseinSnapshot, list: ProjectsListModel, place: ProjectPlace, selection: String?,
         tracing: Bool = false, opened: String? = nil, lane: LaneKey? = nil, release: ReleaseKey? = nil,
-        page: (index: Int, size: Int)? = nil
+        count: OpenCount? = nil, page: (index: Int, size: Int)? = nil
     ) {
         let results = place.results == true
         guard let selection else {
@@ -488,14 +489,15 @@ public enum ProjectsInspection: Equatable, Sendable {
         case .lanes:
             let lanes = ProjectLanesModel(list: list, queue: snapshot.queue)
             if let opened = lanes.group(lane) {
-                shown = opened.rows.contains { $0.id == selection }
+                // S-184: an opened count lists only its rows.
+                shown = opened.totals.rows(count).contains { $0.id == selection }
             } else {
                 shown = lanes.groups.contains { $0.next?.id == selection }
             }
         case .roadmap:
             let roadmap = ProjectRoadmapModel(list: list, queue: snapshot.queue)
             if let opened = roadmap.group(release) {
-                shown = opened.rows.contains { $0.id == selection } || opened.next?.id == selection
+                shown = opened.totals.rows(count).contains { $0.id == selection } || opened.next?.id == selection
             } else {
                 shown = roadmap.groups.contains { $0.next?.id == selection }
             }
@@ -585,6 +587,13 @@ public struct ProjectsView: View {
     @State private var openLane: LaneKey?
     /// The release opened from the Roadmap tab (S-136), or nil for every release.
     @State private var openRelease: ReleaseKey?
+    /// S-184: the count whose rows the opened lane or release lists, or nil for all of them.
+    @State private var openCount: OpenCount?
+    /// S-184: the recorded slice state the opened release lists, or nil for every slice.
+    @State private var openSlices: SliceRecord.State?
+    /// S-184: set when a tab, lane or release is opened, so the inspector shows its summary until
+    /// the user chooses an item; any choice of item clears it.
+    @State private var summarising = false
     @FocusState private var searchFocused: Bool
     @Environment(\.navigation) private var navigation
     @Environment(\.captureMemory) private var captureMemory
@@ -599,6 +608,9 @@ public struct ProjectsView: View {
     @Environment(\.captureLane) private var captureLane
     @Environment(\.captureRelease) private var captureRelease
     @Environment(\.captureLinked) private var captureLinked
+    @Environment(\.captureSummary) private var captureSummary
+    @Environment(\.captureCount) private var captureCount
+    @Environment(\.captureSlices) private var captureSlices
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -738,10 +750,13 @@ public struct ProjectsView: View {
                     // S-167: only what this tab visibly holds, or what was followed or linked,
                     // opens with its actions; any other selection is named with the way back to it.
                     let inspection = inspection(model, selected: selected)
-                    let inspector = ItemInspectorModel(snapshot: snapshot, item: inspection.shown)
+                    // S-184: an opened tab, lane or release shows its summary until an item is chosen.
+                    let summary = groupSummary(model, inspection: inspection)
+                    let inspector = summary == nil ? ItemInspectorModel(snapshot: snapshot, item: inspection.shown) : nil
                     // S-137: a stored attempt, or a selected row that has left the queue, opens its
                     // saved result; the selection stays where it was rather than moving to row one.
-                    let result = inspector == nil ? ResultDetailModel(snapshot: snapshot, selection: inspection.shown) : nil
+                    let result = inspector == nil && summary == nil
+                        ? ResultDetailModel(snapshot: snapshot, selection: inspection.shown) : nil
                     switch Self.columns(width: proxy.size.width, selection: selected,
                                         hasDetail: inspector != nil || result != nil,
                                         listedAt: drawsForCapture && captureListing ? .some(selected) : listedAt) {
@@ -749,9 +764,18 @@ public struct ProjectsView: View {
                         HStack(alignment: .top, spacing: Self.inspectorGutter) {
                             tabColumn(model)
                                 .frame(width: list)
-                            inspectorColumn(inspector, result: result, inspection: inspection, projects: model.projects,
-                                            back: nil)
-                                .frame(width: detail)
+                            Group {
+                                if let summary {
+                                    GroupSummaryPanel(subject: summary, projects: model.projects,
+                                                      showsProject: model.project == nil,
+                                                      hidden: Self.hiddenByTab(inspection),
+                                                      handlers: summaryHandlers)
+                                } else {
+                                    inspectorColumn(inspector, result: result, inspection: inspection,
+                                                    projects: model.projects, back: nil)
+                                }
+                            }
+                            .frame(width: detail)
                         }
                     case .detail:
                         // Too narrow for both: the detail replaces the list, with a way back to it
@@ -791,9 +815,14 @@ public struct ProjectsView: View {
         }
         .onChange(of: navigation?.findRequests) { searchFocused = true }
         .onChange(of: openRelease) { releasePage = 0 }
+        .onChange(of: openCount) { releasePage = 0 }
+        // S-184: choosing an item, by click, key or link, ends a group's summary.
+        .onChange(of: navigation?.item) { summarising = false }
         .onChange(of: memory.project) {
             openLane = nil
             openRelease = nil
+            openCount = nil
+            openSlices = nil
         }
     }
 
@@ -827,6 +856,9 @@ public struct ProjectsView: View {
                     Button {
                         openLane = nil
                         openRelease = nil
+                        openCount = nil
+                        openSlices = nil
+                        summarising = item != .queue
                         navigation?.tab = item
                     } label: {
                         VStack(spacing: 7) {
@@ -956,14 +988,13 @@ public struct ProjectsView: View {
         let roadmap = ProjectRoadmapModel(list: model, queue: snapshot.queue)
         let opened = roadmap.group(drawsForCapture ? captureRelease : openRelease)
         let selected = drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item
-        let navigation = navigation
-        let handlers = ReleaseCardHandlers(
-            open: drawsForCapture ? nil : { openRelease = $0 },
-            select: drawsForCapture ? nil : { navigation?.item = $0 })
+        let handlers = releaseHandlers
         return VStack(alignment: .leading, spacing: 12) {
             if let opened {
                 Button {
                     openRelease = nil
+                    openCount = nil
+                    openSlices = nil
                 } label: {
                     Label(WorkspaceStrings.text("workspace.release.back"), systemImage: "chevron.left")
                 }
@@ -986,7 +1017,8 @@ public struct ProjectsView: View {
                     }
                     ForEach(roadmap.groups) { group in
                         ReleaseCard(group: group, showsProject: model.project == nil, projects: model.projects,
-                                    narrowed: model.query.narrows, selected: selected, opens: true, handlers: handlers)
+                                    narrowed: model.query.narrows, selected: summaryShown ? nil : selected, opens: true,
+                                    handlers: handlers)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -1010,18 +1042,30 @@ public struct ProjectsView: View {
     private func releaseDetail(
         _ group: ReleaseGroup, model: ProjectsListModel, selected: String?, handlers: ReleaseCardHandlers
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let count = drawsForCapture ? captureCount : openCount
+        let state = drawsForCapture ? captureSlices : openSlices
+        let rows = group.totals.rows(count)
+        let selected = summaryShown ? nil : selected
+        return VStack(alignment: .leading, spacing: 12) {
             ReleaseCard(group: group, showsProject: model.project == nil, projects: model.projects,
-                        narrowed: model.query.narrows, selected: selected, opens: false, handlers: handlers)
+                        narrowed: model.query.narrows, selected: selected, opens: false, handlers: handlers,
+                        shown: .some(count), shownSlices: .some(state))
             if !group.slices.isEmpty {
-                ReleaseSliceList(slices: group.slices)
+                if group.slices(state).isEmpty, let state {
+                    countEmpty(PolishProjectsStrings.slicesEmpty(state))
+                } else {
+                    ReleaseSliceList(slices: group.slices(state))
+                }
             }
-            if !group.rows.isEmpty {
+            if rows.isEmpty, let count {
+                countEmpty(PolishProjectsStrings.countEmpty(count))
+            }
+            if !rows.isEmpty {
                 // S-163: a release can hold thousands of open rows; draw one page of them, as the
                 // queue does, starting on the selected row's page.
-                let page = WorkPage.of(group.rows, index: drawsForCapture ? (capturePage ?? 0) : releasePage, size: pageSize)
+                let page = WorkPage.of(rows, index: drawsForCapture ? (capturePage ?? 0) : releasePage, size: pageSize)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(WorkspaceStrings.queued(group.queued))
+                    Text(WorkspaceStrings.queued(rows.count))
                         .typeStyle(.detail)
                         .foregroundStyle(Palette.textSecondary)
                     ForEach(page.rows) { row in
@@ -1054,23 +1098,25 @@ public struct ProjectsView: View {
     private func lanesColumn(_ model: ProjectsListModel) -> some View {
         let lanes = ProjectLanesModel(list: model, queue: snapshot.queue)
         let opened = lanes.group(drawsForCapture ? captureLane : openLane)
-        let selected = drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item
-        let navigation = navigation
-        let handlers = LaneCardHandlers(
-            open: drawsForCapture ? nil : { openLane = $0 },
-            select: drawsForCapture ? nil : { navigation?.item = $0 },
-            kind: drawsForCapture ? nil : { navigation?.filter(.kind, $0.map { String($0.rawValue) }) })
+        let selected = summaryShown ? nil : (drawsForCapture ? (captureFocus ?? place.selection) : navigation?.item)
+        let handlers = laneHandlers
+        let count = drawsForCapture ? captureCount : openCount
         return VStack(alignment: .leading, spacing: 12) {
             if let opened {
                 Button {
                     openLane = nil
+                    openCount = nil
                 } label: {
                     Label(WorkspaceStrings.text("workspace.lane.back"), systemImage: "chevron.left")
                 }
                 .buttonStyle(WorkspaceQuietStyle())
                 LaneCard(group: opened, showsProject: model.project == nil, projects: model.projects,
-                         query: model.query, selected: selected, opens: false, handlers: handlers)
-                laneRows(opened, model: model, selected: selected)
+                         query: model.query, selected: selected, opens: false, handlers: handlers,
+                         explained: lanes.explainedOnce(opened), shown: .some(count))
+                if opened.totals.rows(count).isEmpty, let count {
+                    countEmpty(PolishProjectsStrings.countEmpty(count))
+                }
+                laneRows(opened, rows: opened.totals.rows(count), model: model, selected: selected)
             } else if lanes.groups.isEmpty {
                 noMatches
             } else {
@@ -1083,13 +1129,16 @@ public struct ProjectsView: View {
     @ViewBuilder private func lanesOverview(
         _ lanes: ProjectLanesModel, model: ProjectsListModel, selected: String?, handlers: LaneCardHandlers
     ) -> some View {
+        let navigation = navigation
         let content = VStack(alignment: .leading, spacing: 10) {
             if !lanes.coverage.isEmpty {
-                LaneCoverageCallout(gaps: lanes.coverage, projects: model.projects)
+                LaneCoverageCallout(gaps: lanes.coverage, projects: model.projects,
+                                    setUp: drawsForCapture ? nil : { navigation?.follow(.workSource, link: "lanes.setUp") })
             }
             ForEach(lanes.groups) { group in
                 LaneCard(group: group, showsProject: model.project == nil, projects: model.projects,
-                         query: model.query, selected: selected, opens: true, handlers: handlers)
+                         query: model.query, selected: selected, opens: true, handlers: handlers,
+                         explained: lanes.explainedOnce(group))
             }
         }
         .accessibilityElement(children: .contain)
@@ -1105,13 +1154,16 @@ public struct ProjectsView: View {
         }
     }
 
-    /// The opened lane's rows, which select like the queue's, in its own order.
-    @ViewBuilder private func laneRows(_ group: LaneGroup, model: ProjectsListModel, selected: String?) -> some View {
-        if group.rows.isEmpty {
+    /// The opened lane's rows, which select like the queue's, in its own order. S-184: `rows` are the
+    /// ones the opened count names, or all of them.
+    @ViewBuilder private func laneRows(
+        _ group: LaneGroup, rows: [ProjectsListModel.Row], model: ProjectsListModel, selected: String?
+    ) -> some View {
+        if rows.isEmpty {
             Spacer(minLength: 0)
         } else if drawsForCapture {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(group.rows) { row in
+                ForEach(rows) { row in
                     ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects,
                                selected: row.id == selected)
                 }
@@ -1120,13 +1172,126 @@ public struct ProjectsView: View {
             .accessibilityLabel(WorkspaceStrings.laneName(group.key))
             Spacer(minLength: 0)
         } else {
-            List(group.rows, selection: self.selection) { row in
+            List(rows, selection: memberSelection) { row in
                 rowShortcuts(row, ProjectRow(row: row, showsProject: model.project == nil, projects: model.projects, selected: false))
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
             .accessibilityLabel(WorkspaceStrings.laneName(group.key))
         }
+    }
+
+    // MARK: Group summaries and counts (S-184)
+
+    /// Whether the inspector shows the open tab's, lane's or release's summary rather than an item.
+    private var summaryShown: Bool {
+        guard place.results != true, tab != .queue else { return false }
+        return drawsForCapture ? captureSummary : summarising
+    }
+
+    /// What a lane card does: open its lane, whole or at one count; choose an item; filter a kind.
+    private var laneHandlers: LaneCardHandlers {
+        guard !drawsForCapture else { return LaneCardHandlers() }
+        let navigation = navigation
+        return LaneCardHandlers(
+            open: { openLane = $0; openCount = nil; summarising = true },
+            select: { summarising = false; navigation?.item = $0 },
+            kind: { navigation?.filter(.kind, $0.map { String($0.rawValue) }) },
+            count: { openLane = $0; openCount = $1; summarising = true })
+    }
+
+    /// What a release card does: open its release, whole, at one count or at one slice state; choose an item.
+    private var releaseHandlers: ReleaseCardHandlers {
+        guard !drawsForCapture else { return ReleaseCardHandlers() }
+        let navigation = navigation
+        return ReleaseCardHandlers(
+            open: { openRelease = $0; openCount = nil; openSlices = nil; summarising = true },
+            select: { summarising = false; navigation?.item = $0 },
+            count: { key, count in
+                if openRelease != key { openSlices = nil }
+                openRelease = key; openCount = count; summarising = true
+            },
+            slices: { key, state in
+                if openRelease != key { openCount = nil }
+                openRelease = key; openSlices = state; summarising = true
+            })
+    }
+
+    /// What the summary's links do: the same as the cards', and the queue for every counted row.
+    private var summaryHandlers: GroupSummaryPanel.Handlers {
+        guard !drawsForCapture else { return GroupSummaryPanel.Handlers() }
+        let navigation = navigation
+        return GroupSummaryPanel.Handlers(
+            lane: laneHandlers.count, release: releaseHandlers.count, slices: releaseHandlers.slices,
+            queue: {
+                openLane = nil
+                openRelease = nil
+                openCount = nil
+                openSlices = nil
+                navigation?.tab = .queue
+            },
+            show: { hidden in show(hidden) })
+    }
+
+    /// The opened lane's list selection. While its summary shows, the list highlights nothing, so
+    /// choosing any row, the remembered one included, is a choice that opens it.
+    private var memberSelection: Binding<String?> {
+        let navigation = navigation
+        let summary = summaryShown
+        return Binding(get: { summary ? nil : navigation?.item }, set: { value in
+            guard let value else { return }
+            summarising = false
+            navigation?.item = value
+        })
+    }
+
+    /// Where an opened count names no row: says so, in place of the list.
+    private func countEmpty(_ text: String) -> some View {
+        Label(text, systemImage: "tray")
+            .typeStyle(.body)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+            .probedFrame("count.empty")
+    }
+
+    /// The summary the inspector shows (S-184): the opened lane's or release's, else the tab's, while
+    /// one was just opened and no item has been chosen, or while nothing this tab shows is selected.
+    private func groupSummary(_ model: ProjectsListModel, inspection: ProjectsInspection) -> GroupSummaryPanel.Subject? {
+        let tracing = drawsForCapture ? captureTrace != nil : navigation?.isTracing == true
+        guard Self.showsSummary(tab: tab, results: place.results == true, tracing: tracing,
+                                summarising: drawsForCapture ? captureSummary : summarising, inspection: inspection)
+        else { return nil }
+        if tab == .lanes {
+            let lanes = ProjectLanesModel(list: model, queue: snapshot.queue)
+            if let group = lanes.group(drawsForCapture ? captureLane : openLane) {
+                return .lane(group, explained: lanes.explainedOnce(group))
+            }
+            return lanes.groups.isEmpty ? nil : .lanes(lanes)
+        }
+        let roadmap = ProjectRoadmapModel(list: model, queue: snapshot.queue)
+        if let group = roadmap.group(drawsForCapture ? captureRelease : openRelease) { return .release(group) }
+        return roadmap.groups.isEmpty ? nil : .roadmap(roadmap)
+    }
+
+    /// Whether the inspector shows a summary in place of an item (S-184): only on Lanes and Roadmap,
+    /// never over Results or a followed trace; while a tab, lane or release has just been opened and
+    /// no item chosen since, or while the tab draws nothing that is selected.
+    static func showsSummary(
+        tab: ProjectTab, results: Bool, tracing: Bool, summarising: Bool, inspection: ProjectsInspection
+    ) -> Bool {
+        guard !results, tab != .queue, !tracing else { return false }
+        switch inspection {
+        case .prompt: return true
+        case .hidden: return summarising || hiddenByTab(inspection) != nil
+        case .item, .result: return summarising
+        }
+    }
+
+    /// A remembered selection the open Lanes or Roadmap tab does not draw, which the summary names.
+    static func hiddenByTab(_ inspection: ProjectsInspection) -> ProjectsInspection.Hidden? {
+        guard case let .hidden(hidden) = inspection, case .tab = hidden.reason else { return nil }
+        return hidden
     }
 
     // MARK: List and inspector (S-133)
@@ -1244,6 +1409,7 @@ public struct ProjectsView: View {
         return ProjectsInspection(
             snapshot: snapshot, list: model, place: place, selection: selected, tracing: tracing, opened: opened,
             lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease,
+            count: drawsForCapture ? captureCount : openCount,
             page: drawsForCapture ? nil : (Self.clamped(pageIndex, in: model, size: pageSize), pageSize))
     }
     /// The page the list draws for `index`: past either end, the nearest one.
@@ -2913,6 +3079,8 @@ struct LaneCardHandlers {
     var select: ((String) -> Void)?
     /// Sets the kind filter every lane shares, or clears it with nil.
     var kind: ((QueueItem.ItemClass?) -> Void)?
+    /// S-184: opens the lane showing exactly the rows one count names, or all of them for nil.
+    var count: ((LaneKey, OpenCount?) -> Void)?
 }
 
 /// One lane: its name and project, its owner (always said, even when missing), how many items it
@@ -2927,11 +3095,16 @@ struct LaneCard: View {
     /// Whether the card opens its lane: the overview's cards do, the opened lane's own does not.
     let opens: Bool
     let handlers: LaneCardHandlers
+    /// S-184: whether the lane's repository declares no lanes, which the callout above says once, so
+    /// the card repeats neither that its lane is undeclared nor that its owner is unknown.
+    var explained = false
+    /// S-184: in the opened lane, the count whose rows are listed (nil for all of them).
+    var shown: OpenCount??
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: WorkspaceStrings.laneName(group.key))
+                Text(verbatim: PolishProjectsStrings.laneName(group.key))
                     .typeStyle(.body)
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.textPrimary)
@@ -2942,7 +3115,7 @@ struct LaneCard: View {
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
                 }
-                if !group.declared, !group.key.isUnassigned {
+                if !group.declared, !group.key.isUnassigned, !explained {
                     Label(WorkspaceStrings.text("workspace.lane.undeclared"), systemImage: "questionmark.square.dashed")
                         .typeStyle(.detail)
                         .foregroundStyle(StatusRole.attention.role)
@@ -2960,19 +3133,11 @@ struct LaneCard: View {
                     .accessibilityLabel(WorkspaceStrings.laneOpen(group.key))
                 }
             }
-            if !group.key.isUnassigned {
+            if !group.key.isUnassigned, !explained {
                 owner
             }
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(WorkspaceStrings.items(group.total))
-                    .foregroundStyle(Palette.textSecondary)
-                Label(WorkspaceStrings.ready(group.ready), systemImage: BoardStatus.eligible.symbol)
-                    .foregroundStyle(Palette.textSecondary)
-                Label(WorkspaceStrings.waiting(group.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .typeStyle(.body)
-            .lineLimit(1)
+            OpenTotalsChips(totals: group.totals, scope: PolishProjectsStrings.laneName(group.key), shown: shown,
+                            open: handlers.count.map { count in { count(group.key, $0) } })
             if !group.kinds.isEmpty {
                 HStack(spacing: 8) {
                     ForEach(group.kinds, id: \.kind) { kind in
@@ -2986,9 +3151,9 @@ struct LaneCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(WorkspaceStrings.laneSummary(
+        .accessibilityLabel(PolishProjectsStrings.laneSummary(
             group, project: showsProject ? ProjectName.short(group.key.repository, among: projects) : nil,
-            narrowed: query.narrows))
+            narrowed: query.narrows, explained: explained))
     }
 
     /// The owner, or in amber that no one is named or the source does not say.
@@ -3051,8 +3216,13 @@ struct LaneCard: View {
 struct LaneCoverageCallout: View {
     let gaps: [LaneCoverageGap]
     let projects: [String]
+    /// S-184: opens the work source's settings, which supply the lanes; nil in a capture.
+    var setUp: (() -> Void)?
+    @Environment(\.drawsForCapture) private var drawsForCapture
 
     var body: some View {
+        // S-184: repositories that declare no lanes are named in one line, with one way to set them up.
+        let undeclared = gaps.compactMap { if case let .notDeclared(repository) = $0 { repository } else { nil } }
         VStack(alignment: .leading, spacing: 6) {
             Label {
                 Text(WorkspaceStrings.text("workspace.lanes.coverage"))
@@ -3063,17 +3233,37 @@ struct LaneCoverageCallout: View {
                     .foregroundStyle(StatusRole.attention.role)
             }
             .typeStyle(.body)
-            ForEach(gaps, id: \.self) { gap in
+            if !undeclared.isEmpty {
+                Text(PolishProjectsStrings.undeclared(undeclared.map { ProjectName.short($0, among: projects) }))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame("lanes.undeclared")
+            }
+            ForEach(gaps.filter { if case .notDeclared = $0 { false } else { true } }, id: \.self) { gap in
                 Text(WorkspaceStrings.laneCoverage(gap, among: projects))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if !undeclared.isEmpty {
+                Button {
+                    setUp?()
+                } label: {
+                    Label(PolishProjectsStrings.text("projects.lanes.setUp"), systemImage: "gearshape")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                .disabled(setUp == nil && !drawsForCapture)
+                .padding(.top, 2)
+                .probedFrame("lanes.setUp")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WorkspaceStrings.text("workspace.lanes.coverage"))
     }
 }
 
@@ -3182,6 +3372,10 @@ struct ReleaseCardHandlers {
     var open: ((ReleaseKey) -> Void)?
     /// Selects a row, which the inspector then shows.
     var select: ((String) -> Void)?
+    /// S-184: opens the release showing exactly the open rows one count names, or all for nil.
+    var count: ((ReleaseKey, OpenCount?) -> Void)?
+    /// S-184: opens the release showing exactly its recorded slices in one state, or all for nil.
+    var slices: ((ReleaseKey, SliceRecord.State?) -> Void)?
 }
 
 /// One release: its version, where it stands and its project; its recorded slices as landed,
@@ -3196,6 +3390,10 @@ struct ReleaseCard: View {
     /// Whether the card opens its release: the overview's cards do, the opened release's own does not.
     let opens: Bool
     let handlers: ReleaseCardHandlers
+    /// S-184: in the opened release, the count whose rows are listed (nil for all of them).
+    var shown: OpenCount??
+    /// S-184: in the opened release, the slice state listed (nil for every slice).
+    var shownSlices: SliceRecord.State??
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -3229,21 +3427,9 @@ struct ReleaseCard: View {
                     .accessibilityLabel(WorkspaceStrings.releaseOpen(group.key))
                 }
             }
-            if let progress = group.progress {
-                ReleaseProgressBar(progress: progress)
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(WorkspaceStrings.releaseSlices(progress.total))
-                        .foregroundStyle(Palette.textPrimary)
-                    Label(WorkspaceStrings.releaseLanded(progress.landed), systemImage: StatusRole.landed.symbol)
-                        .foregroundStyle(Palette.textSecondary)
-                    Label(WorkspaceStrings.releaseParked(progress.parked), systemImage: "pause.circle")
-                        .foregroundStyle(Palette.textSecondary)
-                    Label(WorkspaceStrings.releaseOpenCount(progress.open), systemImage: "circle.dashed")
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                .typeStyle(.body)
-                .lineLimit(1)
-            }
+            // S-184: what the release's history counts out of, apart from the open queue below it.
+            ReleaseHistoryCounts(group: group, shown: shownSlices,
+                                 open: handlers.slices.map { slices in { slices(group.key, $0) } })
             if let history = WorkspaceStrings.releaseHistory(group.history) {
                 attention(history, symbol: "clock.badge.questionmark")
             }
@@ -3264,23 +3450,19 @@ struct ReleaseCard: View {
                 .typeStyle(.detail)
                 .accessibilityElement(children: .combine)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(WorkspaceStrings.queued(group.queued))
-                    .foregroundStyle(Palette.textSecondary)
-                Label(WorkspaceStrings.ready(group.ready), systemImage: BoardStatus.eligible.symbol)
-                    .foregroundStyle(Palette.textSecondary)
-                Label(WorkspaceStrings.waiting(group.waiting), systemImage: BoardStatus.waitingOnItem.symbol)
-                    .foregroundStyle(Palette.textSecondary)
-            }
-            .typeStyle(.body)
-            .lineLimit(1)
+            Text(PolishProjectsStrings.text("projects.totals.queue"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            OpenTotalsChips(totals: group.totals, scope: WorkspaceStrings.releaseName(group.key), shown: shown,
+                            stale: group.stale, open: handlers.count.map { count in { count(group.key, $0) } })
             next
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(WorkspaceStrings.releaseSummary(
+        .accessibilityLabel(PolishProjectsStrings.releaseSummary(
             group, project: showsProject ? ProjectName.short(group.key.repository, among: projects) : nil,
             narrowed: narrowed))
     }
@@ -3791,7 +3973,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys + trailKeys + briefKeys + startKeys + scopeKeys
+    ] + matchKeys + trailKeys + briefKeys + startKeys + scopeKeys + totalsKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }
@@ -4177,5 +4359,631 @@ extension PolishProjectsStrings {
     /// The unfiltered queue's range: "Whole queue · 1–8 of 12".
     public static func wholeQueue(_ page: WorkPage, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: text("projects.page.whole", bundle: bundle), locale: locale, page.first, page.last, page.total)
+    }
+}
+
+// MARK: Totals (S-184)
+
+/// Lays its children out left to right, starting a new line before one would clip.
+struct WrappingRow: Layout {
+    var spacing: CGFloat = 8
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, origin) in zip(subviews, arrange(subviews, width: bounds.width).origins) {
+            view.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (size: CGSize, origins: [CGPoint]) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += line + lineSpacing
+                line = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            widest = max(widest, x + size.width)
+            x += size.width + spacing
+            line = max(line, size.height)
+        }
+        return (CGSize(width: widest, height: subviews.isEmpty ? 0 : y + line), origins)
+    }
+}
+
+/// One count as a chip: its symbol, its word and its number in figures that line up.
+struct CountChip: View {
+    let symbol: String
+    let role: AnyShapeStyle
+    let word: String
+    let value: Int
+    let active: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol)
+                .foregroundStyle(role)
+                .accessibilityHidden(true)
+            Text(verbatim: word)
+                .foregroundStyle(Palette.textPrimary)
+            Text(value, format: .number)
+                .monospacedDigit()
+                .fontWeight(.semibold)
+                .foregroundStyle(value == 0 ? Palette.textSecondary : Palette.textPrimary)
+        }
+        .font(.callout.weight(active ? .semibold : .regular))
+        .lineLimit(1)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay {
+            if active {
+                RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 1.5)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// A group's open total and its counts by actual state (S-184): ready and waiting always, then
+/// each other state a row is in. Every count is a button that opens exactly the rows it counts; in
+/// an opened group, All lists them all again. A stale read says its counts are the last known.
+struct OpenTotalsChips: View {
+    let totals: OpenTotals
+    /// The group's name, for the spoken labels.
+    let scope: String
+    /// In an opened group, the count listed (`.some(nil)` for all); nil on an overview card.
+    var shown: OpenCount??
+    var stale = false
+    /// Opens the group at a count, or whole for nil; nil in a capture.
+    var open: ((OpenCount?) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            WrappingRow {
+                if let shown {
+                    button(nil, active: shown == nil) {
+                        CountChip(symbol: "tray.full", role: AnyShapeStyle(Palette.textSecondary),
+                                  word: PolishProjectsStrings.text("projects.totals.all"), value: totals.total,
+                                  active: shown == nil)
+                    }
+                    .accessibilityLabel(PolishProjectsStrings.countSpoken(nil, value: totals.total, in: scope))
+                } else {
+                    Text(PolishProjectsStrings.openTotal(totals.total))
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textPrimary)
+                        .padding(.vertical, 5)
+                        .fixedSize()
+                        .probedFrame("totals.open")
+                }
+                ForEach(totals.entries) { entry in
+                    button(entry.count, active: shown == .some(entry.count)) {
+                        CountChip(symbol: PolishProjectsStrings.symbol(entry.count),
+                                  role: PolishProjectsStrings.role(entry.count),
+                                  word: PolishProjectsStrings.word(entry.count), value: entry.value,
+                                  active: shown == .some(entry.count))
+                    }
+                    .accessibilityLabel(PolishProjectsStrings.countSpoken(entry.count, value: entry.value, in: scope))
+                }
+            }
+            .probedFrame("totals.chips")
+            if stale {
+                Label(PolishProjectsStrings.text("projects.totals.lastKnown"), systemImage: "clock.badge.exclamationmark")
+                    .typeStyle(.body)
+                    .foregroundStyle(StatusRole.attention.role)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PolishProjectsStrings.totalsSpoken(totals))
+    }
+
+    private func button(_ count: OpenCount?, active: Bool, label: () -> some View) -> some View {
+        Button {
+            open?(count)
+        } label: {
+            label()
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// A release's history (S-184): what its progress counts out of, said even when unknown or when
+/// the work is in no release; its bar; then its recorded slices by state, each opening exactly
+/// those slices.
+struct ReleaseHistoryCounts: View {
+    let group: ReleaseGroup
+    /// In an opened release, the slice state listed (`.some(nil)` for all); nil on an overview card.
+    var shown: SliceRecord.State??
+    var open: ((SliceRecord.State?) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(PolishProjectsStrings.text("projects.totals.history"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            Text(PolishProjectsStrings.denominator(group))
+                .typeStyle(.body)
+                .foregroundStyle(known ? Palette.textPrimary : StatusRole.attention.role)
+                .fixedSize(horizontal: false, vertical: true)
+                .probedFrame("release.denominator")
+            if let progress = group.progress, progress.total > 0 {
+                ReleaseProgressBar(progress: progress)
+                WrappingRow {
+                    if let shown {
+                        chip(nil, symbol: "tray.full", value: progress.total, active: shown == nil)
+                    }
+                    chip(.landed, symbol: StatusRole.landed.symbol, value: progress.landed, active: shown == .some(.landed))
+                    chip(.parked, symbol: "pause.circle", value: progress.parked, active: shown == .some(.parked))
+                    chip(.open, symbol: "circle.dashed", value: progress.open, active: shown == .some(.open))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var known: Bool {
+        switch group.denominator {
+        // A lower bound is marked by the partial-history line beside it; only an unknown one is amber.
+        case .recorded, .noRelease, .atLeast: true
+        case .unknown: false
+        }
+    }
+
+    private func chip(_ state: SliceRecord.State?, symbol: String, value: Int, active: Bool) -> some View {
+        Button {
+            open?(state)
+        } label: {
+            CountChip(symbol: symbol, role: AnyShapeStyle(state == .landed ? StatusRole.landed.role : Palette.textSecondary),
+                      word: state.map { WorkspaceStrings.sliceState($0) } ?? PolishProjectsStrings.text("projects.totals.all"),
+                      value: value, active: active)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PolishProjectsStrings.slicesSpoken(state, value: value, in: WorkspaceStrings.releaseName(group.key)))
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// The inspector while a tab, lane or release has just been opened and no item chosen (S-184): the
+/// group's counts, each opening exactly its rows, or every group's total in aligned figures with
+/// the way to the same rows in the queue. A remembered selection the tab does not draw is named
+/// with the way back to it.
+struct GroupSummaryPanel: View {
+    enum Subject {
+        case lane(LaneGroup, explained: Bool)
+        case release(ReleaseGroup)
+        case lanes(ProjectLanesModel)
+        case roadmap(ProjectRoadmapModel)
+    }
+
+    /// What its links do; a capture passes none.
+    struct Handlers {
+        var lane: ((LaneKey, OpenCount?) -> Void)?
+        var release: ((ReleaseKey, OpenCount?) -> Void)?
+        var slices: ((ReleaseKey, SliceRecord.State?) -> Void)?
+        /// The queue tab, which lists every row the tab counts.
+        var queue: (() -> Void)?
+        var show: ((ProjectsInspection.Hidden) -> Void)?
+    }
+
+    let subject: Subject
+    let projects: [String]
+    let showsProject: Bool
+    var hidden: ProjectsInspection.Hidden?
+    var handlers = Handlers()
+    @Environment(\.drawsForCapture) private var drawsForCapture
+
+    var body: some View {
+        Group {
+            if drawsForCapture {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    Spacer(minLength: 0)
+                }
+            } else {
+                ScrollView { content }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .probedFrame("summary")
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title)
+                    .typeStyle(.title)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .probedFrame("summary.title")
+                if let subtitle {
+                    Text(verbatim: subtitle)
+                        .typeStyle(.detail)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            details
+            if let hidden {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(PolishProjectsStrings.kept(hidden), systemImage: "eye.slash")
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        handlers.show?(hidden)
+                    } label: {
+                        Text(PolishProjectsStrings.hiddenAction(hidden))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(WorkspaceQuietStyle())
+                }
+                .typeStyle(.body)
+                .probedFrame("summary.kept")
+            }
+            Label(PolishProjectsStrings.text("projects.summary.hint"), systemImage: "cursorarrow.click")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var details: some View {
+        switch subject {
+        case let .lane(group, explained):
+            if !group.key.isUnassigned, !explained {
+                Text(WorkspaceStrings.laneOwner(group.owner))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+            }
+            OpenTotalsChips(totals: group.totals, scope: PolishProjectsStrings.laneName(group.key),
+                            open: handlers.lane.map { lane in { lane(group.key, $0) } })
+        case let .release(group):
+            ReleaseHistoryCounts(group: group, open: handlers.slices.map { slices in { slices(group.key, $0) } })
+            if let history = WorkspaceStrings.releaseHistory(group.history), group.history == .partial {
+                Label(history, systemImage: "clock.badge.questionmark")
+                    .typeStyle(.body)
+                    .foregroundStyle(StatusRole.attention.role)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(PolishProjectsStrings.text("projects.totals.queue"))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            OpenTotalsChips(totals: group.totals, scope: WorkspaceStrings.releaseName(group.key), stale: group.stale,
+                            open: handlers.release.map { release in { release(group.key, $0) } })
+        case let .lanes(lanes):
+            overview(totals: lanes.totals, rows: lanes.groups.map { group in
+                Line(id: group.id, name: PolishProjectsStrings.laneName(group.key), project: group.key.repository,
+                     total: group.total, open: handlers.lane.map { lane in { lane(group.key, nil) } })
+            })
+        case let .roadmap(roadmap):
+            overview(totals: roadmap.totals, rows: roadmap.groups.map { group in
+                Line(id: group.id, name: WorkspaceStrings.releaseName(group.key), project: group.key.repository,
+                     total: group.queued, open: handlers.release.map { release in { release(group.key, nil) } })
+            })
+        }
+    }
+
+    /// One group's line in a tab's summary.
+    private struct Line: Identifiable {
+        let id: String
+        let name: String
+        let project: String
+        let total: Int
+        let open: (() -> Void)?
+    }
+
+    /// A tab's total, the way to its rows in the queue, then each group's total, the figures in one
+    /// right-aligned column.
+    private func overview(totals: OpenTotals, rows: [Line]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(PolishProjectsStrings.openIn(totals.total, groups: rows.count))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button {
+                    handlers.queue?()
+                } label: {
+                    Label(PolishProjectsStrings.text("projects.summary.queue"), systemImage: "list.number")
+                }
+                .buttonStyle(WorkspaceQuietStyle())
+                .fixedSize()
+                .accessibilityLabel(PolishProjectsStrings.queueSpoken(totals.total))
+            }
+            VStack(spacing: 0) {
+                ForEach(rows) { line in
+                    Button {
+                        line.open?()
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(verbatim: line.name)
+                                .foregroundStyle(Palette.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            if showsProject {
+                                Text(verbatim: ProjectName.short(line.project, among: projects))
+                                    .typeStyle(.detail)
+                                    .foregroundStyle(Palette.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Text(line.total, format: .number)
+                                .monospacedDigit()
+                                .fontWeight(.semibold)
+                                .foregroundStyle(line.total == 0 ? Palette.textSecondary : Palette.textPrimary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                        .typeStyle(.body)
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(PolishProjectsStrings.groupSpoken(line.name, total: line.total))
+                    if line.id != rows.last?.id { Divider() }
+                }
+            }
+            .probedFrame("summary.groups")
+        }
+    }
+
+    private var title: String {
+        switch subject {
+        case let .lane(group, _): PolishProjectsStrings.laneName(group.key)
+        case let .release(group): WorkspaceStrings.releaseName(group.key)
+        case .lanes: PolishProjectsStrings.text("projects.summary.lanes")
+        case .roadmap: PolishProjectsStrings.text("projects.summary.roadmap")
+        }
+    }
+
+    private var subtitle: String? {
+        let repository: String? = switch subject {
+        case let .lane(group, _): group.key.repository
+        case let .release(group): group.key.repository
+        case .lanes, .roadmap: nil
+        }
+        let project = repository.flatMap { showsProject ? ProjectName.short($0, among: projects) : nil }
+        if case let .release(group) = subject, group.kind != .unversioned {
+            return [WorkspaceStrings.releaseKind(group.kind), project].compactMap { $0 }.joined(separator: " · ")
+        }
+        return project
+    }
+}
+
+private struct CaptureSummaryKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct CaptureCountKey: EnvironmentKey {
+    static let defaultValue: OpenCount? = nil
+}
+
+private struct CaptureSlicesKey: EnvironmentKey {
+    static let defaultValue: SliceRecord.State? = nil
+}
+
+extension EnvironmentValues {
+    /// S-184: a capture's inspector shows the open tab's, lane's or release's summary.
+    var captureSummary: Bool {
+        get { self[CaptureSummaryKey.self] }
+        set { self[CaptureSummaryKey.self] = newValue }
+    }
+    /// S-184: the count a capture's opened lane or release lists.
+    var captureCount: OpenCount? {
+        get { self[CaptureCountKey.self] }
+        set { self[CaptureCountKey.self] = newValue }
+    }
+    /// S-184: the slice state a capture's opened release lists.
+    var captureSlices: SliceRecord.State? {
+        get { self[CaptureSlicesKey.self] }
+        set { self[CaptureSlicesKey.self] = newValue }
+    }
+}
+
+extension PolishProjectsStrings {
+    /// S-184's keys in the `PolishProjects` table.
+    public static let totalsKeys = [
+        "projects.totals.open", "projects.totals.ready", "projects.totals.waiting", "projects.totals.all",
+        "projects.totals.count", "projects.totals.count.spoken", "projects.totals.all.spoken", "projects.totals.spoken",
+        "projects.totals.lastKnown", "projects.totals.empty", "projects.totals.queue", "projects.totals.history",
+        "projects.lanes.ungrouped", "projects.lanes.notDeclared.one", "projects.lanes.notDeclared.many", "projects.lanes.setUp",
+        "projects.release.recorded", "projects.release.atLeast", "projects.release.unknown", "projects.release.none",
+        "projects.slices.spoken", "projects.slices.all.spoken", "projects.slices.empty",
+        "projects.summary.lanes", "projects.summary.roadmap", "projects.summary.hint", "projects.summary.queue",
+        "projects.summary.queue.spoken", "projects.summary.openIn", "projects.summary.groups", "projects.summary.group", "projects.summary.kept",
+        "projects.summary.join",
+    ]
+
+    /// The lane's name as the source gives it, or "Ungrouped work" for work with none.
+    public static func laneName(_ key: LaneKey, bundle: Bundle? = nil) -> String {
+        key.isUnassigned ? text("projects.lanes.ungrouped", bundle: bundle) : key.lane
+    }
+
+    /// "beta declares no lanes: …", naming every such project in one sentence.
+    public static func undeclared(_ projects: [String], bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text(projects.count == 1 ? "projects.lanes.notDeclared.one" : "projects.lanes.notDeclared.many",
+                            bundle: bundle), list(projects, locale: locale))
+    }
+
+    /// "Nothing open", "1 open", "3 open".
+    public static func openTotal(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.totals.open", bundle: bundle), locale: locale, count)
+    }
+
+    /// A count's word: "Ready", "Waiting", or the board's word for any other state.
+    public static func word(_ count: OpenCount, bundle: Bundle? = nil, boardBundle: Bundle? = nil) -> String {
+        switch count {
+        case .ready: text("projects.totals.ready", bundle: bundle)
+        case .waiting: text("projects.totals.waiting", bundle: bundle)
+        case let .state(status): BoardStrings.string(status.wordKey, bundle: boardBundle)
+        }
+    }
+
+    static func symbol(_ count: OpenCount) -> String {
+        switch count {
+        case .ready: BoardStatus.eligible.symbol
+        case .waiting: BoardStatus.waitingOnItem.symbol
+        case let .state(status): status.symbol
+        }
+    }
+
+    static func role(_ count: OpenCount) -> AnyShapeStyle {
+        switch count {
+        case .ready: AnyShapeStyle(StatusRole.landed.role)
+        case .waiting: AnyShapeStyle(BoardStatus.waitingOnItem.role)
+        case let .state(status): AnyShapeStyle(status.role)
+        }
+    }
+
+    /// A count's spoken button: "Ready: 1, in WORKSPACE"; "All: 3, in WORKSPACE" for nil.
+    public static func countSpoken(
+        _ count: OpenCount?, value: Int, in scope: String, bundle: Bundle? = nil, boardBundle: Bundle? = nil,
+        locale: Locale = .current
+    ) -> String {
+        guard let count else {
+            return String(format: text("projects.totals.all.spoken", bundle: bundle), locale: locale, value, scope)
+        }
+        return String(format: text("projects.totals.count.spoken", bundle: bundle), locale: locale, value,
+                      word(count, bundle: bundle, boardBundle: boardBundle), scope)
+    }
+
+    /// The totals in words: "3 open: Ready 1, Waiting 1, Running 1".
+    public static func totalsSpoken(
+        _ totals: OpenTotals, bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let counts = totals.entries.map { entry in
+            String(format: text("projects.totals.count", bundle: bundle), locale: locale, entry.value,
+                   word(entry.count, bundle: bundle, boardBundle: boardBundle))
+        }
+        return String(format: text("projects.totals.spoken", bundle: bundle),
+                      openTotal(totals.total, bundle: bundle, locale: locale), list(counts, locale: locale))
+    }
+
+    /// Where an opened count names no row: "Nothing here is Running".
+    public static func countEmpty(_ count: OpenCount, bundle: Bundle? = nil, boardBundle: Bundle? = nil) -> String {
+        String(format: text("projects.totals.empty", bundle: bundle), word(count, bundle: bundle, boardBundle: boardBundle))
+    }
+
+    /// What the release's progress counts out of: "7 recorded slices, 4 landed", "At least 7 …",
+    /// "Recorded slices unknown: …", or "In no release: …".
+    public static func denominator(_ group: ReleaseGroup, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let landed = (group.progress?.landed ?? 0).formatted(.number.locale(locale))
+        switch group.denominator {
+        case let .recorded(total):
+            return String(format: text("projects.release.recorded", bundle: bundle), locale: locale, total, landed)
+        case let .atLeast(total):
+            return String(format: text("projects.release.atLeast", bundle: bundle), locale: locale, total, landed)
+        case .unknown: return text("projects.release.unknown", bundle: bundle)
+        case .noRelease: return text("projects.release.none", bundle: bundle)
+        }
+    }
+
+    /// A slice chip's spoken button: "Landed slices: 4, in v1.4.0"; "All slices: 7, in v1.4.0" for nil.
+    public static func slicesSpoken(
+        _ state: SliceRecord.State?, value: Int, in scope: String, bundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        guard let state else {
+            return String(format: text("projects.slices.all.spoken", bundle: bundle), locale: locale, value, scope)
+        }
+        return String(format: text("projects.slices.spoken", bundle: bundle), locale: locale, value,
+                      WorkspaceStrings.sliceState(state, bundle: bundle), scope)
+    }
+
+    /// Where an opened slice state names no slice: "No recorded slice is Parked".
+    public static func slicesEmpty(_ state: SliceRecord.State, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.slices.empty", bundle: bundle), WorkspaceStrings.sliceState(state, bundle: bundle))
+    }
+
+    /// A tab's summary total: "8 open in 5 groups".
+    public static func openIn(_ total: Int, groups: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.summary.openIn", bundle: bundle), openTotal(total, bundle: bundle, locale: locale),
+               String(format: text("projects.summary.groups", bundle: bundle), locale: locale, groups))
+    }
+
+    /// The spoken Show these in the queue: "Show all 8 in the queue".
+    public static func queueSpoken(_ total: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.summary.queue.spoken", bundle: bundle), locale: locale, total)
+    }
+
+    /// A group's spoken line in a tab's summary: "WORKSPACE: 3 open. Opens it".
+    public static func groupSpoken(_ name: String, total: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.summary.group", bundle: bundle), locale: locale, total, name)
+    }
+
+    /// A remembered selection the tab does not draw: "S-12 stays selected".
+    public static func kept(_ hidden: ProjectsInspection.Hidden, bundle: Bundle? = nil) -> String {
+        let name = hidden.project.map { String(format: WorkspaceStrings.text("workspace.row.project", bundle: bundle),
+                                               hidden.number, $0) } ?? hidden.number
+        return String(format: text("projects.summary.kept", bundle: bundle), name)
+    }
+
+    /// A lane's spoken summary: its name, project and owner, its totals by state, and its next item.
+    public static func laneSummary(
+        _ group: LaneGroup, project: String? = nil, narrowed: Bool = false, explained: Bool = false,
+        bundle: Bundle? = nil, boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        let name = laneName(group.key, bundle: bundle)
+        var title = project.map { String(format: WorkspaceStrings.text("workspace.row.project", bundle: bundle), name, $0) } ?? name
+        if !group.key.isUnassigned, !explained {
+            title = String(format: WorkspaceStrings.text("workspace.lane.withOwner", bundle: bundle), title,
+                           WorkspaceStrings.laneOwner(group.owner, bundle: bundle))
+        }
+        let next = group.next.map { WorkspaceStrings.laneNext($0, bundle: bundle) }
+            ?? WorkspaceStrings.laneNoNext(group, narrowed: narrowed, bundle: bundle)
+        return joined([title, totalsSpoken(group.totals, bundle: bundle, boardBundle: boardBundle, locale: locale), next],
+                      bundle: bundle)
+    }
+
+    /// A release's spoken summary: its name, kind and project, what its history counts out of, its
+    /// open totals by state, and its next item or why there is none.
+    public static func releaseSummary(
+        _ group: ReleaseGroup, project: String? = nil, narrowed: Bool = false, bundle: Bundle? = nil,
+        boardBundle: Bundle? = nil, locale: Locale = .current
+    ) -> String {
+        var title = WorkspaceStrings.releaseName(group.key, bundle: bundle)
+        if group.kind != .unversioned {
+            title = String(format: WorkspaceStrings.text("workspace.release.withKind", bundle: bundle), title,
+                           WorkspaceStrings.releaseKind(group.kind, bundle: bundle))
+        }
+        if let project { title = String(format: WorkspaceStrings.text("workspace.row.project", bundle: bundle), title, project) }
+        let next = group.next.map { WorkspaceStrings.laneNext($0, bundle: bundle) }
+            ?? group.noNext(narrowed: narrowed).map { WorkspaceStrings.releaseNoNext($0, bundle: bundle) }
+        return joined([
+            title, denominator(group, bundle: bundle, locale: locale),
+            group.history == .partial ? WorkspaceStrings.releaseHistory(group.history, bundle: bundle) : nil,
+            group.stale ? text("projects.totals.lastKnown", bundle: bundle) : nil,
+            totalsSpoken(group.totals, bundle: bundle, boardBundle: boardBundle, locale: locale), next,
+        ].compactMap { $0 }, bundle: bundle)
+    }
+
+    private static func joined(_ parts: [String], bundle: Bundle?) -> String {
+        parts.dropFirst().reduce(parts.first ?? "") { String(format: text("projects.summary.join", bundle: bundle), $0, $1) }
+    }
+
+    private static func list(_ items: [String], locale: Locale) -> String {
+        items.formatted(.list(type: .and).locale(locale))
     }
 }

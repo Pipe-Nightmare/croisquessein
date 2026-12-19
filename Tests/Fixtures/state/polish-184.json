@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-139",
+        "displayID": "S-139",
+        "title": "Review a single local start before anything runs",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-139.md",
+        "skill": "do-slice",
+        "waitsOnDecisions": [
+          "D-12"
+        ]
+      },
+      {
+        "id": "alpha/S-140",
+        "displayID": "S-140",
+        "title": "Keep a run inside its selected work",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-140.md",
+        "skill": "do-slice",
+        "waitsOnItems": [
+          "alpha/S-139"
+        ]
+      },
+      {
+        "id": "alpha/F-39",
+        "displayID": "F-39",
+        "title": "Declared lanes and release progress",
+        "repository": "example/alpha",
+        "class": 3,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "ROADMAP.md#f-39",
+        "skill": "do-feature",
+        "waitsOnItems": [
+          "alpha/S-140"
+        ]
+      },
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "A chart legend overlaps the tide table on narrow windows",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v2.1.0",
+        "lane": "CHART",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "docs/issues/B-26.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-150",
+        "displayID": "S-150",
+        "title": "Import last week's runs into the history view",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "HISTORY",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-150.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-151",
+        "displayID": "S-151",
+        "title": "Reopen a closed item from its saved outcome",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "HISTORY",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-151.md",
+        "skill": "do-slice",
+        "waitsOnItems": [
+          "alpha/S-150"
+        ]
+      },
+      {
+        "id": "alpha/S-152",
+        "displayID": "S-152",
+        "title": "Show each imported run beside its saved outcome",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "HISTORY",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-152.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-20",
+        "displayID": "S-20",
+        "title": "Draw the tide curve from the hourly table",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v2.1.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-20.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/H-10",
+        "displayID": "H-10",
+        "title": "Rename the stale fixture folders",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "-",
+        "lane": "-",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/issues/H-10.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "beta/S-21",
+        "displayID": "S-21",
+        "title": "Label each tide station on the chart",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "-",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/slices/S-21.md",
+        "skill": "do-slice"
+      }
+    ],
+    "releases": [
+      {
+        "repository": "example/alpha",
+        "version": "v1.4.0",
+        "state": "current",
+        "history": "complete",
+        "features": [
+          {
+            "id": "F-38",
+            "title": "Projects workspace",
+            "slices": [
+              "alpha/S-130",
+              "alpha/S-131",
+              "alpha/S-132"
+            ]
+          },
+          {
+            "id": "F-39",
+            "title": "Declared lanes and release progress",
+            "slices": [
+              "alpha/S-132",
+              "alpha/S-135",
+              "alpha/S-139",
+              "alpha/S-140"
+            ]
+          }
+        ],
+        "slices": [
+          {
+            "id": "alpha/S-130",
+            "displayID": "S-130",
+            "title": "Open the ranked queue in Projects",
+            "state": "landed"
+          },
+          {
+            "id": "alpha/S-131",
+            "displayID": "S-131",
+            "title": "Remember each project's place",
+            "state": "landed"
+          },
+          {
+            "id": "alpha/S-132",
+            "displayID": "S-132",
+            "title": "Find, filter and page the queue",
+            "state": "landed"
+          },
+          {
+            "id": "alpha/S-135",
+            "displayID": "S-135",
+            "title": "Browse declared lanes beside the queue",
+            "state": "landed"
+          },
+          {
+            "id": "alpha/S-137",
+            "displayID": "S-137",
+            "title": "Pair a remote client by code",
+            "state": "parked"
+          },
+          {
+            "id": "alpha/S-139",
+            "displayID": "S-139",
+            "title": "Review a single local start before anything runs",
+            "state": "open"
+          },
+          {
+            "id": "alpha/S-140",
+            "displayID": "S-140",
+            "title": "Keep a run inside its selected work",
+            "state": "open"
+          }
+        ]
+      },
+      {
+        "repository": "example/alpha",
+        "version": "v1.5.0",
+        "state": "upcoming",
+        "features": [
+          {
+            "id": "F-41",
+            "title": "History",
+            "slices": [
+              "alpha/S-150",
+              "alpha/S-151",
+              "alpha/S-152"
+            ]
+          }
+        ],
+        "slices": [
+          {
+            "id": "alpha/S-150",
+            "displayID": "S-150",
+            "title": "Import last week's runs into the history view",
+            "state": "open"
+          },
+          {
+            "id": "alpha/S-151",
+            "displayID": "S-151",
+            "title": "Reopen a closed item from its saved outcome",
+            "state": "open"
+          },
+          {
+            "id": "alpha/S-152",
+            "displayID": "S-152",
+            "title": "Show each imported run beside its saved outcome",
+            "state": "open"
+          }
+        ],
+        "history": "partial"
+      },
+      {
+        "repository": "example/alpha",
+        "version": "v2.0.0",
+        "state": "parked",
+        "history": "complete",
+        "features": [
+          {
+            "id": "F-50",
+            "title": "Shared team boards",
+            "slices": [
+              "alpha/S-160",
+              "alpha/S-161"
+            ]
+          }
+        ],
+        "slices": [
+          {
+            "id": "alpha/S-160",
+            "displayID": "S-160",
+            "title": "Invite a teammate to a board",
+            "state": "parked"
+          },
+          {
+            "id": "alpha/S-161",
+            "displayID": "S-161",
+            "title": "Show who is working on each item",
+            "state": "parked"
+          }
+        ]
+      }
+    ],
+    "refusedReleases": [
+      {
+        "index": 3,
+        "id": "v3.0.0",
+        "reason": "'repository' is missing"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "decisions": [
+      {
+        "id": "D-12",
+        "title": "Which review policy applies to workspace slices?",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-139"
+        ]
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "landings": [
+      {
+        "item": "beta/S-21",
+        "state": "reported"
+      }
+    ]
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 100,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            }
+          ]
+        },
+        "cooldown": {
+          "window": "five-hour",
+          "since": "2026-12-17T09:00:00Z",
+          "until": "2026-12-17T11:30:00Z",
+          "basis": "stated"
+        }
+      }
+    ]
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ]
+  },
+  "journeys": {
+    "alpha/S-152": {
+      "followed": {
+        "journey": {
+          "state": "held"
+        },
+        "failingTests": []
+      }
+    }
+  }
+}
