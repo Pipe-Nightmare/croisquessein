@@ -156,6 +156,10 @@ public enum ViewCatalog {
             // launch lands on Overview with its data; a variant whose command is set and not read yet
             // shows progress, and a state with no `now`, as empty.json, is a service that never answered.
             CatalogEntry("polish-174") { MainWindow.launchCapture($0) },
+            // S-176 over workspace-155.json: Codex's fast model changed to Sparrow in a draft, reviewed old
+            // and new beside each provider's default and fast settings; over polish-176.json Codex has no
+            // default model, so Save waits for one, and Claude Code's fast settings are inherited.
+            CatalogEntry("polish-176") { WorkerPolicySection.compareCapture($0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
