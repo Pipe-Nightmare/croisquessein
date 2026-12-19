@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "now": "2026-12-18T10:00:00Z",
+  "hostedRun": {
+    "run": "run-20261218T090000Z", "request": { "mode": "unattended", "bound": { "items": 4 } },
+    "running": true, "stopping": false,
+    "items": [
+      { "item": "alpha/S-41", "accounts": ["claude-code"], "step": "working", "reason": "first eligible item" },
+      { "item": "beta/S-50", "accounts": ["claude-code", "codex"], "step": "working", "reason": "handed off at the limit" },
+      { "item": "alpha/S-77", "accounts": ["codex"], "step": "park", "reason": "token rule: 2,000,000 tokens in 20 minutes" }
+    ]
+  },
+  "runControl": {
+    "mode": "unattended", "boundKind": "items", "itemCount": 2,
+    "pending": { "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D47", "request": { "mode": "unattended", "bound": { "items": 2 } },
+                 "reset": { "provider": "codex", "at": 819295200 } }
+  },
+  "sessions": {
+    "sessions": [
+      { "item": "beta/S-50", "provider": "codex", "status": "running", "startedAt": "2026-12-18T09:40:00Z",
+        "tokens": 20410, "tail": ["Resumed from 4f2a9c1 on slice/50-ledger-export", "Running LedgerExportTests", "12 of 31 tests passed"],
+        "diffstat": { "files": 2, "insertions": 48, "deletions": 3 }, "lease": { "state": "waiting", "kind": "ui-gate", "since": "2026-12-18T09:56:00Z" },
+        "worktree": "/fixtures/worktrees/beta-S-50", "handoff": { "to": "codex", "state": "arrived", "startedAt": "2026-12-18T09:38:00Z" },
+        "run": "run-20261218T090000Z", "repository": "example/beta", "checkpoint": "4f2a9c1e7b0d3a5f8c2e6b9d1a4f7c0e3b6d9a2f",
+        "earlier": [
+          { "item": "beta/S-50", "provider": "claude-code", "status": "stopped", "startedAt": "2026-12-18T09:05:00Z",
+            "endedAt": "2026-12-18T09:38:00Z", "tokens": 512000,
+            "tail": ["Wrote LedgerExport.swift", "Usage limit reached for this account", "Session ended"],
+            "diffstat": { "files": 3, "insertions": 120, "deletions": 9 },
+            "handoff": { "to": "codex", "state": "arrived", "startedAt": "2026-12-18T09:38:00Z" },
+            "run": "run-20261218T090000Z", "repository": "example/beta", "exit": "limit reached",
+            "checkpoint": "4f2a9c1e7b0d3a5f8c2e6b9d1a4f7c0e3b6d9a2f" }
+        ] },
+      { "item": "alpha/S-41", "provider": "claude-code", "status": "running", "startedAt": "2026-12-18T09:12:00Z",
+        "tokens": 182340, "tail": ["Building CroisquesseinUI", "Compiling ResultsPreview.swift", "Running ResultsPreviewTests"],
+        "diffstat": { "files": 4, "insertions": 156, "deletions": 12 }, "lease": { "state": "holding", "kind": "build" },
+        "worktree": "/fixtures/worktrees/alpha-S-41", "run": "run-20261218T090000Z", "repository": "example/alpha" },
+      { "item": "alpha/S-77", "provider": "codex", "status": "parked", "startedAt": "2026-12-18T09:02:00Z",
+        "endedAt": "2026-12-18T09:30:00Z", "tokens": 2004118,
+        "tail": ["Retrying BadgeCountTests", "Retrying BadgeCountTests", "Stopped by Croisquessein"],
+        "diffstat": { "files": 1, "insertions": 6, "deletions": 2 }, "worktree": "/fixtures/worktrees/alpha-S-77",
+        "run": "run-20261218T090000Z", "repository": "example/alpha", "exit": "killed",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "checkpoint": "9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c" }
+    ]
+  },
+  "results": {
+    "results": [
+      { "execution": "00000000-0000-4000-8000-000000000477", "repository": "example/alpha", "item": "alpha/S-77",
+        "run": "run-20261218T090000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-18T09:02:00Z",
+        "endedAt": "2026-12-18T09:30:00Z", "exit": "killed", "step": "parked",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "branch": "slice/77-badge-counts",
+        "evidence": "alpha-S-77/run-20261218T090000Z/session.jsonl" },
+      { "execution": "00000000-0000-4000-8000-000000000450", "repository": "example/beta", "item": "beta/S-50",
+        "run": "run-20261218T090000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-18T09:05:00Z",
+        "endedAt": "2026-12-18T09:38:00Z", "exit": "limit reached", "branch": "slice/50-ledger-export",
+        "evidence": "beta-S-50/run-20261218T090000Z/session.jsonl" },
+      { "execution": "00000000-0000-4000-8000-000000000451", "repository": "example/beta", "item": "beta/S-50",
+        "run": "run-20261218T090000Z", "stage": "handoff", "attempt": 2, "startedAt": "2026-12-18T09:40:00Z",
+        "endedAt": "2026-12-18T09:58:00Z", "exit": "completed", "reported": "landed", "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch", "branch": "slice/50-ledger-export",
+        "evidence": "beta-S-50/run-20261218T090000Z/handoff.jsonl" },
+      { "execution": "00000000-0000-4000-8000-000000000460", "repository": "example/beta", "item": "beta/S-61",
+        "run": "run-20261217T070000Z", "stage": "single", "attempt": 1, "startedAt": "2026-12-17T07:00:00Z",
+        "endedAt": "2026-12-17T07:25:00Z", "exit": "killed", "step": "parked",
+        "reason": "time rule: no progress for 15 minutes", "branch": "slice/61-ledger-import",
+        "evidence": "beta-S-61/run-20261217T070000Z/session.jsonl" }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      { "id": "alpha/S-41", "displayID": "S-41", "title": "Results preview", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "beta/S-50", "displayID": "S-50", "title": "Ledger export", "repository": "example/beta", "class": 2,
+        "version": "v1.4.0", "lane": "LEDGER", "tier": 2, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "alpha/S-77", "displayID": "S-77", "title": "Badge counts", "repository": "example/alpha", "class": 2,
+        "version": "v1.4.0", "lane": "WORKSPACE", "tier": 1, "landing": "origin/master", "skill": "do-slice" },
+      { "id": "beta/S-61", "displayID": "S-61", "title": "Ledger import", "repository": "example/beta", "class": 2,
+        "version": "v1.4.0", "lane": "LEDGER", "tier": 2, "landing": "origin/master", "skill": "do-slice" }
+    ]
+  },
+  "inbox": {
+    "entries": [
+      { "id": "item:alpha/S-77", "kind": "runawayStop", "subject": "alpha/S-77", "title": "Badge counts",
+        "repository": "example/alpha", "at": "2026-12-18T09:30:00Z",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes", "lastOutput": "Retrying BadgeCountTests",
+        "attempt": "00000000-0000-4000-8000-000000000477" },
+      { "id": "item:beta/S-61", "kind": "runawayStop", "subject": "beta/S-61", "title": "Ledger import",
+        "repository": "example/beta", "at": "2026-12-17T07:25:00Z",
+        "reason": "time rule: no progress for 15 minutes", "lastOutput": "Waiting for fixtures",
+        "attempt": "00000000-0000-4000-8000-000000000460" }
+    ]
+  }
+}

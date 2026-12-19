@@ -42,7 +42,9 @@ import Testing
         #expect(first.lease == SessionLease(state: .holding, kind: "build"))
 
         try "A new line\n".write(to: bench.editedFile, atomically: true, encoding: .utf8)
-        await bench.lease.set([Lease(kind: "ui-gate", state: .waiting)])
+        // S-182: when the wait began travels with it, so Sessions can time it.
+        let queued = Date(timeIntervalSince1970: 1_800_000_000)
+        await bench.lease.set([Lease(kind: "ui-gate", state: .waiting, since: queued)])
         let repeated = await live.state
         #expect(repeated.running == [first])
         #expect(await live.state == repeated)
@@ -54,7 +56,7 @@ import Testing
             await live.state.running.first.flatMap { $0.diffstat?.files == 1 ? $0 : nil }
         })
         #expect(second.diffstat == SessionDiffstat(files: 1, insertions: 1))
-        #expect(second.lease == SessionLease(state: .waiting, kind: "ui-gate"))
+        #expect(second.lease == SessionLease(state: .waiting, kind: "ui-gate", since: queued))
         #expect(bench.diffRequests == [
             ["diff", "--shortstat", "--no-color", "HEAD", "base-tree"],
             ["diff", "--shortstat", "--no-color", "HEAD", "edited-tree"],
