@@ -652,6 +652,17 @@ public struct ProjectsView: View {
         return "workspace.workSelection"
     }
 
+    /// The header action's words. S-169: while a trace shows a followed item, Work project names the
+    /// open project it reviews, so it cannot be read as the followed item's.
+    static func workTitle(_ scope: RunScope?, project: String?, projects: [String], tracing: Bool,
+                          bundle: Bundle? = nil) -> String {
+        let label = workLabel(scope)
+        if tracing, label == "workspace.workProject", let project {
+            return PolishProjectsStrings.workProject(ProjectName.short(project, among: projects), bundle: bundle)
+        }
+        return WorkspaceStrings.text(label, bundle: bundle)
+    }
+
     /// Whether Work project can open run setup: never once a refresh has failed, and in the window
     /// only with a run control behind it.
     static func canWorkProject(status: WorkspaceStatus?, hasRunControl: Bool, capture: Bool) -> Bool {
@@ -1262,10 +1273,15 @@ public struct ProjectsView: View {
         _ inspector: ItemInspectorModel?, result: ResultDetailModel?, inspection: ProjectsInspection,
         projects: [String], back: (() -> Void)?
     ) -> some View {
-        if let result {
+        let trail = trail(projects: projects)
+        if let trail, trail.missing {
+            // S-169: a followed item the refresh dropped stays named; nothing else is offered in its place.
+            TraceMissingNote(trail: trail, back: drawsForCapture ? nil : { navigation?.back() },
+                             returnToQueue: drawsForCapture ? {} : (back ?? { returnToQueue() }))
+        } else if let result {
             // S-163: a result followed from an item's landing goes back along the trace first.
             if let traceBack {
-                ResultInspector(model: result, back: traceBack.action, backTitle: WorkspaceStrings.traceBack(traceBack.number),
+                ResultInspector(model: result, back: traceBack.action, backTitle: traceBack.title,
                                 handlers: resultHandlers(result))
             } else {
                 ResultInspector(model: result, back: back,
@@ -1280,7 +1296,9 @@ public struct ProjectsView: View {
                           work: boardActions == nil ? nil : {
                               review = DispatchReviewRequest(item: inspector.id, repository: inspector.repository)
                           },
-                          trace: trace, traceBack: traceBack, traceHandlers: handlers(trace), projects: projects)
+                          trace: trace, traceBack: traceBack, trail: trail,
+                          returnToQueue: back == nil && trail != nil ? (drawsForCapture ? {} : { returnToQueue() }) : nil,
+                          traceHandlers: handlers(trace), projects: projects)
         } else if case let .hidden(hidden) = inspection {
             HiddenSelectionPrompt(hidden: hidden, show: drawsForCapture ? nil : { show(hidden) })
         } else if case let .prompt(prompt) = inspection, prompt != .queue {
@@ -1319,16 +1337,32 @@ public struct ProjectsView: View {
         (status?.writesEnabled ?? true) && !inspector.isStale && (boardActions != nil || drawsForCapture)
     }
 
-    /// Back along a trace: the row it left, by its number, and the action that returns there. A
-    /// capture's trace returns to the place's selected row.
-    private var traceBack: (number: String, action: () -> Void)? {
-        let origin: String?? = drawsForCapture
-            ? (captureTrace == nil ? nil : .some(place.selection))
-            : (navigation?.isTracing == true ? .some(navigation?.trail.last?.item) : nil)
-        guard let origin else { return nil }
-        let number = origin.flatMap { key in snapshot.queue.items.first { $0.id == key }?.shownID ?? key }
-            ?? WorkspaceStrings.text("workspace.projects")
-        return (number, { navigation?.back() })
+    /// Back along a trace: its words, naming the row it left and that row's project (S-169), and
+    /// the action that returns there. A capture's trace returns to the place's selected row.
+    private var traceBack: (title: String, action: () -> Void)? {
+        var seen = Set<String>()
+        let projects = snapshot.queue.items.map(\.repository).filter { seen.insert($0).inserted }
+        guard let trail = trail(projects: projects) else { return nil }
+        return (PolishProjectsStrings.back(trail), { navigation?.back() })
+    }
+
+    /// The open trace's trail (S-169), nil without one. A capture's trace starts from the place's
+    /// selected row in the open project.
+    private func trail(projects: [String]) -> TraceTrail? {
+        if drawsForCapture {
+            guard let captureTrace else { return nil }
+            return TraceTrail(snapshot: snapshot, trail: [Navigation.TraceStep(project: memory.project, item: place.selection)],
+                              target: captureTrace, projects: projects)
+        }
+        guard let navigation, navigation.isTracing else { return nil }
+        return TraceTrail(snapshot: snapshot, trail: navigation.trail, target: navigation.item, projects: projects)
+    }
+
+    /// Return to queue beside the list (S-169): the trace unwinds to the row, filters and scroll it
+    /// started from, and the list takes the keyboard focus.
+    private func returnToQueue() {
+        navigation?.returnToList()
+        listFocused = true
     }
 
     private func handlers(_ trace: ItemTraceModel?) -> ItemTraceHandlers {
@@ -1499,7 +1533,9 @@ public struct ProjectsView: View {
         Button {
             showsRunSetup.toggle()
         } label: {
-            Label(WorkspaceStrings.text(Self.workLabel(scope)), systemImage: "play.fill")
+            Label(Self.workTitle(scope, project: model.project, projects: model.projects,
+                                 tracing: drawsForCapture ? captureTrace != nil : navigation?.isTracing == true),
+                  systemImage: "play.fill")
         }
         .buttonStyle(WorkspaceActionStyle())
         .fixedSize()
@@ -3601,6 +3637,62 @@ struct LinkedTargetNote: View {
     }
 }
 
+// MARK: Target and trail (S-169)
+/// What a trace says about where it is and how to get back (S-169): the followed item by its number
+/// and project, the queue row it started from, the stop Back returns to and how many steps lead to
+/// the queue. Stops are named by queue key, so two projects' B-26 are never taken for each other,
+/// and a target the last refresh no longer lists stays missing rather than resolving to another row.
+public struct TraceTrail: Equatable, Sendable {
+    /// One stop: a queue key, or none for a trace begun with nothing selected.
+    public struct Stop: Equatable, Sendable {
+        public let key: String?
+        /// The project's own number, the queue key once the queue has dropped it, or nil for none.
+        public let number: String?
+        /// The repository that holds it, where the queue or its stored attempts say.
+        public let repository: String?
+        /// That repository's short name among the queue's projects.
+        public let project: String?
+    }
+    /// The followed item now in the inspector.
+    public let target: Stop
+    /// The queue row the trace started from: where Return to queue goes.
+    public let origin: Stop
+    /// The selection Back returns to.
+    public let back: Stop
+    /// How many Backs lead to the queue row.
+    public let steps: Int
+    /// Whether the target is neither in the queue nor a stored attempt: nothing stands in for it.
+    public let missing: Bool
+
+    /// The trail of a trace in `snapshot`, nil without one. `trail` is `Navigation.trail`, and
+    /// `target` the followed selection.
+    public init?(snapshot: CroisquesseinSnapshot, trail: [Navigation.TraceStep], target: String?, projects: [String]) {
+        guard let first = trail.first, let last = trail.last else { return nil }
+        func short(_ repository: String?) -> String? { repository.map { ProjectName.short($0, among: projects) } }
+        func stop(_ key: String?, project: String?) -> Stop {
+            guard let key else { return Stop(key: nil, number: nil, repository: project, project: short(project)) }
+            if let row = snapshot.queue.items.first(where: { $0.id == key }) {
+                return Stop(key: key, number: row.shownID, repository: row.repository, project: short(row.repository))
+            }
+            if let saved = ResultDetailModel(snapshot: snapshot, selection: key), saved.result != nil {
+                return Stop(key: key, number: saved.number, repository: saved.repository, project: short(saved.repository))
+            }
+            return Stop(key: key, number: key, repository: nil, project: nil)
+        }
+        self.target = stop(target, project: last.project)
+        origin = stop(first.item, project: first.project)
+        back = stop(last.item, project: last.project)
+        steps = trail.count
+        missing = target.map { key in
+            !snapshot.queue.items.contains { $0.id == key }
+                && ResultDetailModel(snapshot: snapshot, selection: key)?.result == nil
+        } ?? true
+    }
+
+    /// Whether the followed item sits in another project than the row the trace started from.
+    public var crossesProjects: Bool { target.repository != origin.repository }
+}
+
 /// Strings in the `PolishProjects` table, `Resources/PolishProjects.xcstrings` (S-167).
 public enum PolishProjectsStrings {
     public static let table = "PolishProjects"
@@ -3609,10 +3701,56 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys
-
+    ] + matchKeys + trailKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+    /// S-169's keys: the trail above a followed item and the review actions it names.
+    public static let trailKeys = [
+        "projects.trail.stop", "projects.trail.from", "projects.trail.steps", "projects.trail.return",
+        "projects.trail.return.label", "projects.trail.work", "projects.trail.workProject",
+        "projects.trail.inspector", "projects.trail.missing", "projects.trail.missing.detail",
+    ]
+    /// "B-26 in beta"; a stop with no number is Projects itself, and one with no project its number.
+    public static func stop(_ stop: TraceTrail.Stop, bundle: Bundle? = nil) -> String {
+        guard let number = stop.number else {
+            return stop.project ?? WorkspaceStrings.text("workspace.projects", bundle: bundle)
+        }
+        guard let project = stop.project else { return number }
+        return String(format: text("projects.trail.stop", bundle: bundle), number, project)
+    }
+    /// "Followed from S-139 in alpha".
+    public static func from(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.from", bundle: bundle), stop(trail.origin, bundle: bundle))
+    }
+    /// "1 step back to the queue", "2 steps back to the queue".
+    public static func steps(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.trail.steps", bundle: bundle), locale: locale, count)
+    }
+    /// The one Back along the trail: "Back to S-139 in alpha".
+    public static func back(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        WorkspaceStrings.traceBack(stop(trail.back, bundle: bundle), bundle: bundle)
+    }
+    /// Return to queue's spoken name: "Return to S-139 in alpha in the queue".
+    public static func returnLabel(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.return.label", bundle: bundle), stop(trail.origin, bundle: bundle))
+    }
+    /// The followed item's review: "Work B-26 in beta".
+    public static func work(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.work", bundle: bundle), stop(trail.target, bundle: bundle))
+    }
+    /// The header's project review while a trace is open: "Work alpha".
+    public static func workProject(_ project: String, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.workProject", bundle: bundle), project)
+    }
+    /// The followed item's spoken name: "Details for B-26 in beta, followed from S-139 in alpha".
+    public static func inspector(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.inspector", bundle: bundle), stop(trail.target, bundle: bundle),
+               stop(trail.origin, bundle: bundle))
+    }
+    /// "beta/B-26 is no longer in the queue".
+    public static func missing(_ trail: TraceTrail, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.trail.missing", bundle: bundle), stop(trail.target, bundle: bundle))
     }
 
     /// "S-12 is not shown here", or "B-26 in beta is not shown here" across all projects.
