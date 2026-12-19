@@ -631,6 +631,19 @@ public enum ViewCatalog {
             CatalogEntry("polish-164-failed") { Polish164.mac($0, .failed) },
             CatalogEntry("polish-164-pad") { Polish164.pad($0, .choosing) },
             CatalogEntry("polish-164-pad-failed") { Polish164.pad($0, .failed) },
+            // S-165 over Tests/Fixtures/state/workspace-158.json: one search over the Mac's remote Board with
+            // S-82's review beside it, as cards and as the list, at 1033x562 and 1920x1080; the list with the
+            // link dropped; a search that keeps nothing (capture those at 1033x562); then the iPad's queue
+            // with the same search as cards, as the list and keeping nothing (capture those at 1194x834).
+            CatalogEntry("polish-165") { Polish165.mac($0, .cards) },
+            CatalogEntry("polish-165-list") { Polish165.mac($0, .list) },
+            CatalogEntry("polish-165-large") { Polish165.mac($0, .cards) },
+            CatalogEntry("polish-165-list-large") { Polish165.mac($0, .list) },
+            CatalogEntry("polish-165-stale") { Polish165.mac($0, .stale) },
+            CatalogEntry("polish-165-none") { Polish165.mac($0, .none) },
+            CatalogEntry("polish-165-pad") { Polish165.pad($0, .cards) },
+            CatalogEntry("polish-165-pad-list") { Polish165.pad($0, .list) },
+            CatalogEntry("polish-165-pad-none") { Polish165.pad($0, .none) },
             // S-159 over Tests/Fixtures/state/workspace-159.json: the Mac's remote client at its narrowest
             // window (capture at 1033x760) stopping one of two sessions, sent, stopped, lost and offline,
             // and pausing one of two accounts, with a missing reading beside a zero one, paused, lost and
