@@ -121,7 +121,7 @@ struct WorkerPolicySection: View {
         edited[.codex].policy.fast = capturedFast
         let draft = WorkerPolicyDraft()
         draft.update(edited, saved: saved)
-        return VStack(alignment: .leading, spacing: 16) {
+        let content = VStack(alignment: .leading, spacing: 16) {
             Text(label("title")).typeStyle(.title)
             WorkerComparison(saved: saved, current: edited)
             WorkerReview(changes: draft.changes(saved), issues: draft.issues(saved), refusal: nil, saving: false,
@@ -134,8 +134,12 @@ struct WorkerPolicySection: View {
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
         .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Palette.ground)
+        // Taller than a short capture: keep the top and let the foot go, as Configuration does.
+        return Color.clear
+            .overlay(alignment: .top) { content.fixedSize(horizontal: false, vertical: true) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .background(Palette.ground)
     }
 }
 enum WorkerStrings {
