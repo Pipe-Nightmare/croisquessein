@@ -85,6 +85,28 @@ public struct DispatchReviewModel: Equatable, Sendable {
     /// Why it would not start, in the dispatcher's own words.
     public var reasons: [String] { preview.refusals }
 
+    /// S-171: one refusal as the review shows it. A missing setting is named as the item names it,
+    /// with its remedy and the route to that setting; any other keeps the dispatcher's words.
+    public struct ReasonLine: Equatable, Sendable, Identifiable {
+        public let text: String
+        public let blocker: StartCheck.Blocker?
+        public let action: String?
+        public let spokenAction: String?
+        public var id: String { text }
+    }
+
+    /// S-171: every refusal, in the preview's order, each missing setting with its remedy beside it.
+    public var reasonLines: [ReasonLine] {
+        preview.refusals.map { refusal in
+            guard let blocker = preview.blocker(for: refusal) else {
+                return ReasonLine(text: refusal, blocker: nil, action: nil, spokenAction: nil)
+            }
+            let words = PolishProjectsStrings.blocker(.setup(blocker), now: nil, bundle: bundle, locale: locale)
+            return ReasonLine(text: words.reason, blocker: .setup(blocker), action: words.action,
+                              spokenAction: words.spokenAction)
+        }
+    }
+
     /// Out-of-order notes: the order passes the row over, and a start by hand logs the departure.
     public var skipped: [String] { preview.skipped.map { format("workspace.review.skipped", $0) } }
 
@@ -94,7 +116,10 @@ public struct DispatchReviewModel: Equatable, Sendable {
         preview.accounts.map { account in
             AccountLine(
                 provider: account.provider, name: account.provider.displayName,
-                detail: account.chosen ? text("workspace.review.account.chosen")
+                // S-171: the account is only conditional while anything refuses the start.
+                detail: account.chosen
+                    ? (preview.ready ? text("workspace.review.account.chosen")
+                        : PolishProjectsStrings.text("projects.review.account.conditional", bundle: bundle))
                     : account.note ?? text("workspace.review.account.available"),
                 chosen: account.chosen, excluded: account.excluded)
         }
@@ -206,6 +231,8 @@ struct DispatchReviewView: View {
     /// Nil in a capture: the buttons are drawn and do nothing.
     var confirm: ((_ overridingRemoteCI: Bool) async -> DropOutcome)?
     var cancel: (() -> Void)?
+    /// S-171: closes the review and opens a refusal's setting, with Back to the item; nil in a capture.
+    var follow: ((SettingRoute) -> Void)?
     /// A capture's fixed answer, or nil.
     var shownOutcome: DropOutcome?
     var expanded = false
@@ -313,13 +340,22 @@ struct DispatchReviewView: View {
             Label(model.readiness, systemImage: model.readinessRole.symbol)
                 .fontWeight(.semibold)
                 .foregroundStyle(model.readinessRole.role)
-            ForEach(model.reasons, id: \.self) { reason in
-                Label {
-                    Text(verbatim: reason).fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "xmark.circle")
+            ForEach(model.reasonLines) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label {
+                        Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "xmark.circle")
+                    }
+                    .foregroundStyle(Palette.textPrimary)
+                    if let blocker = line.blocker, let action = line.action {
+                        Spacer(minLength: 6)
+                        TraceActionButton(action, symbol: blocker.symbol) { follow?(blocker.route) }
+                            .accessibilityLabel(line.spokenAction ?? action)
+                            .disabled(follow == nil && !drawsForCapture)
+                            .probedFrame("review.remedy.\(blocker.id)")
+                    }
                 }
-                .foregroundStyle(Palette.textPrimary)
                 .padding(.leading, 4)
             }
             ForEach(model.skipped, id: \.self) { line in
@@ -329,7 +365,7 @@ struct DispatchReviewView: View {
             }
         }
         .typeStyle(.body)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var details: some View {
@@ -424,6 +460,8 @@ struct DispatchReviewLoader: View {
     let actions: (any BoardActions)?
     let projects: [String]
     let close: () -> Void
+    /// S-171: a refusal's remedy, which closes the review first.
+    var follow: ((SettingRoute) -> Void)?
     @State private var answer: ReviewOutcome?
 
     var body: some View {
@@ -433,7 +471,7 @@ struct DispatchReviewLoader: View {
                 DispatchReviewView(
                     model: DispatchReviewModel(preview: preview, projects: projects),
                     confirm: actions.map { actions in { overriding in await actions.confirm(preview, overridingRemoteCI: overriding) } },
-                    cancel: close)
+                    cancel: close, follow: follow)
             case .refused(let reasons):
                 unavailable(reasons)
             case .failed(let reason):
@@ -485,10 +523,18 @@ private struct DispatchReviewPresenter: ViewModifier {
     @Binding var request: DispatchReviewRequest?
     let projects: [String]
     @Environment(\.boardActions) private var actions
+    @Environment(\.navigation) private var navigation
 
     func body(content: Content) -> some View {
         content.sheet(item: $request) { current in
-            DispatchReviewLoader(request: current, actions: actions, projects: projects) { request = nil }
+            DispatchReviewLoader(request: current, actions: actions, projects: projects, close: { request = nil },
+                                 follow: navigation.map { navigation in
+                                     { route in
+                                         // A review holds no claim: closing it first leaves nothing behind.
+                                         request = nil
+                                         navigation.follow(route, link: "review.remedy")
+                                     }
+                                 })
                 .background(Palette.surface)
         }
     }

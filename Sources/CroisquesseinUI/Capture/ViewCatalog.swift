@@ -176,6 +176,9 @@ public enum ViewCatalog {
             // pause and Resume, and Codex free with no usage read, available with its usage unknown.
             // workspace-152-ready shows a timed wait (Codex cooling) and workspace-152 two blockers.
             CatalogEntry("polish-177") { AccountsView(snapshot: $0) },
+            // S-171 over polish-171.json: alpha's urgent defect B-26, first in the queue, names its missing
+            // prompt with Set up prompt above its details, and Work this item drops to a secondary action.
+            CatalogEntry("polish-171") { workspace133($0, selection: "alpha/B-26") },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).

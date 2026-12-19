@@ -63,15 +63,24 @@ struct OverviewView: View {
                     open(.decisions)
                 }
             }
-            OverviewPanel(title: OverviewStrings.text("workspace.overview.work"), role: model.running > 0 ? .running : nil) {
+            OverviewPanel(title: OverviewStrings.text("workspace.overview.work"),
+                          role: model.running > 0 ? .running : model.capacity.isBlocked ? .attention : nil) {
                 OverviewLinkButton(title: OverviewStrings.running(model.running), symbol: StatusRole.running.symbol) {
                     open(.sessions)
                 }
                 OverviewLinkButton(title: OverviewStrings.scheduled(model.scheduled), symbol: "calendar.badge.clock") {
                     open(.sessions)
                 }
-                OverviewLinkButton(title: WorkspaceStrings.ready(model.ready), symbol: BoardStatus.eligible.symbol) {
+                // S-171: eligibility, then whether anything can start, then the next row, apart.
+                OverviewLinkButton(title: PolishProjectsStrings.eligible(model.ready), symbol: BoardStatus.eligible.symbol) {
                     open(.list(project: nil, state: .eligible))
+                }
+                .probedFrame("overview.eligible")
+                capacity(model)
+                if let next = model.next {
+                    OverviewLinkButton(title: PolishProjectsStrings.next(nextTarget(next, model)),
+                                       symbol: "arrow.right.circle") { open(.item(next.id)) }
+                        .probedFrame("overview.next")
                 }
             }
             OverviewPanel(title: AccountsStrings.string("accounts.title"),
@@ -85,8 +94,48 @@ struct OverviewView: View {
                 }
             }
         }
+        // S-171: the panels keep their whole height; what follows them scrolls, or a capture clips it.
+        .fixedSize(horizontal: false, vertical: true)
         projects(model)
         summary(model)
+    }
+
+    /// "B-26 in alpha": the next row's number and its project.
+    private func nextTarget(_ row: ProjectsListModel.Row, _ model: OverviewModel) -> String {
+        String(format: WorkspaceStrings.text("workspace.row.project"), row.number, name(row.repository, model))
+    }
+
+    /// S-171: what the eligible rows can do now. A verified count is a fact, not a link, since no
+    /// list holds exactly those rows; every account refusing names each reason with its remedy,
+    /// linked to that account; an unknown capacity adds nothing to eligible and Next in queue.
+    @ViewBuilder private func capacity(_ model: OverviewModel) -> some View {
+        switch model.capacity {
+        case let .verified(startable, account):
+            Label(PolishProjectsStrings.startable(startable, on: account), systemImage: StatusRole.landed.symbol)
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 28)
+                .probedFrame("overview.startable")
+        case .blocked(let blockers):
+            ForEach(blockers) { blocker in
+                let words = PolishProjectsStrings.blocker(blocker, now: snapshot.now)
+                VStack(alignment: .leading, spacing: 3) {
+                    OverviewLinkButton(title: words.reason, symbol: blocker.symbol) { open(.follow(blocker.route)) }
+                    if let remedy = words.remedy {
+                        Text(verbatim: remedy)
+                            .typeStyle(.detail)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 10)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .probedFrame("overview.\(blocker.id)")
+            }
+        case .unknown:
+            EmptyView()
+        }
     }
 
     private func name(_ repository: String, _ model: OverviewModel) -> String {

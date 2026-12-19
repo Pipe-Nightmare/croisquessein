@@ -186,6 +186,52 @@ public struct DispatchPreview: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: Start blockers (S-171)
+
+/// S-171: a setting a start needs and does not have, named so a view can lead to the one field
+/// that supplies it. A preview refuses with exactly `refusal`, and the snapshot's setup shows the
+/// same gap before any preview is read, so the item can name it without asking the service.
+public enum StartBlocker: Hashable, Sendable {
+    /// No main checkout of the item's repository.
+    case noCheckout(repository: String)
+    /// No prompt template for the item's class.
+    case noPrompt(QueueItem.ItemClass)
+
+    /// The dispatcher's own refusal for it, as a preview lists it.
+    public var refusal: String {
+        switch self {
+        case .noCheckout(let repository): StartRefusal.noCheckout(repository: repository).description
+        case .noPrompt(let itemClass): StartRefusal.brief(.noTemplate(itemClass)).description
+        }
+    }
+
+    /// What the snapshot's setup says stands before a start of `item`, in the order a preview
+    /// lists them: the checkout, then the prompt. Nil when the snapshot carries no setup, so
+    /// neither is known; an empty list only says these two settings are present.
+    public static func setup(for item: QueueItem, in setup: ConfigSetup?) -> [StartBlocker]? {
+        guard let setup else { return nil }
+        var blockers: [StartBlocker] = []
+        if !setup.checkouts.contains(where: { $0.repository == item.repository && $0.isSet }) {
+            blockers.append(.noCheckout(repository: item.repository))
+        }
+        if setup.prompts.template(for: item.itemClass) == nil { blockers.append(.noPrompt(item.itemClass)) }
+        return blockers
+    }
+}
+
+extension DispatchPreview {
+    /// S-171: the missing setting behind one of this preview's refusals, or nil for a refusal of
+    /// any other kind, which keeps the dispatcher's words.
+    public func blocker(for refusal: String) -> StartBlocker? {
+        let checkout = StartBlocker.noCheckout(repository: target.repository)
+        if refusal == checkout.refusal { return checkout }
+        return QueueItem.ItemClass.allCases.lazy.map(StartBlocker.noPrompt).first { $0.refusal == refusal }
+    }
+
+    /// S-171: every refusal that is a missing setting, in the preview's order.
+    public var blockers: [StartBlocker] { refusals.compactMap(blocker(for:)) }
+}
+
 extension Dispatcher {
     /// Reviews a start of `original` without starting it (S-139): the same checks a dispatch makes,
     /// read through this dispatcher's store, ledger, work source and adapters, and nothing written.

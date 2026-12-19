@@ -299,16 +299,25 @@ struct ItemInspector: View {
             .probedFrame("inspector.number")
     }
 
+    /// S-171: while something stops the start, the remedy leads and the review is secondary.
+    var reviewIsSecondary: Bool { trace?.start?.isBlocked ?? false }
+
     @ViewBuilder private var workButton: some View {
         if model.status == .eligible {
-            Button {
+            let button = Button {
                 work?()
             } label: {
                 Label(trail.map { PolishProjectsStrings.work($0) } ?? WorkspaceStrings.text("workspace.inspector.work"),
                       systemImage: "play.fill")
                     .lineLimit(1)
             }
-            .buttonStyle(InspectorActionStyle())
+            Group {
+                if reviewIsSecondary {
+                    button.buttonStyle(InspectorQuietStyle())
+                } else {
+                    button.buttonStyle(InspectorActionStyle())
+                }
+            }
             .fixedSize()
             .probedFrame("inspector.work")
             .disabled(!(model.canWork && !(trace?.actions.parked ?? false) && writesEnabled
@@ -793,5 +802,201 @@ struct TraceMissingNote: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(PolishProjectsStrings.missing(trail))
+    }
+}
+
+// MARK: Start blockers (S-171)
+
+/// S-171: what stands before a start of one ready row, read from the snapshot alone before any
+/// review: a missing prompt or checkout from the setup, and, when every account refuses new work,
+/// each account's leading reason with its remedy (S-177). Nothing here claims the row can start;
+/// only a current review does that, and its confirmation checks again. What the snapshot does not
+/// say stays unknown rather than counting as either.
+public struct StartCheck: Equatable, Sendable {
+    /// One thing that stops a start, with the remedy beside it.
+    public enum Blocker: Equatable, Sendable, Identifiable {
+        /// A setting the start needs is missing.
+        case setup(StartBlocker)
+        /// Every account refuses new work: this one's leading reason and remedy.
+        case account(Provider, AccountAvailability)
+
+        public var id: String {
+            switch self {
+            case .setup(.noCheckout(let repository)): "checkout.\(repository)"
+            case .setup(.noPrompt(let itemClass)): "prompt.\(itemClass.settingName)"
+            case .account(let provider, _): "account.\(provider.rawValue)"
+            }
+        }
+
+        /// The exact setting the remedy opens: the prompt's or checkout's own field, the account's
+        /// card, or its setup check for an account whose check has not passed (S-175's routes).
+        public var route: SettingRoute {
+            switch self {
+            case .setup(.noPrompt(let itemClass)):
+                ConfigSetupModel.promptClasses.contains(itemClass)
+                    ? .prompt(itemClass) : .configuration(ConfigSetupModel.promptsAnchor)
+            case .setup(.noCheckout(let repository)): .checkout(repository)
+            case .account(let provider, let availability):
+                switch AccountLink(ItemTraceModel.AccountBlock(provider: provider, reason: availability.lead ?? .unreadable)) {
+                case .setup(let provider): .configuration(provider.rawValue)
+                case .account(let provider): SettingRoute(view: OverviewModel.accountsView, item: AccountAnchor(provider: provider).name)
+                }
+            }
+        }
+    }
+
+    /// Something the snapshot does not say, so no start is claimed or refused for it.
+    public enum Unknown: Equatable, Sendable {
+        /// No setup was read: prompts and checkouts are not known.
+        case setup
+        /// No account is known to have room: none refuses, but no usage was read or the ledger is closed.
+        case capacity
+    }
+
+    public let blockers: [Blocker]
+    public let unknowns: [Unknown]
+    /// The snapshot's moment, which a timed remedy counts down from.
+    public let now: Date?
+
+    public var isBlocked: Bool { !blockers.isEmpty }
+
+    /// The check of `item` in `snapshot`. `cards` are the Accounts cards when the caller has them
+    /// already, so one snapshot builds them once however many rows it checks.
+    public init(snapshot: CroisquesseinSnapshot, item: QueueItem, cards: [AccountCardModel]? = nil) {
+        let setup = StartBlocker.setup(for: item, in: snapshot.config.setup)
+        let cards = cards ?? AccountsViewModel(snapshot: snapshot).cards
+        var blockers = (setup ?? []).map(Blocker.setup)
+        var unknowns: [Unknown] = setup == nil ? [.setup] : []
+        if !cards.isEmpty, cards.allSatisfy({ $0.availability.verdict == .blocked }) {
+            blockers += cards.map { .account($0.provider, $0.availability) }
+        } else if !cards.contains(where: { $0.availability.verdict == .available }) {
+            unknowns.append(.capacity)
+        }
+        self.blockers = blockers
+        self.unknowns = unknowns
+        now = snapshot.now
+    }
+}
+
+/// S-171: above the item's details, what stops a start, each reason with its remedy beside it as
+/// one action that opens that exact setting with Back to this item. While anything stops it the
+/// review stays a secondary action. What the snapshot does not know follows, plainly as unknown.
+struct StartBlockersCallout: View {
+    let check: StartCheck
+    /// Opens a remedy's setting; nil in a capture, which draws the actions and does nothing.
+    var follow: ((SettingRoute) -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if check.isBlocked {
+                Label {
+                    Text(verbatim: PolishProjectsStrings.text("projects.start.blocked"))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: StatusRole.attention.symbol)
+                        .foregroundStyle(StatusRole.attention.role)
+                }
+                .typeStyle(.body)
+                .accessibilityAddTraits(.isHeader)
+                ForEach(check.blockers) { blocker in
+                    StartBlockerRow(blocker: blocker, now: check.now) { follow?(blocker.route) }
+                }
+            }
+            ForEach(check.unknowns, id: \.self) { unknown in
+                Label {
+                    Text(verbatim: PolishProjectsStrings.unknown(unknown))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "questionmark.circle")
+                }
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+            }
+        }
+        .padding(check.isBlocked ? 10 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if check.isBlocked { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.raised) }
+        }
+        .accessibilityElement(children: .contain)
+        .probedFrame("inspector.start")
+    }
+}
+
+/// One blocker: the reason, its remedy's words below it, and the action that opens the setting.
+/// The action moves under the words where one line cannot hold both.
+struct StartBlockerRow: View {
+    let blocker: StartCheck.Blocker
+    var now: Date?
+    let action: () -> Void
+
+    var body: some View {
+        let words = PolishProjectsStrings.blocker(blocker, now: now)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                text(words)
+                Spacer(minLength: 8)
+                button(words)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                text(words)
+                button(words)
+            }
+        }
+        .probedFrame("inspector.start.\(blocker.id)")
+    }
+
+    private func text(_ words: PolishProjectsStrings.BlockerWords) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: words.reason)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let remedy = words.remedy {
+                Text(verbatim: remedy)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .typeStyle(.body)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func button(_ words: PolishProjectsStrings.BlockerWords) -> some View {
+        TraceActionButton(words.action, symbol: blocker.symbol, action: action)
+            .accessibilityLabel(words.spokenAction)
+            .accessibilityIdentifier("start.remedy.\(blocker.id)")
+            .probedFrame("inspector.start.\(blocker.id).remedy")
+    }
+}
+
+extension StartCheck.Blocker {
+    var symbol: String {
+        switch self {
+        case .setup(.noPrompt): "text.bubble"
+        case .setup(.noCheckout): "folder.badge.gearshape"
+        case .account(_, let availability): availability.lead == .unconfigured ? "wrench.and.screwdriver"
+            : "gauge.with.dots.needle.67percent"
+        }
+    }
+}
+
+/// The inspector's secondary action: Work this item while something stops the start, so the
+/// remedy reads first and the review stays one click away.
+struct InspectorQuietStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Palette.textPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Palette.textSecondary.opacity(0.35)))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
     }
 }
