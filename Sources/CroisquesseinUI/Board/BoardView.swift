@@ -3973,7 +3973,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys + trailKeys + briefKeys + startKeys + scopeKeys + totalsKeys
+    ] + matchKeys + trailKeys + briefKeys + startKeys + scopeKeys + totalsKeys + overviewKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }
