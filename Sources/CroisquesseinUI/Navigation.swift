@@ -69,6 +69,7 @@ public final class Navigation {
     public func attach(host: String, store: any WorkspaceMemoryStore) {
         guard host != self.host || store !== self.store else { return }
         trail.removeAll()
+        lifted = nil
         opened = nil
         self.store = nil
         self.host = host
@@ -119,6 +120,7 @@ public final class Navigation {
     /// tab, filters, sort and scroll, never another project's.
     public func open(project: String?) {
         trail.removeAll()
+        lifted = nil
         opened = nil
         remember { $0.project = project }
         view = Self.projects
@@ -239,9 +241,11 @@ public final class Navigation {
         }
     }
 
-    /// Sets one of the open project's filters, nil for any, leaving the others alone.
+    /// Sets one of the open project's filters, nil for any, leaving the others alone. Choosing a
+    /// filter is the user's own: it forgets any filters a reveal lifted (S-168).
     public func filter(_ dimension: WorkFilters.Dimension, _ value: String?) {
         opened = nil
+        lifted = nil
         updatePlace { place in
             var filters = WorkFilters(names: place.filters)
             filters.set(dimension, to: value)
@@ -257,12 +261,51 @@ public final class Navigation {
 
     /// Clears the search and every filter in one action, keeping the project, sort and selection.
     public func clearSearchAndFilters() {
+        lifted = nil
         updatePlace {
             $0.search = nil
             $0.filters = []
         }
     }
 
+    // MARK: Hidden matches (S-168)
+    /// Filters lifted to reach an exact search match they hid (S-168), and what Back restores:
+    /// the open project's filters and selection as they were. Not remembered between launches.
+    public struct LiftedFilters: Equatable, Sendable {
+        /// The project the filters belong to, nil for all projects.
+        public let project: String?
+        /// The project's filters before the lift, as its place keeps them.
+        public let filters: [String]
+        /// The selected row before the lift.
+        public let selection: String?
+    }
+    /// The filters lifted by `lift`, while Back can restore them; nil otherwise.
+    public private(set) var lifted: LiftedFilters?
+    /// The lifted filters of the open project, if any: what the find bar's Back restores.
+    public var liftedHere: LiftedFilters? { lifted?.project == memory.project ? lifted : nil }
+    /// Lifts the `dimensions` filters that hide an exact search match, keeping the search, the
+    /// sort and the other filters, and selects `item` when given. The first lift remembers the
+    /// filters and selection as they were, so Back restores them however many lifts follow.
+    public func lift(_ dimensions: [WorkFilters.Dimension], select item: String? = nil) {
+        guard view == Self.projects, !dimensions.isEmpty else { return }
+        let before = liftedHere ?? LiftedFilters(project: memory.project, filters: place.filters, selection: self.item)
+        updatePlace { place in
+            var filters = WorkFilters(names: place.filters)
+            for dimension in dimensions { filters.set(dimension, to: nil) }
+            place.filters = filters.names
+        }
+        if let item, item != self.item { self.item = item }
+        opened = nil
+        lifted = before
+    }
+    /// Back from a lift (S-168): the filters and the selected row return as they were, and the
+    /// search stays as it is now. Does nothing without lifted filters in the open project.
+    public func restoreFilters() {
+        guard let before = liftedHere else { return }
+        lifted = nil
+        updatePlace { $0.filters = before.filters }
+        if item != before.selection { item = before.selection }
+    }
     /// Bumped by `find()`: Projects puts the cursor in its search field each time it changes.
     public private(set) var findRequests = 0
 
@@ -517,6 +560,7 @@ public final class Navigation {
     /// project's sort and selected row stay. Every other project's place stays as it was.
     public func openList(project: String?, state: BoardStatus? = nil) {
         trail.removeAll()
+        lifted = nil
         opened = nil
         remember { memory in
             memory.project = project

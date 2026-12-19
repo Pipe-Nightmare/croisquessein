@@ -133,6 +133,13 @@ public enum ViewCatalog {
                                             memory: .capture132(ProjectPlace(selection: "beta/B-26", search: "S-13")))
                     .environment(\.captureLinked, true)
             },
+            // S-168 over workspace-132.json: two projects' B-26 searched outside the Waiting filter,
+            // each with its own Show and Search all states; over polish-168.json alpha's B-26 waits,
+            // so only beta's is hidden and the callout offers Show it.
+            CatalogEntry("polish-168") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(filters: ["state=waitingOnItem"], selection: "alpha/S-132", search: "B-26")))
+            },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
