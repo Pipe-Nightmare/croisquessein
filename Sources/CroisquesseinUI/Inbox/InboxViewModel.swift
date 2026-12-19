@@ -9,21 +9,69 @@ public struct InboxViewModel: Sendable {
     private let results: ResultHistory?
     private let queue: QueueState
     private let improvements: ImprovementState?
+    /// The moment the snapshot describes (S-181): ages are counted from it, never from the clock.
+    public let now: Date?
 
     public init(
         inbox: InboxState, results: ResultHistory? = nil, queue: QueueState = QueueState(),
-        improvements: ImprovementState? = nil
+        improvements: ImprovementState? = nil, now: Date? = nil
     ) {
         entries = inbox.entries
         mostBlocked = entries.map(\.blockedItems).max() ?? 0
         self.results = results
         self.queue = queue
         self.improvements = improvements
+        self.now = now
     }
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.init(inbox: snapshot.inbox, results: snapshot.results, queue: snapshot.queue,
-                  improvements: snapshot.improvements)
+                  improvements: snapshot.improvements, now: snapshot.now)
+    }
+
+    // MARK: Recovery (S-181)
+
+    /// Why a stopped request stopped and what recovering it starts from (S-181), or nil for a request
+    /// that is not a stop. A stop is any request the queue can retry: a runaway stop, a hand-off limit
+    /// or a tier failure. Its comparison is the one the stop saved; nothing is recomputed from the
+    /// current limits.
+    public func recovery(_ entry: InboxItem) -> StopRecovery? {
+        guard StopRecovery.kinds.contains(entry.kind) else { return nil }
+        let execution = target(entry).attempt
+        let saved: StopRecovery.Saved = switch execution {
+        case nil: .none
+        case let execution?: results?.result(execution: execution).map(StopRecovery.Saved.result) ?? .missing(execution)
+        }
+        return StopRecovery(entry: entry, saved: saved)
+    }
+
+    /// Whether `entry`'s output or diff is long enough to start collapsed (S-181), so the requests
+    /// that block the most work stay in view.
+    public func collapsesEvidence(_ entry: InboxItem) -> Bool {
+        [entry.lastOutput, showsChanges(entry) ? entry.snapshotDiff : nil].compactMap(\.self).contains(where: Self.isLong)
+    }
+
+    /// How many lines the output and diff a collapsed request hides hold together.
+    public func evidenceLines(_ entry: InboxItem) -> Int {
+        [entry.lastOutput, showsChanges(entry) ? entry.snapshotDiff : nil].compactMap(\.self)
+            .map { $0.split(separator: "\n", omittingEmptySubsequences: false).count }
+            .reduce(0, +)
+    }
+
+    /// The most lines a piece of evidence shows before its request starts collapsed.
+    public static let evidenceLineLimit = 3
+    /// The most characters it shows before then, for one very long line.
+    public static let evidenceCharacterLimit = 240
+
+    static func isLong(_ text: String) -> Bool {
+        text.count > evidenceCharacterLimit
+            || text.split(separator: "\n", omittingEmptySubsequences: false).count > evidenceLineLimit
+    }
+
+    /// How long ago `entry` was raised, from the snapshot's moment; nil without either.
+    public func age(_ entry: InboxItem) -> TimeInterval? {
+        guard let at = entry.at, let now else { return nil }
+        return max(0, now.timeIntervalSince(at))
     }
 
     /// A built or merge-bound result's review (S-146), or nil for any other request.
@@ -113,6 +161,85 @@ public struct ResultReviewModel: Sendable {
     /// The pull request a merge-bound result waits on; the forge, not a tap, confirms it.
     public var pullRequest: Int? { entry.kind == .awaitingMerge ? entry.pullRequest : nil }
     public var waitsForMerge: Bool { entry.kind == .awaitingMerge }
+}
+
+/// A stopped request as the Inbox explains it (S-181): the rule or limit that stopped it and the
+/// detail it recorded, the comparison a burn-rate stop saved, and what the stopped attempt left to
+/// recover from. Retrying starts a new attempt; the stopped one stays in Results.
+public struct StopRecovery: Equatable, Sendable {
+    /// The kinds of request that are stops: each offers Requeue, Change tier and Drop.
+    public static let kinds: Set<InboxItem.Kind> = [.runawayStop, .handoffLimit, .tierFailure]
+
+    /// The stopped attempt's saved result: stored, named but no longer stored, or never named.
+    public enum Saved: Equatable, Sendable {
+        case result(ItemResult)
+        case missing(String)
+        case none
+    }
+
+    /// A burn-rate stop's saved comparison: the session's rate as a multiple of the account's normal
+    /// working rate, and the multiple allowed when it stopped.
+    public struct Comparison: Equatable, Sendable {
+        public let multiple: Double
+        public let limit: Double
+    }
+
+    /// The rule or limit, as the stop recorded it.
+    public let rule: String
+    /// What the stop recorded beside the rule, or nil.
+    public let detail: String?
+    /// The comparison a burn-rate stop saved, or nil.
+    public let comparison: Comparison?
+    /// Whether the stop is a burn-rate stop whose record holds no comparison: the normal rate it was
+    /// judged against is unknown, and nothing is guessed in its place.
+    public let comparisonMissing: Bool
+    public let saved: Saved
+    /// The branch the attempt left, from its result or the request.
+    public let branch: String?
+    /// Whether the request kept a snapshot diff of the worktree.
+    public let keptDiff: Bool
+    /// Whether the attempt kept its session evidence.
+    public let keptEvidence: Bool
+
+    public init(entry: InboxItem, saved: Saved) {
+        let parts = entry.reason.components(separatedBy: " · ")
+        let rule = parts.first?.trimmingCharacters(in: .whitespaces) ?? ""
+        let detail = parts.dropFirst().joined(separator: " · ").trimmingCharacters(in: .whitespaces)
+        self.rule = rule.isEmpty ? entry.reason : rule
+        self.detail = detail.isEmpty ? nil : detail
+        let burns = entry.kind == .runawayStop && rule == BurnRateRule.name
+        comparison = burns ? Self.comparison(in: detail) : nil
+        comparisonMissing = burns && comparison == nil
+        self.saved = saved
+        let result: ItemResult? = if case .result(let result) = saved { result } else { nil }
+        branch = result?.branch ?? entry.branch
+        keptDiff = entry.snapshotDiff?.isEmpty == false
+        keptEvidence = result?.hasEvidence ?? false
+    }
+
+    /// The execution the stopped attempt names, stored or not.
+    public var execution: String? {
+        switch saved {
+        case .result(let result): result.execution
+        case .missing(let execution): execution
+        case .none: nil
+        }
+    }
+
+    /// The stored result a direct link opens, or nil.
+    public var result: ItemResult? {
+        if case .result(let result) = saved { return result }
+        return nil
+    }
+
+    /// The multiple and the limit a burn-rate stop wrote into its detail (BurnRateRule's wording),
+    /// read back as recorded; nil when the detail does not carry both.
+    static func comparison(in detail: String) -> Comparison? {
+        let pattern = /([0-9]+(?:\.[0-9]+)?) times the account's normal working rate [0-9.]+, more than the ([0-9]+(?:\.[0-9]+)?) times allowed/
+        guard let match = detail.firstMatch(of: pattern),
+              let multiple = Double(match.output.1), let limit = Double(match.output.2) else { return nil }
+        return Comparison(multiple: multiple, limit: limit)
+    }
 }
 
 /// An improvement filed from the Inbox (S-146): the row its filing command named, which opens in
@@ -404,5 +531,109 @@ public enum QuestionStrings {
     /// "Open alpha/S-141": a blocked item's spoken link.
     public static func openItem(_ item: String, bundle: Bundle? = nil) -> String {
         String(format: text("workspace.question.openItem", bundle: bundle), item)
+    }
+}
+
+/// S-181's strings, in the FOLLOWUP lane's `PolishFollowup` table: a stopped request's reason, its
+/// saved comparison and result, what retrying and dropping do, and the collapsed evidence.
+public enum InboxRecoveryStrings {
+    public static let keys = [
+        "followup.inbox.why", "followup.inbox.comparison", "followup.inbox.comparison.spoken",
+        "followup.inbox.comparison.missing", "followup.inbox.saved", "followup.inbox.saved.result",
+        "followup.inbox.saved.missing", "followup.inbox.saved.none", "followup.inbox.saved.branch",
+        "followup.inbox.saved.noBranch", "followup.inbox.saved.diff", "followup.inbox.saved.noDiff",
+        "followup.inbox.saved.evidence", "followup.inbox.saved.noEvidence", "followup.inbox.openResult",
+        "followup.inbox.openResult.spoken", "followup.inbox.requeue.consequence", "followup.inbox.more",
+        "followup.inbox.drop", "followup.inbox.drop.title", "followup.inbox.drop.consequence",
+        "followup.inbox.drop.confirm", "followup.inbox.evidence.show", "followup.inbox.evidence.hide",
+        "followup.inbox.age",
+    ]
+    /// The keys whose text is a plural selector.
+    static let counted = ["followup.inbox.evidence.show"]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        PolishFollowupStrings.text(key, bundle: bundle)
+    }
+
+    private static func format(_ key: String, bundle: Bundle?, locale: Locale, _ arguments: any CVarArg...) -> String {
+        String(format: text(key, bundle: bundle), locale: locale, arguments: arguments)
+    }
+
+    /// A multiple as recorded, at most one decimal, in the reader's locale: "6.4", "3".
+    static func multiple(_ value: Double, locale: Locale) -> String {
+        value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+    }
+
+    /// "6.4× the normal working rate · limit 3×".
+    public static func comparison(_ comparison: StopRecovery.Comparison, bundle: Bundle? = nil,
+                                  locale: Locale = .current) -> String {
+        format("followup.inbox.comparison", bundle: bundle, locale: locale,
+               multiple(comparison.multiple, locale: locale), multiple(comparison.limit, locale: locale))
+    }
+
+    /// "6.4 times the normal working rate, over the recorded limit of 3 times".
+    public static func comparisonSpoken(_ comparison: StopRecovery.Comparison, bundle: Bundle? = nil,
+                                        locale: Locale = .current) -> String {
+        format("followup.inbox.comparison.spoken", bundle: bundle, locale: locale,
+               multiple(comparison.multiple, locale: locale), multiple(comparison.limit, locale: locale))
+    }
+
+    /// "Attempt 1 · Stopped · ended 17 Dec 2026, 09:04".
+    public static func savedResult(_ result: ItemResult, bundle: Bundle? = nil, locale: Locale = .current,
+                                   timeZone: TimeZone = .current) -> String {
+        format("followup.inbox.saved.result", bundle: bundle, locale: locale,
+               WorkspaceStrings.attempt(result.attempt, bundle: bundle, locale: locale),
+               WorkspaceStrings.resultState(result.state, bundle: bundle),
+               ResultTime.local(result.endedAt, locale: locale, timeZone: timeZone))
+    }
+
+    /// "Branch slice/23-watchdog".
+    public static func branch(_ branch: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.inbox.saved.branch", bundle: bundle, locale: locale, branch)
+    }
+
+    /// "Open the saved result of alpha/S-23, attempt 1".
+    public static func openResultSpoken(_ result: ItemResult, bundle: Bundle? = nil,
+                                        locale: Locale = .current) -> String {
+        format("followup.inbox.openResult.spoken", bundle: bundle, locale: locale, result.item,
+               WorkspaceStrings.attempt(result.attempt, bundle: bundle, locale: locale))
+    }
+
+    /// What Requeue does to `item`.
+    public static func requeue(_ item: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.inbox.requeue.consequence", bundle: bundle, locale: locale, item)
+    }
+
+    /// "Drop alpha/S-23?"
+    public static func dropTitle(_ item: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.inbox.drop.title", bundle: bundle, locale: locale, item)
+    }
+
+    /// What Drop does to `item`, said before it is confirmed.
+    public static func drop(_ item: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.inbox.drop.consequence", bundle: bundle, locale: locale, item)
+    }
+
+    /// "Show output and diff · 14 lines".
+    public static func showEvidence(_ lines: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        format("followup.inbox.evidence.show", bundle: bundle, locale: locale, lines)
+    }
+
+    /// "17 Dec at 09:05 · 55 min ago": when a request was raised and how long ago, from the
+    /// snapshot's moment. Without one, the time alone.
+    public static func raised(_ at: Date, age: TimeInterval?, bundle: Bundle? = nil, locale: Locale = .current,
+                              timeZone: TimeZone = .current) -> String {
+        var calendar = locale.calendar
+        calendar.timeZone = timeZone
+        let when = at.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone)
+            .day().month().hour().minute())
+        guard let age else { return when }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.unitsStyle = .abbreviated
+        formatter.dateTimeStyle = .numeric
+        let ago = formatter.localizedString(fromTimeInterval: -age)
+        return format("followup.inbox.age", bundle: bundle, locale: locale, when, ago)
     }
 }

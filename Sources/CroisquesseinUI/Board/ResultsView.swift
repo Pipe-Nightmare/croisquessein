@@ -1076,8 +1076,8 @@ public enum PolishFollowupStrings {
         "followup.result.expand", "followup.result.collapse", "followup.result.evidence.open",
         "followup.result.evidence.closed",
     ] + ResultActor.allCases.map { "followup.result.actor.\($0.rawValue)" }
-        // S-179's Activity timeline and S-180's Metrics traces share the lane's table.
-        + ActivityTimelineStrings.keys + MetricsTraceStrings.keys
+        // S-179's Activity timeline, S-180's Metrics traces and S-181's Inbox recovery share the lane's table.
+        + ActivityTimelineStrings.keys + MetricsTraceStrings.keys + InboxRecoveryStrings.keys
 
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)

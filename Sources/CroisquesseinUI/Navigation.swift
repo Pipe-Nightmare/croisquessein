@@ -503,6 +503,22 @@ public final class Navigation {
         request = target.request
     }
 
+    /// The Inbox requests whose long output and diff are open (S-181), by entry id. Kept while the
+    /// window is open, so returning from a saved result finds each request as it was left.
+    public private(set) var inboxExpanded: Set<String> = []
+
+    /// Opens or closes `request`'s long output and diff in the Inbox.
+    public func toggleEvidence(_ request: String) {
+        if inboxExpanded.remove(request) == nil { inboxExpanded.insert(request) }
+    }
+
+    /// Opens a stopped request's saved result directly (S-181): its exact attempt in Projects →
+    /// Results, as a result link does. The request is kept, so the Inbox returns to it.
+    public func open(savedResult execution: String, request: String, project: String?) {
+        open(result: execution, project: project)
+        self.request = request
+    }
+
     // MARK: Decisions (S-143)
 
     /// The Decisions page's catalog name: the human questions by project. Activity, the decision
@@ -1062,6 +1078,19 @@ private struct CaptureActivityReturnKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
+private struct CaptureInboxKey: EnvironmentKey {
+    static let defaultValue = InboxCapture()
+}
+/// What a capture of the Inbox draws open (S-181), since a capture has no pointer: the requests
+/// whose long output and diff are expanded, and the one whose Drop is waiting for confirmation.
+public struct InboxCapture: Equatable, Sendable {
+    public var expanded: Set<String> = []
+    public var dropping: String?
+    public init(expanded: Set<String> = [], dropping: String? = nil) {
+        self.expanded = expanded
+        self.dropping = dropping
+    }
+}
 private struct MorningSummaryMinuteKey: EnvironmentKey {
     static let defaultValue = NotificationSettings.defaultMorningSummaryMinute
 }
@@ -1086,6 +1115,11 @@ extension EnvironmentValues {
     public var captureActivityReturn: String? {
         get { self[CaptureActivityReturnKey.self] }
         set { self[CaptureActivityReturnKey.self] = newValue }
+    }
+    /// The Inbox's open evidence and pending Drop a capture draws (S-181); nothing open by default.
+    public var captureInbox: InboxCapture {
+        get { self[CaptureInboxKey.self] }
+        set { self[CaptureInboxKey.self] = newValue }
     }
 }
 
