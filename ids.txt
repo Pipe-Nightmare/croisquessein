@@ -36,3 +36,4 @@ B-34	2026-12-18T23:51:05Z	gregsMacStudio-45121-2632824318	Workspace146 flake, wo
 B-35	2026-12-19T00:11:54Z	gregsMacStudio-58798-2342032320	Bounded-poll test waits repo-wide, found under B-34
 B-36	2026-12-19T01:06:37Z	gregsMacStudio-19042-17994193	S-173: Activity's fixed columns widen a 700-wide window
 B-37	2026-12-19T03:15:57Z	gregsMacStudio-1752-1447414811	S-179: result followed from Activity has no Back to Activity
+B-38	2026-12-19T06:47:08Z	gregsMacStudio-44858-2420123813	S-180: Activity's open timeline overflows a 760pt window
