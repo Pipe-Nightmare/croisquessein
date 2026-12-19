@@ -15,6 +15,9 @@ import SwiftUI
 /// the next reset. Under the windows it says how the usage was read and that a missing reading is
 /// not zero, then each window's capacity profile. Weekly pacing joins the rules, and a setup check
 /// that has not passed links to Configuration.
+///
+/// S-177: the readiness panel leads with one headline, whether the account takes new work or the
+/// first reason it does not, and that reason's remedy beside it; every other reason stays below.
 struct AccountCard: View {
     let card: AccountCardModel
     let now: Date?
@@ -127,48 +130,82 @@ private struct IdentityLine: View {
 
 /// S-152: whether the account can take the next item, as symbol, colour and words, every reason
 /// it cannot in full, and the next reset, on `raised`.
+///
+/// S-177: one headline leads: whether the account takes new work, or the reason the chooser
+/// weighs first, with that reason's remedy beside it. The reason in full follows, then every
+/// other reason under "Also holding it back", then the next reset. An account with no usage read
+/// says so in its headline, and a closed ledger reads as unknown, never as available.
 private struct ReadinessPanel: View {
     let card: AccountCardModel
     let now: Date?
-
     var body: some View {
-        let ready = card.readiness.canTakeNext
-        let role = ready ? StatusRole.landed : StatusRole.waiting
-        VStack(alignment: .leading, spacing: 6) {
-            Label {
-                Text(verbatim: WorkspaceStrings.readiness(card.readiness))
-                    .fontWeight(.bold)
-                    .foregroundStyle(Palette.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: ready ? "checkmark.circle.fill" : role.symbol)
-                    .foregroundStyle(role.role)
-            }
-            .typeStyle(.body)
-            ForEach(Array(card.readiness.reasons.enumerated()), id: \.offset) { _, reason in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: "•")
-                        .foregroundStyle(Palette.textSecondary)
-                    Text(verbatim: WorkspaceStrings.reason(reason, workers: card.workersInUse))
+        let availability = card.availability
+        let status = availability.status
+        // Everything after the symbol shares one text column, so the reasons line up under the headline.
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: status.symbol)
+                .foregroundStyle(status.role)
+                .typeStyle(.body)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: AccountAvailabilityStrings.headline(availability))
+                        .typeStyle(.body)
+                        .fontWeight(.bold)
                         .foregroundStyle(Palette.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let remedy = AccountAvailabilityStrings.remedy(availability, now: now) {
+                        Label {
+                            Text(verbatim: remedy)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "arrow.turn.down.right")
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .accessibilityIdentifier("\(card.anchor.name).remedy")
+                    }
                 }
-                .typeStyle(.body)
+                if let lead = availability.lead {
+                    reason(lead)
+                }
+                if !availability.others.isEmpty {
+                    Text(verbatim: AccountAvailabilityStrings.also())
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textSecondary)
+                        .padding(.top, 2)
+                    ForEach(Array(availability.others.enumerated()), id: \.offset) { _, other in
+                        reason(other)
+                    }
+                }
+                Text(verbatim: WorkspaceStrings.nextReset(card, now: now))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: WorkspaceStrings.nextReset(card, now: now))
-                .typeStyle(.body)
-                .foregroundStyle(Palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.raised, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: AccountAvailabilityStrings.spoken(card, now: now)))
         .accessibilityIdentifier("\(card.anchor.name).readiness")
     }
+    private func reason(_ reason: AccountReadinessReason) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: "•")
+                .foregroundStyle(Palette.textSecondary)
+            Text(verbatim: WorkspaceStrings.reason(reason, workers: card.workersInUse))
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .typeStyle(.body)
+    }
 }
-
 /// S-152: how the usage was read, the source's own words when there are any, and, beside a window
 /// with no data, that a missing reading is not zero.
 private struct UsageNote: View {

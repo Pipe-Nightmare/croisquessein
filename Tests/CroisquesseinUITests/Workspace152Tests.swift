@@ -164,10 +164,11 @@ private func usage(label: String?) throws -> AccountUsage {
             .pacing(usedPercent: 50, pacePercent: 40), .unreadable("a"), .unreadable("b"),
         ]
         let all = AccountReadiness(paused: true, cooling: cooling, config: .due, refusals: refusals)
+        // S-177: the chooser's precedence (`Ledger.accountEligibility`): unreadable, pause, setup, usage.
         #expect(all.reasons == [
-            .paused, .cooling(remaining: 60), .unconfigured,
+            .unreadable, .paused, .unconfigured, .cooling(remaining: 60),
             .reserve(window: .fiveHour, usedPercent: 90, reservePercent: 85),
-            .pacing(usedPercent: 50, pacePercent: 40), .unreadable,
+            .pacing(usedPercent: 50, pacePercent: 40),
         ])
         // A setup check that never passed blocks work, as the dispatcher's canary does.
         for config in [AccountConfigStatus.notRun, .due, .unconfigured(reason: nil)] {
