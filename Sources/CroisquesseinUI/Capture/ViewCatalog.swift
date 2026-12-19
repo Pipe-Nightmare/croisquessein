@@ -149,6 +149,9 @@ public enum ViewCatalog {
                     ProjectPlace(selection: "alpha/S-139"), project: "example/alpha"))
                     .environment(\.captureTrace, "beta/B-26")
             },
+            // S-170 over polish-170.json: alpha's S-204, which has only its title, waits on beta's held
+            // S-202 while alpha shows its own S-202. Next names beta first, above one title-only notice.
+            CatalogEntry("polish-170") { workspace133($0, selection: "alpha/S-204") },
             // S-178 over polish-178.json: alpha's S-123 held on its first attempt, opened by a link,
             // inside its item's group under the later landing, with the attempt's evidence open.
             CatalogEntry("polish-178") {
