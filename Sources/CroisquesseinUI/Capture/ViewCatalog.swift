@@ -159,6 +159,11 @@ public enum ViewCatalog {
                     .environment(\.captureLinked, true)
                     .environment(\.captureEvidence, true)
             },
+            // S-182 over polish-182.json: beta's S-50 waiting 4 minutes for UI access, its earlier Claude
+            // Code session opened by a link to that attempt, so its output shows under its hand-off reason.
+            CatalogEntry("polish-182") {
+                workspace147($0, .focus(Navigation.resultKey("00000000-0000-4000-8000-000000000450")))
+            },
             // S-175 over workspace-155.json: Configuration opened from Settings on example/gamma's checkout
             // with "gamma" searched, so that field is ringed among the matches under Back to Settings; over
             // polish-175.json that project has gone, so the notice names it and the search finds nothing.
