@@ -1,6 +1,798 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "accounts.availability.also": {
+      "comment": "Small heading above the other reasons an account takes no new work, after the first.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also holding it back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También lo frena"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Außerdem hält es zurück"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le retient aussi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほかの理由"
+          }
+        }
+      }
+    },
+    "accounts.availability.available": {
+      "comment": "Headline on an account card that nothing refuses and whose usage was read.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available for new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar für neue Arbeit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible pour du nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい作業を受けられます"
+          }
+        }
+      }
+    },
+    "accounts.availability.cooling": {
+      "comment": "Headline on an account card cooling after a usage limit.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cooling after a limit: takes no new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enfriándose tras un límite: no toma trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kühlt nach einem Limit ab: nimmt keine neue Arbeit an"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refroidit après une limite : ne prend pas de nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上限後のクールダウン中：新しい作業を受けません"
+          }
+        }
+      }
+    },
+    "accounts.availability.pacing": {
+      "comment": "Headline on an account card ahead of its weekly pace.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahead of weekly pace: takes no new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por delante del ritmo semanal: no toma trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Wochentempo: nimmt keine neue Arbeit an"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En avance sur le rythme hebdomadaire : ne prend pas de nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週ペース超過：新しい作業を受けません"
+          }
+        }
+      }
+    },
+    "accounts.availability.paused": {
+      "comment": "Headline on a paused account card.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: takes no new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa: no toma trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: nimmt keine neue Arbeit an"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause : ne prend pas de nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止中：新しい作業を受けません"
+          }
+        }
+      }
+    },
+    "accounts.availability.reserve": {
+      "comment": "Headline on an account card whose usage is above its reserve.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Above its reserve: takes no new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por encima de su reserva: no toma trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über der Reserve: nimmt keine neue Arbeit an"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au-dessus de sa réserve : ne prend pas de nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予備枠を超過：新しい作業を受けません"
+          }
+        }
+      }
+    },
+    "accounts.availability.unconfigured": {
+      "comment": "Headline on an account card whose setup check has not passed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes no new work until its setup check passes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No toma trabajo nuevo hasta superar la comprobación de configuración"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimmt keine neue Arbeit an, bis die Einrichtungsprüfung besteht"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne prend pas de nouveau travail tant que sa vérification de configuration n’a pas réussi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定チェックに合格するまで新しい作業を受けません"
+          }
+        }
+      }
+    },
+    "accounts.availability.unknown": {
+      "comment": "Headline on an account card when the usage ledger could not be opened: whether it may take work is not known.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Availability unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponibilidad desconocida"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbarkeit unbekannt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponibilité inconnue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受け入れ可否は不明です"
+          }
+        }
+      }
+    },
+    "accounts.availability.unreadable": {
+      "comment": "Headline on an account card whose pause or setup check could not be read, so it is refused new work.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes no new work: its state could not be read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No toma trabajo nuevo: no se pudo leer su estado"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimmt keine neue Arbeit an: Zustand nicht lesbar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne prend pas de nouveau travail : son état est illisible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい作業を受けません：状態を読み取れません"
+          }
+        }
+      }
+    },
+    "accounts.availability.usageUnknown": {
+      "comment": "Headline on an account card that nothing refuses but whose usage has not been read, so it is not known.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available for new work; usage unknown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible para trabajo nuevo; uso desconocido"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar für neue Arbeit; Nutzung unbekannt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disponible pour du nouveau travail ; utilisation inconnue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい作業を受けられます（使用量は不明）"
+          }
+        }
+      }
+    },
+    "accounts.remedy.cooling.unknown": {
+      "comment": "Beside a cooling account's headline when its return time is not known.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back once its limit resets and a probe passes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve cuando se reinicie su límite y pase una prueba"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück, sobald das Limit zurückgesetzt ist und eine Probe besteht"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De retour quand sa limite se réinitialise et qu’une sonde réussit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上限がリセットされ、確認に合格すると戻ります"
+          }
+        }
+      }
+    },
+    "accounts.remedy.openLedger": {
+      "comment": "Beside the headline when the usage ledger could not be opened.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is assumed until the usage ledger opens"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se supone nada hasta que se abra el registro de uso"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wird angenommen, bis sich das Nutzungsprotokoll öffnet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est supposé tant que le registre d’utilisation ne s’ouvre pas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用量台帳が開くまで何も仮定しません"
+          }
+        }
+      }
+    },
+    "accounts.remedy.pacing": {
+      "comment": "Beside the headline of an account ahead of weekly pace. %1$@ is when it catches up, such as Fri 06:00; %2$@ the time left. Weekly pacing is the rule's name, Set rules the card's button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frees at %1$@, in %2$@, or turn Weekly pacing off in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre de nuevo: %1$@, dentro de %2$@; o desactiva Ritmo semanal en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder frei: %1$@, in %2$@; oder Wochentempo unter Regeln festlegen ausschalten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre à nouveau : %1$@, dans %2$@ ; ou désactivez Rythme hebdomadaire dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（あと%2$@）に解除。「ルールを設定」で週ペース配分をオフにすることもできます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.pacing.at": {
+      "comment": "As accounts.remedy.pacing without a current time. %@ is when it catches up.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frees at %@, or turn Weekly pacing off in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre de nuevo: %@; o desactiva Ritmo semanal en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder frei: %@; oder Wochentempo unter Regeln festlegen ausschalten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre à nouveau : %@ ; ou désactivez Rythme hebdomadaire dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に解除。「ルールを設定」で週ペース配分をオフにすることもできます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.pacing.unknown": {
+      "comment": "Beside the headline of an account ahead of weekly pace when its weekly reset is not known.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frees as the week goes on, or turn Weekly pacing off in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se libera según avance la semana; o desactiva Ritmo semanal en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird im Lauf der Woche frei; oder Wochentempo unter Regeln festlegen ausschalten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se libère au fil de la semaine ; ou désactivez Rythme hebdomadaire dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週が進むと解除されます。「ルールを設定」で週ペース配分をオフにすることもできます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.readStore": {
+      "comment": "Beside the headline when the account's pause or setup check could not be read.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refused until its pause and setup check can be read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechazada hasta poder leer su pausa y su comprobación"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgelehnt, bis Pause und Einrichtungsprüfung lesbar sind"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refusé tant que sa pause et sa vérification ne peuvent pas être lues"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止と設定チェックを読み取れるまで拒否されます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.readUsage": {
+      "comment": "Beside an available account's headline when its usage has not been read.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its reserve and pacing go unchecked until usage is read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su reserva y su ritmo no se comprueban hasta leer el uso"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserve und Tempo bleiben ungeprüft, bis die Nutzung gelesen ist"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa réserve et son rythme restent non vérifiés tant que l’utilisation n’est pas lue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用量を読み取るまで予備枠とペースは確認されません"
+          }
+        }
+      }
+    },
+    "accounts.remedy.reserve": {
+      "comment": "Beside the headline of an account above its reserve. %1$@ is when the window resets, such as 13:00 or Sun 18:00; %2$@ the time left, such as 3 hours. Set rules is the card's button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frees at %1$@, in %2$@, or raise the reserve in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre de nuevo: %1$@, dentro de %2$@; o sube la reserva en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder frei: %1$@, in %2$@; oder die Reserve unter Regeln festlegen erhöhen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre à nouveau : %1$@, dans %2$@ ; ou relevez la réserve dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（あと%2$@）に解除。「ルールを設定」で予備枠を上げることもできます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.reserve.at": {
+      "comment": "As accounts.remedy.reserve without a current time. %@ is when the window resets.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frees at %@, or raise the reserve in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre de nuevo: %@; o sube la reserva en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder frei: %@; oder die Reserve unter Regeln festlegen erhöhen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libre à nouveau : %@ ; ou relevez la réserve dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@に解除。「ルールを設定」で予備枠を上げることもできます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.reserve.unknown": {
+      "comment": "Beside the headline of an account above its reserve when no reset is known.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reset known; raise the reserve in Set rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se conoce el reinicio; sube la reserva en Definir reglas"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Reset bekannt; die Reserve unter Regeln festlegen erhöhen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune réinitialisation connue ; relevez la réserve dans Définir les règles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リセット時刻は不明です。「ルールを設定」で予備枠を上げてください"
+          }
+        }
+      }
+    },
+    "accounts.remedy.resume": {
+      "comment": "Beside a paused account's headline. Resume is the card's button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Resume to give it new work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsa Reanudar para darle trabajo nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Fortsetzen bekommt es wieder neue Arbeit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appuyez sur Reprendre pour lui donner du nouveau travail"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「再開」を押すと新しい作業を受けます"
+          }
+        }
+      }
+    },
+    "accounts.remedy.runSetup": {
+      "comment": "Beside the headline of an account whose setup check has not passed. Open setup check is the card's button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open setup check and run it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulsa Abrir comprobación y ejecútala"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Einrichtung prüfen die Prüfung ausführen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez Ouvrir la vérification et lancez-la"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定チェックを開く」から実行してください"
+          }
+        }
+      }
+    },
     "setup.back": {
       "comment": "Back link above a setting opened from another place. %@ is that place, such as Settings.",
       "extractionState": "manual",

@@ -109,6 +109,9 @@ public struct AccountCardModel: Identifiable, Equatable, Sendable {
     public var identity: String?
     /// S-152: whether the account can take the next item, and every reason it cannot.
     public var readiness = AccountReadiness(reasons: [])
+    /// S-177: the card's headline: whether the account takes new work, why not, and the remedy.
+    public var availability = AccountAvailability(
+        readiness: AccountReadiness(reasons: []), usage: .read(at: nil), cooling: nil, account: nil, now: nil)
     /// S-152: how the usage figures were read, or why there are none.
     public var usage: AccountUsageStatus = .read(at: nil)
     /// S-152: the earliest reset still ahead, and the time left until it from the snapshot's "now".
@@ -300,8 +303,11 @@ public struct AccountsViewModel: Equatable, Sendable {
             card.identity = usage?.label
             card.readiness = AccountReadiness(
                 paused: card.paused, cooling: card.cooling, config: card.config,
-                refusals: usage?.eligibility.refusals ?? [])
+                refusals: usage?.eligibility.refusals ?? [], storeReadable: accounts.store == .open)
             card.usage = AccountUsageStatus(ledger: ledger, account: usage)
+            // S-177: one headline from the same reasons, with the remedy for the first of them.
+            card.availability = AccountAvailability(
+                readiness: card.readiness, usage: card.usage, cooling: card.cooling, account: usage, now: now)
             card.nextReset = usage?.nextReset
             card.nextResetRemaining = AccountCapacity.remaining(until: usage?.nextReset, now: now)
             card.profile = UsageWindowKind.allCases.map { kind in
@@ -356,20 +362,30 @@ public struct AccountReadiness: Equatable, Sendable {
     /// its reserve, pacing and unreadable refusals. The ledger's cooling refusal is the card's
     /// cooldown, so it is not counted twice. A setup check that has not passed blocks work, as
     /// the dispatcher's canary does.
-    public init(paused: Bool, cooling: AccountCooling?, config: AccountConfigStatus, refusals: [WorkRefusal]) {
-        var reasons: [AccountReadinessReason] = paused ? [.paused] : []
-        if let cooling { reasons.append(.cooling(remaining: cooling.remaining)) }
+    ///
+    /// S-177: in the chooser's own precedence (`Ledger.accountEligibility`): a store it cannot
+    /// read first, then the pause, the setup check, and the usage refusals in the ledger's order
+    /// (cooling, the reserve on each window, pacing). A store that is not open leaves the pause
+    /// and setup check unknown, so the account is refused as unreadable rather than guessed free.
+    public init(
+        paused: Bool, cooling: AccountCooling?, config: AccountConfigStatus, refusals: [WorkRefusal],
+        storeReadable: Bool = true
+    ) {
+        var reasons: [AccountReadinessReason] = []
+        if !storeReadable || refusals.contains(where: { if case .unreadable = $0 { true } else { false } }) {
+            reasons.append(.unreadable)
+        }
+        if paused { reasons.append(.paused) }
         if !config.getsWork { reasons.append(.unconfigured) }
+        if let cooling { reasons.append(.cooling(remaining: cooling.remaining)) }
         for refusal in refusals {
             switch refusal {
             case .reserve(let window, let used, let reserve):
                 reasons.append(.reserve(window: window, usedPercent: used, reservePercent: reserve))
             case .pacing(let used, let pace):
                 reasons.append(.pacing(usedPercent: used, pacePercent: pace))
-            case .unreadable:
-                if !reasons.contains(.unreadable) { reasons.append(.unreadable) }
-            case .paused, .unconfigured, .canaryDue, .cooling:
-                break // the card's own pause, setup check and cooldown say these
+            case .paused, .unconfigured, .canaryDue, .cooling, .unreadable:
+                break // the card's own pause, setup check and cooldown say these; unreadable leads
             }
         }
         self.reasons = reasons
@@ -379,6 +395,215 @@ public struct AccountReadiness: Equatable, Sendable {
     public var canTakeNext: Bool { reasons.isEmpty }
     /// The first reason, the one Projects shows for the account.
     public var first: AccountReadinessReason? { reasons.first }
+}
+
+// MARK: Availability (S-177)
+
+/// S-177: the one headline an account card leads with: whether the account takes new work, the
+/// reason that holds it back first in the chooser's precedence, and the remedy for that reason,
+/// with every other reason kept below. Missing information is never read as available: a ledger
+/// that could not be opened leaves availability unknown, and an account the chooser would let
+/// take work with no usage read says its usage is unknown beside that permission.
+public struct AccountAvailability: Equatable, Sendable {
+    public enum Verdict: Equatable, Sendable {
+        /// Nothing refuses it and its usage was read.
+        case available
+        /// Nothing refuses it, so the chooser lets it take work, but no usage is known, so its
+        /// reserve and pacing go unchecked.
+        case availableUsageUnknown
+        /// At least one reason refuses it new work.
+        case blocked
+        /// Nothing known refuses it, but the usage ledger could not be opened: not assumed free.
+        case unknown
+    }
+
+    /// What frees the leading reason, or what to know about an unrefused account.
+    public enum Remedy: Equatable, Sendable {
+        /// Available with its usage read: nothing to do.
+        case none
+        /// Available, but its reserve cannot be checked until usage is read.
+        case readUsage
+        /// The ledger is closed; nothing is assumed until it opens.
+        case openLedger
+        /// Its pause or setup check could not be read; refused until the store can be.
+        case readStore
+        /// Paused: Resume.
+        case resume
+        /// Its setup check has not passed: open and run it.
+        case runSetup
+        /// Cooling: back at the cooldown's end, when it is known.
+        case cooling(AccountCooling?)
+        /// Above the reserve: the blocking window's reset, when one is ahead, or a higher reserve.
+        case reserve(at: Date?, remaining: TimeInterval?)
+        /// Ahead of weekly pace: the moment the week catches up, when known, or pacing off.
+        case pacing(at: Date?, remaining: TimeInterval?)
+    }
+
+    public let verdict: Verdict
+    /// The reason the chooser weighs first; nil when nothing refuses it.
+    public let lead: AccountReadinessReason?
+    /// Every other reason, in the chooser's order, kept below the headline.
+    public let others: [AccountReadinessReason]
+    public let remedy: Remedy
+
+    /// From the card's readiness, its usage status and cooldown, and the ledger's account, whose
+    /// windows say when a reserve or pacing refusal clears (S-30's `ResetSchedule.release`).
+    public init(
+        readiness: AccountReadiness, usage: AccountUsageStatus, cooling: AccountCooling?, account: AccountUsage?,
+        now: Date?
+    ) {
+        lead = readiness.first
+        others = Array(readiness.reasons.dropFirst())
+        guard let lead else {
+            switch usage {
+            case .unavailable:
+                verdict = .unknown
+                remedy = .openLedger
+            case .noReading, .failed(_, keptFigures: false):
+                verdict = .availableUsageUnknown
+                remedy = .readUsage
+            case .read, .failed(_, keptFigures: true):
+                verdict = .available
+                remedy = .none
+            }
+            return
+        }
+        verdict = .blocked
+        func release(_ refusal: WorkRefusal) -> (at: Date?, remaining: TimeInterval?) {
+            let at = account.flatMap { ResetSchedule.release(Eligibility([refusal]), usage: $0, at: now ?? .distantPast) }
+            return (at, AccountsViewModel.remaining(until: at, now: now))
+        }
+        switch lead {
+        case .unreadable: remedy = .readStore
+        case .paused: remedy = .resume
+        case .unconfigured: remedy = .runSetup
+        case .cooling: remedy = .cooling(cooling)
+        case .reserve(let window, let used, let reserve):
+            let clears = release(.reserve(window: window, usedPercent: used, reservePercent: reserve))
+            remedy = .reserve(at: clears.at, remaining: clears.remaining)
+        case .pacing(let used, let pace):
+            let clears = release(.pacing(usedPercent: used, pacePercent: pace))
+            remedy = .pacing(at: clears.at, remaining: clears.remaining)
+        }
+    }
+
+    init(verdict: Verdict, lead: AccountReadinessReason?, others: [AccountReadinessReason], remedy: Remedy) {
+        self.verdict = verdict
+        self.lead = lead
+        self.others = others
+        self.remedy = remedy
+    }
+
+    /// True only when nothing refuses it: an unknown ledger is not permission.
+    public var takesWork: Bool { verdict == .available || verdict == .availableUsageUnknown }
+
+    /// The headline's status: symbol and role, never colour alone.
+    public var status: (symbol: String, role: PaletteRole) {
+        switch verdict {
+        case .available: (StatusRole.landed.symbol, StatusRole.landed.role)
+        case .availableUsageUnknown: ("checkmark.circle.badge.questionmark", StatusRole.attention.role)
+        case .blocked:
+            if case .cooling? = lead {
+                (StatusRole.cooling.symbol, StatusRole.cooling.role)
+            } else {
+                (StatusRole.waiting.symbol, StatusRole.waiting.role)
+            }
+        case .unknown: ("questionmark.circle.fill", StatusRole.attention.role)
+        }
+    }
+}
+
+/// S-177's strings, in the SETUP lane's `PolishSetup` table.
+public enum AccountAvailabilityStrings {
+    public static let keys = [
+        "accounts.availability.available", "accounts.availability.usageUnknown", "accounts.availability.unknown",
+        "accounts.availability.unreadable", "accounts.availability.paused", "accounts.availability.unconfigured",
+        "accounts.availability.cooling", "accounts.availability.reserve", "accounts.availability.pacing",
+        "accounts.availability.also",
+        "accounts.remedy.readUsage", "accounts.remedy.openLedger", "accounts.remedy.readStore",
+        "accounts.remedy.resume", "accounts.remedy.runSetup", "accounts.remedy.cooling.unknown",
+        "accounts.remedy.reserve", "accounts.remedy.reserve.at", "accounts.remedy.reserve.unknown",
+        "accounts.remedy.pacing", "accounts.remedy.pacing.at", "accounts.remedy.pacing.unknown",
+    ]
+
+    static func text(_ key: String, bundle: Bundle?) -> String {
+        PolishSetupStrings.text(key, bundle: bundle)
+    }
+
+    /// "Available for new work", "Paused: takes no new work", "Availability unknown".
+    public static func headline(_ availability: AccountAvailability, bundle: Bundle? = nil) -> String {
+        switch availability.verdict {
+        case .available: return text("accounts.availability.available", bundle: bundle)
+        case .availableUsageUnknown: return text("accounts.availability.usageUnknown", bundle: bundle)
+        case .unknown: return text("accounts.availability.unknown", bundle: bundle)
+        case .blocked: break
+        }
+        switch availability.lead {
+        case .unreadable, nil: return text("accounts.availability.unreadable", bundle: bundle)
+        case .paused: return text("accounts.availability.paused", bundle: bundle)
+        case .unconfigured: return text("accounts.availability.unconfigured", bundle: bundle)
+        case .cooling: return text("accounts.availability.cooling", bundle: bundle)
+        case .reserve: return text("accounts.availability.reserve", bundle: bundle)
+        case .pacing: return text("accounts.availability.pacing", bundle: bundle)
+        }
+    }
+
+    /// The remedy beside the headline: "Press Resume to give it new work", "Back at 11:30, in 2
+    /// hours", "Frees Sun 18:00, in 3 days, 8 hours, or raise the reserve in Set rules"; nil when
+    /// an available account needs nothing.
+    public static func remedy(
+        _ availability: AccountAvailability, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String? {
+        func timed(_ key: String, _ at: Date?, _ remaining: TimeInterval?) -> String {
+            guard let at else { return text("\(key).unknown", bundle: bundle) }
+            let moment = AccountsStrings.moment(at, now: now, locale: locale, timeZone: timeZone)
+            guard let remaining else { return String(format: text("\(key).at", bundle: bundle), locale: locale, moment) }
+            return String(format: text(key, bundle: bundle), locale: locale, moment,
+                          AccountsStrings.countdown(remaining, locale: locale))
+        }
+        switch availability.remedy {
+        case .none: return nil
+        case .readUsage: return text("accounts.remedy.readUsage", bundle: bundle)
+        case .openLedger: return text("accounts.remedy.openLedger", bundle: bundle)
+        case .readStore: return text("accounts.remedy.readStore", bundle: bundle)
+        case .resume: return text("accounts.remedy.resume", bundle: bundle)
+        case .runSetup: return text("accounts.remedy.runSetup", bundle: bundle)
+        case .cooling(let cooling?):
+            return AccountsStrings.returns(cooling, now: now, bundle: bundle, locale: locale, timeZone: timeZone)
+        case .cooling(nil): return text("accounts.remedy.cooling.unknown", bundle: bundle)
+        case .reserve(let at, let remaining): return timed("accounts.remedy.reserve", at, remaining)
+        case .pacing(let at, let remaining): return timed("accounts.remedy.pacing", at, remaining)
+        }
+    }
+
+    /// "Also holding it back", above the reasons after the first.
+    public static func also(bundle: Bundle? = nil) -> String {
+        text("accounts.availability.also", bundle: bundle)
+    }
+
+    /// What VoiceOver reads for the headline: the headline, its remedy, then each other reason.
+    public static func spoken(
+        _ card: AccountCardModel, now: Date?, bundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> String {
+        let availability = card.availability
+        var parts = [headline(availability, bundle: bundle)]
+        if let lead = availability.lead {
+            parts.append(WorkspaceStrings.reason(lead, workers: card.workersInUse, bundle: bundle, locale: locale))
+        }
+        if let remedy = remedy(availability, now: now, bundle: bundle, locale: locale, timeZone: timeZone) {
+            parts.append(remedy)
+        }
+        if !availability.others.isEmpty {
+            parts.append(also(bundle: bundle))
+            parts += availability.others.map {
+                WorkspaceStrings.reason($0, workers: card.workersInUse, bundle: bundle, locale: locale)
+            }
+        }
+        parts.append(WorkspaceStrings.nextReset(card, now: now, bundle: bundle, locale: locale, timeZone: timeZone))
+        return parts.joined(separator: ". ")
+    }
 }
 
 /// How an account's usage figures were read (S-152): a missing reading is never zero, and a
