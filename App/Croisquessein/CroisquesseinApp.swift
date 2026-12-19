@@ -25,7 +25,9 @@ struct CroisquesseinApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
+        // B-43: one main window. `openWindow` brings this one forward instead of opening another,
+        // so Settings, the menu bar and notifications never leave a second window behind.
+        Window(AppScenes.windowTitle, id: AppScenes.mainWindowID) {
             Group {
                 if let fixture = notifications.fixture {
                     MainWindow(snapshot: fixture, navigation: notifications.navigation)

@@ -20,7 +20,9 @@ import Testing
     /// The app target composes its scenes from `AppScenes`, never from its own literals.
     @Test func theAppTitlesItsScenesFromAppScenes() throws {
         let source = try String(contentsOf: Repository.url("App/Croisquessein/CroisquesseinApp.swift"), encoding: .utf8)
-        #expect(source.contains("WindowGroup(AppScenes.windowTitle"))
+        #expect(source.contains("Window(AppScenes.windowTitle, id: AppScenes.mainWindowID)"))
+        // B-43: a window group opens a new window on every `openWindow`; the main window is single.
+        #expect(!source.contains("WindowGroup"))
         #expect(source.contains(/\bMenuBarExtra\s*[({]/))
         #expect(source.contains("Label(AppScenes.menuBarTitle"))
         #expect(!source.contains("\"\(AppIdentity.name)\""))
