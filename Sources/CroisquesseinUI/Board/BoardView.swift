@@ -1528,9 +1528,7 @@ public struct ProjectsView: View {
                 .fixedSize()
                 .probedFrame("header.pin")
         }
-        let scope = Self.runScope(
-            project: model.project, filters: model.query.filters,
-            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+        let scope = currentScope(model)
         Button {
             showsRunSetup.toggle()
         } label: {
@@ -1552,18 +1550,47 @@ public struct ProjectsView: View {
         }
     }
 
+    /// The selection Work project reviews: the open project, lane or release and the narrowing filters.
+    private func currentScope(_ model: ProjectsListModel) -> RunScope? {
+        Self.runScope(
+            project: model.project, filters: model.query.filters,
+            lane: drawsForCapture ? captureLane : openLane, release: drawsForCapture ? captureRelease : openRelease)
+    }
+
+    /// S-172: the warning beside the filters while search or the state filter list fewer of the
+    /// rows than a run of the open selection covers, and what VoiceOver reads for it; nil otherwise.
+    static func listScopeWarning(
+        _ model: ProjectsListModel, scope: RunScope?, queue: QueueState, bundle: Bundle? = nil,
+        locale: Locale = .current
+    ) -> (text: String, spoken: String)? {
+        guard let scope, !model.query.terms.isEmpty || model.query.filters.state != nil else { return nil }
+        let covered = Set(queue.items.filter(scope.contains).map(\.id))
+        guard covered.count > model.shown.filter({ covered.contains($0.id) }).count else { return nil }
+        let work = workTitle(scope, project: model.project, projects: model.projects, tracing: false, bundle: bundle)
+        let text = PolishProjectsStrings.listScope(work, covers: covered.count, bundle: bundle, locale: locale)
+        let name = RunScopeReviewModel.target(scope, projects: model.projects, bundle: bundle).last ?? ""
+        return (text, PolishProjectsStrings.listScopeSpoken(name, warning: text, bundle: bundle))
+    }
+
     /// Run setup: the run control, and for a selection its review before anything starts (S-140).
     @ViewBuilder private func runSetup(_ runControl: RunControlModel, scope: RunScope?, projects: [String]) -> some View {
         if let review = runControl.review {
+            // S-172: checked against every refresh, so a changed queue makes the review stale
+            // rather than silently different; reviewing again keeps the reviewed selection.
             RunScopeReviewView(
                 model: RunScopeReviewModel(review: review, mode: runControl.reviewMode, bound: runControl.bound,
-                                           projects: projects),
+                                           projects: projects,
+                                           check: RunScopeCheck.check(review, in: snapshot, status: status)),
                 start: {
                     await runControl.startReviewed()
                     if runControl.problem == nil { showsRunSetup = false }
                 },
-                cancel: { runControl.dismissReview() }, canStart: runControl.canStartReviewed,
-                problem: runControl.problem)
+                // Cancel claims nothing and closes setup, leaving the list as it was.
+                cancel: { showsRunSetup = false }, canStart: runControl.canStartReviewed,
+                problem: runControl.problem,
+                reviewAgain: {
+                    await runControl.review(review.scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot))
+                })
         } else {
             RunControl(model: runControl, ledger: ledger, reviewSelection: scope.map { scope in
                 { Task { await runControl.review(scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot)) } }
@@ -1690,6 +1717,16 @@ public struct ProjectsView: View {
                 .fixedSize()
             if !model.shown.isEmpty {
                 clearButton
+            }
+            if let warning = Self.listScopeWarning(model, scope: currentScope(model), queue: snapshot.queue) {
+                Label(warning.text, systemImage: StatusRole.attention.symbol)
+                    .typeStyle(.body)
+                    .foregroundStyle(StatusRole.attention.role)
+                    // Wraps rather than clips once the find bar has fallen back to its own line.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(warning.spoken)
+                    .accessibilityLabel(warning.spoken)
+                    .probedFrame("list.scopeWarning")
             }
         }
     }
@@ -3754,7 +3791,7 @@ public enum PolishProjectsStrings {
         "projects.hidden.tab.lanes", "projects.hidden.tab.roadmap", "projects.hidden.results",
         "projects.hidden.clear", "projects.hidden.queue", "projects.hidden.queue.project",
         "projects.prompt.lanes", "projects.prompt.roadmap", "projects.prompt.results", "projects.linked",
-    ] + matchKeys + trailKeys + briefKeys + startKeys
+    ] + matchKeys + trailKeys + briefKeys + startKeys + scopeKeys
     public static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
     }

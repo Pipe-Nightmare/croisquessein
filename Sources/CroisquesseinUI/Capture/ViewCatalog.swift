@@ -184,6 +184,14 @@ public enum ViewCatalog {
             // S-171 over polish-171.json: alpha's urgent defect B-26, first in the queue, names its missing
             // prompt with Set up prompt above its details, and Work this item drops to a secondary action.
             CatalogEntry("polish-171") { workspace133($0, selection: "alpha/B-26") },
+            // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
+            // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
+            // folded; the same review unfolded; out of date once a refresh dropped S-141; and the
+            // queue searched to S-140 in that lane, warning that a run covers both rows.
+            CatalogEntry("polish-172") { polish172($0, .folded) },
+            CatalogEntry("polish-172-open") { polish172($0, .open) },
+            CatalogEntry("polish-172-stale") { polish172($0, .stale) },
+            CatalogEntry("polish-172-list") { polish172($0, .list) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
@@ -1002,6 +1010,36 @@ public enum ViewCatalog {
                 }
             }
             .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        }
+    }
+
+    /// One designed state of the `polish-172` review of a lane run.
+    enum Scope172 {
+        case folded, open, stale, list
+    }
+
+    /// A `polish-172` capture: alpha's Lanes tab with WORKSPACE open under its checked review, or
+    /// the queue searched to one row of that lane.
+    private static func polish172(_ snapshot: CroisquesseinSnapshot, _ state: Scope172) -> some View {
+        let project = "example/alpha"
+        let lane = LaneKey(repository: project, lane: "WORKSPACE")
+        let scope = ProjectsView.runScope(project: project, filters: WorkFilters(), lane: lane) ?? RunScope(repository: project)
+        let review = RunReview(queue: snapshot.queue, scope: scope, poolLimit: 2, unavailable: ProjectsView.unavailable(in: snapshot))
+        var shown = snapshot
+        if state == .stale { shown.queue.items.removeAll { $0.id == "alpha/S-141" } }
+        let projects = Array(Set(snapshot.queue.items.map(\.repository))).sorted()
+        let model = RunScopeReviewModel(review: review, mode: .unattended, bound: .items(3), projects: projects,
+                                        check: RunScopeCheck.check(review, in: shown))
+        return ZStack {
+            if state == .list {
+                workspace136(snapshot, ProjectPlace(filters: ["lane=WORKSPACE"], search: "S-140"), project: project)
+            } else {
+                workspace136(shown, ProjectPlace(tab: .lanes), project: project).environment(\.captureLane, lane)
+                Color.black.opacity(0.28)
+                RunScopeReviewView(model: model, canStart: true, exclusionsOpen: state == .open)
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+            }
         }
     }
 
