@@ -35,6 +35,8 @@ public struct ConfigView: View {
     @State private var checkRefusals: [Provider: String] = [:]
     @State private var fieldRefusals: [String: String] = [:]
     @State private var repairing: ConfigRepair?
+    /// The missing target whose notice was dismissed, by its id (S-175).
+    @State private var dismissed: String?
 
     public init(snapshot: CroisquesseinSnapshot, part: ConfigPart = .all, capture: ConfigCaptureState? = nil) {
         self.snapshot = snapshot
@@ -46,8 +48,16 @@ public struct ConfigView: View {
         let model = ConfigViewModel(config: snapshot.config, now: snapshot.now, metrics: snapshot.metrics)
         let setup = ConfigSetupModel(config: snapshot.config)
         let enabled = actions != nil || drawsForCapture
-        let content = VStack(alignment: .leading, spacing: ConfigLayout.sectionGap) {
+        // S-175: the search reaches the whole page only; a part drawn alone shows all of itself.
+        let search = part == .all ? setup.search(navigation?.configSearch ?? "") : .none
+        let target = routeTarget(setup)
+        let gap = ConfigLayout.sectionGap
+        let content = VStack(alignment: .leading, spacing: 0) {
             if part == .all {
+                if SettingsReturnLink.shows(in: navigation) {
+                    SettingsReturnLink()
+                        .padding(.bottom, gap)
+                }
                 ConfigHeader(model: model, enabled: enabled, running: running) { action in
                     guard let actions, running == nil else { return }
                     running = action
@@ -56,42 +66,71 @@ public struct ConfigView: View {
                         running = nil
                     }
                 }
+                ConfigSearchBar(search: search, text: searchText, interactive: navigation != nil && !drawsForCapture)
+                    .padding(.top, gap)
+                if case .vanished = target, dismissed != navigation?.item {
+                    ConfigVanishedNotice(label: navigation?.routeReturn?.route.label) { dismissed = navigation?.item }
+                        .padding(.top, gap)
+                }
+                if search.foundNothing {
+                    ConfigNoMatch(text: search.text) { navigation?.configSearch = "" }
+                        .padding(.top, gap)
+                }
             }
             if part == .all || part == .health {
                 ToolHealthSection(
                     model: model, focus: focus, enabled: enabled, checking: checking,
                     refusals: capture?.checkRefusals ?? checkRefusals,
                     onRerun: rerun, onRepair: repair)
+                    .collapsed(search.isActive, gap: part == .all ? gap : 0)
             }
             if part == .all || part == .tools {
-                ConfigSectionTitle(titleKey: "workspace.config.tools", detailKey: "workspace.config.tools.detail")
-                SourcePanel(source: model.source)
-                SetupPanel(
-                    setup: setup, groups: setup.toolGroups(), clis: setup.clis(), footer: setup.refresh(),
-                    enabled: enabled && setup.known, highlighted: capture?.repairing ?? repairing,
-                    refusals: capture?.fieldRefusals ?? fieldRefusals) { commit($0, $1, setup) }
-                ConfigHistoryPanel(rows: model.history)
+                VStack(alignment: .leading, spacing: 0) {
+                    ConfigSectionTitle(titleKey: "workspace.config.tools", detailKey: "workspace.config.tools.detail")
+                        .id(ConfigSetupModel.toolsAnchor)
+                    SourcePanel(source: model.source)
+                        .collapsed(search.isActive, gap: gap)
+                    SetupPanel(
+                        setup: setup, groups: setup.toolGroups(), clis: setup.clis(), footer: setup.refresh(),
+                        enabled: enabled && setup.known, highlighted: capture?.repairing ?? repairing,
+                        refusals: capture?.fieldRefusals ?? fieldRefusals, search: search,
+                        target: target?.fieldTarget) { commit($0, $1, setup) }
+                        .padding(.top, gap)
+                    ConfigHistoryPanel(rows: model.history)
+                        .collapsed(search.isActive, gap: gap)
+                }
+                .collapsed(search.hides(area: .tools), gap: part == .all || part == .health ? gap : 0)
             }
             if part == .all || part == .projects {
-                ConfigSectionTitle(titleKey: "workspace.config.projects", detailKey: "workspace.config.projects.detail")
-                SetupPanel(
-                    setup: setup, groups: setup.projectGroups(), clis: [],
-                    footer: WorkspaceStrings.checkouts(setup.checkoutCount) + " · " + WorkspaceStrings.prompts(setup.promptCount),
-                    enabled: enabled && setup.known, highlighted: nil,
-                    refusals: capture?.fieldRefusals ?? fieldRefusals) { commit($0, $1, setup) }
+                VStack(alignment: .leading, spacing: gap) {
+                    ConfigSectionTitle(titleKey: "workspace.config.projects", detailKey: "workspace.config.projects.detail")
+                        .id(ConfigSetupModel.projectsAnchor)
+                    SetupPanel(
+                        setup: setup, groups: setup.projectGroups(), clis: [],
+                        footer: WorkspaceStrings.checkouts(setup.checkoutCount) + " · " + WorkspaceStrings.prompts(setup.promptCount),
+                        enabled: enabled && setup.known, highlighted: nil,
+                        refusals: capture?.fieldRefusals ?? fieldRefusals, search: search,
+                        target: target?.fieldTarget) { commit($0, $1, setup) }
+                }
+                .collapsed(search.hides(area: .sources) && search.hides(area: .prompts), gap: part == .all ? gap : 0)
             }
             ForEach(ConfigGroup.allCases) { group in
                 if part == .all || part == group.part {
-                    VStack(alignment: .leading, spacing: ConfigLayout.sectionGap) {
+                    VStack(alignment: .leading, spacing: gap) {
                         ConfigSectionTitle(titleKey: group.titleKey, detailKey: group.detailKey)
                         if let runSettings, !drawsForCapture {
-                            RunGroupForm(group: group, editor: runSettings)
+                            RunGroupForm(
+                                group: group, editor: runSettings,
+                                hidden: Set(group.sections.filter { search.hides(block: $0.anchor) }),
+                                target: target?.runSection)
                         } else {
                             SetupPanel(
                                 setup: setup, groups: setup.runGroups(group), clis: [], footer: setup.runFooter(group),
-                                enabled: false, highlighted: nil, refusals: capture?.fieldRefusals ?? [:]) { _, _ in }
+                                enabled: false, highlighted: nil, refusals: capture?.fieldRefusals ?? [:], search: search,
+                                target: target?.fieldTarget) { _, _ in }
                         }
                     }
+                    .collapsed(search.hides(area: group.area), gap: part == .all ? gap : 0)
                     .id(group.anchor)
                 }
             }
@@ -107,16 +146,19 @@ public struct ConfigView: View {
                 }
             } else {
                 ScrollViewReader { reader in
-                    ScrollView(.vertical) { content }
-                        .onAppear { reveal(in: reader) }
-                        .onChange(of: navigation?.item) { _, _ in reveal(in: reader) }
-                        .onChange(of: repairing) { _, _ in reveal(in: reader) }
+                    ScrollView(.vertical) { content.id(Self.topAnchor) }
+                        .onAppear { reveal(in: reader, setup: setup) }
+                        .onChange(of: navigation?.item) { _, _ in reveal(in: reader, setup: setup) }
+                        .onChange(of: repairing) { _, _ in reveal(in: reader, setup: setup) }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
     }
+
+    /// The scroll anchor of the page's top, where a missing target's notice shows.
+    static let topAnchor = "config.top"
 
     /// The tool the window opened Configuration on: a failed canary from the Inbox names it.
     private var focus: Provider? {
@@ -125,15 +167,25 @@ public struct ConfigView: View {
         return ConfigViewModel.focus(navigation?.item)
     }
 
-    /// The group the window was opened on (S-155): the Settings shortcut names one.
-    private var openedGroup: ConfigGroup? {
-        guard navigation?.view == Navigation.configuration else { return nil }
-        return ConfigGroup(anchor: navigation?.item)
+    /// What the window opened Configuration on (S-155 groups, S-175 sections and fields).
+    private func routeTarget(_ setup: ConfigSetupModel) -> ConfigTarget? {
+        guard capture?.focus == nil, navigation?.view == Navigation.configuration else { return nil }
+        return setup.target(navigation?.item)
     }
 
-    /// Scrolls to the editor a Repair action opened, else to the tool or group the window was opened on.
-    private func reveal(in reader: ScrollViewProxy) {
-        let target = repairing?.anchor ?? focus.map(ToolHealthSection.anchor) ?? openedGroup?.anchor
+    /// The search field's text, kept by the window's navigation.
+    private var searchText: Binding<String> {
+        Binding(get: { navigation?.configSearch ?? "" }, set: { navigation?.configSearch = $0 })
+    }
+
+    /// Scrolls to the editor a Repair action opened, else to the tool, group, section or field the
+    /// window was opened on; a target that has gone scrolls to the top, where its notice is.
+    private func reveal(in reader: ScrollViewProxy, setup: ConfigSetupModel) {
+        let opened = setup.target(navigation?.view == Navigation.configuration ? navigation?.item : nil)
+        var missing = false
+        if case .vanished = opened { missing = true }
+        let target = repairing?.anchor ?? focus.map(ToolHealthSection.anchor) ?? opened?.anchor(live: runSettings != nil)
+            ?? (missing ? Self.topAnchor : nil)
         guard let target else { return }
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
             reader.scrollTo(target, anchor: .top)
@@ -525,5 +577,21 @@ extension EnvironmentValues {
     public var configActions: (any ConfigActions)? {
         get { self[ConfigActionsKey.self] }
         set { self[ConfigActionsKey.self] = newValue }
+    }
+}
+
+/// S-175's capture: the window on Configuration after Settings' link to one project's checkout,
+/// with the search typed, as the `polish-175` entry draws it.
+@MainActor enum Polish175 {
+    /// The project whose checkout the link names, and the search typed.
+    static let repository = "example/gamma"
+    static let search = "gamma"
+
+    static func configuration(_ snapshot: CroisquesseinSnapshot) -> some View {
+        let navigation = Navigation(view: Navigation.settings)
+        navigation.follow(.checkout(repository), link: RelatedSetting.workSource.rawValue)
+        navigation.configSearch = search
+        return MainWindow.workspaceCapture(snapshot, selection: Navigation.configuration, run: .idle)
+            .environment(\.navigation, navigation)
     }
 }

@@ -28,6 +28,8 @@ public final class Navigation {
             remember { $0.view = view }
             // Leaving Activity any other way forgets where its Back led (S-160).
             if view != Self.activity { activityReturn = nil }
+            // Leaving a setting's destination any other way forgets its caller (S-175).
+            if let route = routeReturn, view != route.route.view { routeReturn = nil }
         }
     }
     /// The selected item's id in that view, or nil for none. In Projects it is the open project's
@@ -86,6 +88,8 @@ public final class Navigation {
     public func show(_ view: String, item: String? = nil) {
         let view = view == Self.board ? Self.projects : view
         trail.removeAll()
+        // S-175: any other way to a destination is not a setting's route, so Back leads nowhere.
+        routeReturn = nil
         self.view = view
         if let item, view == Self.projects {
             // Not yet any project's row: Projects reveals it in the project that holds it.
@@ -429,6 +433,55 @@ public final class Navigation {
     /// Configuration's catalog name.
     nonisolated public static let configuration = "config"
 
+    // MARK: Setting routes (S-175)
+
+    /// The route a link followed to one setting and what Back restores, while the route's
+    /// destination stays open. Leaving that destination any other way forgets it.
+    public struct RouteReturn: Equatable, Sendable {
+        public let route: SettingRoute
+        public let caller: RouteCaller
+    }
+
+    /// The open setting route, or nil. Configuration and Accounts show Back while it is set.
+    public private(set) var routeReturn: RouteReturn?
+
+    /// The caller Back last returned to (S-175): the Settings form it names (the window's or the
+    /// sidebar's) scrolls to its link and focuses it, then sets this back to nil. Never remembered
+    /// between launches.
+    public var returnedTo: RouteCaller?
+
+    /// Configuration's search (S-175), kept while the window is open so returning to Configuration
+    /// finds it as it was. Hiding a field never discards what was typed into it.
+    public var configSearch = ""
+
+    /// Opens the destination, section or field `route` names, remembering the caller: the window's
+    /// destination and selection now, the link followed and whether it was in the Settings window.
+    /// The search is cleared so the target cannot be hidden by it. Every route goes through here,
+    /// so the Settings window and the sidebar's Settings open the same place.
+    public func follow(_ route: SettingRoute, link: String? = nil, fromSettingsWindow: Bool = false) {
+        let caller = RouteCaller(view: view, item: item, link: link, settingsWindow: fromSettingsWindow)
+        if route.view == Self.configuration { configSearch = "" }
+        show(route.view, item: route.item)
+        routeReturn = RouteReturn(route: route, caller: caller)
+    }
+
+    /// Back from a route: the caller's destination with its selection, and its link marked for
+    /// Settings to focus again. Returns the caller, so a view can also bring the Settings window
+    /// forward; nil, and nothing moves, without a route open here.
+    @discardableResult
+    public func returnFromRoute() -> RouteCaller? {
+        guard let back = routeReturn, view == back.route.view else { return nil }
+        let caller = back.caller
+        if let origin = caller.view {
+            // Projects returns to its own place: the project, page and remembered row.
+            show(origin, item: origin == Self.projects ? nil : caller.item)
+        } else {
+            routeReturn = nil
+        }
+        returnedTo = caller
+        return caller
+    }
+
     // MARK: Results (S-137)
 
     /// Activity's catalog name: the decision log, which Results links back to. Since S-150 it
@@ -641,6 +694,52 @@ public final class Navigation {
         memory = next
         if let host, let store { store.save(next, host: host) }
     }
+}
+
+/// One place a link opens a setting (S-175): a destination and the section or field in it, by the
+/// id Configuration or Accounts scrolls to, and what the link calls it, so a target that has gone
+/// can still be named. Built with the constructors below by Settings, Projects and the shell.
+public struct SettingRoute: Equatable, Sendable {
+    public let view: String
+    public let item: String?
+    /// What the link called its target ("Slice", "Work source"), or nil.
+    public let label: String?
+
+    public init(view: String, item: String?, label: String? = nil) {
+        self.view = view
+        self.item = item
+        self.label = label
+    }
+
+    /// Configuration at `item`: a group's anchor, a block of fields, or one field's id.
+    public static func configuration(_ item: String?, label: String? = nil) -> SettingRoute {
+        SettingRoute(view: Navigation.configuration, item: item, label: label)
+    }
+
+    /// The prompt template for one item class, as its own field.
+    public static func prompt(_ itemClass: QueueItem.ItemClass, label: String? = nil) -> SettingRoute {
+        configuration(ConfigSetupModel.promptPrefix + itemClass.settingName, label: label)
+    }
+
+    /// The queue and decisions commands.
+    public static let workSource = configuration(ConfigSetupModel.workSourceAnchor)
+
+    /// One project's checkout folder.
+    public static func checkout(_ repository: String) -> SettingRoute {
+        configuration(ConfigSetupModel.checkoutPrefix + repository, label: repository)
+    }
+
+    /// Accounts → Rules: usage sources, limits and selection order, at `AccountRulesPanel.anchor`.
+    public static let accountLimits = SettingRoute(view: "accounts", item: "accounts.rules")
+}
+
+/// Where a setting route was followed from (S-175): the window's destination and selection, the
+/// link, and whether that link was in the Settings window, which Back brings forward again.
+public struct RouteCaller: Equatable, Sendable {
+    public let view: String?
+    public let item: String?
+    public let link: String?
+    public let settingsWindow: Bool
 }
 
 /// Where Metrics was left (S-160): the period shown and the figure selected in it, if any.

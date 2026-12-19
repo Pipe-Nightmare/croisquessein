@@ -39,6 +39,8 @@ public struct AccountsView: View {
         let rules = AccountRulesModel(accounts: model, rules: snapshot.rules)
         let enabled = actions != nil || drawsForCapture
         let content = VStack(alignment: .leading, spacing: AccountsLayout.sectionGap) {
+            // S-175: Back to Settings when its Account limits link opened Accounts; nothing otherwise.
+            SettingsReturnLink()
             Text(AccountsStrings.string("accounts.title"))
                 .typeStyle(.title)
                 .foregroundStyle(Palette.textPrimary)

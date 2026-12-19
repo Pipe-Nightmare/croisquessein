@@ -452,7 +452,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Config history"
+            "value": "Configuration history"
           }
         },
         "es": {
@@ -470,7 +470,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定履歴"
+            "value": "構成の履歴"
           }
         }
       }

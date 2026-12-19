@@ -147,6 +147,10 @@ public enum ViewCatalog {
                     .environment(\.captureLinked, true)
                     .environment(\.captureEvidence, true)
             },
+            // S-175 over workspace-155.json: Configuration opened from Settings on example/gamma's checkout
+            // with "gamma" searched, so that field is ringed among the matches under Back to Settings; over
+            // polish-175.json that project has gone, so the notice names it and the search finds nothing.
+            CatalogEntry("polish-175") { Polish175.configuration($0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).
