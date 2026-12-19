@@ -308,9 +308,14 @@ public struct RunIndicator: View {
         return WorkspaceStrings.openSessions([status, scope].compactMap { $0 }.joined(separator: ", "), bundle: bundle)
     }
 
-    /// The scheduled selection, "Project: alpha, Lane: WORKSPACE", while a schedule keeps one.
-    private var scope: String? {
-        model.pending?.request.scope.map { RunScopeReviewModel.scopeLine($0) }
+    /// The scheduled selection, "Project: alpha, Lane: WORKSPACE", while a schedule keeps one. S-172:
+    /// a started selection keeps naming its lane or project for as long as it runs.
+    private var scope: String? { Self.keptScope(model) }
+
+    /// The selection a schedule or a running run keeps, on one line, or nil for neither.
+    @MainActor static func keptScope(_ model: RunControlModel, bundle: Bundle? = nil, boardBundle: Bundle? = nil) -> String? {
+        let kept = model.pending?.request.scope ?? (model.active?.running == true ? model.active?.request?.scope : nil)
+        return kept.map { RunScopeReviewModel.scopeLine($0, bundle: bundle, boardBundle: boardBundle) }
     }
 
     static func symbol(_ kind: Kind) -> String {
@@ -361,6 +366,83 @@ private struct RunControlButtonStyle: ButtonStyle {
 
 // MARK: Review a selected run (S-140)
 
+/// S-172: what a selected run's review can honestly promise, read from the window's own snapshot
+/// rather than a service request. Only a review that matches the current queue read, whose setup
+/// and accounts are known, and that holds at least one row with nothing missing, promises a start;
+/// the run still checks every claim itself.
+public struct RunScopeCheck: Equatable, Sendable {
+    public enum Verdict: Equatable, Sendable {
+        /// The first row can start now, on this account.
+        case ready(Provider)
+        /// Nothing the selection includes can start now.
+        case nothing
+        /// Every account refuses new work.
+        case blocked
+        /// The setup, usage or the chooser's account has not been read, or the queue was never read.
+        case uncertain
+        /// The queue changed since the review, its last read failed, or the window's refresh did.
+        case stale
+    }
+
+    /// An included row the order would take that a missing setting holds back.
+    public struct Missing: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let number: String
+        public let blocker: StartBlocker
+    }
+
+    public let verdict: Verdict
+    /// Rows the order would take with nothing missing.
+    public let startable: Int
+    /// Included rows that wait: held back by the order or the window, or missing a setting.
+    public let waiting: Int
+    /// The order's rows a missing setting holds, each with the first setting missing.
+    public let missing: [Missing]
+    /// Whether the setup and accounts were read and a row with nothing missing can take a worker.
+    public var promisesStart: Bool {
+        if case .ready = verdict { true } else { false }
+    }
+
+    public init(verdict: Verdict, startable: Int, waiting: Int, missing: [Missing] = []) {
+        self.verdict = verdict
+        self.startable = startable
+        self.waiting = waiting
+        self.missing = missing
+    }
+
+    /// Checks `review` against `snapshot`, the window's current read, and its refresh `status`.
+    public static func check(_ review: RunReview, in snapshot: CroisquesseinSnapshot,
+                             status: WorkspaceStatus? = nil) -> RunScopeCheck {
+        let items = Dictionary(snapshot.queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let missing: [Missing] = review.candidates.compactMap { row in
+            guard let item = items[row.id],
+                  let first = StartBlocker.setup(for: item, in: snapshot.config.setup)?.first else { return nil }
+            return Missing(id: row.id, number: row.number, blocker: first)
+        }
+        let held = Set(missing.map(\.id))
+        let ready = review.candidates.filter { !held.contains($0.id) }
+        let current = RunReview(queue: snapshot.queue, scope: review.scope, poolLimit: review.poolLimit,
+                                unavailable: ProjectsView.unavailable(in: snapshot))
+        let read = snapshot.queue.queueRead.status
+        let verdict: Verdict
+        if current != review || read == .stale || status?.failure != nil {
+            verdict = .stale
+        } else if ready.isEmpty {
+            verdict = .nothing
+        } else if read != .fresh {
+            verdict = .uncertain
+        } else {
+            switch OverviewModel.capacity(snapshot, eligible: ready.map(\.id)) {
+            case .verified(_, let account): verdict = .ready(account)
+            case .blocked: verdict = .blocked
+            case .unknown: verdict = .uncertain
+            }
+        }
+        return RunScopeCheck(verdict: verdict, startable: ready.count, waiting: review.held.count + missing.count,
+                             missing: missing)
+    }
+}
+
 /// What a selected run's review shows, in the order it shows it, every line localized here so the
 /// strings can be checked without drawing anything.
 public struct RunScopeReviewModel: Equatable, Sendable {
@@ -377,15 +459,20 @@ public struct RunScopeReviewModel: Equatable, Sendable {
     public let projects: [String]
     public let locale: Locale
     public let timeZone: TimeZone
+    /// S-172: the review checked against the window's current read; nil where nothing was checked,
+    /// which promises nothing it did not before.
+    public let check: RunScopeCheck?
     let bundle: Bundle?
     let boardBundle: Bundle?
     let runBundle: Bundle?
 
     public init(
-        review: RunReview, mode: RunMode, bound: RunBound, projects: [String] = [], bundle: Bundle? = nil,
-        boardBundle: Bundle? = nil, runBundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+        review: RunReview, mode: RunMode, bound: RunBound, projects: [String] = [], check: RunScopeCheck? = nil,
+        bundle: Bundle? = nil, boardBundle: Bundle? = nil, runBundle: Bundle? = nil, locale: Locale = .current,
+        timeZone: TimeZone = .current
     ) {
         self.timeZone = timeZone
+        self.check = check
         self.review = review
         self.mode = mode
         self.bound = bound
@@ -546,6 +633,132 @@ public struct RunScopeReviewModel: Equatable, Sendable {
     public var accessibilityLabel: String {
         format("workspace.runReview.accessibility", target.joined(separator: ", "))
     }
+
+    // MARK: Exact scope (S-172)
+
+    private func polish(_ key: String) -> String { PolishProjectsStrings.text(key, bundle: bundle) }
+
+    private func polish(_ key: String, _ arguments: any CVarArg...) -> String {
+        String(format: polish(key), locale: locale, arguments: arguments)
+    }
+
+    /// The part that bounds the run most closely, as the target names it: "Lane: WORKSPACE", or
+    /// "Project: alpha" for a whole project.
+    public var scopeName: String { target.last ?? "" }
+
+    /// "1 can start", or "1 eligible" where the setup or accounts are not known or every account
+    /// refuses, so a count is never called startable on less than the snapshot says.
+    public var startableCount: String {
+        guard let check else { return polish("projects.scope.eligible", review.candidates.count) }
+        switch check.verdict {
+        case .uncertain, .blocked: return polish("projects.scope.eligible", review.candidates.count)
+        case .ready, .nothing, .stale: return polish("projects.scope.startable", check.startable)
+        }
+    }
+
+    /// "1 waiting": rows the selection includes that wait, never those it leaves out.
+    public var waitingCount: String { polish("projects.scope.waiting", check?.waiting ?? review.held.count) }
+
+    /// "At most 3 items", or "Until 17 Dec 2026 at 11:00" for an end time.
+    public var limitCount: String {
+        switch bound {
+        case .items(let count): polish("projects.scope.limit", count)
+        case .until(let end):
+            polish("projects.scope.until",
+                   end.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)))
+        }
+    }
+
+    /// The selection's parts above the summary: every part but the one the summary names, so the
+    /// lane is said once; all of them where nothing was checked.
+    public var headingTarget: [String] { check == nil ? target : Array(target.dropLast()) }
+
+    /// The confirmation's one line, in order: the lane or project, then what can start, what
+    /// waits and the run's limit.
+    public var summary: [String] { [scopeName, startableCount, waitingCount, limitCount] }
+
+    /// What VoiceOver reads for the summary: "Lane: WORKSPACE: 1 can start, 1 waiting, at most 3 items".
+    public var spokenSummary: String {
+        polish("projects.scope.spoken", scopeName, [startableCount, waitingCount, limitCount].joined(separator: ", "))
+    }
+
+    /// Whether Start may be offered: only where the check promises one, or where nothing was checked.
+    public var promisesStart: Bool { check?.promisesStart ?? true }
+
+    /// Whether this review is out of date and has to be read again before anything starts.
+    public var isStale: Bool { check?.verdict == .stale }
+
+    /// What the review can promise, said above the lists, and its role; nil where nothing was checked.
+    public var verdict: (text: String, role: StatusRole)? {
+        guard let check else { return nil }
+        switch check.verdict {
+        case .ready(let account):
+            guard let first = review.candidates.first(where: { row in !check.missing.contains { $0.id == row.id } })
+            else { return nil }
+            return (polish("projects.scope.ready", first.number, account.displayName), .landed)
+        case .nothing: return (text("workspace.runReview.none"), .attention)
+        case .blocked: return (polish("projects.scope.blocked"), .attention)
+        case .uncertain: return (polish("projects.scope.uncertain"), .attention)
+        case .stale: return (polish("projects.scope.stale"), .attention)
+        }
+    }
+
+    /// The order's rows the run would take now; those a missing setting holds move to waiting.
+    public var startableCandidates: [Line] {
+        let missing = Set(check?.missing.map(\.id) ?? [])
+        return review.candidates.filter { !missing.contains($0.id) }.enumerated().map { index, row in
+            Line(id: row.id, number: row.number, text: format("workspace.runReview.candidate", index + 1, row.number, row.title))
+        }
+    }
+
+    /// Every included row that waits, each with its reasons: a missing setting first, as the item
+    /// names it, then the rows the order or the window holds back.
+    public var waiting: [Line] {
+        let missing = (check?.missing ?? []).map { row in
+            Line(id: row.id, number: row.number, text: format(
+                "workspace.runReview.reason", row.number,
+                PolishProjectsStrings.blocker(.setup(row.blocker), now: nil, bundle: bundle, locale: locale).reason))
+        }
+        return missing + held
+    }
+
+    /// The heading over the rows that wait, "Waiting in this selection".
+    public var waitingTitle: String { polish("projects.scope.waiting.title") }
+
+    /// The heading over the rows left out, "Left out of this run".
+    public var excludedTitle: String { polish("projects.scope.excluded.title") }
+
+    /// What VoiceOver reads for the folded exclusions: "4 items left out. Show reasons".
+    public func excludedToggle(open: Bool) -> String {
+        polish(open ? "projects.scope.excluded.hide" : "projects.scope.excluded.show", excludedCount)
+    }
+
+    /// The action that reads the same selection again after the queue changed.
+    public var reviewAgain: String { polish("projects.scope.again") }
+}
+
+extension PolishProjectsStrings {
+    /// S-172's keys: the run review's summary, its verdict, the folded exclusions and the list's
+    /// warning that search and state do not narrow a run.
+    public static let scopeKeys = [
+        "projects.scope.eligible", "projects.scope.startable", "projects.scope.waiting", "projects.scope.limit",
+        "projects.scope.until", "projects.scope.spoken", "projects.scope.ready", "projects.scope.blocked",
+        "projects.scope.uncertain", "projects.scope.stale", "projects.scope.waiting.title",
+        "projects.scope.excluded.title", "projects.scope.excluded.show", "projects.scope.excluded.hide",
+        "projects.scope.again", "projects.scope.list", "projects.scope.list.spoken",
+    ]
+
+    /// Beside the filters while search or the state filter leave fewer rows listed than a run of
+    /// the open selection covers: "Work lane takes from all 2 items, not only those listed".
+    public static func listScope(_ work: String, covers count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("projects.scope.list", bundle: bundle), locale: locale, count, work)
+    }
+
+    /// What VoiceOver reads for that warning, with the selection named: "Lane: WORKSPACE. Work lane
+    /// takes from all 2 items, not only those listed".
+    public static func listScopeSpoken(_ scope: String, warning: String, bundle: Bundle? = nil) -> String {
+        String(format: text("projects.scope.list.spoken", bundle: bundle), scope, warning)
+    }
 }
 
 /// The review of a selected run: the selection, how much it includes and leaves out, the rows in
@@ -568,8 +781,13 @@ struct RunScopeReviewView: View {
     var control: RunControlModel?
     /// Whether the resets start open, as a capture shows them.
     var resetsOpen = false
+    /// S-172: reads the same selection again once the review is out of date; nil in a capture.
+    var reviewAgain: (() async -> Void)?
+    /// S-172: whether the rows left out start unfolded, as a capture shows them.
+    var exclusionsOpen = false
     @State private var sending = false
     @State private var toggledResets: Bool?
+    @State private var toggledExclusions: Bool?
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.runControlModel) private var environmentControl
 
@@ -584,7 +802,7 @@ struct RunScopeReviewView: View {
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 3) {
-                ForEach(model.target, id: \.self) { line in
+                ForEach(model.headingTarget, id: \.self) { line in
                     Text(verbatim: line)
                         .fontWeight(.semibold)
                         .foregroundStyle(Palette.textPrimary)
@@ -599,39 +817,43 @@ struct RunScopeReviewView: View {
                 }
                 .controlSize(.small)
             }
-            HStack(spacing: 14) {
-                Label(model.included, systemImage: "checkmark.circle")
-                Label(model.excludedCount, systemImage: "minus.circle")
-            }
-            .typeStyle(.body)
-            .foregroundStyle(Palette.textSecondary)
-            section("workspace.runReview.candidates") {
-                if let none = model.nothingToTake {
-                    Label(none, systemImage: StatusRole.attention.symbol)
-                        .foregroundStyle(StatusRole.attention.role)
-                        .fixedSize(horizontal: false, vertical: true)
+            if model.check != nil {
+                checkedLists
+            } else {
+                HStack(spacing: 14) {
+                    Label(model.included, systemImage: "checkmark.circle")
+                    Label(model.excludedCount, systemImage: "minus.circle")
                 }
-                ForEach(model.candidates) { line in
-                    Text(verbatim: line.text)
-                        .foregroundStyle(Palette.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if !model.held.isEmpty {
-                section("workspace.runReview.held") {
-                    ForEach(model.held) { line in
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                section("workspace.runReview.candidates") {
+                    if let none = model.nothingToTake {
+                        Label(none, systemImage: StatusRole.attention.symbol)
+                            .foregroundStyle(StatusRole.attention.role)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(model.candidates) { line in
                         Text(verbatim: line.text)
-                            .foregroundStyle(Palette.textSecondary)
+                            .foregroundStyle(Palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            }
-            if !model.excluded.isEmpty {
-                section("workspace.runReview.left") {
-                    ForEach(model.excluded) { line in
-                        Text(verbatim: line.text)
-                            .foregroundStyle(Palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                if !model.held.isEmpty {
+                    section("workspace.runReview.held") {
+                        ForEach(model.held) { line in
+                            Text(verbatim: line.text)
+                                .foregroundStyle(Palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                if !model.excluded.isEmpty {
+                    section("workspace.runReview.left") {
+                        ForEach(model.excluded) { line in
+                            Text(verbatim: line.text)
+                                .foregroundStyle(Palette.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }
@@ -665,9 +887,9 @@ struct RunScopeReviewView: View {
                     Label(RunControl.Strings.text("runControl.schedule"), systemImage: "calendar.badge.clock")
                 }
                 .buttonStyle(RunControlButtonStyle())
-                .disabled(!canStart || (runControl == nil && !drawsForCapture))
+                .disabled(!canStart || model.isStale || (runControl == nil && !drawsForCapture))
                 Button {
-                    guard let start, !sending else { return }
+                    guard let start, !sending, model.promisesStart else { return }
                     sending = true
                     Task { @MainActor in
                         await start()
@@ -678,9 +900,10 @@ struct RunScopeReviewView: View {
                 }
                 .buttonStyle(RunControlButtonStyle(prominent: true))
                 .keyboardShortcut(.defaultAction)
-                .disabled(!canStart || sending || (start == nil && !drawsForCapture))
+                .disabled(!canStart || !model.promisesStart || sending || (start == nil && !drawsForCapture))
+                .probedFrame("runReview.start")
             }
-            if showsResets, canStart {
+            if showsResets, canStart, !model.isStale {
                 resetChoices
             }
             if let problem {
@@ -692,6 +915,154 @@ struct RunScopeReviewView: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(model.accessibilityLabel)
+    }
+
+    // MARK: Exact scope (S-172)
+
+    /// The checked review: the lane or project beside what can start, what waits and the limit,
+    /// then what it can promise, the rows it would take, those that wait, and those left out
+    /// folded under their count.
+    @ViewBuilder private var checkedLists: some View {
+        summary
+        if let verdict = model.verdict {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Label(verdict.text, systemImage: verdict.role.symbol)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(verdict.role.role)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if model.isStale {
+                    Button {
+                        guard let reviewAgain, !sending else { return }
+                        sending = true
+                        Task { @MainActor in
+                            await reviewAgain()
+                            sending = false
+                        }
+                    } label: {
+                        Label(model.reviewAgain, systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(RunControlButtonStyle())
+                    .fixedSize()
+                    .disabled(sending || (reviewAgain == nil && !drawsForCapture))
+                    .probedFrame("runReview.again")
+                }
+            }
+            .typeStyle(.body)
+            .accessibilityElement(children: .contain)
+            .probedFrame("runReview.verdict")
+        }
+        if !model.startableCandidates.isEmpty {
+            section("workspace.runReview.candidates") {
+                ForEach(model.startableCandidates) { line in
+                    Text(verbatim: line.text)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        if !model.waiting.isEmpty {
+            titledSection(model.waitingTitle) {
+                ForEach(model.waiting) { line in
+                    Label {
+                        Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: BoardStatus.waitingOnItem.symbol)
+                    }
+                    .foregroundStyle(Palette.textSecondary)
+                }
+            }
+            .probedFrame("runReview.waiting")
+        }
+        if !model.excluded.isEmpty {
+            exclusions
+        }
+    }
+
+    /// The summary line, wrapping to two lines where one does not fit.
+    private var summary: some View {
+        let parts = model.summary
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { summaryParts(parts) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) { summaryParts(Array(parts.prefix(2))) }
+                HStack(spacing: 12) { summaryParts(Array(parts.dropFirst(2)), offset: 2) }
+            }
+            VStack(alignment: .leading, spacing: 4) { summaryParts(parts) }
+        }
+        .typeStyle(.body)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.spokenSummary)
+        .probedFrame("runReview.summary")
+    }
+
+    private static let summarySymbols = ["scope", "checkmark.circle", BoardStatus.waitingOnItem.symbol, "number.circle"]
+
+    @ViewBuilder private func summaryParts(_ parts: [String], offset: Int = 0) -> some View {
+        ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+            Label(part, systemImage: Self.summarySymbols[min(index + offset, Self.summarySymbols.count - 1)])
+                .fontWeight(index + offset == 0 ? .semibold : .regular)
+                .foregroundStyle(index + offset == 0 ? Palette.textPrimary : Palette.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+
+    /// The rows left out, folded under their count; unfolded, each with the part it differs in.
+    private var exclusions: some View {
+        let open = toggledExclusions ?? exclusionsOpen
+        return VStack(alignment: .leading, spacing: 4) {
+            Button {
+                toggledExclusions = !open
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 12)
+                    Text(verbatim: model.excludedTitle)
+                        .fontWeight(.semibold)
+                    Text(verbatim: model.excludedCount)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.textPrimary)
+            .accessibilityLabel(model.excludedToggle(open: open))
+            .accessibilityValue(open ? Text(verbatim: "1") : Text(verbatim: "0"))
+            .probedFrame("runReview.excluded")
+            if open {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(model.excluded) { line in
+                        Label {
+                            Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .foregroundStyle(Palette.textSecondary)
+                    }
+                }
+                .padding(.leading, 18)
+                .probedFrame("runReview.excluded.rows")
+            }
+        }
+        .typeStyle(.body)
+    }
+
+    private func titledSection(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: title)
+                .typeStyle(.detail)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .typeStyle(.body)
     }
 
     /// The resets the same request can be scheduled at, each one button.
