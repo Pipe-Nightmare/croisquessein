@@ -151,6 +151,11 @@ public enum ViewCatalog {
             // with "gamma" searched, so that field is ringed among the matches under Back to Settings; over
             // polish-175.json that project has gone, so the notice names it and the search finds nothing.
             CatalogEntry("polish-175") { Polish175.configuration($0) },
+            // S-174 over polish-174.json: the window as it opens once the service has answered that no
+            // queue command is set, on Overview with Connect a project. Over workspace-130.json the same
+            // launch lands on Overview with its data; a variant whose command is set and not read yet
+            // shows progress, and a state with no `now`, as empty.json, is a service that never answered.
+            CatalogEntry("polish-174") { MainWindow.launchCapture($0) },
             CatalogEntry("projects", placement: .sidebar(title: { WorkspaceStrings.text("workspace.projects") },
                                                          symbol: "folder")) { ProjectsView(snapshot: $0) },
             // The column board keeps its capture name; its items now open in Projects (S-130).

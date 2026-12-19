@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [],
+    "queueRead": {
+      "isSet": false
+    }
+  }
+}
