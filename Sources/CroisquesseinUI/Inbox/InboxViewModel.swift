@@ -350,9 +350,135 @@ public struct DecisionsViewModel: Sendable {
     }
 
     /// The question Decisions shows: the one chosen, else the one last opened from the Inbox or
-    /// here, else none. It never falls back to the top of the list.
+    /// here, else none. It never falls back to the top of the list. Since S-183 a chosen question
+    /// that is no longer open shows as removed rather than giving way to another one.
     public func selected(item: String?, request: String?) -> QuestionModel? {
-        question(item) ?? question(request)
+        if let item, answer(item) == nil { return question(item) }
+        return question(request)
+    }
+
+    // MARK: Compact widths (S-183)
+
+    /// The question list's width beside the detail.
+    public static let listWidth: CGFloat = 300
+    /// The gap between the list and the detail.
+    public static let gutter: CGFloat = 16
+    /// The narrowest the detail may be beside the list: below it a long recommendation reads in a
+    /// column too thin for its sentences, so the detail takes the page alone.
+    public static let readingWidth: CGFloat = 440
+
+    /// What the open page draws in `width` points (S-183), following Projects (S-163).
+    public enum Layout: Equatable, Sendable {
+        /// The list and the detail side by side.
+        case split(list: CGFloat, detail: CGFloat)
+        /// The list alone.
+        case list
+        /// The shown question alone, with Back to the list.
+        case detail
+    }
+
+    /// Side by side where the detail keeps its reading width; otherwise the shown question alone
+    /// until Back returns to the list on it (`listedAt`). Choosing a question opens it again.
+    public static func layout(width: CGFloat, shown: String?, listedAt: String??) -> Layout {
+        if width >= listWidth + gutter + readingWidth {
+            return .split(list: listWidth, detail: width - listWidth - gutter)
+        }
+        guard let shown, listedAt != .some(shown) else { return .list }
+        return .detail
+    }
+
+    /// The question `item` names when its source no longer lists it (S-183): it is named, with its
+    /// confirmed answer where there is one, and nothing can answer it. Nil for an open question, an
+    /// answer, or no choice.
+    public func removed(item: String?) -> RemovedQuestion? {
+        guard let item, question(item) == nil, answer(item) == nil else { return nil }
+        return RemovedQuestion(id: item, answer: answered.first { $0.entry.id == item })
+    }
+
+    /// The question the page has open: the shown one, else the removed one it names.
+    public func shown(item: String?, request: String?) -> String? {
+        selected(item: item, request: request)?.id ?? removed(item: item)?.id
+    }
+
+    /// The open questions in the order the list draws them: by project, then in the Inbox's rank.
+    public var listed: [String] { projects.flatMap { $0.questions.map(\.id) } }
+
+    /// The question beside `id` in the list, `by` rows on, or nil past either end.
+    public func neighbour(of id: String?, by step: Int) -> String? {
+        let ids = listed
+        guard let id, let index = ids.firstIndex(of: id) else { return step > 0 ? ids.first : ids.last }
+        let next = index + step
+        return ids.indices.contains(next) ? ids[next] : nil
+    }
+
+    /// Whether nothing is waiting for a ruling (S-183): Decisions says so once, centred.
+    public var isIdle: Bool { questions.isEmpty }
+
+    /// The latest confirmed answers an idle page offers, at most `recentLimit`.
+    public var recent: [AnsweredQuestion] { Array(answered.prefix(Self.recentLimit)) }
+    public static let recentLimit = 3
+}
+
+/// A question the window had open after its source stopped listing it (S-183).
+public struct RemovedQuestion: Equatable, Sendable {
+    /// The request id, `decision:<project>:<id>`.
+    public let id: String
+    /// Its confirmed answer, when the source confirmed one.
+    public let answer: AnsweredQuestion?
+
+    /// The decision's id, such as `D-70`, read from the request id.
+    public var decision: String {
+        answer?.decision ?? String(id.split(separator: ":", omittingEmptySubsequences: false).last ?? Substring(id))
+    }
+
+    /// The project that asked it, read from the request id.
+    public var project: String? {
+        if let answer { return answer.project }
+        let parts = id.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count >= 3, parts.first == "decision" else { return nil }
+        return parts.dropFirst().dropLast().joined(separator: ":")
+    }
+}
+
+/// A question's unsent words (S-183): an answer being written or chosen, and a discussion turn not
+/// yet sent. Decisions keeps them per question while the page is open, so Back, another question
+/// and a resize never lose them; nothing is sent until its button is pressed.
+public struct QuestionDraft: Equatable, Sendable {
+    public var editing = false
+    public var ruling = ""
+    public var discussion = ""
+    public init(editing: Bool = false, ruling: String = "", discussion: String = "") {
+        self.editing = editing
+        self.ruling = ruling
+        self.discussion = discussion
+    }
+}
+
+/// S-183's strings, in the FOLLOWUP lane's `PolishFollowup` table: Back to the list, the links to a
+/// question's answer and discussion, a removed question and the idle page.
+public enum DecisionsCompactStrings {
+    public static let keys = [
+        "followup.decisions.back", "followup.decisions.back.spoken", "followup.decisions.jump.answer",
+        "followup.decisions.jump.discussion", "followup.decisions.removed.title",
+        "followup.decisions.removed.detail", "followup.decisions.removed.answer", "followup.decisions.idle.recent",
+        "followup.decisions.recent", "followup.decisions.answered.all",
+    ]
+    /// The keys whose text is a plural selector.
+    static let counted = ["followup.decisions.recent"]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        PolishFollowupStrings.text(key, bundle: bundle)
+    }
+
+    /// "D-70 in example/alpha is no longer open".
+    public static func removed(_ question: RemovedQuestion, bundle: Bundle? = nil) -> String {
+        String(format: text("followup.decisions.removed.title", bundle: bundle),
+               question.decision, question.project ?? "")
+    }
+
+    /// "No recent answers", "Latest answer", "Latest 3 answers".
+    public static func recent(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("followup.decisions.recent", bundle: bundle), locale: locale, count)
     }
 }
 

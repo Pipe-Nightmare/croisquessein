@@ -259,46 +259,61 @@ struct InboxRow: View {
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var dropping = false
     @FocusState private var cancelFocused: Bool
-    @State private var editing = false
-    @State private var ruling = ""
+    /// The question's unsent answer and discussion words, kept by Decisions (S-183); nil keeps them here.
+    var draft: Binding<QuestionDraft>? = nil
+    @State private var editingHere = false
+    @State private var rulingHere = ""
     @State private var running = false
     @State private var answerStatus: InboxActionStatus?
     @State private var error: String?
 
+    /// Whether an editor is open: in Decisions' draft where it keeps one, else here.
+    private var editing: Bool {
+        get { draft?.wrappedValue.editing ?? editingHere }
+        nonmutating set { if let draft { draft.wrappedValue.editing = newValue } else { editingHere = newValue } }
+    }
+
+    /// The editor's words: in Decisions' draft where it keeps one, else here.
+    private var ruling: String {
+        get { draft?.wrappedValue.ruling ?? rulingHere }
+        nonmutating set { if let draft { draft.wrappedValue.ruling = newValue } else { rulingHere = newValue } }
+    }
+
+    private var rulingField: Binding<String> {
+        Binding(get: { ruling }, set: { ruling = $0 })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Label(entry.kind.word(), systemImage: entry.kind.symbol)
-                    .typeStyle(.body)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(entry.kind.role)
-                // S-181: every request says what it blocks; the most blocking stands out.
-                if entry.blockedItems > 0 {
-                    Label(InboxStrings.blocked(entry.blockedItems),
-                          systemImage: needsAttention ? StatusRole.attention.symbol : "link")
-                        .typeStyle(.body)
-                        .fontWeight(needsAttention ? .semibold : .regular)
-                        .foregroundStyle(needsAttention ? StatusRole.attention.role : Palette.textSecondary)
+            // S-183: at a compact width the age moves under the kind rather than squeezing it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    kindLine
+                    Spacer(minLength: 0)
+                    raised
                 }
-                Spacer(minLength: 0)
-                if let at = entry.at {
-                    Text(InboxRecoveryStrings.raised(at, age: age))
-                        .typeStyle(.detail)
-                        .foregroundStyle(Palette.textSecondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { kindLine }
+                    raised
                 }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(entry.subject)
-                    .typeStyle(.body)
-                    .fontWeight(.semibold)
-                    .accessibilityAddTraits(.isHeader)
-                if let title = entry.title {
-                    Text(title).typeStyle(.body)
+            // S-183: a long title wraps on its own line under the id and project.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    subjectLine
+                    if let title = entry.title {
+                        Text(title).typeStyle(.body)
+                    }
+                    projectLine
                 }
-                if let repository = entry.repository {
-                    Text(repository)
-                        .typeStyle(.detail)
-                        .foregroundStyle(Palette.textSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        subjectLine
+                        projectLine
+                    }
+                    if let title = entry.title {
+                        Text(title).typeStyle(.body).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if entry.kind == .improvementCandidate {
@@ -314,6 +329,7 @@ struct InboxRow: View {
                 } else {
                     Text(entry.reason.isEmpty ? InboxStrings.string("inbox.noReason") : entry.reason)
                         .typeStyle(.body)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let question { QuestionPanel(question: question) }
                 if let review { ResultReviewPanel(review: review) }
@@ -358,9 +374,15 @@ struct InboxRow: View {
                 } else if offered.contains(.answer) {
                     // A question without options can be talked through first (S-145).
                     if let question, question.isFreeText {
-                        DiscussionPanel(entryID: entry.id, discussion: discussion, act: act, captureDraft: discussionDraft)
+                        DiscussionPanel(entryID: entry.id, discussion: discussion, act: act, captureDraft: discussionDraft,
+                                        draft: draft.map { $0.discussion })
+                            .id(DecisionsAnchor.discussion(entry.id))
+                            .probedFrame("decisions.discussion.\(entry.id)")
                     }
-                    decisionActions
+                    // S-183: one place the answer starts, which Decisions' Go to answer scrolls to.
+                    VStack(alignment: .leading, spacing: 8) { decisionActions }
+                        .id(DecisionsAnchor.answer(entry.id))
+                        .probedFrame("decisions.answer.\(entry.id)")
                 }
                 if let message = error ?? refusal {
                     Label(message, systemImage: StatusRole.failed.symbol)
@@ -375,6 +397,46 @@ struct InboxRow: View {
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
         .accessibilityElement(children: .contain)
         .onAppear { if captureDropping && !drawsForCapture { dropping = true } }
+    }
+
+    private var kindLine: some View {
+        Group {
+            Label(entry.kind.word(), systemImage: entry.kind.symbol)
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(entry.kind.role)
+            // S-181: every request says what it blocks; the most blocking stands out.
+            if entry.blockedItems > 0 {
+                Label(InboxStrings.blocked(entry.blockedItems),
+                      systemImage: needsAttention ? StatusRole.attention.symbol : "link")
+                    .typeStyle(.body)
+                    .fontWeight(needsAttention ? .semibold : .regular)
+                    .foregroundStyle(needsAttention ? StatusRole.attention.role : Palette.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var raised: some View {
+        if let at = entry.at {
+            Text(InboxRecoveryStrings.raised(at, age: age))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+        }
+    }
+
+    private var subjectLine: some View {
+        Text(entry.subject)
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private var projectLine: some View {
+        if let repository = entry.repository {
+            Text(repository)
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+        }
     }
 
     private var refusal: String? {
@@ -440,6 +502,7 @@ struct InboxRow: View {
                         Label(QuestionStrings.choose(option), systemImage: recommended ? "star.fill" : "circle")
                     }
                     .buttonStyle(InboxButtonStyle(prominent: recommended))
+                    .probedFrame("inbox.choose.\(entry.id).\(option.id)")
                 }
                 Button {
                     ruling = ""
@@ -552,7 +615,7 @@ struct InboxRow: View {
                 if let capturedText {
                     Text(capturedText)
                 } else {
-                    TextField(title, text: $ruling, axis: .vertical)
+                    TextField(title, text: rulingField, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(2...4)
                         .disabled(running)
@@ -563,6 +626,7 @@ struct InboxRow: View {
             .padding(9)
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
         }
+        .probedFrame("inbox.editor.\(entry.id)")
     }
 
     /// The button to the surface that handles the request, when it is handled elsewhere.
@@ -794,10 +858,20 @@ private struct InboxButtonStyle: ButtonStyle {
             .typeStyle(.body)
             .fontWeight(.semibold)
             .foregroundStyle(prominent ? Palette.ground : Palette.textPrimary)
+            // S-183: a long option wraps inside its button rather than clipping.
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .background(prominent ? Palette.account5 : Palette.raised, in: Capsule())
+            .background(prominent ? Palette.account5 : Palette.raised, in: ButtonShape())
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.5)
+    }
+}
+
+/// A capsule while its button is one line; a rounded rectangle of the same corners once it wraps.
+private struct ButtonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: min(rect.height / 2, 15.5), style: .circular)
     }
 }
 
@@ -836,6 +910,7 @@ struct QuestionPanel: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(StatusRole.landed.role, lineWidth: 1.5))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(QuestionStrings.recommendedSpoken(recommendation, rationale: question.rationale))
+                .probedFrame("question.recommended.\(question.id)")
             }
             if !question.alternatives.isEmpty {
                 block(QuestionStrings.text(question.recommendation == nil
@@ -865,19 +940,24 @@ struct QuestionPanel: View {
             }
             block(QuestionStrings.blocked(question.blockedCount)) {
                 ForEach(question.blockedItems, id: \.self) { item in
-                    Button {
-                        navigation?.reveal(item, in: question.project)
-                    } label: {
-                        Label(item, systemImage: "arrow.right.circle")
-                            .typeStyle(.detail)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Palette.textPrimary)
-                    .accessibilityLabel(QuestionStrings.openItem(item))
+                    blockedLink(item)
                 }
             }
+            .probedFrame("question.blocked.\(question.id)")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func blockedLink(_ item: String) -> some View {
+        Button {
+            navigation?.reveal(item, in: question.project)
+        } label: {
+            Label(item, systemImage: "arrow.right.circle")
+                .typeStyle(.detail)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.textPrimary)
+        .accessibilityLabel(QuestionStrings.openItem(item))
     }
 
     private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -893,7 +973,7 @@ struct QuestionPanel: View {
 
     private func option(_ option: OwedDecision.Option) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(option.title).typeStyle(.body).fontWeight(.semibold)
+            Text(option.title).typeStyle(.body).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
             if let detail = option.detail {
                 Text(detail)
                     .typeStyle(.detail)
@@ -908,6 +988,12 @@ struct QuestionPanel: View {
 /// Choosing one shows the same record the Inbox draws, with its options, its blocked items and the
 /// written answer; with nothing chosen it returns to the question last opened from the Inbox. Since
 /// S-144 an Answered list keeps each ruling its project confirmed, with the work it resumes.
+///
+/// S-183: too narrow for the list and a readable detail side by side, the chosen question takes the
+/// page alone, with Back (⌘[) to the list on its row, and links to its answer and discussion. Unsent
+/// words stay with each question through Back, another question and a resize. A question its source
+/// stopped listing is named and cannot be answered. With nothing open the page says so once, centred,
+/// beside the latest confirmed answers.
 public struct DecisionsView: View {
     private let model: DecisionsViewModel
     private let inbox: InboxViewModel
@@ -916,6 +1002,13 @@ public struct DecisionsView: View {
     private let discussions: InboxState
     private let discussionDraft: String?
     @State private var answeredChosen = false
+    /// The question Back last returned the list to (S-183); see `DecisionsViewModel.layout`.
+    @State private var listedAt: String??
+    /// Each question's unsent words (S-183).
+    @State private var drafts: [String: QuestionDraft] = [:]
+    /// Whether the list, when it next appears, takes the keyboard on the shown question's row.
+    @State private var focusesList = false
+    @FocusState private var focusedRow: String?
     @Environment(\.inboxActionHandler) private var act
     @Environment(\.navigation) private var navigation
     @Environment(\.drawsForCapture) private var drawsForCapture
@@ -941,6 +1034,12 @@ public struct DecisionsView: View {
         model.selected(item: navigation?.item, request: navigation?.request)
     }
 
+    /// The chosen question its source no longer lists (S-183).
+    private var removed: RemovedQuestion? { model.removed(item: navigation?.item) }
+
+    /// The question the page has open, shown or removed.
+    private var shown: String? { model.shown(item: navigation?.item, request: navigation?.request) }
+
     /// Whether the answered list shows: chosen here, or an answer is open.
     private var showsAnswered: Bool {
         model.showsAnswered(item: navigation?.item) || answeredChosen
@@ -952,9 +1051,13 @@ public struct DecisionsView: View {
                 Text(QuestionStrings.text("workspace.decisions.title"))
                     .typeStyle(.title)
                     .accessibilityAddTraits(.isHeader)
-                Text(QuestionStrings.open(model.count))
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
+                // S-183: an idle page says it once, in its middle.
+                if !model.isIdle || showsAnswered {
+                    Text(QuestionStrings.open(model.count))
+                        .typeStyle(.body)
+                        .foregroundStyle(Palette.textSecondary)
+                        .probedFrame("decisions.count")
+                }
                 Text(QuestionStrings.answeredCount(model.answered.count))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
@@ -966,16 +1069,11 @@ public struct DecisionsView: View {
                 .padding(.vertical, 12)
             if showsAnswered {
                 answeredPage
-            } else if model.questions.isEmpty {
-                Label(QuestionStrings.text("workspace.decisions.empty"), systemImage: "checkmark.bubble")
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 22)
+            } else if model.isIdle {
+                idlePage
             } else {
-                HStack(alignment: .top, spacing: 16) {
-                    scrolling(list).frame(width: 300)
-                    scrolling(detail).frame(maxWidth: .infinity)
+                GeometryReader { proxy in
+                    openPage(width: proxy.size.width)
                 }
                 .padding(.horizontal, 22)
                 .padding(.bottom, 22)
@@ -984,6 +1082,29 @@ public struct DecisionsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.ground)
+        .onChange(of: model.questions.map(\.id)) { _, open in
+            // A question that has gone takes its unsent words with it.
+            drafts = drafts.filter { open.contains($0.key) }
+        }
+    }
+
+    /// The list and the detail side by side, or one of them alone (S-183). The detail keeps its
+    /// place in the stack whichever way, so nothing in it starts again on a resize.
+    @ViewBuilder private func openPage(width: CGFloat) -> some View {
+        let layout = DecisionsViewModel.layout(width: width, shown: shown, listedAt: drawsForCapture ? nil : listedAt)
+        HStack(alignment: .top, spacing: DecisionsViewModel.gutter) {
+            if layout != .detail {
+                listColumn
+                    .frame(width: layout == .list ? width : DecisionsViewModel.listWidth)
+                    .probedFrame("decisions.list")
+            }
+            if layout != .list {
+                detailColumn(compact: layout == .detail)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .probedFrame("decisions.detail")
+            }
+        }
+        .frame(width: width, alignment: .topLeading)
     }
 
     /// Open and Answered, each a button that says which is showing in words and by its trait.
@@ -1011,21 +1132,84 @@ public struct DecisionsView: View {
         if drawsForCapture { content } else { ScrollView { content } }
     }
 
+    // MARK: List
+
+    /// The list, scrolled to the shown question; after Back the keyboard is on its row (S-183).
+    @ViewBuilder private var listColumn: some View {
+        if drawsForCapture {
+            list
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView { list }
+                    .onAppear {
+                        if let shown { proxy.scrollTo(shown, anchor: .center) }
+                        if focusesList {
+                            focusesList = false
+                            focusedRow = shown
+                        }
+                    }
+                    .onChange(of: focusedRow) { _, row in
+                        if let row { proxy.scrollTo(row) }
+                    }
+            }
+        }
+    }
+
     private var list: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(model.projects, id: \.project) { group in
                 projectHeader(group.project)
                 ForEach(group.questions) { question in
-                    Button {
-                        navigation?.open(question: question.id)
-                    } label: {
-                        QuestionListRow(question: question, selected: question.id == selected?.id)
-                    }
-                    .buttonStyle(.plain)
+                    row(question)
                 }
             }
         }
+        .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One question's row: a click, Return or Space opens it; the arrows move between rows.
+    private func row(_ question: QuestionModel) -> some View {
+        Button {
+            choose(question.id)
+        } label: {
+            QuestionListRow(question: question, selected: question.id == selected?.id,
+                            focused: focusedRow == question.id)
+        }
+        .buttonStyle(.plain)
+        .focusable(!drawsForCapture)
+        .focused($focusedRow, equals: question.id)
+        .focusEffectDisabled()
+        .onKeyPress(.return) {
+            choose(question.id)
+            return .handled
+        }
+        .onKeyPress(.space) {
+            choose(question.id)
+            return .handled
+        }
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: focusedRow = model.neighbour(of: question.id, by: -1) ?? question.id
+            case .down: focusedRow = model.neighbour(of: question.id, by: 1) ?? question.id
+            default: break
+            }
+        }
+        .id(question.id)
+        .probedFrame("decisions.row.\(question.id)")
+    }
+
+    /// Opens `id` beside the list, or alone where the page is narrow, even when it is the one Back
+    /// left the list on.
+    private func choose(_ id: String) {
+        listedAt = nil
+        navigation?.open(question: id)
+    }
+
+    /// Back to the list (S-183): on the row it left, scrolled to it, with the keyboard on it.
+    private func returnToList() {
+        listedAt = .some(shown)
+        focusesList = true
     }
 
     private func projectHeader(_ project: String) -> some View {
@@ -1037,6 +1221,84 @@ public struct DecisionsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    // MARK: Detail
+
+    /// The shown question, with Back where it has the page alone and its answer and discussion one
+    /// click away however long its recommendation (S-183).
+    @ViewBuilder private func detailColumn(compact: Bool) -> some View {
+        if drawsForCapture {
+            VStack(alignment: .leading, spacing: 10) {
+                detailBar(compact: compact, proxy: nil)
+                detail
+            }
+        } else {
+            ScrollViewReader { proxy in
+                VStack(alignment: .leading, spacing: 10) {
+                    detailBar(compact: compact, proxy: proxy)
+                    ScrollView { detail }
+                }
+            }
+        }
+    }
+
+    /// Back, then Go to answer and Go to discussion where the question has them; wraps when narrow.
+    @ViewBuilder private func detailBar(compact: Bool, proxy: ScrollViewProxy?) -> some View {
+        let question = selected
+        let answers = question != nil && (drawsForCapture || act != nil)
+        let discusses = answers && question?.isFreeText == true
+        if compact || answers {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { detailLinks(compact: compact, answers: answers, discusses: discusses, proxy: proxy) }
+                VStack(alignment: .leading, spacing: 8) {
+                    detailLinks(compact: compact, answers: answers, discusses: discusses, proxy: proxy)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func detailLinks(
+        compact: Bool, answers: Bool, discusses: Bool, proxy: ScrollViewProxy?
+    ) -> some View {
+        if compact {
+            Button {
+                returnToList()
+            } label: {
+                Label(DecisionsCompactStrings.text("followup.decisions.back"), systemImage: "chevron.left")
+            }
+            .buttonStyle(.plain)
+            .typeStyle(.body)
+            .fontWeight(.semibold)
+            .foregroundStyle(Color.accentColor)
+            .fixedSize()
+            .keyboardShortcut("[", modifiers: .command)
+            .accessibilityLabel(DecisionsCompactStrings.text("followup.decisions.back.spoken"))
+            .probedFrame("decisions.back")
+        }
+        if answers, let id = selected?.id {
+            jump("followup.decisions.jump.answer", symbol: "checkmark.bubble", name: "decisions.jump.answer") {
+                withAnimation { proxy?.scrollTo(DecisionsAnchor.answer(id), anchor: .top) }
+            }
+            if discusses {
+                jump("followup.decisions.jump.discussion", symbol: "bubble.left.and.bubble.right",
+                     name: "decisions.jump.discussion") {
+                    withAnimation { proxy?.scrollTo(DecisionsAnchor.discussion(id), anchor: .top) }
+                }
+            }
+        }
+    }
+
+    private func jump(_ key: String, symbol: String, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(DecisionsCompactStrings.text(key), systemImage: symbol)
+        }
+        .buttonStyle(.plain)
+        .typeStyle(.body)
+        .fontWeight(.semibold)
+        .foregroundStyle(Color.accentColor)
+        .fixedSize()
+        .probedFrame(name)
+    }
+
     @ViewBuilder private var detail: some View {
         if let question = selected {
             let entry = question.entry
@@ -1045,14 +1307,50 @@ public struct DecisionsView: View {
                 showActions: drawsForCapture || act != nil, act: act, captureDraft: captureDraft,
                 offered: Set(inbox.actions(entry)), showsChanges: inbox.showsChanges(entry),
                 target: inbox.target(entry), open: nil, question: question,
-                discussion: discussions.discussion(entry.id), discussionDraft: discussionDraft)
+                discussion: discussions.discussion(entry.id), discussionDraft: discussionDraft,
+                draft: drafts(entry.id))
                 .id(entry.id)
+        } else if let removed {
+            RemovedQuestionNote(question: removed, showAnswer: removed.answer.map { answer in
+                { navigation?.show(Navigation.questions, item: answer.id) }
+            })
         } else {
             Label(QuestionStrings.text("workspace.decisions.choose"), systemImage: "hand.point.left")
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// `id`'s unsent words; a capture's are drawn from its fixed draft instead.
+    private func drafts(_ id: String) -> Binding<QuestionDraft>? {
+        guard !drawsForCapture else { return nil }
+        return Binding(get: { drafts[id] ?? QuestionDraft() }, set: { drafts[id] = $0 })
+    }
+
+    // MARK: Idle (S-183)
+
+    /// Nothing waiting for a ruling, said once and centred: the latest confirmed answers where there
+    /// are any, with a way to all of them, else plainly that none is owed. A removed question is
+    /// named above it.
+    private var idlePage: some View {
+        scrolling(
+            VStack(spacing: 14) {
+                if let removed {
+                    RemovedQuestionNote(question: removed, showAnswer: removed.answer.map { answer in
+                        { navigation?.show(Navigation.questions, item: answer.id) }
+                    })
+                    .frame(maxWidth: 640)
+                }
+                NoOpenQuestions(recent: model.recent, open: { answer in
+                    navigation?.show(Navigation.questions, item: answer.id)
+                }, showAll: { answeredChosen = true })
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity)
+        )
     }
 
     // MARK: Answered (S-144)
@@ -1232,6 +1530,8 @@ struct AnsweredPanel: View {
 private struct QuestionListRow: View {
     let question: QuestionModel
     let selected: Bool
+    /// Whether the keyboard is on the row (S-183): a ring outside the selection's.
+    var focused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -1256,6 +1556,15 @@ private struct QuestionListRow: View {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
             }
         }
+        .overlay {
+            if focused {
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 3)
+                    .padding(-4)
+                    .allowsHitTesting(false)
+                    .probedFrame("decisions.focus.\(question.id)")
+            }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -1270,6 +1579,144 @@ private struct QuestionListRow: View {
     }
 }
 
+/// Where Decisions' links scroll to in a question's detail (S-183).
+enum DecisionsAnchor: Hashable {
+    case answer(String)
+    case discussion(String)
+}
+
+/// A question the window had open after its source stopped listing it (S-183): named, with no way
+/// to answer it, and its confirmed answer one click away where there is one.
+private struct RemovedQuestionNote: View {
+    let question: RemovedQuestion
+    let showAnswer: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(DecisionsCompactStrings.removed(question), systemImage: "questionmark.bubble")
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(StatusRole.attention.role)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(DecisionsCompactStrings.text("followup.decisions.removed.detail"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let showAnswer {
+                Button(action: showAnswer) {
+                    Label(DecisionsCompactStrings.text("followup.decisions.removed.answer"),
+                          systemImage: StatusRole.landed.symbol)
+                }
+                .buttonStyle(InboxButtonStyle())
+                .probedFrame("decisions.removed.answer")
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
+        .probedFrame("decisions.removed")
+    }
+}
+
+/// No open questions, said once and centred (S-183, as Sessions' idle page in S-182): the latest
+/// answers their projects confirmed and a way to all of them, or plainly that nothing is owed.
+private struct NoOpenQuestions: View {
+    let recent: [AnsweredQuestion]
+    let open: (AnsweredQuestion) -> Void
+    let showAll: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark.bubble")
+                .font(.system(size: TypeScale.title + 10, weight: .semibold))
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(QuestionStrings.open(0))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .probedFrame("decisions.idle.title")
+            Text(recent.isEmpty ? QuestionStrings.text("workspace.decisions.empty")
+                                : DecisionsCompactStrings.text("followup.decisions.idle.recent"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 560)
+            if !recent.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(DecisionsCompactStrings.recent(recent.count))
+                        .typeStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(recent) { answer in
+                            Button { open(answer) } label: { RecentAnswer(answer: answer) }
+                                .buttonStyle(.plain)
+                                .probedFrame("decisions.recent.\(answer.id)")
+                        }
+                    }
+                }
+                .frame(maxWidth: 640)
+                Button(action: showAll) {
+                    Label(DecisionsCompactStrings.text("followup.decisions.answered.all"), systemImage: "checkmark.bubble")
+                }
+                .buttonStyle(InboxButtonStyle())
+                .probedFrame("decisions.answered.all")
+            }
+        }
+        .padding(.vertical, 28)
+        .padding(.horizontal, 22)
+        .frame(maxWidth: .infinity)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
+        .probedFrame("decisions.idle")
+    }
+}
+
+/// One confirmed answer on the idle page: the decision and its title, the ruling, and when.
+private struct RecentAnswer: View {
+    let answer: AnsweredQuestion
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: StatusRole.landed.symbol)
+                .foregroundStyle(StatusRole.landed.role)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: [answer.decision, answer.entry.title ?? answer.question?.title]
+                    .compactMap(\.self).joined(separator: " "))
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: answer.ruling)
+                    .typeStyle(.body)
+                    .lineLimit(2)
+                Text(QuestionStrings.confirmed(answer))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityHidden(true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.ground, in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(QuestionStrings.answeredSpoken(answer))
+        .accessibilityValue(QuestionStrings.confirmed(answer))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// A question's local discussion (S-145): every turn said about it, oldest first, the reply on its
 /// way with a way to stop it, and a field to start the conversation or reopen it with a follow-up.
 /// Nothing here answers the question; Record answer, below it, is the only way to.
@@ -1279,13 +1726,20 @@ struct DiscussionPanel: View {
     let act: InboxActionHandler?
     /// What a capture draws in the field instead of a live one.
     let captureDraft: String?
-    @State private var text = ""
+    /// The unsent words, kept by Decisions (S-183); nil keeps them here.
+    var draft: Binding<String>? = nil
+    @State private var textHere = ""
     @State private var sending = false
     @State private var error: String?
     @Environment(\.drawsForCapture) private var drawsForCapture
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var turns: [DiscussionTurn] { discussion?.turns ?? [] }
+    private var text: String {
+        get { draft?.wrappedValue ?? textHere }
+        nonmutating set { if let draft { draft.wrappedValue = newValue } else { textHere = newValue } }
+    }
+    private var textField: Binding<String> { Binding(get: { text }, set: { text = $0 }) }
     /// Whether the panel's buttons can act: a live handler, or a capture drawing them as they would be.
     private var actionable: Bool { act != nil || drawsForCapture }
 
@@ -1360,7 +1814,7 @@ struct DiscussionPanel: View {
                     // A bitmap cannot draw a live field: its empty placeholder stands in.
                     Text(title).foregroundStyle(Palette.textSecondary)
                 } else {
-                    TextField(title, text: $text, axis: .vertical)
+                    TextField(title, text: textField, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...4)
                         .disabled(sending)
