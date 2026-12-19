@@ -224,21 +224,61 @@ package struct ClientSidebar: View {
 /// Studio, which keeps them out of the sidebar.
 package struct ScopeNote: View {
     let permitted: [RemoteDestination]
+    /// S-166: above a Board the scope takes one short line, so the cards keep the height; the full
+    /// scope is what VoiceOver reads. Settings shows it whole.
+    let short: Bool
 
-    package init(permitted: [RemoteDestination]) { self.permitted = permitted }
+    package init(permitted: [RemoteDestination], short: Bool = false) {
+        self.permitted = permitted
+        self.short = short
+    }
+
+    /// The short scope's key in `PolishClients.xcstrings`.
+    package static let shortKey = "polish.clients.scope.short"
+
+    /// What is drawn: the full scope and how many views stay on the Studio, or the short scope first.
+    package static func lines(_ permitted: [RemoteDestination], short: Bool, bundle: Bundle? = nil,
+                              locale: Locale = .current) -> [String] {
+        let full = ClientText.scope(permitted, bundle: bundle, locale: locale)
+        return short ? [RemoteBoardText.text(shortKey, bundle: bundle), full[1]] : full
+    }
+
+    /// What is spoken, whichever is drawn: the whole scope.
+    package static func spoken(_ permitted: [RemoteDestination], bundle: Bundle? = nil,
+                               locale: Locale = .current) -> String {
+        ClientText.scope(permitted, bundle: bundle, locale: locale).joined(separator: " ")
+    }
 
     package var body: some View {
-        let lines = ClientText.scope(permitted)
+        let lines = Self.lines(permitted, short: short)
         Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(lines[0]).fixedSize(horizontal: false, vertical: true)
-                Text(lines[1]).foregroundStyle(Palette.textSecondary)
+            if short {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(lines[0])
+                        Text(lines[1]).foregroundStyle(Palette.textSecondary)
+                    }
+                    .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lines[0]).fixedSize(horizontal: false, vertical: true)
+                        Text(lines[1]).foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(lines[0]).fixedSize(horizontal: false, vertical: true)
+                    Text(lines[1]).foregroundStyle(Palette.textSecondary)
+                }
             }
         } icon: {
             Image(systemName: "info.circle")
         }
         .font(.subheadline)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spoken(permitted))
+        .accessibilityIdentifier("client.scope")
+        .probedFrame("client.scope")
     }
 }
 
@@ -253,12 +293,16 @@ package struct ClientSettings: View {
     @Binding var code: String
     /// Draws the code field as a caption, as a capture must: ImageRenderer draws no text field.
     let capture: Bool
+    /// S-166: the Mac's choice of local mode at the next launch, drawn under the connection so it
+    /// stays above the fold of the narrowest window, before pairing; nil draws none, as on the iPad.
+    let mode: AnyView?
     let connect: (String) -> Void
     let changeHost: () -> Void
 
     package init(state: ClientState, host: String?, updated: Date?, permitted: [RemoteDestination],
-                 code: Binding<String>, capture: Bool = false, connect: @escaping (String) -> Void,
-                 changeHost: @escaping () -> Void) {
+                 code: Binding<String>, capture: Bool = false, mode: AnyView? = nil,
+                 connect: @escaping (String) -> Void, changeHost: @escaping () -> Void) {
+        self.mode = mode
         self.state = state
         self.host = host
         self.updated = updated
@@ -298,6 +342,12 @@ package struct ClientSettings: View {
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+            if let mode {
+                mode
+                    .padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18))
+                    .probedFrame("client.mode")
+            }
             VStack(alignment: .leading, spacing: 10) {
                 Text(ClientText.text("client.pair")).font(.title3.bold())
                 Text(ClientText.text("client.pair.detail")).foregroundStyle(Palette.textSecondary)
@@ -575,8 +625,11 @@ package struct PadQueue: View {
     /// The search over the Board's items, titles and lanes (S-158), when the scene holds none.
     @State private var query = ""
     @State private var layout = RemoteBoardLayout.cards
-    /// S-163: the card a compact review was opened from, which the queue scrolls back to on Back.
+    /// S-163: the card a compact review was opened from, which VoiceOver returns to on Back (S-166).
     @State private var returnTo: String?
+    @AccessibilityFocusState private var focus: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.layoutProbe) private var probe
 
     /// The least height of a card's touch target, in points.
     package static let minimumTarget: CGFloat = 44
@@ -607,53 +660,79 @@ package struct PadQueue: View {
     private var text: Binding<String> { search ?? $query }
     private var shown: Binding<RemoteBoardLayout> { layoutChoice ?? $layout }
 
+    /// S-166: at an accessibility type size the queue is drawn as at a compact width (its columns
+    /// stacked whole and its review in place of the queue, with Back), and its search sits under
+    /// the Board's heading rather than in the navigation bar, where it would cover the title.
+    private var large: Bool { typeSize.isAccessibilitySize }
+
+    /// Whether the queue stacks its columns and opens a review in place of itself.
+    package static func compact(width: CGFloat, typeSize: DynamicTypeSize) -> Bool {
+        width < 600 || typeSize.isAccessibilitySize
+    }
+
     package var body: some View {
         let model = RemoteBoardPresentation(board, selected: selected, query: text.wrappedValue)
         let notices = notices.filter { $0.id != model.selection?.id }
         GeometryReader { proxy in
-            let compact = proxy.size.width < 600
-            if compact, let row = model.selection {
-                // S-158: at compact widths the review replaces the queue, with Back to it.
-                let review = RemoteReviewView(review: RemoteReview(row: row, host: board.host.name,
-                                                                   dependents: model.dependents, control: dispatch?(row)),
-                                              back: { selected = nil }, showSession: showSession)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                if capture {
-                    review.frame(maxHeight: .infinity, alignment: .top)
+            let compact = Self.compact(width: proxy.size.width, typeSize: typeSize)
+            let row = compact ? model.selection : nil
+            if capture {
+                if let row {
+                    review(row, model).frame(maxHeight: .infinity, alignment: .top)
                 } else {
-                    ScrollView { review }.refreshable { await refresh() }
-                }
-            } else if capture {
-                VStack(spacing: 0) {
-                    content(model, notices: notices, width: proxy.size.width, compact: compact)
-                        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
-                    selection(model).fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 0) {
+                        content(model, notices: notices, width: proxy.size.width, compact: compact)
+                            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                        selection(model).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             } else {
-                queue(model, notices: notices, proxy: proxy, compact: compact)
+                // S-158: at compact widths the review replaces the queue, with Back to it.
+                // S-166: the queue stays laid out, hidden, under its review, so Back finds it scrolled
+                // exactly where it was. Scrolling a new queue back to the card instead left the card's
+                // end out of reach with a mouse's scroll bars on macOS 26.
+                ZStack {
+                    queue(model, notices: notices, proxy: proxy, compact: compact)
+                        .opacity(row == nil ? 1 : 0)
+                        .allowsHitTesting(row == nil)
+                        .accessibilityHidden(row != nil)
+                        // A hidden queue draws nothing for a test's probe either.
+                        .environment(\.layoutProbe, row == nil ? probe : nil)
+                    if let row {
+                        ScrollView { review(row, model) }.refreshable { await refresh() }
+                    }
+                }
             }
         }
-        .searchable(text: text, prompt: Text(ReviewText.text("review.search")))
-        // S-163: whichever way the review closes, the queue comes back at the card it came from.
-        .onChange(of: selected) { _, opened in if let opened { returnTo = opened } }
+        .modifier(QueueSearch(text: text, inBar: !large))
+        // S-163: whichever way the review closes, the queue comes back at the card it came from,
+        // and VoiceOver to that card (S-166).
+        .onChange(of: selected) { _, opened in
+            if let opened {
+                returnTo = opened
+            } else if let target = returnTo {
+                returnTo = nil
+                focus = target
+            }
+        }
         .onChange(of: model.selection?.id) { if model.selection == nil { selected = nil } }
     }
 
+    /// The selected item's review in place of a compact queue, with Back to it (S-158).
+    private func review(_ row: RemoteBoardState.Row, _ model: RemoteBoardPresentation) -> some View {
+        RemoteReviewView(review: RemoteReview(row: row, host: board.host.name, dependents: model.dependents,
+                                              control: dispatch?(row)),
+                         back: { selected = nil }, showSession: showSession)
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+    }
     private func queue(_ model: RemoteBoardPresentation, notices: [DispatchEntry], proxy: GeometryProxy,
                        compact: Bool) -> some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                content(model, notices: notices, width: proxy.size.width, compact: compact)
-            }
-            .refreshable { await refresh() }
-            .safeAreaInset(edge: .bottom) { selection(model) }
-            .onAppear {
-                // S-163: no animation, so the place is kept the same with Reduce Motion on.
-                guard let target = returnTo else { return }
-                returnTo = nil
-                reader.scrollTo(target, anchor: .center)
-            }
+        ScrollView {
+            content(model, notices: notices, width: proxy.size.width, compact: compact)
         }
+        .refreshable { await refresh() }
+        // A compact queue's selection is the review in its place, not one under it.
+        .safeAreaInset(edge: .bottom) { if !compact { selection(model) } }
     }
 
     /// The selected item's one review under the queue (S-158), whichever layout chose it.
@@ -668,16 +747,16 @@ package struct PadQueue: View {
                          compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
-                    Spacer()
-                    if capture {
-                        // ImageRenderer draws no system button: the same words in the same capsule.
-                        Text(RemoteText.changeHost.text()).font(.headline).foregroundStyle(Palette.tier2)
-                            .padding(.horizontal, 16).frame(minHeight: 44)
-                            .background(Palette.raised, in: Capsule())
-                    } else {
-                        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
+                // S-166: at large type Change host goes under the host rather than squeezing its name.
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        hostLabel
+                        Spacer()
+                        changeHostButton
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        hostLabel
+                        changeHostButton
                     }
                 }
                 Label((stale ? RemoteText.stale : .fresh).text(),
@@ -689,9 +768,9 @@ package struct PadQueue: View {
                     Label(RemoteText.sourceStale.text() + " · " + read.formatted(),
                           systemImage: "exclamationmark.triangle.fill")
                 }
-                ScopeNote(permitted: scope)
+                ScopeNote(permitted: scope, short: true)
             }.surface(.surface)
-            if capture {
+            if capture, !large {
                 // The search field, as the window draws it above the queue.
                 Label(text.wrappedValue.isEmpty ? ReviewText.text("review.search") : text.wrappedValue,
                       systemImage: "magnifyingglass")
@@ -711,6 +790,7 @@ package struct PadQueue: View {
                     if !board.rows.isEmpty { BoardLayoutSwitch(layout: shown) }
                 }
             }
+            if large { searchField }
             if !board.rows.isEmpty {
                 let counts = HStack(spacing: 18) {
                     ForEach(model.statuses, id: \.self) { status in
@@ -742,10 +822,10 @@ package struct PadQueue: View {
             } else if let message = model.emptyMessage {
                 Label(message, systemImage: "rectangle.split.3x1").font(.headline)
             } else if shown.wrappedValue == .list {
-                RemoteItemList(model: model, selected: $selected)
+                RemoteItemList(model: model, selected: $selected, focus: $focus)
                     .frame(maxWidth: 820, alignment: .leading)
             } else if compact {
-                RemoteCardColumns(model: model, selected: $selected, width: nil)
+                RemoteCardColumns(model: model, selected: $selected, width: nil, focus: $focus)
             } else if capture {
                 HStack(alignment: .top, spacing: 16) {
                     RemoteCardColumns(model: model, selected: $selected, width: Self.columnWidth(width))
@@ -768,6 +848,77 @@ package struct PadQueue: View {
         HStack(alignment: .firstTextBaseline) {
             Text(BoardStrings.string("board.title")).font(.largeTitle.bold())
             Text(BoardStrings.itemCount(board.rows.count)).foregroundStyle(Palette.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .probedFrame("pad.title")
+    }
+
+    private var hostLabel: some View {
+        Label(board.host.name, systemImage: "desktopcomputer").font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .probedFrame("pad.host")
+    }
+
+    @ViewBuilder private var changeHostButton: some View {
+        if capture {
+            // ImageRenderer draws no system button: the same words in the same capsule.
+            Text(RemoteText.changeHost.text()).font(.headline).foregroundStyle(Palette.tier2)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Palette.raised, in: Capsule())
+                .probedFrame("pad.changeHost")
+        } else {
+            Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(.bordered).controlSize(.large)
+                .frame(minHeight: Self.minimumTarget)
+                .probedFrame("pad.changeHost")
+        }
+    }
+
+    /// S-166: the search under the Board's heading at large type, as tall as a touch target, with
+    /// its clear button beside the words. A capture draws it as a caption.
+    private var searchField: some View {
+        let query = text.wrappedValue
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.textSecondary).accessibilityHidden(true)
+            if capture {
+                Text(query.isEmpty ? ReviewText.text("review.search") : query)
+                    .foregroundStyle(query.isEmpty ? Palette.textSecondary : Palette.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(ReviewText.text("review.search"), text: text)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("review.search")
+            }
+            if !query.isEmpty {
+                Button { text.wrappedValue = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.textSecondary)
+                        .frame(minWidth: Self.minimumTarget, minHeight: Self.minimumTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(RemoteBoardText.text("polish.clients.search.clear"))
+                .accessibilityIdentifier("review.search.clear")
+                .probedFrame("review.search.clear")
+            }
+        }
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, minHeight: Self.minimumTarget, alignment: .leading)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 10))
+        .probedFrame("pad.search")
+    }
+}
+
+/// The queue's search (S-165) in the navigation bar, or, at large type, nowhere there: the queue
+/// draws its own under the Board's heading (S-166).
+private struct QueueSearch: ViewModifier {
+    let text: Binding<String>
+    let inBar: Bool
+
+    func body(content: Content) -> some View {
+        if inBar {
+            content.searchable(text: text, prompt: Text(ReviewText.text("review.search")))
+        } else {
+            content
         }
     }
 }
@@ -822,15 +973,22 @@ package struct RemoteCardColumns: View {
     let model: RemoteBoardPresentation
     @Binding var selected: String?
     let width: CGFloat?
+    /// The columns drawn, in the Board's order (S-166): one row of a reflowed Board; nil draws all.
+    let only: [RemoteBoardPresentation.Column]?
+    /// The card VoiceOver returns to after a review closes (S-166); nil moves no focus.
+    let focus: AccessibilityFocusState<String?>.Binding?
 
-    package init(model: RemoteBoardPresentation, selected: Binding<String?>, width: CGFloat?) {
+    package init(model: RemoteBoardPresentation, selected: Binding<String?>, width: CGFloat?,
+                 only: [RemoteBoardPresentation.Column]? = nil, focus: AccessibilityFocusState<String?>.Binding? = nil) {
         self.model = model
         _selected = selected
         self.width = width
+        self.only = only
+        self.focus = focus
     }
 
     package var body: some View {
-        ForEach(model.columns, id: \.self) { column in
+        ForEach(only ?? model.columns, id: \.self) { column in
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(column.title).font(.title3.bold())
@@ -846,9 +1004,11 @@ package struct RemoteCardColumns: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(model.groups[column] ?? [], id: \.id) { row in
                         Button { selected = row.id } label: {
-                            ItemCard(card: row, emphasis: model.emphasis(row.id))
+                            // S-166: a remote card shows its whole title and what it waits on.
+                            ItemCard(card: row, emphasis: model.emphasis(row.id), complete: true)
                         }
                         .probedFrame("card." + row.id)
+                        .focusedCard(focus, row.id)
                         .buttonStyle(.plain)
                         .frame(minHeight: PadQueue.minimumTarget)
                         .accessibilityIdentifier(row.id)
@@ -864,15 +1024,26 @@ package struct RemoteCardColumns: View {
     }
 }
 
+extension View {
+    /// Lets VoiceOver's focus return to the card `id` (S-166), where a scene holds one.
+    @ViewBuilder func focusedCard(_ focus: AccessibilityFocusState<String?>.Binding?, _ id: String) -> some View {
+        if let focus { accessibilityFocused(focus, equals: id) } else { self }
+    }
+}
+
 /// A remote Board's matching items as one list in the Board's order (S-165), the same rows the
 /// cards show: each row opens its own review.
 package struct RemoteItemList: View {
     let model: RemoteBoardPresentation
     @Binding var selected: String?
+    /// The row VoiceOver returns to after a review closes (S-166); nil moves no focus.
+    let focus: AccessibilityFocusState<String?>.Binding?
 
-    package init(model: RemoteBoardPresentation, selected: Binding<String?>) {
+    package init(model: RemoteBoardPresentation, selected: Binding<String?>,
+                 focus: AccessibilityFocusState<String?>.Binding? = nil) {
         self.model = model
         _selected = selected
+        self.focus = focus
     }
 
     package var body: some View {
@@ -882,6 +1053,7 @@ package struct RemoteItemList: View {
                     RemoteItemRow(row: row, emphasis: model.emphasis(row.id))
                 }
                 .probedFrame("row." + row.id)
+                .focusedCard(focus, row.id)
                 .buttonStyle(.plain)
                 .frame(minHeight: PadQueue.minimumTarget)
                 .accessibilityIdentifier(row.id)

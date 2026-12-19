@@ -1260,6 +1260,42 @@
           }
         }
       }
+    },
+    "polish.clients.scope.short": {
+      "comment": "The remote Board's short scope beside its host (S-166); the full scope is spoken.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queue, sessions and accounts, one action at a time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cola, sesiones y cuentas, una acción cada vez."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange, Sitzungen und Konten, eine Aktion nach der anderen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File, sessions et comptes, une action à la fois."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キュー、セッション、アカウント。操作は1つずつ。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

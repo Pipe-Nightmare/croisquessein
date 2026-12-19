@@ -60,6 +60,9 @@ public enum TypeStyle: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .body: return .body
         case .detail: return .system(.subheadline, design: .monospaced)
+        // S-166: a title grows with Dynamic Type like the text under it; title2 is 22 points at the
+        // default size, as the Mac draws it.
+        case .title: return .system(.title2, weight: .semibold)
         default: break
         }
         #endif

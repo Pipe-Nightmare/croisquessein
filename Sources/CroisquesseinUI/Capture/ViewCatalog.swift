@@ -689,6 +689,14 @@ public enum ViewCatalog {
             CatalogEntry("polish-165-pad") { Polish165.pad($0, .cards) },
             CatalogEntry("polish-165-pad-list") { Polish165.pad($0, .list) },
             CatalogEntry("polish-165-pad-none") { Polish165.pad($0, .none) },
+            // S-166 over Tests/Fixtures/state/polish-166.json: five long items in five lanes on the Mac's
+            // narrowest remote window as cards and as the list, and its Settings (capture those at 1033x562);
+            // the iPad in narrow Split View at the largest type, browsing and reviewing (capture at 414x834).
+            CatalogEntry("polish-166") { Polish166.view($0, .cards) },
+            CatalogEntry("polish-166-list") { Polish166.view($0, .list) },
+            CatalogEntry("polish-166-settings") { Polish166.view($0, .settings) },
+            CatalogEntry("polish-166-pad") { Polish166.view($0, .pad) },
+            CatalogEntry("polish-166-pad-review") { Polish166.view($0, .padReview) },
             // S-159 over Tests/Fixtures/state/workspace-159.json: the Mac's remote client at its narrowest
             // window (capture at 1033x760) stopping one of two sessions, sent, stopped, lost and offline,
             // and pausing one of two accounts, with a missing reading beside a zero one, paused, lost and
