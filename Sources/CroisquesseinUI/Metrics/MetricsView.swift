@@ -45,10 +45,13 @@ struct MetricsView: View {
     var body: some View {
         let model = MetricsViewModel(snapshot: snapshot, place: place)
         let content = VStack(alignment: .leading, spacing: 18) {
-            HStack {
+            // S-186: the title at the top of the row, so the taller period picker does not push it
+            // below where every other destination puts it.
+            HStack(alignment: .top) {
                 Text(MetricsStrings.string("metrics.title"))
                     .typeStyle(.title)
                     .foregroundStyle(Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 periodPicker(model.place)
             }
@@ -97,7 +100,7 @@ struct MetricsView: View {
                 }
             }
         }
-        .padding(28)
+        .padding(PageLayout.margin)
         Group {
             if drawsForCapture {
                 // Taller than the window: keep the top in view and cut the rest, as a scroll would.

@@ -1,0 +1,784 @@
+{
+  "accounts": {
+    "accounts": [
+      {
+        "paused": false,
+        "provider": "claude-code"
+      },
+      {
+        "paused": false,
+        "provider": "codex"
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "config": {
+    "tools": [
+      {
+        "lastRun": "2026-12-18T07:00:00Z",
+        "provider": "claude-code",
+        "status": "configured"
+      },
+      {
+        "lastRun": "2026-12-18T07:02:00Z",
+        "provider": "codex",
+        "status": "configured"
+      }
+    ]
+  },
+  "decisions": {
+    "decisions": [
+      {
+        "at": "2026-12-17T18:00:00Z",
+        "item": "S-36",
+        "kind": "park",
+        "reason": "parked by hand: waits for the new icon set",
+        "repository": "example/alpha",
+        "run": "run-20261217T140000Z"
+      }
+    ]
+  },
+  "hostedRun": {
+    "items": [
+      {
+        "accounts": [
+          "claude-code"
+        ],
+        "item": "alpha/S-41",
+        "reason": "first eligible item",
+        "step": "working"
+      }
+    ],
+    "pending": {
+      "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D61",
+      "request": {
+        "bound": {
+          "items": 2
+        },
+        "mode": "unattended"
+      },
+      "reset": {
+        "at": 819295200,
+        "provider": "codex"
+      }
+    },
+    "request": {
+      "bound": {
+        "items": 3
+      },
+      "mode": "unattended"
+    },
+    "run": "run-20261218T090000Z",
+    "running": true,
+    "stopping": false
+  },
+  "inbox": {
+    "entries": [
+      {
+        "at": "2026-12-18T07:00:00Z",
+        "blockedItems": 1,
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "reason": "Receipt retention waits on a ruling.",
+        "repository": "example/alpha",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept"
+      },
+      {
+        "at": "2026-12-17T22:00:00Z",
+        "attempt": "00000000-0000-4000-8000-000000001612",
+        "id": "item:beta/S-18",
+        "kind": "runawayStop",
+        "lastOutput": "Stopped by Croisquessein",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes",
+        "repository": "example/beta",
+        "subject": "S-18",
+        "title": "Tide gauge sync"
+      },
+      {
+        "at": "2026-12-18T07:00:00Z",
+        "blockedItems": 1,
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "reason": "Receipt retention waits on a ruling.",
+        "repository": "example/alpha",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept"
+      }
+    ]
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "nextReset": "2026-12-18T13:00:00Z",
+        "provider": "claude-code",
+        "readAt": "2026-12-18T09:25:00Z"
+      },
+      {
+        "cooldown": {
+          "basis": "stated",
+          "since": "2026-12-18T07:30:00Z",
+          "until": "2026-12-18T14:00:00Z",
+          "window": "five-hour"
+        },
+        "nextReset": "2026-12-18T14:00:00Z",
+        "provider": "codex",
+        "readAt": "2026-12-18T09:20:00Z"
+      }
+    ]
+  },
+  "metrics": {
+    "accounts": [
+      {
+        "account": "claude-code",
+        "periods": [
+          {
+            "commits": [
+              {
+                "commit": "e4f5a6b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 0,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "firstAttempt": {
+                    "count": 0,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 2,
+                    "text": "too few items"
+                  },
+                  "items": 2,
+                  "runawayStops": 0,
+                  "sessions": 2,
+                  "tokens": 31000,
+                  "tooFewItems": true
+                },
+                "firstSeenAt": "2026-12-01T09:00:00Z"
+              }
+            ],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 0,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 0,
+                "of": 2,
+                "text": "too few items"
+              },
+              "firstAttempt": {
+                "count": 0,
+                "of": 2,
+                "text": "too few items"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 2,
+                "text": "too few items"
+              },
+              "items": 2,
+              "runawayStops": 0,
+              "sessions": 2,
+              "tokens": 31000,
+              "tooFewItems": true
+            }
+          },
+          {
+            "commits": [
+              {
+                "commit": "e4f5a6b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 0,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "firstAttempt": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "handoff": {
+                    "count": 1,
+                    "of": 3,
+                    "rate": 0.3333333333333333,
+                    "text": "33% (1 of 3)"
+                  },
+                  "items": 3,
+                  "runawayStops": 0,
+                  "sessions": 3,
+                  "tokens": 44000,
+                  "tokensPerCompletedItem": 44000,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-12-01T09:00:00Z"
+              }
+            ],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 0,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "firstAttempt": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "handoff": {
+                "count": 1,
+                "of": 3,
+                "rate": 0.3333333333333333,
+                "text": "33% (1 of 3)"
+              },
+              "items": 3,
+              "runawayStops": 0,
+              "sessions": 3,
+              "tokens": 44000,
+              "tokensPerCompletedItem": 44000,
+              "tooFewItems": false
+            }
+          }
+        ]
+      },
+      {
+        "account": "codex",
+        "periods": [
+          {
+            "commits": [
+              {
+                "commit": "e4f5a6b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 1,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 1,
+                    "rate": 1.0,
+                    "text": "100% (1 of 1)"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "items": 3,
+                  "runawayStops": 0,
+                  "sessions": 3,
+                  "tokens": 52000,
+                  "tokensPerCompletedItem": 26000,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-12-01T09:00:00Z"
+              }
+            ],
+            "days": 7,
+            "figures": {
+              "completed": [
+                {
+                  "items": 1,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "firstAttempt": {
+                "count": 1,
+                "of": 1,
+                "rate": 1.0,
+                "text": "100% (1 of 1)"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "items": 3,
+              "runawayStops": 0,
+              "sessions": 3,
+              "tokens": 52000,
+              "tokensPerCompletedItem": 26000,
+              "tooFewItems": false
+            }
+          },
+          {
+            "commits": [
+              {
+                "commit": "e4f5a6b",
+                "figures": {
+                  "completed": [
+                    {
+                      "items": 1,
+                      "tier": 1
+                    },
+                    {
+                      "items": 1,
+                      "tier": 2
+                    },
+                    {
+                      "items": 0,
+                      "tier": 3
+                    }
+                  ],
+                  "cooldownSeconds": 0,
+                  "escalation": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "firstAttempt": {
+                    "count": 1,
+                    "of": 1,
+                    "rate": 1.0,
+                    "text": "100% (1 of 1)"
+                  },
+                  "handoff": {
+                    "count": 0,
+                    "of": 3,
+                    "rate": 0.0,
+                    "text": "0% (0 of 3)"
+                  },
+                  "items": 3,
+                  "runawayStops": 0,
+                  "sessions": 3,
+                  "tokens": 52000,
+                  "tokensPerCompletedItem": 26000,
+                  "tooFewItems": false
+                },
+                "firstSeenAt": "2026-12-01T09:00:00Z"
+              }
+            ],
+            "days": 30,
+            "figures": {
+              "completed": [
+                {
+                  "items": 1,
+                  "tier": 1
+                },
+                {
+                  "items": 1,
+                  "tier": 2
+                },
+                {
+                  "items": 0,
+                  "tier": 3
+                }
+              ],
+              "cooldownSeconds": 0,
+              "escalation": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "firstAttempt": {
+                "count": 1,
+                "of": 1,
+                "rate": 1.0,
+                "text": "100% (1 of 1)"
+              },
+              "handoff": {
+                "count": 0,
+                "of": 3,
+                "rate": 0.0,
+                "text": "0% (0 of 3)"
+              },
+              "items": 3,
+              "runawayStops": 0,
+              "sessions": 3,
+              "tokens": 52000,
+              "tokensPerCompletedItem": 26000,
+              "tooFewItems": false
+            }
+          }
+        ]
+      }
+    ],
+    "minimumItems": 3
+  },
+  "now": "2026-12-18T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "decisions": [
+      {
+        "citedBy": [
+          "alpha/S-43"
+        ],
+        "id": "D-70",
+        "repository": "example/alpha",
+        "title": "Choose how long receipts are kept"
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T09:29:30Z"
+    },
+    "items": [
+      {
+        "class": 2,
+        "displayID": "S-41",
+        "id": "alpha/S-41",
+        "landing": "origin/master",
+        "lane": "WORKSPACE",
+        "repository": "example/alpha",
+        "skill": "do-slice",
+        "tier": 2,
+        "title": "Results preview",
+        "version": "v1.4.0"
+      },
+      {
+        "class": 2,
+        "displayID": "S-42",
+        "id": "alpha/S-42",
+        "landing": "origin/master",
+        "lane": "WORKSPACE",
+        "repository": "example/alpha",
+        "skill": "do-slice",
+        "tier": 2,
+        "title": "Ledger export",
+        "version": "v1.4.0"
+      },
+      {
+        "class": 2,
+        "displayID": "S-43",
+        "id": "alpha/S-43",
+        "landing": "origin/master",
+        "lane": "LOOP",
+        "repository": "example/alpha",
+        "skill": "do-slice",
+        "tier": 1,
+        "title": "Receipt retention",
+        "version": "v1.4.0",
+        "waitsOnDecisions": [
+          "D-70"
+        ]
+      },
+      {
+        "class": 2,
+        "displayID": "S-19",
+        "id": "beta/S-19",
+        "landing": "origin/main",
+        "lane": "FORECAST",
+        "repository": "example/beta",
+        "skill": "do-slice",
+        "tier": 2,
+        "title": "Tide table import",
+        "version": "v2.1.0"
+      },
+      {
+        "class": 2,
+        "displayID": "S-20",
+        "id": "beta/S-20",
+        "landing": "origin/main",
+        "lane": "FORECAST",
+        "repository": "example/beta",
+        "skill": "do-slice",
+        "tier": 1,
+        "title": "Tide tables refresh before the summary",
+        "version": "v2.1.0",
+        "waitsOnItems": [
+          "beta/S-19"
+        ]
+      },
+      {
+        "class": 1,
+        "displayID": "B-26",
+        "id": "beta/B-26",
+        "landing": "origin/main",
+        "lane": "CHART",
+        "repository": "example/beta",
+        "skill": "fix-issue",
+        "tier": 2,
+        "title": "The harbour chart forgets its zoom after a refresh",
+        "version": "v2.1.0",
+        "waitsOnItems": [
+          "beta/S-20"
+        ]
+      },
+      {
+        "class": 2,
+        "displayID": "S-21",
+        "id": "beta/S-21",
+        "landing": "origin/main",
+        "lane": "CHART",
+        "repository": "example/beta",
+        "skill": "do-slice",
+        "tier": 2,
+        "title": "Choose the chart datum",
+        "version": "v2.1.0",
+        "waitsOnDecisions": [
+          "D-04"
+        ]
+      },
+      {
+        "class": 2,
+        "displayID": "S-7",
+        "id": "gamma/S-7",
+        "landing": "origin/main",
+        "lane": "LIBRARY",
+        "repository": "example/gamma",
+        "skill": "do-slice",
+        "tier": 1,
+        "title": "Export the reading list",
+        "version": "v0.3.0"
+      },
+      {
+        "class": 2,
+        "displayID": "S-8",
+        "id": "gamma/S-8",
+        "landing": "origin/main",
+        "lane": "LIBRARY",
+        "repository": "example/gamma",
+        "skill": "do-slice",
+        "tier": 1,
+        "title": "Shelve a finished book",
+        "version": "v0.3.0"
+      }
+    ],
+    "landings": [
+      {
+        "item": "gamma/S-8",
+        "state": "reported"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-18T09:29:30Z"
+    }
+  },
+  "results": {
+    "results": [
+      {
+        "attempt": 1,
+        "endedAt": "2026-12-16T12:00:00Z",
+        "execution": "00000000-0000-4000-8000-000000001601",
+        "exit": "completed",
+        "item": "S-37",
+        "reason": "confirmed on origin/master",
+        "repository": "example/alpha",
+        "run": "run-20261216T110000Z",
+        "stage": "single",
+        "startedAt": "2026-12-16T11:00:00Z",
+        "step": "closed"
+      },
+      {
+        "attempt": 1,
+        "endedAt": "2026-12-17T15:00:00Z",
+        "execution": "00000000-0000-4000-8000-000000001611",
+        "exit": "completed",
+        "item": "B-25",
+        "reason": "confirmed on origin/main",
+        "repository": "example/beta",
+        "run": "run-20261217T140000Z",
+        "stage": "single",
+        "startedAt": "2026-12-17T14:00:00Z",
+        "step": "closed"
+      },
+      {
+        "attempt": 1,
+        "endedAt": "2026-12-17T22:00:00Z",
+        "execution": "00000000-0000-4000-8000-000000001612",
+        "exit": "killed",
+        "item": "S-18",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes",
+        "repository": "example/beta",
+        "run": "run-20261217T140000Z",
+        "stage": "single",
+        "startedAt": "2026-12-17T21:00:00Z",
+        "step": "parked"
+      },
+      {
+        "attempt": 1,
+        "endedAt": "2026-12-18T08:30:00Z",
+        "execution": "00000000-0000-4000-8000-000000001613",
+        "exit": "completed",
+        "item": "S-39",
+        "reason": "confirmed on origin/master",
+        "repository": "example/alpha",
+        "run": "run-20261218T080000Z",
+        "stage": "single",
+        "startedAt": "2026-12-18T08:05:00Z",
+        "step": "closed"
+      }
+    ]
+  },
+  "runControl": {
+    "boundKind": "items",
+    "itemCount": 2,
+    "mode": "unattended",
+    "pending": {
+      "id": "6F0D7C43-1B7E-4C2A-9E55-2B6A3A0C1D61",
+      "request": {
+        "bound": {
+          "items": 2
+        },
+        "mode": "unattended"
+      },
+      "reset": {
+        "at": 819295200,
+        "provider": "codex"
+      }
+    }
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "alpha/S-41",
+        "lease": {
+          "kind": "build",
+          "state": "holding"
+        },
+        "provider": "claude-code",
+        "repository": "example/alpha",
+        "run": "run-20261218T090000Z",
+        "startedAt": "2026-12-18T09:05:00Z",
+        "status": "running",
+        "tail": [
+          "Reading ResultsPreview.swift",
+          "Running ResultsPreviewTests"
+        ],
+        "tokens": 64210,
+        "worktree": "/fixtures/worktrees/alpha-S-41"
+      },
+      {
+        "endedAt": "2026-12-17T15:00:00Z",
+        "item": "B-25",
+        "lease": {
+          "state": "none"
+        },
+        "provider": "codex",
+        "repository": "example/beta",
+        "run": "run-20261217T140000Z",
+        "startedAt": "2026-12-17T14:00:00Z",
+        "status": "finished",
+        "tail": [
+          "Landed on origin/main"
+        ],
+        "tokens": 48200,
+        "worktree": "/fixtures/worktrees/beta-B-25"
+      },
+      {
+        "endedAt": "2026-12-16T12:00:00Z",
+        "item": "S-37",
+        "lease": {
+          "state": "none"
+        },
+        "provider": "claude-code",
+        "repository": "example/alpha",
+        "run": "run-20261216T110000Z",
+        "startedAt": "2026-12-16T11:00:00Z",
+        "status": "finished",
+        "tail": [
+          "Landed on origin/master"
+        ],
+        "tokens": 9900,
+        "worktree": "/fixtures/worktrees/alpha-S-37"
+      }
+    ]
+  },
+  "version": 1
+}

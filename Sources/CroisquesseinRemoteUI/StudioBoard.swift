@@ -792,15 +792,23 @@ package struct PadQueue: View {
             }
             if large { searchField }
             if !board.rows.isEmpty {
-                let counts = HStack(spacing: 18) {
-                    ForEach(model.statuses, id: \.self) { status in
-                        HStack(spacing: 6) {
-                            StatusLine(status: status)
-                            Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
-                        }.accessibilityElement(children: .combine)
+                let counts = ForEach(model.statuses, id: \.self) { status in
+                    HStack(spacing: 6) {
+                        StatusLine(status: status)
+                        Text(verbatim: String(model.counts[status, default: 0])).monospacedDigit()
                     }
+                    .accessibilityElement(children: .combine)
+                    .probedFrame("board.count.\(status.rawValue)")
                 }
-                if capture { counts } else { ScrollView(.horizontal) { counts } }
+                if large {
+                    // S-186: at large type each count takes its own line rather than running off the
+                    // edge of a row that only scrolls sideways.
+                    VStack(alignment: .leading, spacing: 6) { counts }
+                } else if capture {
+                    HStack(spacing: 18) { counts }
+                } else {
+                    ScrollView(.horizontal) { HStack(spacing: 18) { counts } }
+                }
             }
             if model.searching, !model.searchMissed {
                 Text(ReviewText.matches(model.matches.count))

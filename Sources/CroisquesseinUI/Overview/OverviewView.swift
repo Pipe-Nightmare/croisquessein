@@ -43,7 +43,7 @@ struct OverviewView: View {
             // clean idle, so only the missing service shows.
             if model.health != .missing { figures(model) }
         }
-        .padding(21)
+        .padding(PageLayout.margin)
         Group {
             if drawsForCapture {
                 content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()

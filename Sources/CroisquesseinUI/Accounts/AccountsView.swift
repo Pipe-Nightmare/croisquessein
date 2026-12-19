@@ -163,7 +163,7 @@ public struct AccountAnchorKey: PreferenceKey {
 
 /// The Accounts view's spacing, in points.
 enum AccountsLayout {
-    static let margin: CGFloat = 28
+    static let margin = PageLayout.margin
     static let sectionGap: CGFloat = 18
 }
 

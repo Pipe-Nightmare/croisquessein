@@ -255,7 +255,7 @@ public struct ConfigCaptureState: Sendable {
 
 /// The Config view's spacing, in points.
 enum ConfigLayout {
-    static let margin: CGFloat = 28
+    static let margin = PageLayout.margin
     static let sectionGap: CGFloat = 18
     static let stripeWidth: CGFloat = 6
     static let ringWidth: CGFloat = 2

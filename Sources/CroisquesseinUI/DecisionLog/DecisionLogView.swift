@@ -195,7 +195,7 @@ public struct DecisionLogView: View {
 
 /// Activity's spacing, in points.
 enum DecisionLogLayout {
-    static let margin: CGFloat = 28
+    static let margin = PageLayout.margin
     static let sectionGap: CGFloat = 18
     static let rowGap: CGFloat = 10
     /// The width of the time column, wide enough for a local `17 Dec 2026 at 09:14` (S-179); a longer

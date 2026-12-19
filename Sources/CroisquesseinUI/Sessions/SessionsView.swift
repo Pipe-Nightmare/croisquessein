@@ -65,11 +65,13 @@ public struct SessionsView: View {
                 },
                 open: { SessionsViewModel.openWorktree(attempt.row, with: opener) })
         }
-        .padding(SessionsLayout.margin)
+        .padding(PageLayout.margin)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         Group {
             if drawsForCapture {
-                content.frame(maxHeight: .infinity, alignment: .top)
+                // S-186: taller than the window, keep the top in view and cut the rest, as a scroll
+                // would, so the title stays where every other destination draws it.
+                content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) { content }
