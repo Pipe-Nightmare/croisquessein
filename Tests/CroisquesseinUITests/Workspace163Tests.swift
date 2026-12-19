@@ -152,6 +152,9 @@ private let fixtureNow = Date(timeIntervalSince1970: 1_797_177_600)
         AccountLink(blocks[0]).open(in: navigation)
         #expect(navigation.view == "accounts")
         navigation.destination = Navigation.projects
+        // S-169: the sidebar returns to the followed prerequisite, its row kept; Return to queue reaches the row.
+        #expect(navigation.item == "beta/B-26" && navigation.isTracing && navigation.place.selection == Workspace163.blocked)
+        navigation.returnToList()
         #expect(navigation.item == Workspace163.blocked && navigation.project == "example/alpha")
     }
 

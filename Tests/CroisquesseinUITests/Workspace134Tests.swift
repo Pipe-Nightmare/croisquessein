@@ -132,7 +132,10 @@ private actor RecordingActions: BoardActions {
         navigation.show("accounts")
         #expect(!navigation.isTracing && navigation.view == "accounts")
         navigation.show(Navigation.projects)
-        #expect(navigation.item == "beta/S-22", "Projects returns to its own row, not the followed one")
+        // S-169: Projects returns to the followed item with its trail, and its own row stays remembered.
+        #expect(navigation.item == "beta/S-21" && navigation.isTracing && navigation.place.selection == "beta/S-22")
+        navigation.back()
+        #expect(navigation.item == "beta/S-22", "Back returns to Projects' own row, not the followed one")
 
         // Outside Projects nothing is followed.
         navigation.show("inbox")

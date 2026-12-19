@@ -38,7 +38,7 @@ public final class Navigation {
         didSet {
             guard view == Self.projects, item != oldValue, !jumping else { return }
             // Choosing a row ends any trace (S-134): Back now has nowhere older to return to.
-            trail.removeAll()
+            endTrace()
             // S-167: and it is no longer a target a link opened.
             opened = nil
             rememberSelection()
@@ -70,7 +70,7 @@ public final class Navigation {
     /// host's place rather than carrying it over.
     public func attach(host: String, store: any WorkspaceMemoryStore) {
         guard host != self.host || store !== self.store else { return }
-        trail.removeAll()
+        endTrace()
         lifted = nil
         opened = nil
         self.store = nil
@@ -107,16 +107,32 @@ public final class Navigation {
     /// opened with no item returns to the open project's selected row.
     public func show(_ view: String, item: String? = nil) {
         let view = view == Self.board ? Self.projects : view
+        // S-169: a trace Projects leaves for another destination waits for Projects to reopen.
+        if self.view == Self.projects, view != Self.projects, isTracing {
+            heldTrace = HeldTrace(project: memory.project, trail: trail, target: self.item)
+        }
         trail.removeAll()
         // S-175: any other way to a destination is not a setting's route, so Back leads nowhere.
         routeReturn = nil
         self.view = view
         if let item, view == Self.projects {
             // Not yet any project's row: Projects reveals it in the project that holds it.
+            heldTrace = nil
             jumping = true
             self.item = item
             jumping = false
             opened = item
+        } else if view == Self.projects, let held = heldTrace {
+            // S-169: back in place, Projects shows the followed item again with its whole trail.
+            heldTrace = nil
+            if held.project == memory.project {
+                trail = held.trail
+                jumping = true
+                self.item = held.target
+                jumping = false
+            } else {
+                self.item = place.selection
+            }
         } else {
             self.item = item ?? (view == Self.projects ? place.selection : nil)
         }
@@ -143,7 +159,7 @@ public final class Navigation {
     /// Opens Projects on `project` (nil for all projects) at that project's own place: its row,
     /// tab, filters, sort and scroll, never another project's.
     public func open(project: String?) {
-        trail.removeAll()
+        endTrace()
         lifted = nil
         opened = nil
         remember { $0.project = project }
@@ -154,7 +170,7 @@ public final class Navigation {
     /// Opens the project that holds `item` with it selected, after a jump: all projects stay on
     /// all projects, and another project's row opens that project. Only that place records it.
     public func reveal(_ item: String, in project: String?) {
-        trail.removeAll()
+        endTrace()
         if memory.project != nil, memory.project != project { remember { $0.project = project } }
         jumping = true
         view = Self.projects
@@ -345,10 +361,40 @@ public final class Navigation {
     /// left. Not remembered between launches; choosing a row, a project or a destination clears it.
     public private(set) var trail: [TraceStep] = []
 
-    /// One selection a trace left: the open project and its selected row.
+    /// One selection a trace left: the open project and its selected row. S-169: and the list's
+    /// filters, search and scroll anchor then, which Return to queue restores from the first step.
     public struct TraceStep: Equatable, Sendable {
         public let project: String?
         public let item: String?
+        public let filters: [String]
+        public let search: String?
+        public let scrollAnchor: String?
+        public init(project: String?, item: String?, filters: [String] = [], search: String? = nil,
+                    scrollAnchor: String? = nil) {
+            self.project = project
+            self.item = item
+            self.filters = filters
+            self.search = search
+            self.scrollAnchor = scrollAnchor
+        }
+    }
+
+    /// A trace Projects was left with for another destination (S-169): its project, trail and the
+    /// followed item, which Projects shows again when it reopens on that project in place. Opening
+    /// a project, a row or a link instead forgets it. Not remembered between launches.
+    public struct HeldTrace: Equatable, Sendable {
+        public let project: String?
+        public let trail: [TraceStep]
+        /// The followed item's queue key, or a result's selection key.
+        public let target: String?
+    }
+    /// The trace waiting for Projects to reopen, or nil.
+    public private(set) var heldTrace: HeldTrace?
+
+    /// Ends any trace, open or held: Back has nowhere older to return to.
+    private func endTrace() {
+        trail.removeAll()
+        heldTrace = nil
     }
 
     /// Whether the inspector shows a followed item rather than the project's selected row.
@@ -360,7 +406,9 @@ public final class Navigation {
     /// exactly that row. Following the item already open does nothing.
     public func trace(to item: String) {
         guard view == Self.projects, item != self.item else { return }
-        trail.append(TraceStep(project: memory.project, item: self.item))
+        let place = place
+        trail.append(TraceStep(project: memory.project, item: self.item, filters: place.filters, search: place.search,
+                               scrollAnchor: place.scrollAnchor))
         jumping = true
         self.item = item
         jumping = false
@@ -385,10 +433,19 @@ public final class Navigation {
     /// in its project, however many prerequisites were followed since. The whole trace unwinds,
     /// so the list opens on that row's page with it selected rather than on an item it does not
     /// show. Without a trace the selection already is that row, and nothing moves.
+    ///
+    /// S-169: Return to queue in either layout. The row, the filters and search, and the scroll
+    /// anchor each return to what they were when the first prerequisite was followed.
     public func returnToList() {
         guard let origin = trail.first else { return }
         trail.removeAll()
         if memory.project != origin.project { remember { $0.project = origin.project } }
+        if place.filters != origin.filters || place.search != origin.search { lifted = nil }
+        updatePlace { place in
+            place.filters = origin.filters
+            place.search = origin.search
+            place.scrollAnchor = origin.scrollAnchor
+        }
         jumping = true
         item = origin.item
         jumping = false
@@ -541,7 +598,7 @@ public final class Navigation {
     /// Opens one stored attempt from Activity or a result's attempt list: Projects on `project`,
     /// its Results filter on, with that attempt selected. Every other project's place stays.
     public func open(result execution: String, project: String?) {
-        trail.removeAll()
+        endTrace()
         remember { memory in
             memory.project = project
             memory.places[memory.placeKey, default: ProjectPlace()].results = true
@@ -632,7 +689,7 @@ public final class Navigation {
     /// Results filter are cleared, so the list holds what was counted and nothing else; the
     /// project's sort and selected row stay. Every other project's place stays as it was.
     public func openList(project: String?, state: BoardStatus? = nil) {
-        trail.removeAll()
+        endTrace()
         lifted = nil
         opened = nil
         remember { memory in

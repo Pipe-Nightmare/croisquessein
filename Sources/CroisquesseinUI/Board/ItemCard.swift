@@ -139,8 +139,12 @@ struct ItemInspector: View {
     var work: (() -> Void)?
     /// S-134: what the item waits on and unblocks, its next step, account readiness and actions.
     var trace: ItemTraceModel?
-    /// S-134: the row a trace left and Back to it, while the inspector shows a followed item.
-    var traceBack: (number: String, action: () -> Void)?
+    /// S-134: Back to the row a trace left, and its words, while the inspector shows a followed item.
+    var traceBack: (title: String, action: () -> Void)?
+    /// S-169: the followed item's project, the row the trace started from and how far back it is.
+    var trail: TraceTrail?
+    /// S-169: Return to queue beside the list; nil where the narrow layout's Back already does it.
+    var returnToQueue: (() -> Void)?
     var traceHandlers = ItemTraceHandlers()
     /// Every repository in the queue, to name a linked row's project where numbers clash.
     var projects: [String] = []
@@ -161,7 +165,7 @@ struct ItemInspector: View {
         }
         .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(WorkspaceStrings.inspector(model.number))
+        .accessibilityLabel(trail.map { PolishProjectsStrings.inspector($0) } ?? WorkspaceStrings.inspector(model.number))
     }
 
     private var content: some View {
@@ -178,14 +182,7 @@ struct ItemInspector: View {
                 .keyboardShortcut(traceBack == nil ? KeyboardShortcut("[", modifiers: .command) : nil)
             }
             if let traceBack {
-                Button(action: traceBack.action) {
-                    Label(WorkspaceStrings.traceBack(traceBack.number), systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.plain)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-                .probedFrame("inspector.traceBack")
-                .keyboardShortcut("[", modifiers: .command)
+                TraceTrailBar(trail: trail, back: traceBack, returnToQueue: returnToQueue)
             }
             header
             Text(verbatim: model.title)
@@ -223,30 +220,59 @@ struct ItemInspector: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+    /// The number and status, then Work this item. S-169: a followed item leads with its project,
+    /// and its review names the item and project; the action moves below where one line cannot hold it.
     private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                identity
+                Spacer(minLength: 8)
+                workButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                identity
+                workButton
+            }
+        }
+    }
+
+    private var identity: some View {
         HStack(alignment: .center, spacing: 12) {
+            if let project = trail?.target.project {
+                Text(verbatim: project)
+                    .typeStyle(.body)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize()
+                    .probedFrame("inspector.project")
+            }
             Text(verbatim: model.number)
                 .typeStyle(.body)
                 .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(Palette.textSecondary)
+                .fixedSize()
                 .probedFrame("inspector.number")
             StatusLine(status: model.status)
-                .probedFrame("inspector.status")
-            Spacer(minLength: 8)
-            if model.status == .eligible {
-                Button {
-                    work?()
-                } label: {
-                    Label(WorkspaceStrings.text("workspace.inspector.work"), systemImage: "play.fill")
-                        .lineLimit(1)
-                }
-                .buttonStyle(InspectorActionStyle())
                 .fixedSize()
-                .probedFrame("inspector.work")
-                .disabled(!(model.canWork && !(trace?.actions.parked ?? false) && writesEnabled
-                            && (work != nil || drawsForCapture)))
+                .probedFrame("inspector.status")
+        }
+    }
+
+    @ViewBuilder private var workButton: some View {
+        if model.status == .eligible {
+            Button {
+                work?()
+            } label: {
+                Label(trail.map { PolishProjectsStrings.work($0) } ?? WorkspaceStrings.text("workspace.inspector.work"),
+                      systemImage: "play.fill")
+                    .lineLimit(1)
             }
+            .buttonStyle(InspectorActionStyle())
+            .fixedSize()
+            .probedFrame("inspector.work")
+            .disabled(!(model.canWork && !(trace?.actions.parked ?? false) && writesEnabled
+                        && (work != nil || drawsForCapture)))
         }
     }
 
@@ -563,5 +589,102 @@ extension WorkspaceStrings {
         }
         entries.append(entry("landing", model.landing))
         return entries
+    }
+}
+
+// MARK: Target and trail (S-169)
+
+/// Above a followed item (S-169): Back one step, naming the row and project it returns to, and
+/// Return to queue, which unwinds the whole trail to the row the list was left at; below them,
+/// where the trail started and, past one step, how many Backs lead there.
+struct TraceTrailBar: View {
+    let trail: TraceTrail?
+    let back: (title: String, action: () -> Void)
+    /// Nil where the narrow layout's own Back returns to the list.
+    var returnToQueue: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 18) { buttons }
+                VStack(alignment: .leading, spacing: 6) { buttons }
+            }
+            if let trail {
+                Text(verbatim: Self.line(trail))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame("trail.from")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .probedFrame("trail")
+    }
+
+    /// "Followed from S-139 in alpha", and past one step "· 2 steps back to the queue".
+    static func line(_ trail: TraceTrail, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let from = PolishProjectsStrings.from(trail, bundle: bundle)
+        guard trail.steps > 1 else { return from }
+        return from + " · " + PolishProjectsStrings.steps(trail.steps, bundle: bundle, locale: locale)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(action: back.action) {
+            Label(back.title, systemImage: "arrow.uturn.backward")
+        }
+        .buttonStyle(.plain)
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(Color.accentColor)
+        .fixedSize()
+        .probedFrame("inspector.traceBack")
+        .keyboardShortcut("[", modifiers: .command)
+        if let returnToQueue {
+            Button(action: returnToQueue) {
+                Label(PolishProjectsStrings.text("projects.trail.return"), systemImage: "list.bullet")
+            }
+            .buttonStyle(.plain)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(Color.accentColor)
+            .fixedSize()
+            .accessibilityLabel(trail.map { PolishProjectsStrings.returnLabel($0) }
+                                ?? PolishProjectsStrings.text("projects.trail.return"))
+            .probedFrame("trail.return")
+        }
+    }
+}
+
+/// In place of a followed item the last refresh no longer lists (S-169): its number and project,
+/// why nothing is reviewed in its place, and both ways back. No other row stands in for it.
+struct TraceMissingNote: View {
+    let trail: TraceTrail
+    /// Nil in a capture.
+    var back: (() -> Void)?
+    var returnToQueue: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            TraceTrailBar(trail: trail, back: (PolishProjectsStrings.back(trail), back ?? {}), returnToQueue: returnToQueue)
+            Label {
+                Text(verbatim: PolishProjectsStrings.missing(trail))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: StatusRole.attention.symbol)
+                    .foregroundStyle(StatusRole.attention.role)
+            }
+            .typeStyle(.body)
+            .accessibilityAddTraits(.isHeader)
+            .probedFrame("trail.missing")
+            Text(verbatim: PolishProjectsStrings.text("projects.trail.missing.detail"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PolishProjectsStrings.missing(trail))
     }
 }
