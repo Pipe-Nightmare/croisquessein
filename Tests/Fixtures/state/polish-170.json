@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "alpha/B-41",
+        "displayID": "B-41",
+        "title": "A worker that loses its session mid-merge leaves the branch half-rebased, and the next dispatch of the same item silently starts from the broken tree instead of the last good commit",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "LOOP",
+        "tier": 3,
+        "size": "medium",
+        "workerTier": "default",
+        "tierSource": "explicit",
+        "complexityHint": "standard",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/Loop/Dispatcher.swift",
+          "Sources/Loop/Recovery/HalfRebase.swift",
+          "Tests/LoopTests/RecoveryTests.swift"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/issues/B-41.md",
+        "skill": "fix-issue",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "When a worker's session ends during `git rebase`, the worktree is left mid-rebase. The loop records the attempt as interrupted but the next dispatch reuses the worktree as it stands, so the new worker builds on a half-applied tree and its result cannot land.\n\nRecover the worktree to the last commit the interrupted worker reported before handing the item out again, and keep the abandoned state as evidence beside the attempt.",
+          "doneWhen": [
+            "A second dispatch after an interrupted rebase starts from the last reported commit",
+            "The abandoned tree is kept as evidence and named in the attempt's history"
+          ],
+          "source": "https://example.invalid/alpha/issues/41"
+        }
+      },
+      {
+        "id": "beta/B-9",
+        "displayID": "B-9",
+        "title": "The harbour chart's legend overlaps the scale at large type",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "sourceRevision": "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00",
+        "landing": "origin/master",
+        "brief": "docs/issues/B-9.md",
+        "skill": "fix-issue",
+        "detail": {
+          "revision": "9a8b7c6d5e4f30211203f4e5d6c7b8a9f0e1d2c3",
+          "brief": "Text read at an older revision that must not be shown.",
+          "doneWhen": [
+            "An older criterion"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-133",
+        "displayID": "S-133",
+        "title": "Read the full work item",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-133.md",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Extend format 1 with optional revision-bound detail through the configured source.",
+          "doneWhen": [
+            "One selection reveals the complete supplied brief and completion criteria"
+          ],
+          "source": "docs/slices/v1.4.0/S-133.md"
+        }
+      },
+      {
+        "id": "alpha/S-134",
+        "displayID": "S-134",
+        "title": "Trace blockers and available actions",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "waitsOnItems": [
+          "alpha/S-133"
+        ],
+        "landing": "origin/master",
+        "brief": "docs/slices/v1.4.0/S-134.md",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab"
+        }
+      },
+      {
+        "id": "beta/S-21",
+        "displayID": "S-21",
+        "title": "Zoom the chart with a pinch",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "sourceRevision": "1234567890abcdef1234567890abcdef12345678",
+        "landing": "origin/master",
+        "brief": "SLICES.md#s-21",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "1234567890abcdef1234567890abcdef12345678",
+          "brief": "Pinch to zoom.",
+          "doneWhen": "a criterion given as one string, not a list"
+        }
+      },
+      {
+        "id": "alpha/H-7",
+        "displayID": "H-7",
+        "title": "Rotate the agent's own logs weekly",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "v1.4.0",
+        "lane": "CHORES",
+        "tier": 1,
+        "landing": "origin/master",
+        "brief": "ISSUES.md#h-7",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "beta/H-3",
+        "displayID": "H-3",
+        "title": "Prune stale chart caches",
+        "repository": "example/beta",
+        "class": 5,
+        "version": "v1.4.0",
+        "lane": "CHORES",
+        "landing": "origin/master",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/S-201",
+        "displayID": "S-201",
+        "title": "Show where a linked brief lives when the source sends nothing else",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "PROJECTS",
+        "tier": 2,
+        "sourceRevision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+          "source": "https://example.com/alpha/briefs/S-201"
+        }
+      },
+      {
+        "id": "alpha/S-202",
+        "displayID": "S-202",
+        "title": "Keep a partial brief's prose when its criteria and files are still to come",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "PROJECTS",
+        "tier": 2,
+        "sourceRevision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+          "brief": "Only the prose has been written so far. The criteria and the files it may change follow in a later revision."
+        }
+      },
+      {
+        "id": "beta/S-202",
+        "displayID": "S-202",
+        "title": "Hold the harbour chart's soundings export until the survey office has confirmed the datum, the tide tables for both entrances and the new reef line, so a skipper never plans a passage from a chart that disagrees with the printed notice",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "CHART",
+        "tier": 2,
+        "sourceRevision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+          "brief": "The export waits on the survey office.",
+          "doneWhen": [
+            "The export names the datum it used"
+          ]
+        },
+        "ownedPaths": [
+          "Sources/Chart/Export.swift"
+        ]
+      },
+      {
+        "id": "alpha/S-204",
+        "displayID": "S-204",
+        "title": "Plan the passage after beta's export",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "PROJECTS",
+        "tier": 2,
+        "sourceRevision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "waitsOnItems": [
+          "beta/S-202"
+        ]
+      },
+      {
+        "id": "alpha/S-203",
+        "displayID": "S-203",
+        "title": "Let a ruling settle which survey datum every project's chart export uses before any of them is worked",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.5.0",
+        "lane": "PROJECTS",
+        "tier": 2,
+        "sourceRevision": "5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f",
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "waitsOnDecisions": [
+          "D-31"
+        ]
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "currentVersion": "v1.4.0",
+    "order": {
+      "next": {
+        "id": "alpha/B-41",
+        "runsAlone": false
+      },
+      "eligible": [
+        "alpha/B-41",
+        "beta/B-9",
+        "alpha/S-133",
+        "beta/S-21",
+        "alpha/H-7",
+        "beta/H-3",
+        "alpha/S-201",
+        "alpha/S-202"
+      ],
+      "skipped": []
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "codex",
+        "nextReset": "2026-12-17T14:00:00Z"
+      }
+    ]
+  },
+  "journeys": {
+    "beta/S-202": {
+      "followed": {
+        "journey": {
+          "state": "held"
+        },
+        "failingTests": []
+      }
+    }
+  }
+}

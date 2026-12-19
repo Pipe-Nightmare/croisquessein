@@ -1021,6 +1021,42 @@
         }
       }
     },
+    "projects.next.target": {
+      "comment": "In Next step where another project shows the same number: the project first, then the number, kept on one line. %1$@ is the project, %2$@ the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "projects.page.whole": {
       "comment": "The pager's range while nothing is searched or filtered: the whole queue. %1$lld and %2$lld are the first and last row shown, %3$lld how many rows there are.",
       "extractionState": "manual",
@@ -1161,6 +1197,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "リリースの次の項目を選ぶか、リリースを開いて行を選んでください。"
+          }
+        }
+      }
+    },
+    "projects.titleOnly": {
+      "comment": "Heading of the one notice an item with only a title shows in place of its empty Brief, Done when, Files and Source sections.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the title was supplied"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se aportó el título"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur der Titel wurde geliefert"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul le titre a été fourni"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルだけが提供されています"
+          }
+        }
+      }
+    },
+    "projects.titleOnly.empty": {
+      "comment": "Below the title-only heading: the source answered for this revision with an empty detail.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source has no brief text, completion criteria or files for this item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fuente no tiene texto de encargo, criterios de finalización ni archivos para este elemento."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Quelle hat für diesen Eintrag keinen Auftragstext, keine Abschlusskriterien und keine Dateien."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La source n’a ni texte de consigne, ni critères d’achèvement, ni fichiers pour cet élément."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出所にはこの項目の概要の本文、完了条件、ファイルがありません。"
+          }
+        }
+      }
+    },
+    "projects.titleOnly.locator": {
+      "comment": "Below the title-only heading: the source names only where the brief is; the location follows as a link or path.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source names where the brief is but supplies no text, criteria or files. Open it here:"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fuente indica dónde está el encargo pero no aporta texto, criterios ni archivos. Ábrelo aquí:"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Quelle nennt den Ort des Auftrags, liefert aber keinen Text, keine Kriterien und keine Dateien. Hier öffnen:"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La source indique où se trouve la consigne sans fournir de texte, de critères ni de fichiers. Ouvrez-la ici :"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出所は概要の場所だけを示し、本文、条件、ファイルはありません。ここから開けます："
+          }
+        }
+      }
+    },
+    "projects.titleOnly.none": {
+      "comment": "Below the title-only heading: the source gave no detail and no locator.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source supplied no brief, completion criteria, files or source for this item."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fuente no aportó encargo, criterios de finalización, archivos ni fuente para este elemento."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Quelle lieferte für diesen Eintrag weder Auftrag noch Abschlusskriterien, Dateien oder Quelle."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La source n’a fourni ni consigne, ni critères d’achèvement, ni fichiers, ni source pour cet élément."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出所はこの項目の概要、完了条件、ファイル、出所を提供していません。"
           }
         }
       }
