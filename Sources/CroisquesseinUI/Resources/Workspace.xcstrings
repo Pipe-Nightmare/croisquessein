@@ -30986,7 +30986,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Command-line tools, the config source, work source commands, checkouts, worktrees, prompts, execution, landing and integrations are edited in Config."
+            "value": "Command-line tools, the config source, work source commands, checkouts, worktrees, prompts, execution, landing and integrations are edited in Configuration."
           }
         },
         "es": {
@@ -31010,7 +31010,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コマンドラインツール、設定のソース、作業ソースのコマンド、チェックアウト、ワークツリー、プロンプト、実行、取り込み、連携は「設定」で編集します。"
+            "value": "コマンドラインツール、設定のソース、作業ソースのコマンド、チェックアウト、ワークツリー、プロンプト、実行、取り込み、連携は「構成」で編集します。"
           }
         }
       }
@@ -31022,7 +31022,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Config"
+            "value": "Open Configuration"
           }
         },
         "es": {
@@ -31046,7 +31046,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「設定」を開く"
+            "value": "「構成」を開く"
           }
         }
       }

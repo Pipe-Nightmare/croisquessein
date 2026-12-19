@@ -152,7 +152,7 @@ public struct ConfigSetupModel: Equatable, Sendable {
         let notSet = workString(WorkSourceSettingsSection.Strings.notSetKey)
         let promptNotSet = PromptSettingsSection.Strings.string(PromptSettingsSection.Strings.notSetKey, bundle: bundle)
         return [
-            ConfigFieldGroup(id: "config.workSource", title: workString(WorkSourceSettingsSection.Strings.titleKey), fields: [
+            ConfigFieldGroup(id: Self.workSourceAnchor, title: workString(WorkSourceSettingsSection.Strings.titleKey), fields: [
                 ConfigField(id: "work.queue", label: workString(WorkSourceSettingsSection.Strings.queueCommandKey),
                             value: work.queueCommand, prompt: notSet),
                 ConfigField(id: "work.decisions", label: workString(WorkSourceSettingsSection.Strings.decisionsCommandKey),
@@ -179,7 +179,7 @@ public struct ConfigSetupModel: Equatable, Sendable {
                         WorktreeSettingsSection.Strings.rootKey, bundle: bundle), value: setup.worktrees.root,
                                 prompt: WorktreeSettingsSection.Strings.string(WorktreeSettingsSection.Strings.defaultRootKey, bundle: bundle)),
                 ]),
-            ConfigFieldGroup(id: "config.prompts", title: PromptSettingsSection.Strings.string(
+            ConfigFieldGroup(id: Self.promptsAnchor, title: PromptSettingsSection.Strings.string(
                 PromptSettingsSection.Strings.titleKey, bundle: bundle), fields: Self.promptClasses.map { itemClass in
                     ConfigField(id: Self.promptPrefix + itemClass.settingName,
                                 label: PromptSettingsSection.Strings.label(itemClass, bundle: bundle),
@@ -200,6 +200,9 @@ public struct ConfigSetupModel: Equatable, Sendable {
     static let promptClasses = QueueItem.ItemClass.allCases.filter { $0 != .decisionOwed }
     static let checkoutPrefix = "checkout."
     static let promptPrefix = "prompt."
+    /// S-175: the anchors of the queue and decisions commands and of the prompt templates.
+    static let workSourceAnchor = "config.workSource"
+    static let promptsAnchor = "config.prompts"
 
     /// Why typed text cannot be stored as it is.
     public enum Refusal: Error, Equatable, Sendable {
@@ -313,5 +316,225 @@ extension WorkspaceStrings {
     /// until a check passes."
     public static func rerunRefused(_ reason: String, bundle: Bundle? = nil) -> String {
         String(format: text("workspace.config.rerun.refused", bundle: bundle), reason)
+    }
+}
+
+// MARK: Routes and search (S-175)
+
+/// S-175: the parts of Configuration a search reaches, in page order.
+public enum ConfigArea: String, CaseIterable, Sendable {
+    case tools, sources, prompts, execution, landing, integrations
+
+    /// The area's heading as the page shows it, which a search also matches.
+    public func title(bundle: Bundle? = nil) -> String {
+        switch self {
+        case .tools: WorkspaceStrings.text("workspace.config.tools", bundle: bundle)
+        case .sources: WorkspaceStrings.text("workspace.config.projects", bundle: bundle)
+        case .prompts: PromptSettingsSection.Strings.string(PromptSettingsSection.Strings.titleKey, bundle: bundle)
+        case .execution: WorkspaceStrings.text(ConfigGroup.execution.titleKey, bundle: bundle)
+        case .landing: WorkspaceStrings.text(ConfigGroup.landing.titleKey, bundle: bundle)
+        case .integrations: WorkspaceStrings.text(ConfigGroup.integrations.titleKey, bundle: bundle)
+        }
+    }
+}
+
+/// S-175: one setting a search can find: its area, the block of fields that holds it, its label.
+public struct ConfigEntry: Identifiable, Equatable, Sendable {
+    public let area: ConfigArea
+    public let block: String
+    public let blockTitle: String
+    public let field: String
+    public let label: String
+    public var id: String { field }
+}
+
+/// S-175: what a link asked Configuration to open, read against the setup it holds now.
+public enum ConfigTarget: Equatable, Sendable {
+    /// A tool's health card: the Inbox and Accounts open a failed check here.
+    case tool(Provider)
+    /// Execution, Landing or Integrations.
+    case group(ConfigGroup)
+    /// The Tools and rules or Project sources heading.
+    case area(String)
+    /// A titled block of fields: the work source, the prompts, one run section.
+    case block(String)
+    /// One field, inside its block.
+    case field(String, block: String)
+    /// A target this setup no longer holds: a removed project's checkout, a section that went.
+    case vanished(String)
+}
+
+extension ConfigTarget {
+    /// The id the page scrolls to; nil for a target that has gone. `live` is whether the run
+    /// groups draw their Settings sections, whose fields have no anchors of their own.
+    public func anchor(live: Bool) -> String? {
+        switch self {
+        case .tool(let provider): "config.tool.\(provider.rawValue)" // ToolHealthSection.anchor
+        case .group(let group): group.anchor
+        case .area(let anchor), .block(let anchor): anchor
+        case .field(let id, let block): live && ConfigRunSection(anchor: block) != nil ? block : id
+        case .vanished: nil
+        }
+    }
+
+    /// The field or block of fields a setup panel rings.
+    var fieldTarget: String? {
+        switch self {
+        case .block(let id), .field(let id, _): id
+        default: nil
+        }
+    }
+
+    /// The run section a live group rings: the block itself, or the one holding the field.
+    var runSection: ConfigRunSection? {
+        switch self {
+        case .block(let id), .field(_, let id): ConfigRunSection(anchor: id)
+        default: nil
+        }
+    }
+}
+
+extension ConfigRunSection {
+    /// The section whose anchor is `anchor`, or nil.
+    init?(anchor: String) {
+        guard let section = Self.allCases.first(where: { $0.anchor == anchor }) else { return nil }
+        self = section
+    }
+}
+
+extension ConfigGroup {
+    /// The search area that holds this group.
+    var area: ConfigArea {
+        switch self {
+        case .execution: .execution
+        case .landing: .landing
+        case .integrations: .integrations
+        }
+    }
+}
+
+/// S-175: the settings a search finds. Every word typed must appear in a setting's label, its
+/// block's title or its area's heading, ignoring case, accents and width; nothing typed finds all.
+public struct ConfigSearch: Equatable, Sendable {
+    public let text: String
+    /// The fields found, by id, and the blocks holding them.
+    public let fields: Set<String>
+    public let blocks: Set<String>
+    public let areas: Set<ConfigArea>
+    /// Whether anything was typed.
+    public let isActive: Bool
+
+    public static let none = ConfigSearch(text: "", entries: [], locale: .current, bundle: nil)
+
+    init(text: String, entries: [ConfigEntry], locale: Locale, bundle: Bundle?) {
+        let fold = { (value: String) in
+            value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: locale)
+        }
+        let words = fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
+        self.text = text
+        isActive = !words.isEmpty
+        let titles = Dictionary(uniqueKeysWithValues: ConfigArea.allCases.map { ($0, $0.title(bundle: bundle)) })
+        let found = isActive ? entries.filter { entry in
+            let haystack = fold([titles[entry.area] ?? "", entry.blockTitle, entry.label].joined(separator: " "))
+            return words.allSatisfy(haystack.contains)
+        } : []
+        fields = Set(found.map(\.field))
+        blocks = Set(found.map(\.block))
+        areas = Set(found.map(\.area))
+    }
+
+    /// How many settings it found.
+    public var count: Int { fields.count }
+    /// Whether it was typed and found nothing.
+    public var foundNothing: Bool { isActive && fields.isEmpty }
+    public func hides(field id: String) -> Bool { isActive && !fields.contains(id) }
+    public func hides(block id: String) -> Bool { isActive && !blocks.contains(id) }
+    public func hides(area: ConfigArea) -> Bool { isActive && !areas.contains(area) }
+}
+
+extension ConfigSetupModel {
+    /// The scroll anchors of the Tools and rules and Project sources headings.
+    public static let toolsAnchor = "config.area.tools"
+    public static let projectsAnchor = "config.area.projects"
+
+    /// Every setting on the page, area by area, as Configuration draws them.
+    public func entries(bundle: Bundle? = nil, locale: Locale = .current) -> [ConfigEntry] {
+        let projects = projectGroups(bundle: bundle)
+        let parts: [(ConfigArea, [ConfigFieldGroup])] = [
+            (.tools, toolGroups(bundle: bundle)),
+            (.sources, projects.filter { $0.id != Self.promptsAnchor }),
+            (.prompts, projects.filter { $0.id == Self.promptsAnchor }),
+            (.execution, runGroups(.execution, bundle: bundle, locale: locale)),
+            (.landing, runGroups(.landing, bundle: bundle, locale: locale)),
+            (.integrations, runGroups(.integrations, bundle: bundle, locale: locale)),
+        ]
+        return parts.flatMap { area, groups in
+            groups.flatMap { group in
+                group.fields.map { ConfigEntry(area: area, block: group.id, blockTitle: group.title, field: $0.id, label: $0.label) }
+            }
+        }
+    }
+
+    /// The settings `text` finds.
+    public func search(_ text: String, bundle: Bundle? = nil, locale: Locale = .current) -> ConfigSearch {
+        ConfigSearch(text: text, entries: entries(bundle: bundle, locale: locale), locale: locale, bundle: bundle)
+    }
+
+    /// What `item`, the window's selection in Configuration, names now: nil for nothing, and
+    /// `.vanished` for an id this setup does not hold. Without a stored setup nothing can be
+    /// checked, so only tools and groups resolve.
+    public func target(_ item: String?) -> ConfigTarget? {
+        guard let item, !item.isEmpty else { return nil }
+        if let provider = ConfigViewModel.focus(item) { return .tool(provider) }
+        // Accounts' remote builds link names the group without its anchor.
+        if let group = ConfigGroup(anchor: item) ?? ConfigGroup(rawValue: item) { return .group(group) }
+        if item == Self.toolsAnchor || item == Self.projectsAnchor { return .area(item) }
+        let groups = toolGroups() + projectGroups() + ConfigGroup.allCases.flatMap { runGroups($0) }
+        if groups.contains(where: { $0.id == item }) { return .block(item) }
+        if let group = groups.first(where: { $0.fields.contains { $0.id == item } }) { return .field(item, block: group.id) }
+        return known ? .vanished(item) : nil
+    }
+}
+
+/// Strings in the `PolishSetup` table, `Resources/PolishSetup.xcstrings` (S-175): Settings'
+/// related links, Configuration's search, Back and a target that has gone.
+public enum PolishSetupStrings {
+    public static let table = "PolishSetup"
+    public static let keys = [
+        "setup.related", "setup.related.footer", "setup.link.limits", "setup.where.accounts",
+        "setup.where.configuration", "setup.link.open", "setup.back", "setup.search.prompt", "setup.search.label",
+        "setup.search.count", "setup.search.none", "setup.search.none.detail", "setup.search.clear",
+        "setup.vanished.title", "setup.vanished.named", "setup.vanished.unnamed", "setup.vanished.all",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// A link's spoken name: "Open Prompts in Configuration".
+    public static func open(_ title: String, in place: String, bundle: Bundle? = nil) -> String {
+        String(format: text("setup.link.open", bundle: bundle), title, place)
+    }
+
+    /// "Back to Settings", "Back to Projects".
+    public static func back(to title: String, bundle: Bundle? = nil) -> String {
+        String(format: text("setup.back", bundle: bundle), title)
+    }
+
+    /// "No settings match", "1 setting matches", "4 settings match".
+    public static func found(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("setup.search.count", bundle: bundle), locale: locale, count)
+    }
+
+    /// "No setting matches “gamma”".
+    public static func foundNothing(_ text: String, bundle: Bundle? = nil) -> String {
+        String(format: Self.text("setup.search.none", bundle: bundle), text)
+    }
+
+    /// Why the page shows no target: "example/gamma is no longer in Configuration. …", or the
+    /// sentence for a link that gave no name.
+    public static func vanished(_ label: String?, bundle: Bundle? = nil) -> String {
+        guard let label, !label.isEmpty else { return text("setup.vanished.unnamed", bundle: bundle) }
+        return String(format: text("setup.vanished.named", bundle: bundle), label)
     }
 }

@@ -131,18 +131,34 @@ extension EnvironmentValues {
 /// S-155: one group's editors in the window: the Settings sections themselves, bound to the app's
 /// stored settings, each in a form that sizes to its rows so the page scrolls as one, with a rule
 /// between sections so one section's footer never reads as the next one's heading.
+///
+/// S-175: a search collapses the sections it does not find, keeping their state, and the section a
+/// link opened wears the accent ring.
 struct RunGroupForm: View {
     let group: ConfigGroup
     let editor: any RunSettingsEditor
+    var hidden: Set<ConfigRunSection> = []
+    var target: ConfigRunSection?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let first = group.sections.first { !hidden.contains($0) }
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(group.sections) { section in
-                if section != group.sections.first { Divider() }
-                Form {
-                    RunSectionEditor(section: section, editor: editor)
+                VStack(alignment: .leading, spacing: 14) {
+                    if section != first { Divider() }
+                    Form {
+                        RunSectionEditor(section: section, editor: editor)
+                    }
+                    .formStyle(.columns)
+                    .padding(target == section ? 10 : 0)
+                    .overlay {
+                        if target == section {
+                            RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous)
+                                .strokeBorder(Color.accentColor, lineWidth: ConfigLayout.ringWidth)
+                        }
+                    }
                 }
-                .formStyle(.columns)
+                .collapsed(hidden.contains(section), gap: section == first ? 0 : 14)
                 .id(section.anchor)
             }
         }

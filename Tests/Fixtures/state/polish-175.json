@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "now": "2026-12-18T09:00:00Z",
+  "config": {
+    "render": {
+      "source": "/Users/example/claude-config",
+      "renderedAt": "2026-12-18T08:40:00Z",
+      "commit": {
+        "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+        "dirty": false
+      }
+    },
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-18T08:20:00Z",
+        "nextAllowed": "2026-12-18T08:50:00Z",
+        "target": {
+          "renderedAt": "2026-12-18T08:40:00Z",
+          "written": true,
+          "commit": {
+            "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+            "dirty": false
+          },
+          "readsInPlace": true
+        }
+      },
+      {
+        "provider": "codex",
+        "status": "unconfigured",
+        "reason": "codex was not found on the CLI search path",
+        "lastRun": "2026-12-18T08:45:00Z",
+        "nextAllowed": "2026-12-18T09:15:00Z",
+        "target": {
+          "renderedAt": "2026-12-18T08:40:00Z",
+          "written": true,
+          "commit": {
+            "sha": "4f2c9e1a7b3d5c60e8f1a2b3c4d5e6f708192a3b",
+            "dirty": false
+          },
+          "readsInPlace": false
+        }
+      }
+    ],
+    "setup": {
+      "searchPath": [
+        "~/.local/bin",
+        "/opt/homebrew/bin"
+      ],
+      "clis": [
+        {
+          "provider": "claude-code",
+          "status": {
+            "found": {
+              "path": "/opt/homebrew/bin/claude",
+              "version": "2.1.0"
+            }
+          }
+        },
+        {
+          "provider": "codex",
+          "status": {
+            "notFound": {
+              "rejected": []
+            }
+          }
+        }
+      ],
+      "settings": {
+        "sourceFolder": "/Users/example/claude-config",
+        "sharedRulesFile": "AGENTS.md",
+        "skillsFolder": "skills",
+        "codexRulesFile": "~/.codex/AGENTS.md",
+        "codexSkillsFolder": "~/.agents/skills",
+        "claudeCanaryFile": "~/.claude/croisquessein-canary.md",
+        "settleSeconds": 60
+      },
+      "workSource": {
+        "queueCommand": "work-queue --json",
+        "decisionsCommand": "decisions-owed --json",
+        "decisionToolCommand": "decision-resolve --repo {repository} --id {decision} --ruling {ruling}"
+      },
+      "worktrees": {
+        "root": "~/BuildDrive/worktrees",
+        "snapshotMinutes": 3,
+        "abandonDays": 7
+      },
+      "prompts": {
+        "slice": "Build slice {id}: {title}. Brief: {brief}.",
+        "urgentDefect": "Fix {id}: {title}."
+      },
+      "checkouts": [
+        {
+          "repository": "example/alpha",
+          "folder": "~/Projects/alpha"
+        },
+        {
+          "repository": "example/beta",
+          "folder": "~/Projects/beta",
+          "warning": "its origin names example/beta-mirror"
+        }
+      ],
+      "execution": {
+        "stop": {
+          "gracePeriod": 15,
+          "verificationStopCommand": "lease-stop --session {session}"
+        },
+        "workerPool": {
+          "allowThirdWorker": true
+        },
+        "worker": {
+          "accounts": {
+            "codex": {
+              "policy": {
+                "revision": 2,
+                "capable": "Atlas",
+                "fast": "Swiftlet",
+                "effort": "high",
+                "fastEffort": "low",
+                "excluded": [
+                  "Legacy"
+                ]
+              },
+              "preview": {}
+            },
+            "claude-code": {
+              "policy": {
+                "revision": 1,
+                "capable": "Opus",
+                "fast": "Sonnet",
+                "effort": "",
+                "fastEffort": "",
+                "excluded": []
+              },
+              "preview": {}
+            }
+          }
+        },
+        "environment": {
+          "claudeCodeVariables": "LANG, GH_HOST",
+          "claudeCodePaths": "~/BuildDrive/scratch",
+          "codexVariables": "LANG",
+          "codexPaths": ""
+        },
+        "capture": {
+          "runsFolder": "~/BuildDrive/runs",
+          "tailLines": 400,
+          "testCommands": "test/run.sh\nverify-app.sh"
+        },
+        "resume": {
+          "waitLimitMinutes": 240,
+          "handoffLimit": 2
+        },
+        "runaway": {
+          "noProgressMinutes": 20,
+          "repeatLimit": 4,
+          "leaseStatusCommand": "build-lease-status.sh --json",
+          "burnMultiple": 2.5,
+          "accounts": {}
+        }
+      },
+      "landing": {
+        "outcomes": {
+          "pullRequestStatusCommand": "gh pr view {number} --json state,mergedAt",
+          "pullRequestUpdateCommand": "gh pr update-branch {number}",
+          "pullRequestUpdateLimit": 3,
+          "landed": "Outcome: landed\nmerged into master"
+        },
+        "mergeQueues": {
+          "settings": {
+            "rows": [
+              {
+                "repository": "example/alpha",
+                "key": "alpha-queue",
+                "home": "~/BuildDrive/lockkeeper/alpha"
+              },
+              {
+                "repository": "example/beta",
+                "key": "beta-queue",
+                "home": "/Volumes/Queue/beta"
+              }
+            ]
+          },
+          "issues": {
+            "example/beta": "missing"
+          }
+        },
+        "held": {
+          "batchSize": 4
+        }
+      },
+      "integrations": {
+        "remoteCI": {
+          "command": "ci-queue --json",
+          "intervalMinutes": 5,
+          "threshold": 8,
+          "repositoryRunners": {
+            "example/beta": "ubuntu-latest"
+          }
+        },
+        "improvements": {
+          "filingCommand": "file-improvement --repo {repository}",
+          "flagFactor": 2.5
+        }
+      }
+    }
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:10:00Z",
+        "reason": "Three slices need a ruling on how long unattended runs keep their receipts.",
+        "lastOutput": "Retention suite passed. The default awaits D-70.",
+        "snapshotDiff": "RetentionTests.swift | 12 ++++++++++++",
+        "blockedItems": 3
+      },
+      {
+        "id": "digest:run-7:2",
+        "kind": "gateDigest",
+        "subject": "run-7",
+        "at": "2026-12-17T09:40:00Z",
+        "reason": "Milestone interval reached after 5 items.",
+        "lastOutput": "5 items taken. 1 item awaits acceptance.",
+        "snapshotDiff": "RunSummary.swift | 8 ++++++--"
+      }
+    ]
+  },
+  "hostedRun": {
+    "run": "run-156",
+    "request": {
+      "mode": "unattended",
+      "bound": {
+        "items": 3
+      }
+    },
+    "running": true,
+    "stopping": false,
+    "items": [
+      {
+        "item": "S-50",
+        "accounts": [
+          "codex"
+        ],
+        "step": "working",
+        "reason": "first eligible item"
+      }
+    ]
+  },
+  "runControl": {
+    "mode": "unattended",
+    "boundKind": "items",
+    "itemCount": 3
+  },
+  "sessions": {
+    "sessions": [
+      {
+        "item": "beta/S-50",
+        "provider": "codex",
+        "status": "running",
+        "startedAt": "2026-12-18T08:40:00Z",
+        "tokens": 20410,
+        "tail": [
+          "Running LedgerExportTests",
+          "12 of 31 tests passed"
+        ],
+        "worktree": "/fixtures/worktrees/beta-S-50",
+        "run": "run-156",
+        "repository": "example/beta"
+      }
+    ]
+  }
+}

@@ -986,7 +986,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Config"
+            "value" : "Configuration"
           }
         },
         "es" : {
@@ -1004,7 +1004,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定"
+            "value" : "構成"
           }
         }
       }

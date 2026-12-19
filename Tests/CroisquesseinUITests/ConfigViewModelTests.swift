@@ -292,7 +292,7 @@ private struct FixedCommit: SourceCommitReader {
             Issue.record("the Config view is a main view")
             return
         }
-        #expect(title() == "Config")
+        #expect(title() == "Configuration")
         #expect(symbol == "slider.horizontal.3")
         #expect(ViewCatalog.mainViews.map(\.name).contains("config"))
     }

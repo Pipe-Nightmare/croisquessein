@@ -117,6 +117,10 @@ struct ConfigSectionTitle: View {
 
 /// S-154: groups of fields on one surface. Tools and rules shows each CLI beside the search path.
 /// The group a Repair action opened wears the attention ring.
+///
+/// S-175: a search collapses the groups and fields it does not find rather than removing them, so
+/// a field keeps what was typed into it while hidden. The field or group a link opened wears the
+/// accent ring, and its field takes the keyboard focus.
 struct SetupPanel: View {
     let setup: ConfigSetupModel
     let groups: [ConfigFieldGroup]
@@ -125,25 +129,37 @@ struct SetupPanel: View {
     let enabled: Bool
     let highlighted: ConfigRepair?
     let refusals: [String: String]
+    var search: ConfigSearch = .none
+    /// The field or group a link opened, by id.
+    var target: String?
     let commit: (String, String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let shown = groups.filter { !search.hides(block: $0.id) }
+        VStack(alignment: .leading, spacing: 0) {
             if !setup.known {
                 Text(WorkspaceStrings.text("workspace.config.unknown"))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
+                    .padding(.bottom, 18)
             }
             ForEach(groups) { group in
                 let ring = highlighted?.anchor == group.id
-                VStack(alignment: .leading, spacing: 10) {
+                let targeted = target == group.id
+                let fields = group.fields.filter { !search.hides(field: $0.id) }
+                VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: group.title)
                         .typeStyle(.body)
                         .fontWeight(.bold)
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(group.fields) { field in
-                        SetupFieldRow(field: field, refusal: refusals[field.id], enabled: enabled) { commit(field.id, $0) }
+                        SetupFieldRow(
+                            field: field, refusal: refusals[field.id], enabled: enabled, targeted: target == field.id
+                        ) { commit(field.id, $0) }
+                            .collapsed(search.hides(field: field.id), gap: 10)
+                            .probedFrame("shown.\(field.id)")
+                            .id(field.id)
                     }
                     if group.id == ConfigRepair.cliSearchPath.anchor {
                         ForEach(clis) { cli in
@@ -156,22 +172,29 @@ struct SetupPanel: View {
                                 MarkLine(mark: cli.mark, text: cli.text)
                             }
                             .accessibilityElement(children: .combine)
+                            .collapsed(search.isActive, gap: 10)
                         }
                     }
                 }
-                .padding(ring ? 10 : 0)
+                .padding(ring || targeted ? 10 : 0)
                 .overlay {
                     if ring {
                         RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous)
                             .strokeBorder(StatusRole.attention.role, lineWidth: ConfigLayout.ringWidth)
+                    } else if targeted {
+                        RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius, style: .continuous)
+                            .strokeBorder(Color.accentColor, lineWidth: ConfigLayout.ringWidth)
+                            .probedFrame("config.target")
                     }
                 }
+                .collapsed(fields.isEmpty && search.isActive, gap: group.id == shown.first?.id ? 0 : 18)
                 .id(group.id)
             }
             if !footer.isEmpty {
                 Text(verbatim: footer)
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
+                    .collapsed(search.isActive, gap: 18)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,10 +204,12 @@ struct SetupPanel: View {
 
 /// S-154: one field. In the window it is a text field sent when the user presses Return or leaves
 /// it; the typed text stays after a refusal so it can be corrected. A capture draws the value.
+/// S-175: the field a link opened wears the accent ring and takes the keyboard focus.
 struct SetupFieldRow: View {
     let field: ConfigField
     let refusal: String?
     let enabled: Bool
+    var targeted = false
     let commit: (String) -> Void
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var draft: String?
@@ -195,6 +220,7 @@ struct SetupFieldRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(verbatim: field.label)
                     .typeStyle(.body)
+                    .fontWeight(targeted ? .semibold : nil)
                     .foregroundStyle(Palette.textPrimary)
                     .frame(width: ConfigLayout.fieldLabelWidth, alignment: .leading)
                 if drawsForCapture {
@@ -207,6 +233,12 @@ struct SetupFieldRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                         .background(Palette.raised, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay {
+                            if targeted {
+                                RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: ConfigLayout.ringWidth)
+                                    .probedFrame("config.target")
+                            }
+                        }
                 } else {
                     TextField(field.label, text: text, prompt: Text(verbatim: field.prompt))
                         .textFieldStyle(.roundedBorder)
@@ -217,6 +249,13 @@ struct SetupFieldRow: View {
                         .disabled(!enabled)
                         .accessibilityLabel(Text(verbatim: field.label))
                         .accessibilityIdentifier("config.field.\(field.id)")
+                        .overlay {
+                            if targeted {
+                                RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: ConfigLayout.ringWidth)
+                                    .padding(-3)
+                                    .probedFrame("config.target")
+                            }
+                        }
                 }
             }
             Group {
@@ -230,7 +269,15 @@ struct SetupFieldRow: View {
             }
             .padding(.leading, ConfigLayout.fieldLabelWidth + 12)
         }
+        .probedFrame("field.\(field.id)")
+        .accessibilityAddTraits(targeted ? .isSelected : [])
         .onChange(of: field.value) { _, _ in draft = nil }
+        .task(id: targeted) {
+            // Opened by a link: the field takes the keyboard, once the page has scrolled to it.
+            guard targeted, enabled, !drawsForCapture else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            focused = true
+        }
     }
 
     private var text: Binding<String> {
@@ -240,5 +287,164 @@ struct SetupFieldRow: View {
     private func send() {
         guard let draft, draft != field.value else { return }
         commit(draft)
+    }
+}
+
+/// S-175: a part of Configuration a search hides. It stays in the page at no height, so whatever
+/// was typed into it survives the search; it draws nothing, takes no pointer or keyboard and is
+/// not spoken. `gap` is the space above it while it shows.
+struct CollapsedModifier: ViewModifier {
+    let hidden: Bool
+    let gap: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, hidden ? 0 : gap)
+            .frame(maxHeight: hidden ? 0 : nil, alignment: .top)
+            .clipped()
+            .opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden)
+            .disabled(hidden)
+            .accessibilityHidden(hidden)
+    }
+}
+
+extension View {
+    /// Collapses this part while `hidden` (S-175), keeping its state; `gap` above it otherwise.
+    func collapsed(_ hidden: Bool, gap: CGFloat = 0) -> some View {
+        modifier(CollapsedModifier(hidden: hidden, gap: gap))
+    }
+}
+
+/// S-175: Configuration's search: a field that finds settings by name across every part of the
+/// page, how many it found, and a button that clears it. A capture draws the text it holds.
+struct ConfigSearchBar: View {
+    let search: ConfigSearch
+    @Binding var text: String
+    let interactive: Bool
+
+    init(search: ConfigSearch, text: Binding<String>, interactive: Bool) {
+        self.search = search
+        _text = text
+        self.interactive = interactive
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityHidden(true)
+                if interactive {
+                    TextField(PolishSetupStrings.text("setup.search.label"), text: $text,
+                              prompt: Text(PolishSetupStrings.text("setup.search.prompt")))
+                        .textFieldStyle(.plain)
+                        .labelsHidden()
+                        .accessibilityLabel(Text(PolishSetupStrings.text("setup.search.label")))
+                        .accessibilityIdentifier("config.search")
+                        .onExitCommand { text = "" }
+                } else {
+                    Text(verbatim: search.text.isEmpty ? PolishSetupStrings.text("setup.search.prompt") : search.text)
+                        .foregroundStyle(search.text.isEmpty ? Palette.textSecondary : Palette.textPrimary)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if search.isActive {
+                    Button { text = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!interactive)
+                    .help(PolishSetupStrings.text("setup.search.clear"))
+                    .accessibilityLabel(Text(PolishSetupStrings.text("setup.search.clear")))
+                }
+            }
+            .typeStyle(.body)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: 420)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .probedFrame("config.search")
+            // Nothing found is said once, below, with Clear search.
+            if search.isActive, !search.foundNothing {
+                Text(PolishSetupStrings.found(search.count))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.updatesFrequently)
+                    .probedFrame("config.search.count")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// S-175: a search that found nothing: what was typed, that typed settings are kept, and Clear search.
+struct ConfigNoMatch: View {
+    let text: String
+    let clear: () -> Void
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 8) {
+            Text(PolishSetupStrings.foundNothing(text))
+                .typeStyle(.title)
+                .foregroundStyle(Palette.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(PolishSetupStrings.text("setup.search.none.detail"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: clear) {
+                Label(PolishSetupStrings.text("setup.search.clear"), systemImage: "xmark.circle")
+            }
+            .buttonStyle(ConfigButtonStyle())
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 28)
+        .surface(.surface)
+        .probedFrame("config.search.none")
+    }
+}
+
+/// S-175: a link opened Configuration on a setting it no longer holds. It says so, by the name the
+/// link gave, and never scrolls to another setting in its place; Back, above, returns to the caller.
+struct ConfigVanishedNotice: View {
+    let label: String?
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: StatusRole.attention.symbol)
+                .foregroundStyle(StatusRole.attention.role)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(PolishSetupStrings.text("setup.vanished.title"))
+                    .typeStyle(.body)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Palette.textPrimary)
+                Text(PolishSetupStrings.vanished(label))
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action: dismiss) {
+                    Label(PolishSetupStrings.text("setup.vanished.all"), systemImage: "list.bullet")
+                }
+                .buttonStyle(ConfigButtonStyle())
+                .padding(.top, 4)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Surfaces.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                .strokeBorder(StatusRole.attention.role, lineWidth: ConfigLayout.ringWidth)
+        }
+        .accessibilityElement(children: .contain)
+        .probedFrame("config.vanished")
     }
 }
