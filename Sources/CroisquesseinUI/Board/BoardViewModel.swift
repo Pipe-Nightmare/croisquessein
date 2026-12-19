@@ -841,3 +841,120 @@ public struct ProjectRoadmapModel: Equatable, Sendable {
                             progress: progress, features: features, slices: record.slices, rows: rows, stale: stale)
     }
 }
+
+// MARK: Totals (S-184)
+
+/// One count among a lane's or release's open rows, by the state the board gives each row: ready,
+/// waiting (on an item or a decision), or any other state a row is actually in. A row is in exactly
+/// one, so the counts always add up to the group's open total.
+public enum OpenCount: Hashable, Sendable {
+    case ready
+    case waiting
+    /// Every other state, each counted on its own: running, built, parked, in a landing and so on.
+    case state(BoardStatus)
+
+    /// The count a row in `status` belongs to.
+    public init(_ status: BoardStatus) {
+        switch status {
+        case .eligible: self = .ready
+        case .waitingOnItem, .waitingOnDecision: self = .waiting
+        default: self = .state(status)
+        }
+    }
+
+    /// Whether a row in `status` is counted here.
+    public func holds(_ status: BoardStatus) -> Bool { OpenCount(status) == self }
+}
+
+/// A group's open rows counted by actual state (S-184). Ready and waiting are always counted, even
+/// at zero; every other state appears once a row is in it, in the board's status order. Each count
+/// keeps its rows, so opening it shows exactly what it counted.
+public struct OpenTotals: Equatable, Sendable {
+    public struct Entry: Equatable, Sendable, Identifiable {
+        public let count: OpenCount
+        /// The rows it counts, in the group's order.
+        public let rows: [ProjectsListModel.Row]
+        public var id: OpenCount { count }
+        public var value: Int { rows.count }
+    }
+
+    /// The group's open rows, in its order.
+    public let rows: [ProjectsListModel.Row]
+    public let entries: [Entry]
+
+    public init(rows: [ProjectsListModel.Row]) {
+        self.rows = rows
+        let residual = BoardStatus.allCases.compactMap { status -> OpenCount? in
+            guard case .state = OpenCount(status), rows.contains(where: { $0.status == status }) else { return nil }
+            return OpenCount(status)
+        }
+        entries = ([.ready, .waiting] + residual).map { count in
+            Entry(count: count, rows: rows.filter { count.holds($0.status) })
+        }
+    }
+
+    public var total: Int { rows.count }
+
+    /// The rows `count` names, or every open row for nil.
+    public func rows(_ count: OpenCount?) -> [ProjectsListModel.Row] {
+        guard let count else { return rows }
+        return rows.filter { count.holds($0.status) }
+    }
+
+    /// The counts beyond ready and waiting: the states the open total also holds.
+    public var residual: [Entry] { entries.filter { if case .state = $0.count { true } else { false } } }
+}
+
+extension LaneGroup {
+    /// The lane's open rows by actual state (S-184).
+    public var totals: OpenTotals { OpenTotals(rows: rows) }
+}
+
+extension ReleaseGroup {
+    /// The release's open queue rows by actual state (S-184), kept apart from its recorded history.
+    public var totals: OpenTotals { OpenTotals(rows: rows) }
+
+    /// What the release's progress is counted out of (S-184): its recorded slices, a lower bound on
+    /// them where the record may leave some out, unknown with no record, or nothing for work that
+    /// belongs to no release.
+    public enum Denominator: Equatable, Sendable {
+        case recorded(Int)
+        case atLeast(Int)
+        case unknown
+        case noRelease
+    }
+
+    public var denominator: Denominator {
+        if kind == .unversioned { return .noRelease }
+        guard let progress else { return .unknown }
+        return history == .complete ? .recorded(progress.total) : .atLeast(progress.total)
+    }
+
+    /// The recorded slices in `state`, or all of them for nil, in the source's order.
+    public func slices(_ state: SliceRecord.State?) -> [SliceRecord] {
+        guard let state else { return slices }
+        return slices.filter { $0.state == state }
+    }
+}
+
+extension ProjectLanesModel {
+    /// The repositories whose source declares no lanes (S-184), in order: explained once above the
+    /// lanes, so their cards do not repeat that no lane is declared and no owner is known.
+    public var undeclaredRepositories: [String] {
+        coverage.compactMap { if case let .notDeclared(repository) = $0 { repository } else { nil } }
+    }
+
+    /// Whether `group`'s repository declares no lanes at all.
+    public func explainedOnce(_ group: LaneGroup) -> Bool {
+        undeclaredRepositories.contains(group.key.repository)
+    }
+
+    /// Every lane's open rows, which together are the rows the queue tab shows with the same search
+    /// and filters: no row is in two lanes.
+    public var totals: OpenTotals { OpenTotals(rows: groups.flatMap(\.rows)) }
+}
+
+extension ProjectRoadmapModel {
+    /// Every release's and the unversioned work's open rows: no row is in two groups.
+    public var totals: OpenTotals { OpenTotals(rows: groups.flatMap(\.rows)) }
+}
