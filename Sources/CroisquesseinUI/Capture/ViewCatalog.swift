@@ -140,6 +140,15 @@ public enum ViewCatalog {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
                     ProjectPlace(filters: ["state=waitingOnItem"], selection: "alpha/S-132", search: "B-26")))
             },
+            // S-169 over workspace-134.json: beta's B-26 followed from alpha's S-139, whose project has
+            // its own B-26. The inspector leads with beta, names the alpha origin and both returns, and
+            // each review names its project. Over polish-169.json a refresh has dropped beta's B-26,
+            // which stays named, with no review in its place.
+            CatalogEntry("polish-169") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle, memory: .capture132(
+                    ProjectPlace(selection: "alpha/S-139"), project: "example/alpha"))
+                    .environment(\.captureTrace, "beta/B-26")
+            },
             // S-178 over polish-178.json: alpha's S-123 held on its first attempt, opened by a link,
             // inside its item's group under the later landing, with the attempt's evidence open.
             CatalogEntry("polish-178") {
