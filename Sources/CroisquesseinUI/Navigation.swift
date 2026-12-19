@@ -83,6 +83,26 @@ public final class Navigation {
         self.store = store
     }
 
+    // MARK: Launch (S-174)
+
+    /// Opens the window: loads `host`'s memory from `store` when the window reads a service, then
+    /// lands on a destination the sidebar lists. A fresh window, a lost selection and one an older
+    /// version saved open Overview; the column board's old name opens Projects in place. A window
+    /// a notification already pointed at a listed destination stays there.
+    public func launch(host: String?, store: (any WorkspaceMemoryStore)?) {
+        if let host, let store { attach(host: host, store: store) }
+        let landing = Self.landing(for: view)
+        if landing != view { show(landing) }
+    }
+
+    /// The destination the window opens for `view`: itself when the sidebar lists it, Projects for
+    /// the column board, and Overview for none or for a name no sidebar destination has.
+    public static func landing(for view: String?) -> String {
+        guard let view else { return overview }
+        if view == board { return projects }
+        return ViewCatalog.mainViews.contains { $0.name == view } ? view : overview
+    }
+
     /// Shows `view` with `item` selected, or none. A jump to the board lands on Projects. Projects
     /// opened with no item returns to the open project's selected row.
     public func show(_ view: String, item: String? = nil) {
@@ -723,6 +743,15 @@ public struct SettingRoute: Equatable, Sendable {
 
     /// The queue and decisions commands.
     public static let workSource = configuration(ConfigSetupModel.workSourceAnchor)
+
+    /// The work source's queue command, as its own field: where Connect a project opens (S-174).
+    public static var queueCommand: SettingRoute {
+        configuration(queueCommandField, label: WorkSourceSettingsSection.Strings.string(
+            WorkSourceSettingsSection.Strings.queueCommandKey))
+    }
+
+    /// The queue command's field id in Configuration's work source block.
+    static let queueCommandField = "work.queue"
 
     /// One project's checkout folder.
     public static func checkout(_ repository: String) -> SettingRoute {

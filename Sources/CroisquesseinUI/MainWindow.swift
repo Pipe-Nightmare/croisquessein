@@ -74,6 +74,20 @@ public final class MainWindowModel {
         }
     }
 
+    /// Whether a Retry is in flight (S-174).
+    public private(set) var retrying = false
+
+    /// Retry (S-174): asks the service for the snapshot once more, now. It sends nothing else, so
+    /// configuration stays as it was, and the window's destination and selection are left alone,
+    /// so a good answer redraws the place the person meant to be. A second press while one is in
+    /// flight does nothing.
+    public func retry() async {
+        guard !retrying else { return }
+        retrying = true
+        defer { retrying = false }
+        await reload()
+    }
+
     /// S-154: takes where the app found each CLI, now and on every later refresh.
     func discovered(_ clis: [CLIEntry]) {
         self.clis = clis
@@ -257,9 +271,13 @@ public struct MainWindow: View {
             }
             .navigationSplitViewColumnWidth(Self.sidebarWidth)
         } detail: {
+            let recovery = Self.recovery(for: navigation.view, status: status, live: model != nil, snapshot: snapshot)
             VStack(spacing: 0) {
                 WorkspaceHeader(status: status)
-                if let reason = model?.unavailable { ServiceUnavailableLine(reason: reason) }
+                // S-174: a service that never answered says why in the detail, beside Retry.
+                if let reason = model?.unavailable, !Self.explains(recovery) {
+                    ServiceUnavailableLine(reason: reason, retrying: model?.retrying ?? false, retry: retry)
+                }
                 if navigation.view == Navigation.sessions,
                    let reason = model?.sessionActionFailure ?? model?.checkpointActionFailure {
                     Text(reason)
@@ -267,7 +285,13 @@ public struct MainWindow: View {
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Detail(snapshot: snapshot, selection: navigation.view)
+                if let recovery {
+                    EmptyWindow(state: recovery, retrying: model?.retrying ?? false, retry: retry) {
+                        navigation.follow(.queueCommand)
+                    }
+                } else {
+                    Detail(snapshot: snapshot, selection: navigation.view)
+                }
             }
             // S-173: no destination sets the window's height; each scrolls what does not fit.
             // Without this, Decisions' wrapped lines measured at no width asked for over 1,300
@@ -287,8 +311,8 @@ public struct MainWindow: View {
         .environment(\.workspaceStatus, status)
         .task {
             // The live window keeps its place per host between launches (S-131); a fixed
-            // snapshot remembers nothing.
-            if let model { navigation.attach(host: model.host, store: FileWorkspaceMemoryStore.forApp()) }
+            // snapshot remembers nothing. Either lands on a destination the sidebar lists (S-174).
+            navigation.launch(host: model?.host, store: model.map { _ in FileWorkspaceMemoryStore.forApp() })
         }
         .environment(\.runControlModel, runControl)
         .environment(\.accountActions, model?.accountActions)
@@ -316,6 +340,43 @@ public struct MainWindow: View {
         Binding(get: { navigation.sidebarTag }, set: { navigation.sidebarTag = $0 })
     }
 
+    /// Retry for the live window; nothing for a fixed snapshot.
+    private func retry() {
+        guard let model else { return }
+        Task { await model.retry() }
+    }
+
+    /// What the detail shows in place of `view`'s destination (S-174), or nil to draw it.
+    ///
+    /// - A live window whose service has never answered shows progress while it waits and Retry
+    ///   once a request fails, everywhere but Settings, which needs no service. An empty snapshot
+    ///   never stands in for an answer, so nothing claims the work source is missing.
+    /// - Once the service has answered, Overview and Projects with no rows show Connect a project
+    ///   while no queue command is set, and progress while the first read of one runs.
+    /// - Anything else, a refresh that failed after a good one included, draws the destination.
+    static func recovery(
+        for view: String?, status: WorkspaceStatus, live: Bool, snapshot: CroisquesseinSnapshot
+    ) -> EmptyWindow.State? {
+        if live, status.lastRefresh == nil {
+            guard view != Navigation.settings else { return nil }
+            return status.failure.map(EmptyWindow.State.serviceFailed) ?? .connecting
+        }
+        let shown = view.flatMap { ViewCatalog.entry(named: $0) == nil ? nil : $0 } ?? Navigation.overview
+        guard status.writesEnabled, shown == Navigation.overview || shown == Navigation.projects,
+              snapshot.queue.items.isEmpty else { return nil }
+        switch snapshot.queue.queueRead.status {
+        case .notSet: return .noSource
+        case .notRead: return .readingSource
+        case .fresh, .stale, .failed: return nil
+        }
+    }
+
+    /// Whether the detail's state already names the service's failure, so no line repeats it.
+    static func explains(_ recovery: EmptyWindow.State?) -> Bool {
+        if case .serviceFailed = recovery { return true }
+        return false
+    }
+
     /// The same window in plain stacks, for captures: `ImageRenderer` draws a split view and its
     /// list blank, since both are backed by AppKit. With a status it draws the workspace header,
     /// and with a run control the toolbar's run indicator, as the window does.
@@ -341,9 +402,15 @@ public struct MainWindow: View {
             self.memory = memory
         }
 
-        /// The sidebar tag the capture highlights: an open pinned project's shortcut, as the window does.
+        /// The sidebar tag the capture highlights: an open pinned project's shortcut, as the window
+        /// does, and Overview where nothing is chosen (S-174).
         private var highlighted: String? {
-            Navigation(view: selection, memory: memory).sidebarTag
+            Navigation(view: selection ?? Navigation.overview, memory: memory).sidebarTag
+        }
+
+        /// The state a capture with a status draws in place of its destination, as the window does.
+        private var recovery: EmptyWindow.State? {
+            status.flatMap { MainWindow.recovery(for: selection, status: $0, live: true, snapshot: snapshot) }
         }
 
         public var body: some View {
@@ -402,15 +469,33 @@ public struct MainWindow: View {
                         .padding(.vertical, 6)
                         .background(Palette.ground)
                         WorkspaceHeader(status: status)
-                        if let reason = status.failure { ServiceUnavailableLine(reason: reason) }
+                        if let reason = status.failure, !MainWindow.explains(recovery) {
+                            ServiceUnavailableLine(reason: reason, retrying: false) {}
+                        }
                     }
-                    Detail(snapshot: snapshot, selection: selection)
+                    if let recovery {
+                        EmptyWindow(state: recovery)
+                    } else {
+                        Detail(snapshot: snapshot, selection: selection)
+                    }
                 }
                 .background(Color(nsColor: .windowBackgroundColor))
                 .environment(\.workspaceStatus, status)
                 .environment(\.captureMemory, memory)
             }
         }
+    }
+
+    /// The reason a launch capture gives for a service that never answered (S-174).
+    static let launchFailure = "the background service could not be started: the agent did not answer"
+
+    /// A launch capture (S-174): a window opened with nothing chosen, drawing `snapshot` as the
+    /// service's first answer at its `now`. A state with no `now` stands for a service that never
+    /// answered and whose last request failed. The host is fixed, as in a workspace capture.
+    static func launchCapture(_ snapshot: CroisquesseinSnapshot) -> some View {
+        let status = snapshot.now.map { WorkspaceStatus(host: "Studio", lastRefresh: $0) }
+            ?? WorkspaceStatus(host: "Studio", lastRefresh: nil, failure: launchFailure)
+        return CaptureBody(snapshot: snapshot, selection: nil, status: status, runControl: nil)
     }
 
     /// The fixture states a workspace capture draws (S-130).
@@ -705,20 +790,39 @@ public enum WorkspaceStrings {
     }
 }
 
-/// "Background service unavailable: <reason>", the menu's own words, above the window's detail.
+/// "Background service unavailable: <reason>", the menu's own words, above the window's detail,
+/// with Retry at its end (S-174). The line wraps before it clips, and Retry moves under it when
+/// the window is too narrow for both.
 private struct ServiceUnavailableLine: View {
     let reason: String
+    let retrying: Bool
+    let retry: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: StatusRole.attention.symbol)
-                .foregroundStyle(StatusRole.attention.role)
-            Text(MenuBarContent.Strings.serviceLine(.unavailable(reason)))
-                .typeStyle(.body)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                line
+                Spacer(minLength: 0)
+                RetryButton(retrying: retrying, action: retry).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                line
+                RetryButton(retrying: retrying, action: retry)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    private var line: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: StatusRole.attention.symbol)
+                .foregroundStyle(StatusRole.attention.role)
+            Text(MenuBarContent.Strings.serviceLine(.unavailable(reason)))
+                .typeStyle(.body)
+                .lineLimit(2)
+        }
     }
 }
 
@@ -846,11 +950,11 @@ private struct Detail: View {
     let snapshot: CroisquesseinSnapshot
     let selection: String?
 
+    /// S-174: no selection, or a name the catalog no longer has, draws Overview. A missing
+    /// selection says nothing about the work source.
     var body: some View {
-        if let selection, let entry = ViewCatalog.entry(named: selection) {
+        if let entry = selection.flatMap(ViewCatalog.entry(named:)) ?? ViewCatalog.entry(named: Navigation.overview) {
             entry.makeView(snapshot)
-        } else {
-            EmptyWindow()
         }
     }
 }
