@@ -92,6 +92,12 @@ public final class NotificationAppIntegration {
         bringForward()
     }
 
+    /// S-190: whether the app menu's Settings… (Command-comma) opens the main window's Settings page:
+    /// on this Mac with its own service (`menuBar`), not on a remote client, whose Settings window
+    /// holds its connection, nor in the notification fixture build, whose Settings window posts it.
+    public func opensSettingsInWindow(menuBar: MenuBarModel?) -> Bool {
+        menuBar != nil && fixture == nil
+    }
     private func bringForward() {
         activation += 1
         activate()
