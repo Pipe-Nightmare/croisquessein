@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-@Suite struct EngineTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct EngineTests {
     @Test func saturationPreservesTheRunningWorkerAndANewDropRequiresExplicitOverride() async throws {
         let bench = try await EngineBench.make(hold: true)
         try await bench.run { try await saturationPreservesTheRunningWorker(on: bench) }
@@ -121,13 +123,7 @@ import Testing
             Issue.record("Expected a started item, got \(answer)")
             return
         }
-        var live: LiveSession?
-        for _ in 0..<250 {
-            live = try await bench.client.snapshot().sessions.running.first
-            if live != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let row = try #require(live)
+        let row = try await pollFor { try await bench.client.snapshot().sessions.running.first }
         #expect(row.item == item)
         #expect(row.provider == .codex)
         #expect(row.startedAt == bench.clock.now)

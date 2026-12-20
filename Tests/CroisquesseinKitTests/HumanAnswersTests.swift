@@ -248,14 +248,11 @@ import Testing
     }
 
     private func waitForCheckpoint(via client: ServiceClient, number: Int? = nil) async throws -> RunCheckpoint {
-        for _ in 0..<500 {
-            if let checkpoint = try await client.snapshot().runCheckpoint,
-               number == nil || checkpoint.number == number {
-                return checkpoint
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await pollFor {
+            guard let checkpoint = try await client.snapshot().runCheckpoint,
+                  number == nil || checkpoint.number == number else { return nil }
+            return checkpoint
         }
-        throw RunHostError("checkpoint was not opened in time")
     }
 }
 

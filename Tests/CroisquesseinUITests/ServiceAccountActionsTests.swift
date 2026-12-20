@@ -4,7 +4,9 @@ import CroisquesseinTestSupport
 import Foundation
 import Testing
 
-@Suite struct ServiceAccountActionsTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct ServiceAccountActionsTests {
     @MainActor @Test func aCardSavesItsReserveInTheAgentAndTheNextDropIsRefusedAt72Percent() async throws {
         let bench = try await Bench.make(start: true)
         try await bench.configureDispatch(at: 72)
@@ -275,13 +277,9 @@ import Testing
         }
 
         func waitFor<Value>(_ description: String, _ read: () async throws -> Value?) async throws -> Value {
-            let deadline = ContinuousClock.now + .seconds(8)
-            repeat {
-                if let value = try await read() { return value }
-                try await Task.sleep(for: .milliseconds(20))
-            } while ContinuousClock.now < deadline
-            Issue.record("Timed out waiting for \(description)")
-            throw CancellationError()
+            // `description` names the wait for a reader; the test's time limit ends one that never
+            // comes, not a deadline a loaded machine reaches first (B-35).
+            try await pollFor(read)
         }
 
         private static func quote(_ value: String) -> String {

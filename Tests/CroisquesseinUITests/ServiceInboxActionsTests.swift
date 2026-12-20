@@ -4,7 +4,9 @@ import CroisquesseinTestSupport
 import Foundation
 import Testing
 
-@MainActor @Suite struct ServiceInboxActionsTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct ServiceInboxActionsTests {
     @Test func inboxActionsRequeueParkedItemAndSurfaceRefusalCleanly() async throws {
         let folder = scratchFolder()
         let home = scratchFolder()
@@ -79,10 +81,9 @@ import Testing
         runControl.itemCount = 1
         await runControl.startSelected()
 
-        for _ in 0..<200 {
+        try await pollUntil(every: .milliseconds(10)) {
             await window.reload()
-            if window.snapshot.runCheckpoint != nil { break }
-            try await Task.sleep(for: .milliseconds(10))
+            return window.snapshot.runCheckpoint != nil
         }
         let gate = try #require(window.snapshot.runCheckpoint)
         #expect(gate.number == 1)
@@ -98,10 +99,9 @@ import Testing
         await window.answerCheckpoint(.proceed, for: review)
         #expect(window.checkpointActionFailure == nil)
 
-        for _ in 0..<200 {
+        try await pollUntil(every: .milliseconds(10)) {
             await window.reload()
-            if window.snapshot.hostedRun?.running == false { break }
-            try await Task.sleep(for: .milliseconds(10))
+            return window.snapshot.hostedRun?.running == false
         }
         #expect(window.snapshot.hostedRun?.stop?.kind == .maintainer)
         await service.stop()

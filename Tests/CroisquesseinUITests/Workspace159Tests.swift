@@ -105,15 +105,14 @@ private actor Studio: StudioConnecting, StudioBoardReading, StudioSessionsReadin
     }
 }
 
-/// Waits, at most two seconds, for what a tapped control's task does.
-private func eventually(_ condition: @MainActor () async -> Bool) async {
-    for _ in 0..<1000 {
-        if await condition() { return }
-        try? await Task.sleep(for: .milliseconds(2))
-    }
+/// Waits for what a task does, until the test's time limit cancels the wait (B-35).
+@MainActor private func eventually(_ condition: @MainActor () async -> Bool) async {
+    try? await pollUntil(every: .milliseconds(2)) { await condition() }
 }
 
-@MainActor @Suite struct Workspace159Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct Workspace159Tests {
     // MARK: What a remote row shows
 
     @Test func remoteRowsShowTheirExecutionUsageChangesAndWaitsButNoOutputOrPaths() throws {

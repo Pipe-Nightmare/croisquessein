@@ -5,7 +5,9 @@ import Testing
 @testable import CroisquesseinKit
 
 /// S-125: an enrolled client starts one existing Board item on the Studio by its opaque target.
-@Suite struct RemoteDispatchTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct RemoteDispatchTests {
     static let revision = String(repeating: "a1", count: 20)
     static let changed = String(repeating: "b2", count: 20)
 
@@ -165,10 +167,9 @@ import Testing
         #expect(try await studio.bench.store.worktrees().filter { $0.item == "S-902" }.count == 1)
         let records = try await studio.bench.store.remoteActionRecords()
         #expect(records.count == 2 && records.filter { $0.result == .applied }.count == remoteStarts)
-        var running: [LiveSession] = []
-        for _ in 0..<250 where running.isEmpty {
-            running = try await studio.bench.client.snapshot().sessions.running.filter { $0.item == "S-902" }
-            try await Task.sleep(for: .milliseconds(20))
+        let running = try await pollFor {
+            let running = try await studio.bench.client.snapshot().sessions.running.filter { $0.item == "S-902" }
+            return running.isEmpty ? nil : running
         }
         #expect(running.count == 1)
         try studio.bench.releaseWorker()
@@ -656,15 +657,12 @@ import Testing
             let vault = MemoryStorage()
             let listener = RemoteListener(service: bench.service, storage: vault)
             // The kernel picks a port nothing holds (B-17). Another socket can still take it before
-            // the listener binds; then take another.
+            // the listener binds; then take another. The last port is waited on until the test's
+            // limit (B-35).
             for attempt in 1...3 {
                 let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
                 _ = try await listener.administer(.enable(address, "Fixture Studio"))
-                if try await ready(listener) { break }
-                if attempt == 3 {
-                    Issue.record("The listener did not become ready")
-                    throw RemoteFailure.unavailable
-                }
+                if attempt == 3 { try await waitForHost(listener) } else if try await readySoon(listener) { break }
             }
             return Studio(bench: bench, queue: queue, base: base, vault: vault, listener: listener)
         }
@@ -690,27 +688,16 @@ import Testing
         func followed(
             _ execution: String, reader: Enrollment, until: (RemoteBoardState.Execution.State) -> Bool
         ) async throws -> RemoteBoardState.Execution.State {
-            for _ in 0..<250 {
-                if let state = try await client.board(reader).executions.first(where: { $0.execution == execution })?.state,
-                   until(state) {
-                    return state
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await pollFor {
+                guard let state = try await client.board(reader).executions.first(where: { $0.execution == execution })?.state,
+                      until(state) else { return nil }
+                return state
             }
-            Issue.record("The Board never moved execution \(execution) on")
-            throw RemoteFailure.unavailable
         }
 
         /// The row `reader`'s Sessions read shows for `execution`, once the session has begun.
         func session(_ execution: String, reader: Enrollment) async throws -> RemoteSessionsState.Row {
-            for _ in 0..<250 {
-                if let row = try await client.sessions(reader).rows.first(where: { $0.execution == execution }) {
-                    return row
-                }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            Issue.record("No session showed execution \(execution)")
-            throw RemoteFailure.unavailable
+            try await pollFor { try await client.sessions(reader).rows.first(where: { $0.execution == execution }) }
         }
 
         mutating func restartListener() async throws {
@@ -725,7 +712,9 @@ import Testing
             await bench.service.stop()
         }
 
-        private static func ready(_ host: RemoteListener) async throws -> Bool {
+        /// Whether the listener is ready within about three seconds. A port another socket took
+        /// never is, so a false answer only moves the fixture to another port; it fails nothing.
+        private static func readySoon(_ host: RemoteListener) async throws -> Bool {
             for _ in 0..<150 {
                 if try await host.administer(.status).ready { return true }
                 try await Task.sleep(for: .milliseconds(20))
@@ -734,10 +723,7 @@ import Testing
         }
 
         private static func waitForHost(_ host: RemoteListener) async throws {
-            guard try await ready(host) else {
-                Issue.record("The listener did not become ready")
-                throw RemoteFailure.unavailable
-            }
+            try await pollUntil { try await host.administer(.status).ready }
         }
     }
 }

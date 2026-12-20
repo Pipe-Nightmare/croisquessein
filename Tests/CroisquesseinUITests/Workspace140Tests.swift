@@ -43,14 +43,10 @@ private func item(
               waitsOnItems: waitsOn, landing: "origin/master", displayID: id)
 }
 
-/// Waits, in real time and at most about ten seconds, until `done` holds.
+/// Waits, in real time, until `done` holds: `what` names it for a reader. The test's time limit,
+/// not a count of polls, ends a wait that never comes (B-35).
 @MainActor private func eventually(_ what: String, _ done: () async throws -> Bool) async throws {
-    for _ in 0..<400 {
-        if try await done() { return }
-        try await Task.sleep(for: .milliseconds(25))
-    }
-    Issue.record("Timed out waiting for \(what)")
-    throw CancellationError()
+    try await pollUntil(every: .milliseconds(25), done)
 }
 
 /// The service in process over a queue file, both fake CLIs (optionally held until released) and
@@ -152,7 +148,9 @@ private struct RunBench {
 /// S-140: a run started from a project, version, lane or work type takes only that selection. The
 /// review and every claim the run makes use the one predicate, and an empty, collided or
 /// unavailable selection stops or waits rather than spill over to other ready work.
-@Suite(.serialized) @MainActor struct Workspace140Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.serialized, .timeLimit(.minutes(5))) @MainActor struct Workspace140Tests {
     // MARK: Done when
 
     @Test func aLaneRunStopsWhenTheLaneEmptiesEvenThoughOtherWorkIsReady() async throws {

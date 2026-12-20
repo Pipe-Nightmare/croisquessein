@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-@Suite struct RemoteActionsTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct RemoteActionsTests {
     private func pause(_ account: RemoteSessionsState.Account, _ paused: Bool, id: UUID = UUID()) -> RemoteActionRequest {
         RemoteActionRequest(id: id, action: .setPaused(account: account, paused: paused))
     }
@@ -144,17 +146,13 @@ import Testing
 
     /// The bench's running rows as a remote Sessions read names them, by item.
     private func executions(_ bench: EngineBench, running items: Set<String>) async throws -> [String: String] {
-        for _ in 0..<250 {
+        let snapshot = try await pollFor {
             let snapshot = try await bench.client.snapshot()
-            if Set(snapshot.sessions.running.map(\.item)) == items {
-                let host = StudioIdentity(version: StudioClient.version, name: "Fixture Studio")
-                let rows = RemoteSessionsState(snapshot: snapshot, host: host).rows.filter { $0.status == .running }
-                return Dictionary(uniqueKeysWithValues: rows.map { ($0.item, $0.execution) })
-            }
-            try await Task.sleep(for: .milliseconds(20))
+            return Set(snapshot.sessions.running.map(\.item)) == items ? snapshot : nil
         }
-        Issue.record("The running sessions never became \(items.sorted())")
-        return [:]
+        let host = StudioIdentity(version: StudioClient.version, name: "Fixture Studio")
+        let rows = RemoteSessionsState(snapshot: snapshot, host: host).rows.filter { $0.status == .running }
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.item, $0.execution) })
     }
 
     @Test(.timeLimit(.minutes(2)))
@@ -307,12 +305,7 @@ import Testing
         }
 
         private static func waitForHost(_ host: RemoteListener) async throws {
-            for _ in 0..<100 {
-                if try await host.administer(.status).ready { return }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            Issue.record("The listener did not become ready")
-            throw RemoteFailure.unavailable
+            try await pollUntil { try await host.administer(.status).ready }
         }
     }
 }

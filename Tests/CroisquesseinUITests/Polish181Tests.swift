@@ -95,7 +95,9 @@ private func stopped(_ reason: String, attempt: String? = nil, branch: String? =
 /// usage stop shows its rounded multiple and the limit it was judged by, as saved; its result opens
 /// directly and its session stays reachable. Requeue says what it does, and Drop waits in a menu for
 /// a confirmation that states its consequence. Long output and diffs start collapsed.
-@Suite @MainActor struct Polish181Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) @MainActor struct Polish181Tests {
     // MARK: Compact requests
 
     @Test func nineRequestsShowTheirImpactAgeAndCollapseLongEvidence() throws {
@@ -280,12 +282,12 @@ private func stopped(_ reason: String, attempt: String? = nil, branch: String? =
         defer { shown.shell.close() }
         #expect(shown.click("inbox.drop.confirm.\(stop)"))
         // The row sends from its own task, which runs once the test yields.
-        try await Task.sleep(for: .milliseconds(200))
+        try await pollUntil { !sent.actions.isEmpty }
         #expect(sent.actions == [.drop])
         #expect(shown.frame("inbox.drop.\(stop)") == nil)
         #expect(shown.click("inbox.requeue.item:beta/S-50"))
         // The row sends from its own task, which runs once the test yields.
-        try await Task.sleep(for: .milliseconds(200))
+        try await pollUntil { sent.actions.count >= 2 }
         #expect(sent.actions == [.drop, .requeue])
     }
 
