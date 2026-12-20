@@ -184,6 +184,10 @@ public enum ViewCatalog {
             // S-171 over polish-171.json: alpha's urgent defect B-26, first in the queue, names its missing
             // prompt with Set up prompt above its details, and Work this item drops to a secondary action.
             CatalogEntry("polish-171") { workspace133($0, selection: "alpha/B-26") },
+            // S-188 over recovery-188.json: Claude Code paused and Codex's setup check failed, so the review of
+            // alpha's B-26 says no account can take work, with each card's reason and its route; over
+            // polish-171.json Codex is restored: one account has room and B-26 still cannot start.
+            CatalogEntry("recovery-188") { DispatchReviewView.capture($0, key: "alpha/B-26") },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the

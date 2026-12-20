@@ -796,7 +796,7 @@ public struct ProjectsView: View {
         .padding(PageLayout.margin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
-        .dispatchReview($review, projects: model.projects)
+        .dispatchReview($review, projects: model.projects, snapshot: snapshot)
         .task(id: navigation?.item) {
             // A jump lands here before anyone knows whose row it is: open the project that holds
             // it, which then remembers it. A row the user selected is already remembered.
