@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-140",
+        "displayID": "S-140",
+        "title": "Keep a run inside its selected work",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/S-140.md",
+        "skill": "do-slice",
+        "ownedPaths": [
+          "Sources/Loop/RunLoop.swift"
+        ]
+      },
+      {
+        "id": "alpha/S-141",
+        "displayID": "S-141",
+        "title": "Retire the idle run toolbar",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/S-141.md",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-142",
+        "displayID": "S-142",
+        "title": "Name the run that stopped at its bound",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/S-142.md",
+        "skill": "do-slice",
+        "waitsOnItems": [
+          "alpha/S-141"
+        ]
+      },
+      {
+        "id": "alpha/S-12",
+        "displayID": "S-12",
+        "title": "Draw the board's dependency lines",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "BOARD",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/S-12.md",
+        "skill": "do-slice",
+        "ownedPaths": [
+          "Sources/Board/"
+        ]
+      },
+      {
+        "id": "alpha/B-31",
+        "displayID": "B-31",
+        "title": "The lane list loses its owner after a refresh",
+        "repository": "example/alpha",
+        "class": 1,
+        "version": "",
+        "lane": "LOOP",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/B-31.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "alpha/C-07",
+        "displayID": "C-07",
+        "title": "Prune the stale capture fixtures",
+        "repository": "example/alpha",
+        "class": 5,
+        "version": "",
+        "lane": "DOCS",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/C-07.md",
+        "skill": "fix-issue"
+      },
+      {
+        "id": "beta/B-26",
+        "displayID": "B-26",
+        "title": "The harbour chart drops soundings past the reef line",
+        "repository": "example/beta",
+        "class": 1,
+        "version": "v1.4.0",
+        "lane": "CHART",
+        "tier": 2,
+        "landing": "origin/master",
+        "brief": "docs/B-26.md",
+        "skill": "fix-issue",
+        "ownedPaths": [
+          "Sources/Chart/Soundings.swift"
+        ]
+      }
+    ],
+    "lanes": [
+      {
+        "repository": "example/alpha",
+        "lane": "WORKSPACE",
+        "owner": "Workspace agent"
+      },
+      {
+        "repository": "example/alpha",
+        "lane": "BOARD",
+        "owner": "Ana Ruiz"
+      },
+      {
+        "repository": "example/alpha",
+        "lane": "LOOP"
+      },
+      {
+        "repository": "example/alpha",
+        "lane": "DOCS"
+      },
+      {
+        "repository": "example/beta",
+        "lane": "CHART",
+        "owner": "Chart agent"
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    }
+  },
+  "accounts": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "paused": true
+      },
+      {
+        "provider": "codex",
+        "paused": false
+      }
+    ],
+    "store": {
+      "open": {}
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "claude-code",
+        "readAt": "2026-12-17T09:25:00Z",
+        "snapshot": {
+          "provider": "claude-code",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:25:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 38,
+              "resetsAt": "2026-12-17T13:00:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 44,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "provider": "codex",
+        "readAt": "2026-12-17T09:20:00Z",
+        "snapshot": {
+          "provider": "codex",
+          "source": "reported",
+          "observedAt": "2026-12-17T09:20:00Z",
+          "windows": [
+            {
+              "window": "five-hour",
+              "usedPercent": 41,
+              "resetsAt": "2026-12-17T11:30:00Z"
+            },
+            {
+              "window": "weekly",
+              "usedPercent": 52,
+              "resetsAt": "2026-12-21T09:00:00Z"
+            }
+          ]
+        }
+      }
+    ],
+    "bestAccount": "codex"
+  },
+  "config": {
+    "tools": [
+      {
+        "provider": "claude-code",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:00:00Z"
+      },
+      {
+        "provider": "codex",
+        "status": "configured",
+        "lastRun": "2026-12-17T08:02:00Z"
+      }
+    ],
+    "setup": {
+      "prompts": {
+        "slice": "Work on {id}: {title}."
+      },
+      "checkouts": [
+        {
+          "repository": "example/alpha",
+          "folder": "~/Projects/alpha"
+        },
+        {
+          "repository": "example/beta",
+          "folder": "~/Projects/beta"
+        }
+      ]
+    }
+  },
+  "runControl": {
+    "mode": "unattended",
+    "boundKind": "items",
+    "itemCount": 1
+  }
+}

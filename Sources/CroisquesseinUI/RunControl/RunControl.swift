@@ -382,6 +382,9 @@ public struct RunScopeCheck: Equatable, Sendable {
         case uncertain
         /// The queue changed since the review, its last read failed, or the window's refresh did.
         case stale
+        /// S-193: the window's open selection is no longer the reviewed one: the open selection, or
+        /// nil once no project is open. The review stays on screen and nothing starts from it.
+        case moved(RunScope?)
     }
 
     /// An included row the order would take that a missing setting holds back.
@@ -440,6 +443,17 @@ public struct RunScopeCheck: Equatable, Sendable {
         }
         return RunScopeCheck(verdict: verdict, startable: ready.count, waiting: review.held.count + missing.count,
                              missing: missing)
+    }
+
+    /// S-193: checks `review` as `check(_:in:status:)` does, and against `current`, the selection
+    /// the window has open now. A different selection, or none, outranks every other verdict: the
+    /// confirmation no longer describes what the header's action would run.
+    public static func check(_ review: RunReview, in snapshot: CroisquesseinSnapshot, status: WorkspaceStatus? = nil,
+                             within current: RunScope?) -> RunScopeCheck {
+        let checked = check(review, in: snapshot, status: status)
+        guard current != review.scope else { return checked }
+        return RunScopeCheck(verdict: .moved(current), startable: checked.startable, waiting: checked.waiting,
+                             missing: checked.missing)
     }
 }
 
@@ -652,7 +666,7 @@ public struct RunScopeReviewModel: Equatable, Sendable {
         guard let check else { return polish("projects.scope.eligible", review.candidates.count) }
         switch check.verdict {
         case .uncertain, .blocked: return polish("projects.scope.eligible", review.candidates.count)
-        case .ready, .nothing, .stale: return polish("projects.scope.startable", check.startable)
+        case .ready, .nothing, .stale, .moved: return polish("projects.scope.startable", check.startable)
         }
     }
 
@@ -660,12 +674,19 @@ public struct RunScopeReviewModel: Equatable, Sendable {
     public var waitingCount: String { polish("projects.scope.waiting", check?.waiting ?? review.held.count) }
 
     /// "At most 3 items", or "Until 17 Dec 2026 at 11:00" for an end time.
-    public var limitCount: String {
+    public var limitCount: String { Self.limit(bound, bundle: bundle, locale: locale, timeZone: timeZone) }
+
+    /// A bound as the summary says it, "At most 1 item" (S-193: also before run setup opens).
+    static func limit(_ bound: RunBound, bundle: Bundle? = nil, locale: Locale = .current,
+                      timeZone: TimeZone = .current) -> String {
+        func polish(_ key: String, _ arguments: any CVarArg...) -> String {
+            String(format: PolishProjectsStrings.text(key, bundle: bundle), locale: locale, arguments: arguments)
+        }
         switch bound {
-        case .items(let count): polish("projects.scope.limit", count)
+        case .items(let count): return polish("projects.scope.limit", count)
         case .until(let end):
-            polish("projects.scope.until",
-                   end.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)))
+            return polish("projects.scope.until",
+                          end.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)))
         }
     }
 
@@ -685,8 +706,14 @@ public struct RunScopeReviewModel: Equatable, Sendable {
     /// Whether Start may be offered: only where the check promises one, or where nothing was checked.
     public var promisesStart: Bool { check?.promisesStart ?? true }
 
-    /// Whether this review is out of date and has to be read again before anything starts.
-    public var isStale: Bool { check?.verdict == .stale }
+    /// Whether this review is out of date and has to be read again before anything starts: the
+    /// queue changed, or (S-193) the open selection did.
+    public var isStale: Bool {
+        switch check?.verdict {
+        case .stale, .moved: true
+        default: false
+        }
+    }
 
     /// What the review can promise, said above the lists, and its role; nil where nothing was checked.
     public var verdict: (text: String, role: StatusRole)? {
@@ -700,6 +727,8 @@ public struct RunScopeReviewModel: Equatable, Sendable {
         case .blocked: return (polish("projects.scope.blocked"), .attention)
         case .uncertain: return (polish("projects.scope.uncertain"), .attention)
         case .stale: return (polish("projects.scope.stale"), .attention)
+        case .moved(let current):
+            return (RecoveryStrings.moved(current, projects: projects, bundle: bundle, boardBundle: boardBundle), .attention)
         }
     }
 
@@ -1133,4 +1162,68 @@ extension WorkspaceStrings {
         "workspace.runReview.stopsAlso", "workspace.runReview.manual", "workspace.runReview.resets",
         "workspace.runReview.reset", "workspace.runReview.reviewed", "workspace.runReview.stopUntil",
     ]
+}
+
+extension RecoveryStrings {
+    /// S-193's keys: how far each Work action reaches before run setup opens, and why a review of
+    /// a selection the window no longer has open starts nothing.
+    public static let reachKeys = ["recovery.reach.scope", "recovery.reach.item", "recovery.scope.moved", "recovery.scope.closed"]
+
+    /// "Work lane reviews all 3 items in Lane: WORKSPACE": every row the selection holds, whatever
+    /// the search and state filter list.
+    public static func reachScope(_ work: String, count: Int, in name: String, bundle: Bundle? = nil,
+                                  locale: Locale = .current) -> String {
+        String(format: text("recovery.reach.scope", bundle: bundle), locale: locale, count, work, name)
+    }
+
+    /// "Work this item starts only S-140, then stops".
+    public static func reachItem(_ number: String, bundle: Bundle? = nil) -> String {
+        String(format: text("recovery.reach.item", bundle: bundle),
+               WorkspaceStrings.text("workspace.inspector.work", bundle: bundle), number)
+    }
+
+    /// Why a review starts nothing once the open selection changed: "The open selection is now
+    /// Project: alpha, not the one reviewed. Nothing was sent", or that no project is open.
+    public static func moved(_ current: RunScope?, projects: [String] = [], bundle: Bundle? = nil,
+                             boardBundle: Bundle? = nil) -> String {
+        guard let current else { return text("recovery.scope.closed", bundle: bundle) }
+        let line = RunScopeReviewModel.target(current, projects: projects, bundle: bundle, boardBundle: boardBundle)
+            .joined(separator: ", ")
+        return String(format: text("recovery.scope.moved", bundle: bundle), line)
+    }
+}
+
+extension RunControlModel {
+    /// S-193: starts the reviewed selection only while `current`, the selection the window has open,
+    /// is still the reviewed one. Otherwise nothing is sent and the review stays, so the user can
+    /// read why and review the open selection instead.
+    public func startReviewed(within current: RunScope?) async {
+        guard let review, review.scope == current else { return }
+        await startReviewed()
+    }
+}
+
+/// S-193: what each Work action reaches, above the run control before any review opens: the
+/// header's action over its whole selection with the run's limit, then Work this item's one row.
+struct WorkReachLines: View {
+    let lines: [String]
+
+    var body: some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    Label {
+                        Text(verbatim: line).fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: index == 0 ? "scope" : "1.circle")
+                    }
+                    .foregroundStyle(index == 0 ? Palette.textPrimary : Palette.textSecondary)
+                }
+            }
+            .typeStyle(.body)
+            .frame(maxWidth: 420, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .probedFrame("runSetup.reach")
+        }
+    }
 }

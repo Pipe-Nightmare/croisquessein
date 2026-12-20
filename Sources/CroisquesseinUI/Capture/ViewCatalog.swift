@@ -209,6 +209,14 @@ public enum ViewCatalog {
             CatalogEntry("recovery-194-unconfirmed") {
                 recovery194($0, question: "decision:example/beta:D-04", status: .uncertain("timed out"))
             },
+            // S-193 over recovery-193.json: alpha's queue filtered to WORKSPACE and searched to S-140, which
+            // is selected. Run setup says Work lane reviews all 3 of the lane's items at most 1 item, and
+            // Work this item starts only S-140; the confirmation of a one-item run names the lane, 2 that
+            // can start and 1 waiting; once the lane filter is cleared the same review says the open
+            // selection is now the project, nothing was sent, and S-140 stays selected.
+            CatalogEntry("recovery-193-setup") { recovery193($0, .setup) },
+            CatalogEntry("recovery-193") { recovery193($0, .review) },
+            CatalogEntry("recovery-193-moved") { recovery193($0, .moved) },
             // S-195 over recovery-195.json: no active work, so Sessions lists its three latest attempts, each
             // naming its number and title over its project: alpha's and beta's S-50 and beta's two attempts.
             // Returned from beta's second attempt's result, that row is ringed.
@@ -1076,6 +1084,50 @@ public enum ViewCatalog {
                         canStart: !review.candidates.isEmpty)
                 }
             }
+            .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        }
+    }
+
+    /// One designed state of S-193's bounded start.
+    enum Start193 { case setup, review, moved }
+
+    /// An S-193 capture: alpha's queue filtered to the WORKSPACE lane and searched to S-140, which is
+    /// selected, under run setup's reach lines and run control, or under the checked review of a
+    /// one-item run of the lane. `.moved` clears the lane filter behind the same review.
+    private static func recovery193(_ snapshot: CroisquesseinSnapshot, _ state: Start193) -> some View {
+        let project = "example/alpha"
+        let place = ProjectPlace(filters: ["lane=WORKSPACE"], selection: "alpha/S-140", search: "S-140")
+        let shown = state == .moved ? ProjectPlace(selection: "alpha/S-140", search: "S-140") : place
+        let model = ProjectsListModel(snapshot: snapshot, project: project, query: WorkQuery(place: place))
+        let scope = ProjectsView.runScope(project: project, filters: WorkFilters(names: place.filters))
+            ?? RunScope(repository: project)
+        let current = ProjectsView.runScope(project: project, filters: WorkFilters(names: shown.filters))
+        let control = RunControlModel(capture: snapshot.runControl ?? .init(), now: snapshot.now)
+        let review = RunReview(queue: snapshot.queue, scope: scope, poolLimit: 2,
+                               unavailable: ProjectsView.unavailable(in: snapshot))
+        return ZStack(alignment: state == .setup ? .topTrailing : .center) {
+            workspace136(snapshot, shown, project: project)
+            Color.black.opacity(0.28)
+            Group {
+                if state == .setup {
+                    VStack(alignment: .leading, spacing: 10) {
+                        WorkReachLines(lines: ProjectsView.workReach(
+                            model, scope: scope, queue: snapshot.queue, bound: control.bound, selected: place.selection))
+                        RunControl(model: control, ledger: snapshot.ledger, reviewSelection: {})
+                    }
+                    .padding(14)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+                    .padding(.top, 64)
+                    .padding(.trailing, 21)
+                } else {
+                    RunScopeReviewView(
+                        model: RunScopeReviewModel(review: review, mode: control.reviewMode, bound: control.bound,
+                                                   projects: model.projects,
+                                                   check: RunScopeCheck.check(review, in: snapshot, within: current)),
+                        canStart: true)
+                }
+            }
+            .compositingGroup()
             .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
         }
     }
