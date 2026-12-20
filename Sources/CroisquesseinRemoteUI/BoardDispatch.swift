@@ -100,16 +100,23 @@ package struct DispatchControl {
     package let sessionListed: Bool
     /// Once the started session has gone, where the Studio says that execution stands (S-127).
     package let follow: RemoteBoardState.Execution.State?
+    /// This item's last tap sent nothing, for this reason (S-197); cleared by the next one sent.
+    package let declined: DeclinedTap.Notice?
+    /// The button went down (true) or up (false): the model keeps the row shown at the press (S-197).
+    package let press: @MainActor (Bool) -> Void
     package let act: @MainActor () -> Void
 
     package init(enabled: Bool, dispatchable: Bool = true, outcome: BoardDispatch.Outcome?,
                  sessionListed: Bool = false, follow: RemoteBoardState.Execution.State? = nil,
+                 declined: DeclinedTap.Notice? = nil, press: @escaping @MainActor (Bool) -> Void = { _ in },
                  act: @escaping @MainActor () -> Void) {
         self.enabled = enabled
         self.dispatchable = dispatchable
         self.outcome = outcome
         self.sessionListed = sessionListed
         self.follow = follow
+        self.declined = declined
+        self.press = press
         self.act = act
     }
 
@@ -123,6 +130,8 @@ package struct DispatchControl {
 
     /// The note in the reader's language, with the chosen account named for a start.
     package func noteText(bundle: Bundle? = nil, locale: Locale = .current) -> String? {
+        // S-197: a tap that sent nothing is newer than any outcome, which the next send replaces.
+        if let declined { return declined.text(bundle) }
         guard let note else { return nil }
         if case .started(let account, _) = outcome {
             return String(format: note.text(bundle), locale: locale, account?.displayName ?? "—")
@@ -227,7 +236,7 @@ package struct DispatchItem: View {
                         .overlay { Capsule().strokeBorder(Palette.tier1, lineWidth: 2) }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressReporting(press: entry.control.press))
                 .disabled(!entry.control.canTap)
                 .opacity(entry.control.canTap ? 1 : 0.45)
                 .accessibilityLabel(Text(RemoteText.dispatchLabel(item: entry.id)))
@@ -235,7 +244,9 @@ package struct DispatchItem: View {
                 .probedFrame("dispatch.\(entry.id)")
             }
             if let text = entry.control.noteText() {
-                DispatchNote(outcome: entry.control.outcome, text: text)
+                DispatchNote(outcome: entry.control.outcome, text: text, declined: entry.control.declined != nil)
+                    .accessibilityIdentifier("dispatch.\(entry.id).note")
+                    .probedFrame("dispatch.\(entry.id).note")
             }
             if let follow = entry.control.follow {
                 FollowLine(state: follow)
@@ -262,15 +273,29 @@ private enum SessionsLink {
     static let symbol = "arrow.right.circle.fill"
 }
 
+/// The plain button style that also says when the button goes down and comes up (S-197), so the
+/// row a person pressed is the row its release sends. Keyboard and VoiceOver activations press nothing.
+private struct PressReporting: ButtonStyle {
+    let press: @MainActor (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .onChange(of: configuration.isPressed) { _, down in press(down) }
+    }
+}
+
 /// A Dispatch's outcome as a symbol in its role (or progress while waiting), then its words.
 struct DispatchNote: View {
     let outcome: BoardDispatch.Outcome?
     let text: String
+    /// A tap that sent nothing (S-197): a raised hand in the attention role, whatever came before.
+    var declined = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // No outcome means the control is offline; a pending one draws progress.
-            if let symbol = outcome == nil ? "wifi.slash" : outcome?.symbol {
+            if let symbol = declined ? "hand.raised.fill" : outcome == nil ? "wifi.slash" : outcome?.symbol {
                 Image(systemName: symbol)
                     .font(.system(size: TypeScale.body + 1, weight: .semibold))
                     .foregroundStyle(role)
@@ -286,7 +311,8 @@ struct DispatchNote: View {
     }
 
     private var role: PaletteRole {
-        switch outcome {
+        if declined { return StatusRole.attention.role }
+        return switch outcome {
         case .started: StatusRole.running.role
         case .waiting: Palette.tier3
         case nil: Palette.textSecondary

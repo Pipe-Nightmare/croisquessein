@@ -1296,6 +1296,186 @@
           }
         }
       }
+    },
+    "polish.clients.notSent.offline": {
+      "comment": "A Dispatch tap sent nothing because the client has no fresh read of the Studio's queue.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: this client has no fresh read of the Studio. Reconnect, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se envió nada: este cliente no tiene una lectura reciente del Studio. Vuelve a conectar y prueba de nuevo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Dieser Client hat keinen aktuellen Stand vom Studio. Verbinde neu und versuche es dann noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été envoyé : ce client n’a pas de lecture récente du Studio. Reconnectez-vous, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も送信されていません。このクライアントには Studio の最新の読み込みがありません。再接続してからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "polish.clients.notSent.gone": {
+      "comment": "A Dispatch tap sent nothing because the item has left the Studio's queue.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: this item has left the Studio’s queue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se envió nada: este elemento ya no está en la cola del Studio."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Dieser Eintrag ist nicht mehr in der Warteschlange des Studios."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été envoyé : cet élément a quitté la file du Studio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も送信されていません。この項目は Studio のキューから外れました。"
+          }
+        }
+      }
+    },
+    "polish.clients.notSent.changed": {
+      "comment": "A Dispatch tap sent nothing because the item changed on the Studio after the client showed it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: this item changed on the Studio after it was shown. Check it, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se envió nada: este elemento cambió en el Studio después de mostrarse. Revísalo y prueba de nuevo."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Dieser Eintrag hat sich im Studio geändert, nachdem er angezeigt wurde. Prüfe ihn und versuche es dann noch einmal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été envoyé : cet élément a changé sur le Studio après son affichage. Vérifiez-le, puis réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も送信されていません。表示された後に Studio でこの項目が変わりました。確認してからもう一度お試しください。"
+          }
+        }
+      }
+    },
+    "polish.clients.notSent.ineligible": {
+      "comment": "A Dispatch tap sent nothing because the item can no longer start.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: this item can no longer start."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se envió nada: este elemento ya no puede empezar."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Dieser Eintrag kann nicht mehr starten."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été envoyé : cet élément ne peut plus démarrer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も送信されていません。この項目はもう開始できません。"
+          }
+        }
+      }
+    },
+    "polish.clients.notSent.noTarget": {
+      "comment": "A Dispatch tap sent nothing because the Studio offers no start for the item, as for one with no template.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent: the Studio doesn’t offer this item to clients."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se envió nada: el Studio no ofrece este elemento a los clientes."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts wurde gesendet: Das Studio bietet diesen Eintrag keinen Clients an."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’a été envoyé : le Studio ne propose pas cet élément aux clients."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何も送信されていません。Studio はこの項目をクライアントに提供していません。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

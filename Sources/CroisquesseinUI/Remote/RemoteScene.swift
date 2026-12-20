@@ -103,6 +103,9 @@ public struct RemoteScene: View {
                         case "dispatch":
                             let control = await model.fixtureDispatch()
                             outcome = " outcome " + (control?.outcome.map { String(describing: $0) } ?? "none")
+                                + " declined " + (control?.declined?.rawValue ?? "none")
+                        // S-197: the open review's Dispatch goes down, keeping the row shown; `dispatch` releases it.
+                        case "press": model.fixturePress()
                         case "cancel": closeChooser()
                         case "retry": await model.retryHostChange()
                         case let line where line.hasPrefix("select "): model.selectedItem = String(line.dropFirst(7))
@@ -1741,15 +1744,53 @@ enum Polish166 {
             .environment(\.dynamicTypeSize, .accessibility5)
     }
 }
+/// S-197's capture over `Tests/Fixtures/state/recovery-197.json`: two projects each hold a B-26, a
+/// search for the number keeps both, and the second's review says its tap sent nothing because the
+/// item changed on the Studio between the press and the release.
+@MainActor
+enum Recovery197 {
+    nonisolated static let query = "B-26"
+    nonisolated static let review = "B-26 (2)"
+    nonisolated static let size = CGSize(width: 1033, height: 562)
+
+    static func control(_ row: RemoteBoardState.Row) -> DispatchControl {
+        DispatchControl(enabled: true, dispatchable: row.status == .eligible && row.target != nil, outcome: nil,
+                        declined: row.id == review ? .changed : nil) {}
+    }
+
+    static func mac(_ snapshot: CroisquesseinSnapshot) -> some View {
+        let read = Workspace158.reads(snapshot)
+        let permitted = RemoteDestination.permitted(board: read.board, sessions: read.sessions, accounts: read.accounts)
+        return HStack(spacing: 0) {
+            ClientSidebar(permitted: permitted, shown: .projects) { _ in }
+            Rectangle().fill(Palette.tier2.opacity(0.35)).frame(width: 1)
+            RemoteBoardPanel(board: read.board, sessions: read.sessions, accounts: read.accounts,
+                             updated: snapshot.now ?? Date(timeIntervalSince1970: 0), stale: false,
+                             chosen: .board, permitted: permitted, selected: .constant(review),
+                             review: control, query: query, layout: .cards, changeHost: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Palette.textPrimary).background(Palette.ground)
+        .environment(\.drawsForCapture, true)
+    }
+}
 #if DEBUG
 extension RemoteMode {
     /// B-22: the fixture loop's `dispatch` line sends the open review's Dispatch through the same
     /// `dispatch(_:)` its button calls, so a walkthrough with no pointer watches the outcome in the
     /// window. With no review open, or its item gone from the Board, it sends nothing and answers nil.
+    /// S-197: after a `press`, the release sends the row shown at the press, as the button's does.
     func fixtureDispatch() async -> DispatchControl? {
         guard let item = selectedItem, let row = board?.rows.first(where: { $0.id == item }) else { return nil }
-        await dispatch(row)
-        return dispatchControl(for: row)
+        await dispatch(released(item) ?? row)
+        return board?.rows.first(where: { $0.id == item }).map(dispatchControl(for:))
+            ?? dispatchEntries.first { $0.id == item }?.control
+    }
+
+    /// S-197: the open review's Dispatch goes down over the row it shows now.
+    func fixturePress() {
+        guard let item = selectedItem, let row = board?.rows.first(where: { $0.id == item }) else { return }
+        press(row, down: true)
     }
 }
 #endif

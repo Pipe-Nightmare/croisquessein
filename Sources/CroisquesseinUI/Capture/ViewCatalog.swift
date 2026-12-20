@@ -230,6 +230,9 @@ public enum ViewCatalog {
             // and its request answered meanwhile; Back to Inbox says it has gone and selects no neighbour.
             CatalogEntry("recovery-196") { MainWindow.workspaceCapture($0, selection: Navigation.inbox, run: .idle)
                 .environment(\.navigation, Navigation.recovery196()) },
+            // S-197 over recovery-197.json: a search for B-26 keeps both projects' items, and the second's review
+            // says its tap sent nothing because the item changed on the Studio between press and release.
+            CatalogEntry("recovery-197") { Recovery197.mac($0) },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the
