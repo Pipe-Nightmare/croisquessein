@@ -1062,4 +1062,13 @@ public enum RecoveryStrings {
         guard let label, !label.isEmpty else { return "" }
         return String(format: text("recovery.isolated", bundle: bundle), label)
     }
+    /// S-192: the compact page's filters menu, "Filters" or "Filters (2)" while two narrow the list.
+    public static let filterKeys = ["recovery.filters", "recovery.filters.name", "recovery.filters.spoken"]
+    public static func filters(_ active: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("recovery.filters", bundle: bundle), locale: locale, active)
+    }
+    /// What VoiceOver reads for the filters menu: "No filter narrows the list", "2 filters narrow the list".
+    public static func filtersSpoken(_ active: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(format: text("recovery.filters.spoken", bundle: bundle), locale: locale, active)
+    }
 }

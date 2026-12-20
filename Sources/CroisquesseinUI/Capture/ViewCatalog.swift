@@ -194,6 +194,12 @@ public enum ViewCatalog {
             // showed its pull request awaiting review: the review says it expired, that nothing was sent to it
             // or to beta's S-171, and Start is off.
             CatalogEntry("recovery-189") { DispatchReviewView.expiredCapture($0, key: "alpha/S-171") },
+            // S-192 over recovery-192.json: alpha open with nine short ordinary rows and nothing selected; at
+            // 900 × 450 three rows show together under the header's alpha and Work alpha, above the pager.
+            CatalogEntry("recovery-192") {
+                MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
+                                            memory: .capture132(ProjectPlace(), project: "example/alpha"))
+            },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the
