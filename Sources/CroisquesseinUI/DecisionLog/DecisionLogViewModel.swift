@@ -669,6 +669,9 @@ public struct ActivityPlace: Equatable, Sendable {
     public var opened: Set<String> = []
     /// The items whose timeline the person closed, by group id, overriding the default (S-179).
     public var closed: Set<String> = []
+    /// The link last followed out of Activity (S-196), by its anchor: coming back scrolls it into
+    /// view and puts keyboard focus on it, its timeline open.
+    public var followed: String?
 
     public init(
         filter: DecisionLogFilter = .none, selection: String? = nil, expanded: Set<String> = [],
@@ -733,7 +736,27 @@ public struct ActivityPlace: Equatable, Sendable {
         if !model.filter.isEmpty || model.projects.flatMap(\.items).count == 1 { return true }
         if let selection, group.attempts.contains(where: { $0.execution == selection }) { return true }
         if let focus, group.events.contains(where: { $0.id == focus }) { return true }
+        if let followed, Self.holds(group, anchor: followed) { return true }
         return false
+    }
+
+    // MARK: Following a link (S-196)
+
+    /// The anchor of an event's link: the id its row is scrolled to.
+    public static func anchor(event: String) -> String { "activity.\(event)" }
+
+    /// The anchor of an attempt header's View result.
+    public static func anchor(attempt execution: String) -> String { "activity.header.\(execution)" }
+
+    /// Whether `anchor` names one of `group`'s events or attempts.
+    static func holds(_ group: ActivityModel.ItemGroup, anchor: String) -> Bool {
+        group.events.contains { Self.anchor(event: $0.id) == anchor }
+            || group.attempts.contains { Self.anchor(attempt: $0.execution) == anchor }
+    }
+
+    /// Records the link at `anchor` as followed, so returning finds it in view and focused.
+    public mutating func follow(link anchor: String) {
+        followed = anchor
     }
 
     /// Opens `group`'s timeline, or closes it when open. The selection and open evidence stay.

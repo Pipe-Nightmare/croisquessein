@@ -35,6 +35,8 @@ public struct DecisionLogView: View {
     @Environment(\.timeZone) private var timeZone
     /// The place chosen in the window; nil until anything is, when the link or capture applies.
     @State private var chosen: ActivityPlace?
+    /// The link keyboard focus is on, by anchor: the one last followed, once Activity reopens (S-196).
+    @FocusState private var linkFocus: String?
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.snapshot = snapshot
@@ -120,7 +122,12 @@ public struct DecisionLogView: View {
                                 follow: { execution in update(place) { $0.follow(execution, in: model) } },
                                 select: { execution in update(place) { $0.select(execution, in: model) } },
                                 toggle: { event in update(place) { $0.toggle(event) } },
-                                open: { link in if let navigation { ActivityModel.open(link, in: navigation) } },
+                                open: { link, anchor in
+                                    // S-196: kept first, so coming back finds this link in view and focused.
+                                    update(place) { $0.follow(link: anchor) }
+                                    if let navigation { ActivityModel.open(link, in: navigation) }
+                                },
+                                focus: drawsForCapture ? nil : $linkFocus,
                                 show: { if let navigation { ActivityModel.show(item: group.item, in: navigation) } },
                                 replay: canReplay ? { event in openReplay(event, from: place) } : nil)
                         }
@@ -143,6 +150,12 @@ public struct DecisionLogView: View {
                         // Back to event brings the event the replay was opened from into view.
                         .onChange(of: place.focus) { _, focus in
                             if let focus { reader.scrollTo("activity.\(focus)", anchor: .center) }
+                        }
+                        // S-196: back from a followed link, it is in view with keyboard focus on it.
+                        .onChange(of: place.followed, initial: true) { _, followed in
+                            guard let followed else { return }
+                            reader.scrollTo(followed, anchor: .center)
+                            DispatchQueue.main.async { linkFocus = followed }
                         }
                 }
             }
@@ -399,7 +412,10 @@ private struct ActivityItemCard: View {
     let follow: (String) -> Void
     let select: (String) -> Void
     let toggle: (String) -> Void
-    let open: (ActivityModel.Link) -> Void
+    /// Follows a link, with the anchor of the control it was followed from (S-196).
+    let open: (ActivityModel.Link, String) -> Void
+    /// Keyboard focus over the links, by anchor; nil in a capture.
+    let focus: FocusState<String?>.Binding?
     let show: () -> Void
     /// Opens Replay run from a dispatch or wait, or nil where replay cannot run.
     var replay: ((ActivityModel.Event) -> Void)?
@@ -414,16 +430,19 @@ private struct ActivityItemCard: View {
                             AttemptHeader(
                                 attempt: attempt, selected: place.selection == attempt.execution,
                                 continued: group.continuation(after: section)?.number,
-                                unavailable: section.unavailable,
+                                unavailable: section.unavailable, focus: focus,
                                 select: { select(attempt.execution) }) {
-                                if let link = section.link(project: group.project) { open(link) }
+                                if let link = section.link(project: group.project) {
+                                    open(link, ActivityPlace.anchor(attempt: attempt.execution))
+                                }
                             }
                         }
                         ForEach(section.events) { event in
                             EventRow(event: event, isFinal: group.final?.id == event.id, zone: zone,
                                      link: section.link(of: event), unavailable: section.unavailable(of: event),
                                      expanded: place.expanded.contains(event.id),
-                                     toggle: { toggle(event.id) }, open: open,
+                                     toggle: { toggle(event.id) },
+                                     open: { open($0, ActivityPlace.anchor(event: event.id)) }, focus: focus,
                                      replay: replay.flatMap { replay in
                                          ActivityReplay(opening: event) == nil ? nil : { replay(event) }
                                      })
@@ -582,6 +601,8 @@ private struct AttemptHeader: View {
     /// The attempt a hand-off continued this one in, if any (S-179).
     let continued: Int?
     let unavailable: ActivityModel.Unavailable?
+    /// Keyboard focus over Activity's links, by anchor (S-196); nil in a capture.
+    let focus: FocusState<String?>.Binding?
     let select: () -> Void
     let open: () -> Void
 
@@ -615,6 +636,7 @@ private struct AttemptHeader: View {
         .padding(.horizontal, 8)
         .background(selected ? Palette.raised : Palette.surface,
                     in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .id(ActivityPlace.anchor(attempt: attempt.execution))
         .probedFrame("activity.header.\(attempt.execution)")
     }
 
@@ -657,7 +679,7 @@ private struct AttemptHeader: View {
                 .fixedSize()
         }
         LinkButton(title: WorkspaceStrings.text("workspace.result.view"), symbol: "doc.text.magnifyingglass",
-                   action: open)
+                   anchor: ActivityPlace.anchor(attempt: attempt.execution), focus: focus, action: open)
     }
 }
 
@@ -675,6 +697,8 @@ private struct EventRow: View {
     let expanded: Bool
     let toggle: () -> Void
     let open: (ActivityModel.Link) -> Void
+    /// Keyboard focus over Activity's links, by anchor (S-196); nil in a capture.
+    let focus: FocusState<String?>.Binding?
     /// Replay run, for a dispatch or wait (S-151).
     var replay: (() -> Void)?
 
@@ -704,7 +728,8 @@ private struct EventRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(spoken)
                 if let link {
-                    LinkButton(title: ActivityStrings.link(link), symbol: ActivityStrings.symbol(link)) { open(link) }
+                    LinkButton(title: ActivityStrings.link(link), symbol: ActivityStrings.symbol(link),
+                               anchor: ActivityPlace.anchor(event: event.id), focus: focus) { open(link) }
                 }
                 if let replay {
                     LinkButton(title: ReplayStrings.text("workspace.replay.open"),
@@ -902,10 +927,13 @@ private struct AccountLabel: View {
 private struct LinkButton: View {
     let title: String
     let symbol: String
+    /// The anchor keyboard focus names this link by (S-196), or nil for a link focus never returns to.
+    var anchor: String? = nil
+    var focus: FocusState<String?>.Binding? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             Label(title, systemImage: symbol)
                 .lineLimit(1)
         }
@@ -913,6 +941,13 @@ private struct LinkButton: View {
         .font(.callout.weight(.semibold))
         .foregroundStyle(Color.accentColor)
         .fixedSize()
+        if let anchor, let focus {
+            button.focused(focus, equals: anchor).probedFrame("activity.link.\(anchor)")
+        } else if let anchor {
+            button.probedFrame("activity.link.\(anchor)")
+        } else {
+            button
+        }
     }
 }
 

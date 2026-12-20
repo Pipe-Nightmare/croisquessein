@@ -29,6 +29,11 @@ public struct InboxView: View {
     @Environment(\.captureInbox) private var capture
     /// Open evidence where no window's navigation keeps it (S-181).
     @State private var expandedHere: Set<String> = []
+    /// The stored attempts, which name a request's result once the request has gone (S-196).
+    private let results: ResultHistory?
+    /// Where keyboard focus lands after Back from a result: the request's result button, or the
+    /// notice saying it has gone (S-196).
+    @FocusState private var returnFocus: String?
 
     public init(snapshot: CroisquesseinSnapshot) {
         self.init(snapshot: snapshot, captureDraft: nil)
@@ -38,6 +43,7 @@ public struct InboxView: View {
         model = InboxViewModel(snapshot: snapshot)
         actionStatus = snapshot.inbox.actionStatus
         inbox = snapshot.inbox
+        results = snapshot.results
         self.captureDraft = captureDraft
     }
 
@@ -65,6 +71,19 @@ public struct InboxView: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             .padding(PageLayout.margin)
+            if let returned, case .gone(let back) = returned {
+                // S-196: the request this Back returned to has left; say so, select nothing else.
+                InboxReturnNotice(back: back, result: back.execution.flatMap { results?.result(execution: $0) },
+                                  focus: drawsForCapture ? nil : $returnFocus) {
+                    if let execution = back.execution {
+                        navigation?.open(savedResult: execution, request: back.request, project: back.project)
+                    }
+                } dismiss: {
+                    navigation?.dismissInboxReturn()
+                }
+                .padding(.horizontal, PageLayout.margin)
+                .padding(.bottom, 10)
+            }
             if model.entries.isEmpty && model.filed.isEmpty {
                 // S-181: nothing owed is said once, in the middle of the page.
                 emptyState
@@ -81,6 +100,8 @@ public struct InboxView: View {
                 }
             }
         }
+        // S-196: back from a result, keyboard focus is where the person left from.
+        .onAppear { if let returned { DispatchQueue.main.async { returnFocus = returned.focus } } }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(Palette.textPrimary)
         .background(Palette.ground)
@@ -88,6 +109,9 @@ public struct InboxView: View {
 
     /// The request to show: the one selected, else the one last opened from here.
     private var focused: String? { navigation?.item ?? navigation?.request }
+
+    /// The request a result's Back has just returned to, present or gone (S-196).
+    private var returned: InboxViewModel.Returned? { model.returned(navigation?.inboxReturn) }
 
     private var emptyState: some View {
         VStack(spacing: 10) {
@@ -151,7 +175,8 @@ public struct InboxView: View {
                                          project: result.repository ?? entry.repository)
                     } : nil,
                     questionAttempt: model.questionAttempt(entry),
-                    captureDropping: capture.dropping == entry.id)
+                    captureDropping: capture.dropping == entry.id,
+                    resultFocus: drawsForCapture ? nil : $returnFocus)
                     .id(entry.id)
                     .probedFrame("inbox.row.\(entry.id)")
                     .overlay {
@@ -159,6 +184,7 @@ public struct InboxView: View {
                             RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                                .probedFrame("inbox.ring.\(entry.id)")
                         }
                     }
             }
@@ -262,6 +288,8 @@ struct InboxRow: View {
     /// Whether the row opens with Drop waiting for confirmation (S-181): a capture draws it so, and
     /// a window opens it once, after which Cancel and Drop close it as usual.
     var captureDropping = false
+    /// Keyboard focus over each request's result button, by entry id (S-196); nil in a capture.
+    var resultFocus: FocusState<String?>.Binding? = nil
     @Environment(\.drawsForCapture) private var drawsForCapture
     @State private var dropping = false
     @FocusState private var cancelFocused: Bool
@@ -346,6 +374,7 @@ struct InboxRow: View {
                         }
                         .buttonStyle(InboxButtonStyle(prominent: !offered.contains(.answer)))
                         .accessibilityLabel(RecoveryStrings.reviewSpoken(attempt, question: entry.subject))
+                        .focusedReturn(resultFocus, entry.id)
                         .probedFrame("question.review.\(entry.id)")
                     }
                 }
@@ -669,8 +698,12 @@ struct InboxRow: View {
                 Label(label, systemImage: target.surface.symbol)
             }
             .buttonStyle(InboxButtonStyle(prominent: prominent))
+            .focusedReturn(resultFocus, Self.openFocusID(entry.id))
         }
     }
+
+    /// The focus id of `request`'s own Open (S-196), apart from its Open saved result's.
+    static func openFocusID(_ request: String) -> String { request + ".open" }
 
     /// Opens or closes long output and diff (S-181), saying how much is hidden.
     private var evidenceToggle: some View {
@@ -726,6 +759,7 @@ struct InboxRow: View {
             }
             .buttonStyle(InboxButtonStyle(prominent: true))
             .accessibilityLabel(InboxRecoveryStrings.openResultSpoken(result))
+            .focusedReturn(resultFocus, entry.id)
             .probedFrame("inbox.openResult.\(entry.id)")
         }
         openButton(prominent: result == nil || openResult == nil)
@@ -2215,5 +2249,101 @@ public enum ReviewStrings {
     /// "Open S-200 in Projects": a filed row's spoken link.
     public static func openSpoken(_ work: FiledWork, bundle: Bundle? = nil) -> String {
         String(format: text("workspace.filed.openSpoken", bundle: bundle), work.row)
+    }
+}
+
+// MARK: Back from a result (S-196)
+
+extension InboxViewModel {
+    /// Where Back from a result has returned: its request, still listed, or gone from the Inbox.
+    public enum Returned: Equatable, Sendable {
+        case present(Navigation.InboxReturn)
+        case gone(Navigation.InboxReturn)
+
+        /// The keyboard focus target: the request's button that opened the result, or the notice's.
+        public var focus: String {
+            switch self {
+            case .present(let back): back.surface ? InboxRow.openFocusID(back.request) : back.request
+            case .gone: InboxReturnNotice.focusID
+            }
+        }
+    }
+
+    /// The request `back` returned to, as the Inbox now lists it; nil without one.
+    public func returned(_ back: Navigation.InboxReturn?) -> Returned? {
+        guard let back else { return nil }
+        return entries.contains { $0.id == back.request } ? .present(back) : .gone(back)
+    }
+}
+
+/// The words for a request that left the Inbox while its result was open (S-196).
+public enum InboxReturnStrings {
+    public static let keys = [
+        "recovery.inbox.gone", "recovery.inbox.gone.unnamed", "recovery.inbox.gone.detail",
+        "recovery.inbox.gone.dismiss",
+    ]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        RecoveryStrings.text(key, bundle: bundle)
+    }
+
+    /// "alpha/S-23 is no longer in the Inbox", or the request's words without an item to name.
+    public static func gone(_ item: String?, bundle: Bundle? = nil) -> String {
+        guard let item, !item.isEmpty else { return text("recovery.inbox.gone.unnamed", bundle: bundle) }
+        return String(format: text("recovery.inbox.gone", bundle: bundle), item)
+    }
+}
+
+/// Back from a result whose request has since left the Inbox (S-196): it says so, selects no other
+/// request in its place, and offers the result again or dismissal.
+struct InboxReturnNotice: View {
+    /// The focus id of the notice's first choice.
+    static let focusID = "inbox.returned"
+    let back: Navigation.InboxReturn
+    let result: ItemResult?
+    let focus: FocusState<String?>.Binding?
+    let reopen: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(InboxReturnStrings.gone(result?.item), systemImage: "tray.and.arrow.up")
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(InboxReturnStrings.text("recovery.inbox.gone.detail"))
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if back.execution != nil {
+                    Button(action: reopen) {
+                        Label(InboxRecoveryStrings.text("followup.inbox.openResult"), systemImage: "checkmark.seal")
+                    }
+                    .buttonStyle(InboxButtonStyle(prominent: true))
+                    .accessibilityLabel(result.map { InboxRecoveryStrings.openResultSpoken($0) }
+                                        ?? InboxRecoveryStrings.text("followup.inbox.openResult"))
+                    .focusedReturn(focus, Self.focusID)
+                    .probedFrame("inbox.returned.open")
+                }
+                Button(InboxReturnStrings.text("recovery.inbox.gone.dismiss"), action: dismiss)
+                    .buttonStyle(InboxButtonStyle())
+                    .focusedReturn(back.execution == nil ? focus : nil, Self.focusID)
+                    .probedFrame("inbox.returned.dismiss")
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .accessibilityElement(children: .contain)
+        .probedFrame("inbox.returned")
+    }
+}
+
+extension View {
+    /// Keyboard focus `id` on this control where `focus` is given (S-196); unchanged otherwise.
+    @ViewBuilder func focusedReturn(_ focus: FocusState<String?>.Binding?, _ id: String) -> some View {
+        if let focus { self.focused(focus, equals: id) } else { self }
     }
 }
