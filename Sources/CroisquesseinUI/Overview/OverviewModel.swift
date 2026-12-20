@@ -144,6 +144,11 @@ public struct OverviewModel: Sendable {
     public let accounts: Int
     /// Accounts with no usage reading: unknown, never counted as available or as zero.
     public let unread: Int
+    /// S-188: who can take new work, as Accounts and a review read it.
+    public let takers: AccountTakers
+    /// S-188: where the accounts count leads: with none available, straight to the failed setup
+    /// check or the first account that cannot take work; otherwise Accounts.
+    public var accountsLink: Link { takers.route.map(Link.follow) ?? .accounts }
     /// Projects needing attention first, heaviest first; then the rest in queue order.
     public let projects: [Project]
     /// The project last open in Projects, or nil for all projects.
@@ -184,10 +189,10 @@ public struct OverviewModel: Sendable {
         accounts = snapshot.accounts.accounts.count
         // B-41: the Accounts card's availability (S-177), so a pause, a failed setup check or the
         // ledger each keep an account out; one with no usage reading stays unread, not available.
-        let known = Set(snapshot.accounts.accounts.map(\.provider))
-        available = AccountsViewModel(snapshot: snapshot).cards.filter { card in
-            known.contains(card.provider) && card.availability.takesWork && usage[card.provider] != nil
-        }.count
+        // S-188: read once, as Accounts and a review read it.
+        let takers = AccountTakers(snapshot: snapshot)
+        self.takers = takers
+        available = takers.available
         unread = snapshot.accounts.accounts.filter { usage[$0.provider] == nil }.count
         next = list.next ?? list.rows.first { $0.status == .eligible }
         capacity = Self.capacity(snapshot, eligible: list.rows.filter { $0.status == .eligible }.map(\.id))

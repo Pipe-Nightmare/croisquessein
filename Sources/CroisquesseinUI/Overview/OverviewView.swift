@@ -102,7 +102,7 @@ struct OverviewView: View {
             OverviewPanel(title: AccountsStrings.string("accounts.title"),
                           role: model.accounts > 0 && model.available == 0 ? .cooling : nil) {
                 OverviewLinkButton(title: OverviewStrings.accounts(model.available, of: model.accounts),
-                                   symbol: "gauge.with.dots.needle.67percent") { open(.accounts) }
+                                   symbol: "gauge.with.dots.needle.67percent") { open(model.accountsLink) }
                 if model.unread > 0 {
                     Text(OverviewStrings.unread(model.unread))
                         .typeStyle(.detail)

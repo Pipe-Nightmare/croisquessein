@@ -330,6 +330,91 @@ public struct AccountsViewModel: Equatable, Sendable {
     }
 }
 
+// MARK: Who can take work (S-188)
+
+/// S-188: which accounts can take new work, read once from the Accounts cards so Overview's count,
+/// the cards and a review's explanation agree. This is account capacity only: whether one item can
+/// start is that item's own check and its review, so a count here never promises a start.
+public struct AccountTakers: Equatable, Sendable {
+    /// One account the service knows, with its card's availability.
+    public struct Account: Equatable, Sendable, Identifiable {
+        public let provider: Provider
+        public let availability: AccountAvailability
+        /// Whether the ledger holds a usage entry for it. Without one it is unread, never available (B-41).
+        public let hasUsage: Bool
+        public var id: Provider { provider }
+
+        /// Counted available: nothing refuses it and its usage is in the ledger.
+        public var takesWork: Bool { availability.takesWork && hasUsage }
+        /// Its usage is not known: the ledger is closed, or nothing refuses it and no usage was read.
+        public var usageUnknown: Bool {
+            availability.verdict == .unknown || availability.verdict == .availableUsageUnknown
+                || (!hasUsage && availability.verdict != .blocked)
+        }
+    }
+
+    /// How many accounts can take new work, or that it is not known.
+    public enum Capacity: Equatable, Sendable {
+        /// This many take new work, at least one.
+        case some(Int)
+        /// Every account refuses new work.
+        case none
+        /// None is known to take work and not every one refuses: a closed ledger or no usage read.
+        case unknown
+    }
+
+    /// The accounts the service knows, in `Provider.allCases` order.
+    public let accounts: [Account]
+
+    public init(accounts: [Account]) {
+        self.accounts = accounts
+    }
+
+    /// From `snapshot`'s accounts; `cards` are its Accounts cards when the caller has them already.
+    public init(snapshot: CroisquesseinSnapshot, cards: [AccountCardModel]? = nil) {
+        let known = Set(snapshot.accounts.accounts.map(\.provider))
+        let usage = Set(snapshot.ledger.accounts.map(\.provider))
+        accounts = (cards ?? AccountsViewModel(snapshot: snapshot).cards).filter { known.contains($0.provider) }.map {
+            Account(provider: $0.provider, availability: $0.availability, hasUsage: usage.contains($0.provider))
+        }
+    }
+
+    /// Accounts that can take new work now: Overview's "available".
+    public var available: Int { accounts.filter(\.takesWork).count }
+
+    public var capacity: Capacity {
+        if available > 0 { return .some(available) }
+        if !accounts.isEmpty, accounts.allSatisfy({ $0.availability.verdict == .blocked }) { return .none }
+        return .unknown
+    }
+
+    /// While no account can take work, each one that refuses it, with its reason, remedy and route.
+    public var blockers: [StartCheck.Blocker] {
+        guard available == 0 else { return [] }
+        return accounts.filter { $0.availability.verdict == .blocked }.map { .account($0.provider, $0.availability) }
+    }
+
+    /// Where a count of none leads: straight to the first setup check that has not passed, else to
+    /// the card of the first account that cannot take work. Nil while one can, when Accounts opens.
+    public var route: SettingRoute? {
+        guard available == 0 else { return nil }
+        if let failed = accounts.first(where: { $0.availability.lead == .unconfigured }) {
+            return StartCheck.Blocker.account(failed.provider, failed.availability).route
+        }
+        return accounts.first { !$0.takesWork }.map {
+            SettingRoute(view: OverviewModel.accountsView, item: AccountAnchor(provider: $0.provider).name)
+        }
+    }
+
+    /// The first account whose usage is not known, which a review offers to recover: open the ledger
+    /// or read its usage. Its remedy names no reset, since none is known.
+    public var recovery: Account? { accounts.first(where: \.usageUnknown) }
+
+    public func account(_ provider: Provider) -> Account? {
+        accounts.first { $0.provider == provider }
+    }
+}
+
 // MARK: Readiness (S-152)
 
 /// One reason an account cannot take the next item. The same reasons explain an account card

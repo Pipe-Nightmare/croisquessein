@@ -35,13 +35,26 @@ public struct DispatchReviewModel: Equatable, Sendable {
 
     public let preview: DispatchPreview
     public let projects: [String]
+    /// S-188: who can take new work, as Overview counts it and Accounts shows it; nil where the
+    /// review is opened without a snapshot, when it keeps the dispatcher's words alone.
+    public let takers: AccountTakers?
+    /// The snapshot's moment, which a timed remedy counts down from.
+    public let now: Date?
     public let locale: Locale
     let bundle: Bundle?
+    /// The `Recovery` table's bundle; nil for the module's.
+    let recoveryBundle: Bundle?
 
-    public init(preview: DispatchPreview, projects: [String] = [], bundle: Bundle? = nil, locale: Locale = .current) {
+    public init(
+        preview: DispatchPreview, projects: [String] = [], takers: AccountTakers? = nil, now: Date? = nil,
+        bundle: Bundle? = nil, recoveryBundle: Bundle? = nil, locale: Locale = .current
+    ) {
         self.preview = preview
         self.projects = projects
+        self.takers = takers
+        self.now = now
         self.bundle = bundle
+        self.recoveryBundle = recoveryBundle ?? bundle
         self.locale = locale
     }
 
@@ -92,12 +105,16 @@ public struct DispatchReviewModel: Equatable, Sendable {
         public let blocker: StartCheck.Blocker?
         public let action: String?
         public let spokenAction: String?
+        /// S-188: what frees an account's refusal, as its Accounts card says it.
+        public var remedy: String?
         public var id: String { text }
     }
 
     /// S-171: every refusal, in the preview's order, each missing setting with its remedy beside it.
+    /// S-188: then, while no account can take new work, each account's reason as its Accounts card
+    /// gives it, with that card's remedy and the route to its setup check or card.
     public var reasonLines: [ReasonLine] {
-        preview.refusals.map { refusal in
+        let refusals = preview.refusals.map { refusal in
             guard let blocker = preview.blocker(for: refusal) else {
                 return ReasonLine(text: refusal, blocker: nil, action: nil, spokenAction: nil)
             }
@@ -105,6 +122,50 @@ public struct DispatchReviewModel: Equatable, Sendable {
             return ReasonLine(text: words.reason, blocker: .setup(blocker), action: words.action,
                               spokenAction: words.spokenAction)
         }
+        let accounts = (takers?.blockers ?? []).map { blocker in
+            let words = PolishProjectsStrings.blocker(blocker, now: now, bundle: bundle, locale: locale)
+            return ReasonLine(text: words.reason, blocker: blocker, action: words.action,
+                              spokenAction: words.spokenAction, remedy: words.remedy)
+        }
+        return refusals + accounts
+    }
+
+    private func recovery(_ key: String) -> String { RecoveryStrings.text(key, bundle: recoveryBundle) }
+
+    /// S-188: how many accounts can take new work, apart from whether this item can start: "No
+    /// account can take new work", "1 account can take new work", or that it is not known.
+    public var capacity: String? {
+        guard let takers else { return nil }
+        switch takers.capacity {
+        case .some(let count): return String(format: recovery("recovery.review.capacity"), locale: locale, count)
+        case .none: return String(format: recovery("recovery.review.capacity"), locale: locale, 0)
+        case .unknown: return recovery("recovery.review.capacity.unknown")
+        }
+    }
+
+    /// S-188: an account has room and this item still cannot start, so the count promises nothing.
+    public var itemHeld: String? {
+        guard let takers, takers.available > 0, !preview.ready else { return nil }
+        return recovery("recovery.review.item")
+    }
+
+    /// S-188: an account whose usage is not known, its card's remedy (open the ledger, read its usage)
+    /// and the route to it. No reset is named, since none is known.
+    public struct RecoveryLine: Equatable, Sendable {
+        public let text: String
+        public let remedy: String?
+        public let action: String
+        public let route: SettingRoute
+    }
+
+    public var recoveryLine: RecoveryLine? {
+        guard let account = takers?.recovery else { return nil }
+        return RecoveryLine(
+            text: String(format: recovery("recovery.review.usage"), locale: locale, account.provider.displayName),
+            remedy: AccountAvailabilityStrings.remedy(account.availability, now: now, bundle: bundle, locale: locale),
+            action: String(format: PolishProjectsStrings.text("projects.start.account.action", bundle: bundle),
+                           account.provider.displayName),
+            route: SettingRoute(view: OverviewModel.accountsView, item: AccountAnchor(provider: account.provider).name))
     }
 
     /// Out-of-order notes: the order passes the row over, and a start by hand logs the departure.
@@ -114,7 +175,15 @@ public struct DispatchReviewModel: Equatable, Sendable {
 
     public var accounts: [AccountLine] {
         preview.accounts.map { account in
-            AccountLine(
+            // S-188: an account its card says takes no new work reads as the card does, never "Available".
+            if let card = takers?.account(account.provider)?.availability,
+               card.verdict == .blocked || card.verdict == .unknown {
+                return AccountLine(
+                    provider: account.provider, name: account.provider.displayName,
+                    detail: AccountAvailabilityStrings.headline(card, bundle: bundle), chosen: account.chosen,
+                    excluded: true)
+            }
+            return AccountLine(
                 provider: account.provider, name: account.provider.displayName,
                 // S-171: the account is only conditional while anything refuses the start.
                 detail: account.chosen
@@ -203,6 +272,13 @@ public struct DispatchReviewModel: Equatable, Sendable {
     }
 }
 
+extension RecoveryStrings {
+    /// S-188's keys in the `Recovery` table: what a review says of account capacity.
+    public static let reviewKeys = [
+        "recovery.review.capacity", "recovery.review.capacity.unknown", "recovery.review.item", "recovery.review.usage",
+    ]
+}
+
 extension WorkspaceStrings {
     /// S-139's keys in the `Workspace` table.
     public static let reviewKeys = [
@@ -267,6 +343,7 @@ struct DispatchReviewView: View {
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textSecondary)
             readiness
+            capacity
             section("workspace.review.accounts") {
                 ForEach(model.accounts) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -340,10 +417,24 @@ struct DispatchReviewView: View {
             Label(model.readiness, systemImage: model.readinessRole.symbol)
                 .fontWeight(.semibold)
                 .foregroundStyle(model.readinessRole.role)
+            if let held = model.itemHeld {
+                Text(verbatim: held)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame("review.itemHeld")
+            }
             ForEach(model.reasonLines) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Label {
-                        Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+                            if let remedy = line.remedy {
+                                Text(verbatim: remedy)
+                                    .typeStyle(.detail)
+                                    .foregroundStyle(Palette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     } icon: {
                         Image(systemName: "xmark.circle")
                     }
@@ -366,6 +457,40 @@ struct DispatchReviewView: View {
         }
         .typeStyle(.body)
         .accessibilityElement(children: .contain)
+    }
+
+    /// S-188: how many accounts can take new work, then an account whose usage is unknown with its
+    /// recovery, kept apart from whether this item can start.
+    @ViewBuilder private var capacity: some View {
+        if let capacity = model.capacity {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(capacity, systemImage: "gauge.with.dots.needle.67percent")
+                    .foregroundStyle(Palette.textSecondary)
+                    .probedFrame("review.capacity")
+                if let line = model.recoveryLine {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: line.text)
+                                .foregroundStyle(Palette.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let remedy = line.remedy {
+                                Text(verbatim: remedy)
+                                    .typeStyle(.detail)
+                                    .foregroundStyle(Palette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 6)
+                        TraceActionButton(line.action, symbol: "questionmark.circle") { follow?(line.route) }
+                            .disabled(follow == nil && !drawsForCapture)
+                            .probedFrame("review.recovery")
+                    }
+                    .padding(.leading, 24)
+                }
+            }
+            .typeStyle(.body)
+            .accessibilityElement(children: .contain)
+        }
     }
 
     @ViewBuilder private var details: some View {
@@ -437,6 +562,35 @@ struct DispatchReviewView: View {
     }
 }
 
+extension DispatchReviewModel {
+    /// S-188: a capture's review of `key` in `snapshot`, as the dispatcher answers it there: its own
+    /// choice among the accounts the cards let take work, refused for each setting the row lacks.
+    static func capture(_ snapshot: CroisquesseinSnapshot, key: String) -> DispatchReviewModel? {
+        guard let item = snapshot.queue.items.first(where: { $0.id == key }) else { return nil }
+        let takers = AccountTakers(snapshot: snapshot)
+        let chosen = takers.accounts.first(where: \.takesWork)?.provider
+        let accounts = Provider.allCases.map { provider in
+            DispatchPreview.Account(provider: provider, chosen: provider == chosen,
+                                    excluded: takers.account(provider)?.takesWork != true, note: nil)
+        }
+        let refusals = (StartBlocker.setup(for: item, in: snapshot.config.setup) ?? []).map(\.refusal)
+        let preview = DispatchPreview(
+            target: DispatchPreview.Target(item), choice: .automatic, account: chosen, accounts: accounts,
+            refusals: refusals, wait: chosen == nil ? ItemWait.noKnownReset.description : nil)
+        let projects = Array(Set(snapshot.queue.items.map(\.repository))).sorted()
+        return DispatchReviewModel(preview: preview, projects: projects, takers: takers, now: snapshot.now)
+    }
+}
+
+extension DispatchReviewView {
+    /// S-188: the capture of that review, alone, drawn as the sheet draws it.
+    @ViewBuilder static func capture(_ snapshot: CroisquesseinSnapshot, key: String) -> some View {
+        if let model = DispatchReviewModel.capture(snapshot, key: key) {
+            DispatchReviewView(model: model, expanded: false)
+        }
+    }
+}
+
 /// Cancel and Close, drawn without an AppKit backing view so captures show them.
 private struct ReviewQuietStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -459,6 +613,9 @@ struct DispatchReviewLoader: View {
     let request: DispatchReviewRequest
     let actions: (any BoardActions)?
     let projects: [String]
+    /// S-188: who can take new work in the snapshot the review was opened from, and its moment.
+    var takers: AccountTakers?
+    var now: Date?
     let close: () -> Void
     /// S-171: a refusal's remedy, which closes the review first.
     var follow: ((SettingRoute) -> Void)?
@@ -469,7 +626,7 @@ struct DispatchReviewLoader: View {
             switch answer {
             case .reviewed(let preview):
                 DispatchReviewView(
-                    model: DispatchReviewModel(preview: preview, projects: projects),
+                    model: DispatchReviewModel(preview: preview, projects: projects, takers: takers, now: now),
                     confirm: actions.map { actions in { overriding in await actions.confirm(preview, overridingRemoteCI: overriding) } },
                     cancel: close, follow: follow)
             case .refused(let reasons):
@@ -514,20 +671,27 @@ struct DispatchReviewLoader: View {
 
 extension View {
     /// Presents the review `request` names, from the item's Work this item, its menu or a drop.
-    func dispatchReview(_ request: Binding<DispatchReviewRequest?>, projects: [String] = []) -> some View {
-        modifier(DispatchReviewPresenter(request: request, projects: projects))
+    /// S-188: `snapshot`, when given, lets the review say who can take work as Accounts does.
+    func dispatchReview(
+        _ request: Binding<DispatchReviewRequest?>, projects: [String] = [], snapshot: CroisquesseinSnapshot? = nil
+    ) -> some View {
+        modifier(DispatchReviewPresenter(request: request, projects: projects,
+                                         takers: snapshot.map { AccountTakers(snapshot: $0) }, now: snapshot?.now))
     }
 }
 
 private struct DispatchReviewPresenter: ViewModifier {
     @Binding var request: DispatchReviewRequest?
     let projects: [String]
+    let takers: AccountTakers?
+    let now: Date?
     @Environment(\.boardActions) private var actions
     @Environment(\.navigation) private var navigation
 
     func body(content: Content) -> some View {
         content.sheet(item: $request) { current in
-            DispatchReviewLoader(request: current, actions: actions, projects: projects, close: { request = nil },
+            DispatchReviewLoader(request: current, actions: actions, projects: projects, takers: takers, now: now,
+                                 close: { request = nil },
                                  follow: navigation.map { navigation in
                                      { route in
                                          // A review holds no claim: closing it first leaves nothing behind.
