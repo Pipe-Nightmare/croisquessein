@@ -46,7 +46,7 @@ public struct ConfigRender: Equatable, Sendable {
 /// every target, rotate the canary for the tools whose target was written so each one's canary
 /// is due before its next item, and record the source commit with the render. A settled render
 /// that leaves the rules every written tool loads unchanged keeps their proven value (B-21):
-/// the watcher sees every edit in the source, and most are not rules.
+/// the watcher sees every edit to a file a render reads, and a skill or a commit is not rules.
 ///
 /// The settle time restarts with every relevant change, so two edits 20 seconds apart give one
 /// render a settle time after the second. A change during a render gives one more render a
@@ -100,7 +100,8 @@ public actor ConfigPipeline {
         let claude = settings.claudeTarget(home: home)
         let codex = settings.codexTarget(home: home)
         let watcher = SourceWatcher(
-            events: events, folder: source.folder, ignoring: [claude.canaryFile, codex.rulesFile, codex.skillsFolder])
+            events: events, source: source, home: claude.home,
+            ignoring: [claude.canaryFile, codex.rulesFile, codex.skillsFolder])
         watch = try watcher.start { [weak self] in await self?.changed() }
     }
 

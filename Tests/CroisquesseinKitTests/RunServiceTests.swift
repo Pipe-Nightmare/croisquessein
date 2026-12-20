@@ -244,7 +244,7 @@ extension RunServiceTests {
     }
 
     /// B-21: a memory note or a skill is not rules, so its edit keeps the proven canary and the tools
-    /// keep taking work.
+    /// keep taking work. A memory note is not read by a render at all, so it renders nothing (B-09).
     @Test(.timeLimit(.minutes(1))) func aSettledEditOutsideTheRulesRunsNoCanaryAndLeavesBothToolsConfigured() async throws {
         let bench = try ConfigServiceBench()
         try await bench.start()
@@ -261,7 +261,7 @@ extension RunServiceTests {
             bench.clock.advance(by: .seconds(pipeline.settleTime))
             await pipeline.settled()
         }
-        #expect(await pipeline.renders.count == 3)
+        #expect(await pipeline.renders.count == 2)
         #expect(bench.canaryRequests.count == 2)
         #expect(try await bench.client.snapshot().config.tools.map(\.status) == [.configured, .configured])
         for provider in Provider.allCases { #expect(!(await bench.service.heldCanaryWaiting(provider))) }

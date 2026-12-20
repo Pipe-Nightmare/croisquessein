@@ -151,9 +151,12 @@ the canary file. `--canary <value>` fixes the value; otherwise each run draws a 
 Settings, and starts a new one when that setting changes.
 
 - **File events.** `SourceWatcher` (`Config/SourceWatcher.swift`) reads FSEvents through the `FileEvents`
-  protocol. It ignores git's own bookkeeping under `.git/` (except `HEAD`, `refs/` and `packed-refs`, so a
-  commit or a branch switch still counts), `.DS_Store`, and any target Croisquessein writes that sits inside the
-  source. Tests use `FakeFileEvents` and `ManualClock`, never the file system's own latency.
+  protocol. It counts only files a render reads: the shared rules file, Codex's override, `CLAUDE.md` and the
+  files it imports (read again for each batch, as deep as `RulesDigest` follows them), the skills folder, and
+  git's `HEAD`, `refs/` and `packed-refs`, so a commit or a branch switch still counts. Everything else in the
+  source is ignored, so session transcripts and history in `~/.claude` never hold the settle time open (B-09),
+  as are `.DS_Store` and any target Croisquessein writes that sits inside the source. Tests use
+  `FakeFileEvents` and `ManualClock`, never the file system's own latency.
 - **Settle time.** Configuration → Tools and rules → settle time, 60 seconds by default. Each change starts the wait
   again: two edits 20 seconds apart give one render 60 seconds after the second. A change during a render gives
   one more render a settle time after it.

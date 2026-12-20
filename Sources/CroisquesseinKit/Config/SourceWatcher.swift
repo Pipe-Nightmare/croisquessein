@@ -105,45 +105,85 @@ private final class FSEventsWatch: FileWatch, @unchecked Sendable {
     }
 }
 
-/// Watches the config source and reports a change only when a file that matters changed: any
-/// file in the source except git's own bookkeeping (a commit or a branch switch still counts,
-/// since the recorded commit changes), Finder's `.DS_Store`, and the files Croisquessein itself
-/// writes, should a target sit inside the source.
+/// Watches the config source and reports a change only when a file a render reads changed: the
+/// shared rules file, Codex's override, Claude Code's `CLAUDE.md` and the files it imports, the
+/// skills folder, and git's `HEAD` and refs, since a render records the source commit (B-09).
+/// Anything else in the source is not read by a render. In `~/.claude` that is the session
+/// transcripts, history, memory notes and snapshots that change every few seconds while any
+/// session runs; counting them restarted the settle time on each write, so no render happened
+/// until a quiet minute. Finder's `.DS_Store` and the files Croisquessein itself writes, should a
+/// target sit inside the source, never count.
 public struct SourceWatcher: Sendable {
     public let events: any FileEvents
-    public let folder: URL
+    public let source: ConfigSource
+    /// What an import's `~/` means: the home Claude Code reads its rules from.
+    public let home: URL
     /// Real paths of the files and folders the render writes; a change there is Croisquessein's own.
     public let ignoring: [String]
-
-    public init(events: any FileEvents, folder: URL, ignoring: [URL] = []) {
+    public var folder: URL { source.folder }
+    public init(events: any FileEvents, source: ConfigSource, home: URL, ignoring: [URL] = []) {
         self.events = events
-        self.folder = folder
+        self.source = source
+        self.home = home
         self.ignoring = ignoring.map { FilePaths.real($0.path) }
     }
-
-    /// Starts watching; `onChange` runs once per batch holding at least one relevant path.
+    /// Starts watching; `onChange` runs once per batch holding at least one relevant path. The
+    /// imported files are read again for each batch, so a new import counts from the next one.
     public func start(_ onChange: @escaping @Sendable () async -> Void) throws -> any FileWatch {
         let watcher = self
         return try events.watch(folder) { paths in
-            if paths.contains(where: watcher.isRelevant) { await onChange() }
+            let read = watcher.readFiles()
+            if paths.contains(where: { watcher.isRelevant($0, reading: read) }) { await onChange() }
         }
     }
-
     /// True when a change to `path` should re-render.
     public func isRelevant(_ path: String) -> Bool {
+        isRelevant(path, reading: readFiles())
+    }
+    private func isRelevant(_ path: String, reading read: Set<String>) -> Bool {
         let root = FilePaths.real(folder.path)
         let real = FilePaths.real(path)
         guard real == root || real.hasPrefix(root + "/") else { return false }
         if ignoring.contains(where: { real == $0 || real.hasPrefix($0 + "/") }) { return false }
-        let relative = real == root ? "" : String(real.dropFirst(root.count + 1))
+        if real == root { return true }
+        let relative = String(real.dropFirst(root.count + 1))
         if relative.split(separator: "/").last == ".DS_Store" { return false }
         if relative == ".git" || relative.hasPrefix(".git/") {
             return relative == ".git/HEAD" || relative == ".git/packed-refs" || relative.hasPrefix(".git/refs/")
         }
-        return true
+        let skills = FilePaths.real(source.skillsURL.path)
+        if real == skills || real.hasPrefix(skills + "/") { return true }
+        return read.contains(real)
+    }
+    /// Real paths of every rules file a render reads: the shared rules, Codex's override, Claude
+    /// Code's `CLAUDE.md` and what it imports, followed as deep as `RulesDigest` follows them. A
+    /// missing import counts by its path, so creating it renders.
+    func readFiles() -> Set<String> {
+        var files: Set<String> = [
+            FilePaths.real(folder.appendingPathComponent(source.sharedRulesFile).path),
+            FilePaths.real(source.claudeRulesURL.path),
+        ]
+        if let override = source.codexOverrideFile {
+            files.insert(FilePaths.real(folder.appendingPathComponent(override).path))
+        }
+        guard let rules = try? source.claudeRules() else { return files }
+        var level: [(text: String, file: URL)] = [(rules, source.claudeRulesURL)]
+        for _ in 0..<RulesDigest.importDepth where !level.isEmpty {
+            var next: [(text: String, file: URL)] = []
+            for (text, file) in level {
+                for path in ClaudeImports.paths(in: text) {
+                    let url = ClaudeImports.resolve(path, folder: file.deletingLastPathComponent(), home: home)
+                    guard files.insert(FilePaths.real(url.path)).inserted,
+                          let data = FileManager.default.contents(atPath: url.path)
+                    else { continue }
+                    next.append((String(decoding: data, as: UTF8.self), url))
+                }
+            }
+            level = next
+        }
+        return files
     }
 }
-
 /// Real paths for comparing what FSEvents reports with what settings name.
 enum FilePaths {
     /// `path` with links resolved by `realpath(3)` in its nearest existing folder, so a deleted
