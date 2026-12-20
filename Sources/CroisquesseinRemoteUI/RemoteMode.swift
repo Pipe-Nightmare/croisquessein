@@ -21,7 +21,7 @@ package enum RemoteText: String, CaseIterable {
     case reasonParked = "dispatch.reason.parked", reasonAlreadyStarted = "dispatch.reason.alreadyStarted"
     case reasonUnknownLanding = "dispatch.reason.unknownLanding"
     case reasonProtectedTarget = "dispatch.reason.protectedTarget", reasonNoAccount = "dispatch.reason.noAccount"
-    case reasonRemoteCISaturated = "dispatch.reason.remoteCISaturated"
+    case reasonRemoteCISaturated = "dispatch.reason.remoteCISaturated", reasonCanaryDue = "dispatch.reason.canaryDue"
     case reasonNotConfigured = "dispatch.reason.notConfigured", reasonInterrupted = "dispatch.reason.interrupted"
     // S-127: a dispatched execution followed through landing.
     case followTitle = "follow.title", followEntry = "follow.entry", followStopped = "follow.stopped"

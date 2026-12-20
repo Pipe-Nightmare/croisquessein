@@ -110,6 +110,11 @@ public struct RemoteSessionsState: Codable, Equatable, Sendable {
             self.result = result
             self.dispatch = dispatch
         }
+
+        /// The receipt as a peer on `version` can read it (B-22).
+        package func readable(by version: Int) -> DispatchReceipt {
+            DispatchReceipt(request: request, result: result, dispatch: dispatch?.readable(by: version))
+        }
     }
 
     public let host: StudioIdentity

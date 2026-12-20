@@ -14,8 +14,9 @@ package struct BoardDispatch: Equatable, Sendable {
         /// Started on the Studio's chosen account; `execution` is the session a Sessions read
         /// shows it as, when the Studio saw it start.
         case started(account: RemoteSessionsState.Account?, execution: String?)
-        /// Nothing started, and the same item may start later as a new request.
-        case waiting(RemoteDispatchOutcome.Reason)
+        /// Nothing started, and the same item may start later as a new request; for a canary wait,
+        /// `at` is when the Studio runs the canary (B-22).
+        case waiting(RemoteDispatchOutcome.Reason, at: Date? = nil)
         /// Nothing started: the Studio turned it down, for this reason when it gave one.
         case refused(RemoteDispatchOutcome.Reason?)
 
@@ -26,7 +27,7 @@ package struct BoardDispatch: Equatable, Sendable {
             case .pending: return nil
             case .unlisted, .conflict, .unavailable, .refused, .failed:
                 if let reason = dispatch?.reason, reason.isWait {
-                    self = .waiting(reason)
+                    self = .waiting(reason, at: reason == .canaryDue ? dispatch?.canaryAt : nil)
                 } else {
                     self = .refused(dispatch?.reason)
                 }
@@ -56,7 +57,7 @@ package struct BoardDispatch: Equatable, Sendable {
             case .pending: .dispatchPending
             case .unknown: .dispatchUnknown
             case .started(_, let execution): execution == nil ? .dispatchStartedUnlisted : .dispatchStarted
-            case .waiting(let reason): RemoteText(reason)
+            case .waiting(let reason, _): RemoteText(reason)
             case .refused(let reason): reason.map(RemoteText.init) ?? .dispatchRefused
             }
         }
@@ -126,6 +127,10 @@ package struct DispatchControl {
         if case .started(let account, _) = outcome {
             return String(format: note.text(bundle), locale: locale, account?.displayName ?? "—")
         }
+        if case .waiting(.canaryDue, let at) = outcome {
+            let time = at.map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)) }
+            return String(format: note.text(bundle), locale: locale, time ?? "—")
+        }
         return note.text(bundle)
     }
 }
@@ -154,6 +159,7 @@ extension RemoteText {
         case .unknownLanding: .reasonUnknownLanding
         case .protectedTarget: .reasonProtectedTarget
         case .noAccount: .reasonNoAccount
+        case .canaryDue: .reasonCanaryDue
         case .remoteCISaturated: .reasonRemoteCISaturated
         case .notConfigured: .reasonNotConfigured
         case .interrupted: .reasonInterrupted

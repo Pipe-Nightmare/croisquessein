@@ -100,9 +100,14 @@ public protocol StudioConnecting: Sendable {
 public struct StudioClient: StudioConnecting {
     /// 2 adds the Sessions view (S-102); 3 the Board's recent outcomes (S-101); 4 the Accounts view
     /// (S-103); 5 account pause and resume (S-104); 6 a clean stop of one session (S-105); 7 the
-    /// dispatch of one Board item by its target (S-125). A peer on another version gets only the
-    /// identity reply.
-    public static let version = 7
+    /// dispatch of one Board item by its target (S-125); 8 the canary wait (B-22). The Studio also
+    /// answers a peer on any version from `oldest`, in that version's words, so an installed client
+    /// keeps working after the Studio updates. A peer on another version gets only the identity reply.
+    public static let version = 8
+    /// The oldest version the Studio still answers in full (B-22).
+    public static let oldest = 7
+    /// Whether the Studio answers a peer that announces `version` in full.
+    public static func answers(_ version: Int) -> Bool { (oldest...Self.version).contains(version) }
     public init() {}
 
     public func connect(_ enrollment: Enrollment) async throws -> StudioIdentity {

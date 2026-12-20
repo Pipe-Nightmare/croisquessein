@@ -58,11 +58,15 @@ import Testing
                                                                        secret: first.secret)), enrollment: first)
         let fields = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
         #expect(Set(fields.keys) == ["name", "version"])
-        // A peer on the previous version gets only the identity reply.
-        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.version - 1) }
+        // B-22: a peer on the oldest version still answered, as the installed clients are, is
+        // answered in its own version; one before it, or after this one, gets only the identity reply.
+        #expect(try await client.hello(first, version: StudioClient.oldest)
+            == StudioIdentity(version: StudioClient.oldest, name: "Fixture Studio"))
+        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.oldest - 1) }
+        await #expect(throws: RemoteFailure.incompatible) { try await client.hello(first, version: StudioClient.version + 1) }
         // An older client asks for the Board and gets only the identity reply (S-101).
         let older = try await client.exchange(JSONEncoder().encode(Hello(
-            version: StudioClient.version - 1, client: first.client, secret: first.secret, view: .board)), enrollment: first)
+            version: StudioClient.oldest - 1, client: first.client, secret: first.secret, view: .board)), enrollment: first)
         #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == identity)
         let changed = Enrollment(address: address, pin: Data(repeating: 1, count: 32),
                                  client: first.client, secret: first.secret)

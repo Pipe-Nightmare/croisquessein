@@ -155,8 +155,11 @@ public actor RemoteListener {
                                 completion: .idempotent)
                 return
             }
-            let identity = StudioIdentity(version: StudioClient.version, name: config.name)
-            if hello.version == StudioClient.version, hello.action != nil || hello.unreadableAction {
+            // A peer on an older version the Studio still answers is answered in that version's
+            // words (B-22): its identity, and no reason it cannot read.
+            let peer = hello.version, answered = StudioClient.answers(peer)
+            let identity = StudioIdentity(version: answered ? peer : StudioClient.version, name: config.name)
+            if answered, hello.action != nil || hello.unreadableAction {
                 // Typed actions only (S-104); one that does not read changes nothing.
                 // A dispatch (S-125) also answers with the chosen account and execution, or its reason.
                 var outcome: RemoteDispatchOutcome?
@@ -169,16 +172,16 @@ public actor RemoteListener {
                     result = .unlisted
                 }
                 let receipt = RemoteActionReceipt(
-                    host: identity, request: hello.action?.id, result: result, dispatch: outcome)
+                    host: identity, request: hello.action?.id, result: result, dispatch: outcome?.readable(by: peer))
                 try await Frame.send(JSONEncoder().encode(receipt), on: connection)
-            } else if hello.version == StudioClient.version, let view = hello.view {
+            } else if answered, let view = hello.view {
                 let snapshot = await service.snapshot()
                 let reply = switch view {
                 case .board: try JSONEncoder().encode(RemoteBoardState(
                     snapshot: snapshot, host: identity, followed: await service.followedExecutions()))
                 case .sessions: try JSONEncoder().encode(RemoteSessionsState(
                     snapshot: snapshot, host: identity, stops: await service.remoteStops(client: hello.client),
-                    dispatches: await service.remoteDispatches(client: hello.client)))
+                    dispatches: await service.remoteDispatches(client: hello.client).map { $0.readable(by: peer) }))
                 case .accounts: try JSONEncoder().encode(RemoteAccountsState(snapshot: snapshot, host: identity))
                 }
                 // A revocation or listener replacement can race the service read.

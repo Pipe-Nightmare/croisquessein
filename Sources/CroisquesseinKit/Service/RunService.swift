@@ -481,6 +481,7 @@ public actor RunService {
                 account: RemoteSessionsState.Account(rawValue: account.rawValue),
                 execution: RemoteSessionsState.execution(item: item, provider: account, startedAt: startedAt)))
         case .refused(let reason): answer = (.refused, RemoteDispatchOutcome(reason: reason))
+        case .canaryDue(let at): answer = (.refused, RemoteDispatchOutcome(reason: .canaryDue, canaryAt: at))
         case .unavailable: answer = (.unavailable, nil)
         }
         // A result that cannot be written leaves the claim unsettled: a repeat settles it from the

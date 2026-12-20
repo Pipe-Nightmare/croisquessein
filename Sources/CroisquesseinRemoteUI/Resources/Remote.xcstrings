@@ -2136,6 +2136,41 @@
         }
       }
     },
+    "remote.dispatch.reason.canaryDue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for a canary the Studio runs at %@. It can be dispatched again then."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando una prueba canaria que el Studio ejecuta a las %@. Podrá iniciarse entonces."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf einen Kanarientest, den das Studio um %@ ausführt. Danach erneut starten."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En attente d’un test canari que le Studio lance à %@. Relancez ensuite."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Studio が %@ に実行するカナリアを待っています。その後にもう一度ディスパッチできます。"
+          }
+        }
+      }
+    },
     "remote.dispatch.reason.remoteCISaturated": {
       "extractionState": "manual",
       "localizations": {
