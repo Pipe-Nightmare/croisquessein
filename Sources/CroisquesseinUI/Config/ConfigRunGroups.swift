@@ -168,11 +168,14 @@ struct RunGroupForm: View {
                     }
                 }
                 .collapsed(hidden.contains(section), gap: section == first ? 0 : 14)
+                .probedFrame(section.anchor)
                 .id(section.anchor)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(.surface)
+        // S-191: where each group and section lands in the window, for the minimum-width check.
+        .probedFrame(group.anchor)
         .accessibilityIdentifier(group.anchor)
     }
 }
