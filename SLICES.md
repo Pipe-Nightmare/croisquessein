@@ -202,6 +202,16 @@ Each successor waits for the previous change to land, except within the
 
 <!-- tracker-records: docs/slices/v1.5.0/S-*.md bodies -->
 
+## v1.6.0 — Everyday reliability
+
+[Records](docs/slices/v1.6.0/) · [Ownership](docs/lanes/RECOVERY.md) · [Issue order and walkthrough](docs/RECOVERY.md)
+
+| ID | Slice | Done when | Depends on | Landed | Lane |
+| --- | --- | --- | --- | --- | --- |
+<!-- tracker-records: docs/slices/v1.6.0/S-*.md rows -->
+
+<!-- tracker-records: docs/slices/v1.6.0/S-*.md bodies -->
+
 ## Parked
 
 Slices deliberately not being built. Invisible to `/do-slice` and `/work-slices`.
