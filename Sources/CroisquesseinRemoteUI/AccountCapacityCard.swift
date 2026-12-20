@@ -36,6 +36,7 @@ package struct RemoteAccountCard: View {
             }
         }
         .accountCardFrame(hue: card.hue, cooling: card.cooling != nil)
+        .probedFrame(card.anchorName)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(card.anchorName)
     }
@@ -95,6 +96,7 @@ struct PauseControl: View {
             .opacity(control.canTap ? 1 : 0.45)
             .accessibilityLabel(Text(AccountCapacityStrings.pauseActionLabel(paused: card.paused, account: card.name)))
             .accessibilityIdentifier(card.anchorName + ".pause")
+            .probedFrame(card.anchorName + ".pause")
             if let key = control.noteKey {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if control.outcome == .pending {

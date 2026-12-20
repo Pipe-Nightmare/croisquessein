@@ -178,6 +178,9 @@ package struct RemoteFreshness: View {
     private var update: some View {
         Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
             .font(.subheadline).monospacedDigit().foregroundStyle(Palette.textSecondary)
+            // B-49: at a large type size the time wraps rather than running off the page.
+            .fixedSize(horizontal: false, vertical: true)
+            .probedFrame("remote.update")
     }
 }
 

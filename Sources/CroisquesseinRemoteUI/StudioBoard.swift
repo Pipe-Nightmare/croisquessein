@@ -572,7 +572,7 @@ struct PadSessions: View {
 }
 
 /// The Studio's accounts on the tablet: the same cards and pause controls as the Mac's remote
-/// mode, stacked below 600 points. Pull to refresh.
+/// mode, stacked below 600 points or at an accessibility type size. Pull to refresh.
 struct PadAccounts: View {
     let accounts: RemoteAccountsState?
     let updated: Date
@@ -580,21 +580,30 @@ struct PadAccounts: View {
     /// Each card's pause control (S-104).
     var control: (@MainActor (AccountCapacity) -> AccountControl)?
     let refresh: () async -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// B-49: whether the cards, and each card's windows, stack in one column. Two cards side by
+    /// side cannot hold an accessibility type size on a tablet: at 820 points the second card, its
+    /// Pause button and the last update ran off the page.
+    static func stacked(width: CGFloat, typeSize: DynamicTypeSize) -> Bool {
+        width < 600 || typeSize.isAccessibilitySize
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            let compact = proxy.size.width < 600
+            let stacked = Self.stacked(width: proxy.size.width, typeSize: typeSize)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let accounts {
                         Label(accounts.host.name, systemImage: "desktopcomputer").font(.headline)
-                        RemoteAccountsPane(accounts: accounts, updated: updated, stale: stale, compact: compact,
+                            .fixedSize(horizontal: false, vertical: true)
+                        RemoteAccountsPane(accounts: accounts, updated: updated, stale: stale, compact: stacked,
                                            control: control)
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                 }
-                .padding(compact ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(proxy.size.width < 600 ? 14 : 24).frame(maxWidth: .infinity, alignment: .leading)
             }
             .refreshable { await refresh() }
         }
