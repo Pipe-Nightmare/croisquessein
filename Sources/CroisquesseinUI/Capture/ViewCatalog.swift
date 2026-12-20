@@ -569,6 +569,12 @@ public enum ViewCatalog {
             // S-179 over workspace-150.json: Activity unfiltered, every item one line, S-121's timeline
             // open on its hand-off attempt: who started it, the hand-off, each end and the final result.
             CatalogEntry("polish-179") { workspace150($0, selection: execution150(4)) },
+            // B-37 over workspace-150.json: alpha's S-120 first attempt, followed from Activity, open in
+            // Projects → Results beside the list with Back to Activity.
+            CatalogEntry("polish-179-result") {
+                workspace137($0, selection: result137(1), project: "example/alpha")
+                    .environment(\.captureResultReturn, Navigation.activity)
+            },
             // S-180 over polish-180.json: Claude Code's 7-day total followed to Activity, which holds only
             // that account's events in that period under its Period chip, with Back to Metrics.
             CatalogEntry("polish-180") { state in

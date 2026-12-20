@@ -30,6 +30,8 @@ public final class Navigation {
             if view == Self.overview { returnsToOverview = false }
             // Leaving Activity any other way forgets where its Back led (S-160).
             if view != Self.activity { activityReturn = nil }
+            // B-37: and leaving Projects forgets where a result's Back led.
+            if view != Self.projects { resultReturn = nil }
             // Leaving a setting's destination any other way forgets its caller (S-175).
             if let route = routeReturn, view != route.route.view { routeReturn = nil }
         }
@@ -43,6 +45,8 @@ public final class Navigation {
             endTrace()
             // S-167: and it is no longer a target a link opened.
             opened = nil
+            // B-37: nor a result that goes back to where it was opened from.
+            resultReturn = nil
             rememberSelection()
         }
     }
@@ -76,6 +80,7 @@ public final class Navigation {
         lifted = nil
         opened = nil
         returnsToOverview = false
+        resultReturn = nil
         self.store = nil
         self.host = host
         memory = store.load(host: host)
@@ -117,6 +122,8 @@ public final class Navigation {
         trail.removeAll()
         // S-175: any other way to a destination is not a setting's route, so Back leads nowhere.
         routeReturn = nil
+        // B-37: nor a result's way back to the destination that opened it.
+        resultReturn = nil
         // S-180: Activity reopened in place after following one of its results keeps its link and Back.
         let held = heldActivity
         heldActivity = nil
@@ -422,6 +429,7 @@ public final class Navigation {
     /// exactly that row. Following the item already open does nothing.
     public func trace(to item: String) {
         guard view == Self.projects, item != self.item else { return }
+        resultReturn = nil
         let place = place
         trail.append(TraceStep(project: memory.project, item: self.item, filters: place.filters, search: place.search,
                                scrollAnchor: place.scrollAnchor))
@@ -634,6 +642,9 @@ public final class Navigation {
         if view == Self.activity, let origin = activityReturn, let link = item {
             heldActivity = HeldActivity(link: link, origin: origin)
         }
+        // B-37: the result's inspector goes back to the destination that opened it, at its link.
+        let origin = view.flatMap { Self.resultOrigins.contains($0) ? $0 : nil }
+            .map { ResultReturn(view: $0, item: item, result: Self.resultKey(execution)) }
         endTrace()
         remember { memory in
             memory.project = project
@@ -645,6 +656,44 @@ public final class Navigation {
         jumping = false
         opened = item
         rememberSelection()
+        resultReturn = origin
+    }
+
+    // MARK: Back from a result (B-37)
+
+    /// The destinations whose results go back to them: Activity (B-37).
+    nonisolated static let resultOrigins: Set<String> = [activity]
+
+    /// Where a result's Back leads: the destination that opened it and its link then, so it
+    /// reopens at the place kept for that link.
+    public struct ResultReturn: Equatable, Sendable {
+        /// The destination's catalog name.
+        public let view: String
+        /// Its selection when it opened the result, such as Activity's link.
+        public let item: String?
+        /// The result's selection key in Projects.
+        public let result: String
+    }
+
+    /// The open result's way back, or nil. Choosing a row, following an item or going to any
+    /// destination forgets it. Not remembered between launches.
+    public private(set) var resultReturn: ResultReturn?
+
+    /// The way back while its result is still the one open in Projects, or nil.
+    public var returnsFromResult: ResultReturn? {
+        guard let back = resultReturn, view == Self.projects, item == back.result else { return nil }
+        return back
+    }
+
+    /// Back from a result to the destination that opened it, at its link. Evidence a Metrics figure
+    /// opened in Activity reopens with its own Back to Metrics (S-180). Nothing without one.
+    public func returnFromResult() {
+        guard let back = returnsFromResult else { return }
+        if back.view == Self.activity, heldActivity != nil {
+            show(Self.activity)
+        } else {
+            show(back.view, item: back.item)
+        }
     }
 
     /// Activity's link for one item's history: the log filtered to `item`.
@@ -1119,6 +1168,9 @@ private struct CaptureActivityReturnKey: EnvironmentKey {
     static let defaultValue: String? = nil
 }
 
+private struct CaptureResultReturnKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
 private struct CaptureInboxKey: EnvironmentKey {
     static let defaultValue = InboxCapture()
 }
@@ -1156,6 +1208,11 @@ extension EnvironmentValues {
     public var captureActivityReturn: String? {
         get { self[CaptureActivityReturnKey.self] }
         set { self[CaptureActivityReturnKey.self] = newValue }
+    }
+    /// The destination a capture's open result draws Back to (B-37), as a result opened from it; nil for none.
+    public var captureResultReturn: String? {
+        get { self[CaptureResultReturnKey.self] }
+        set { self[CaptureResultReturnKey.self] = newValue }
     }
     /// The Inbox's open evidence and pending Drop a capture draws (S-181); nothing open by default.
     public var captureInbox: InboxCapture {
