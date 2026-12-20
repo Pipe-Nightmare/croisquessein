@@ -416,6 +416,8 @@ struct RemoteBoardPanel: View {
     let stale: Bool
     @State var pane = StudioPane.board
     @Environment(\.drawsForCapture) private var drawsForCapture
+    /// The header's strings in another locale, for a test that draws every one (B-10); nil uses the app's.
+    @Environment(\.remoteHeaderLocalisation) private var localisation
     /// The width a scroll view's bar takes from what it shows: none for overlay scroll bars, a
     /// track's width when the Mac always shows them, as with a mouse and no trackpad (S-165).
     @State private var scrollerInset = Self.scrollerInset()
@@ -494,7 +496,7 @@ struct RemoteBoardPanel: View {
 
     /// Fresh, or the pane's own words for its last read, as a symbol, a role and words.
     private var freshness: some View {
-        Label(stale ? staleText : RemoteText.fresh.text(), systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
+        Label(stale ? staleText : RemoteText.fresh.text(localisation), systemImage: stale ? "wifi.slash" : "checkmark.shield.fill")
             .font(.headline)
             .foregroundStyle(stale ? StatusRole.attention.role : Palette.tier1)
             .accessibilityIdentifier("remote.freshness")
@@ -502,12 +504,13 @@ struct RemoteBoardPanel: View {
     }
 
     private var updateLabel: some View {
-        Text(RemoteText.update.text() + " · " + updated.formatted(date: .abbreviated, time: .standard))
+        Text(RemoteText.update.text(localisation) + " · " + updated.formatted(date: .abbreviated, time: .standard))
             .monospacedDigit().foregroundStyle(Palette.textSecondary)
     }
 
     private var changeHostButton: some View {
-        Button(RemoteText.changeHost.text(), action: changeHost).buttonStyle(ConnectionButton())
+        Button(RemoteText.changeHost.text(localisation), action: changeHost).buttonStyle(ConnectionButton())
+            .probedFrame("remote.changeHost")
     }
 
     /// Every view through the same projections the Studio sends, from one snapshot.
@@ -848,9 +851,9 @@ struct RemoteBoardPanel: View {
 
     private var staleText: String {
         switch current {
-        case .board: RemoteText.stale.text()
-        case .sessions: SessionsStrings.string("sessions.remote.stale")
-        case .accounts: AccountCapacityStrings.string("accounts.remote.stale")
+        case .board: RemoteText.stale.text(localisation)
+        case .sessions: SessionsStrings.string("sessions.remote.stale", bundle: localisation)
+        case .accounts: AccountCapacityStrings.string("accounts.remote.stale", bundle: localisation)
         }
     }
 
@@ -890,13 +893,15 @@ struct RemoteBoardPanel: View {
 /// Board or Sessions, drawn by SwiftUI so a capture draws it too.
 private struct PaneSwitch: View {
     @Binding var pane: StudioPane
+    @Environment(\.remoteHeaderLocalisation) private var localisation
 
     var body: some View {
         HStack(spacing: 4) {
             ForEach(StudioPane.allCases, id: \.self) { choice in
                 Button { pane = choice } label: {
-                    Label(choice.title, systemImage: choice.symbol)
+                    Label(choice.title(localisation), systemImage: choice.symbol)
                         .font(.headline)
+                        .probedFrame("remote.pane." + choice.rawValue)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .foregroundStyle(Palette.textPrimary)
                         .background { if choice == pane { Capsule().fill(Palette.raised) } }
@@ -908,8 +913,23 @@ private struct PaneSwitch: View {
         }
         .padding(3)
         .overlay(Capsule().stroke(Palette.tier2))
+        // B-10: the switch keeps its labels whole on one line; the header's other parts give way.
+        .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(RemoteText.view.text())
+        .accessibilityLabel(RemoteText.view.text(localisation))
+        .probedFrame("remote.paneSwitch")
+    }
+}
+
+private struct RemoteHeaderLocalisationKey: EnvironmentKey {
+    static let defaultValue: Bundle? = nil
+}
+
+extension EnvironmentValues {
+    /// One locale's strings for the remote header (B-10), so a test draws each locale in one process.
+    var remoteHeaderLocalisation: Bundle? {
+        get { self[RemoteHeaderLocalisationKey.self] }
+        set { self[RemoteHeaderLocalisationKey.self] = newValue }
     }
 }
 
