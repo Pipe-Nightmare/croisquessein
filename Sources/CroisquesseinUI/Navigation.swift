@@ -635,6 +635,18 @@ public final class Navigation {
 
     nonisolated private static let resultPrefix = "result:"
 
+    /// Sessions' selection of one recent attempt on its idle page (S-195), by its execution: what a
+    /// result opened there goes back to, apart from a link to a stopped attempt.
+    nonisolated public static func recentKey(_ execution: String) -> String { recentPrefix + execution }
+
+    /// The execution a recent row's selection names, or nil for any other key.
+    nonisolated public static func recentExecution(in key: String?) -> String? {
+        guard let key, key.hasPrefix(recentPrefix) else { return nil }
+        return String(key.dropFirst(recentPrefix.count))
+    }
+
+    nonisolated private static let recentPrefix = "recent:"
+
     /// Opens one stored attempt from Activity or a result's attempt list: Projects on `project`,
     /// its Results filter on, with that attempt selected. Every other project's place stays.
     public func open(result execution: String, project: String?) {
@@ -661,8 +673,9 @@ public final class Navigation {
 
     // MARK: Back from a result (B-37)
 
-    /// The destinations whose results go back to them: Activity (B-37) and the Inbox (B-40).
-    nonisolated static let resultOrigins: Set<String> = [activity, inbox]
+    /// The destinations whose results go back to them: Activity (B-37), the Inbox (B-40) and
+    /// Sessions, at the recent attempt it opened (S-195).
+    nonisolated static let resultOrigins: Set<String> = [activity, inbox, sessions]
 
     /// Where a result's Back leads: the destination that opened it and its link then, so it
     /// reopens at the place kept for that link.

@@ -807,6 +807,12 @@ public enum WorkspaceStrings {
         let title = switch view {
         case Navigation.activity: ActivityStrings.text("workspace.activity.title", bundle: bundle)
         case Navigation.inbox: InboxStrings.string("inbox.title", bundle: bundle)
+        // S-195: the sidebar's own name, from the same locale's table in its own module.
+        case Navigation.sessions:
+            SessionsStrings.string("sessions.title", bundle: bundle.flatMap { shown in
+                SessionsStrings.resources.path(forResource: shown.bundleURL.deletingPathExtension().lastPathComponent,
+                                               ofType: "lproj").flatMap(Bundle.init(path:))
+            })
         default: view
         }
         return PolishSetupStrings.back(to: title, bundle: bundle)
