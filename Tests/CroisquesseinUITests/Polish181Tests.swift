@@ -80,6 +80,16 @@ private func stopped(_ reason: String, attempt: String? = nil, branch: String? =
         settle()
         return true
     }
+    /// Presses ⌘`key` as the menu bar would offer it to the window; whether anything took it.
+    func command(_ key: String) -> Bool {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: shell.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: false, keyCode: 33) else { return false }
+        let taken = shell.performKeyEquivalent(with: event)
+        settle()
+        return taken
+    }
 }
 /// S-181: a stopped request in the Inbox says why it stopped, what it saved and how to recover. A
 /// usage stop shows its rounded multiple and the limit it was judged by, as saved; its result opens
@@ -167,6 +177,49 @@ private func stopped(_ reason: String, attempt: String? = nil, branch: String? =
         navigation.open(model.target(entry))
         #expect(navigation.view == Navigation.sessions && navigation.item == Navigation.resultKey(execution(123)))
         #expect(navigation.request == stop)
+    }
+
+    /// B-40: the saved result offers Back to Inbox, beside the list and in place of it, and
+    /// Command-[ takes it too; the Inbox reopens on the request, ringed, its evidence still open.
+    @Test func theSavedResultGoesBackToTheInboxOnItsRequest() throws {
+        let state = try polish()
+        // The recovery state holds no queue, so Projects draws the result over S-179's queue.
+        var window = try CroisquesseinSnapshot.decode(from: Data(contentsOf: Repository.fixture("state/workspace-150.json")))
+        window.inbox = state.inbox
+        window.results = state.results
+        let model = InboxViewModel(snapshot: state)
+        let entry = try #require(model.entries.first { $0.id == stop })
+        let result = try #require(model.recovery(entry)?.result)
+        for size in [CGSize(width: 520, height: 700), CGSize(width: 1747, height: 1028)] {
+            let navigation = Navigation(view: Navigation.inbox)
+            navigation.toggleEvidence(stop)
+            navigation.open(savedResult: result.execution, request: entry.id, project: result.repository)
+            #expect(navigation.view == Navigation.projects && navigation.item == Navigation.resultKey(execution(123)))
+            #expect(navigation.returnsFromResult?.view == Navigation.inbox, "\(size)")
+            let shown = Shown(ProjectsView(snapshot: window).frame(width: size.width, height: size.height), navigation, size: size)
+            defer { shown.shell.close() }
+            #expect(shown.frame("result.back") != nil, "\(size)")
+            #expect(shown.command("["), "\(size)")
+            #expect(navigation.view == Navigation.inbox && navigation.item == nil, "\(size)")
+            #expect(navigation.request == stop && navigation.inboxExpanded == [stop], "\(size)")
+            #expect(navigation.returnsFromResult == nil, "\(size)")
+        }
+        // Choosing another row forgets the way back; the Inbox still keeps the request.
+        let navigation = Navigation(view: Navigation.inbox)
+        navigation.open(savedResult: result.execution, request: entry.id, project: result.repository)
+        navigation.item = Navigation.resultKey(execution(124))
+        #expect(navigation.returnsFromResult == nil && navigation.request == stop)
+        #expect(WorkspaceStrings.backFromResult(to: Navigation.inbox, bundle: try localisation("en")) == "Back to Inbox")
+        #expect(ViewCatalog.names.contains("polish-181-result"))
+        #expect(!ViewCatalog.mainViews.map(\.name).contains("polish-181-result"))
+    }
+
+    @Test(arguments: ["en", "es", "de", "fr", "ja"])
+    func backToInboxReadsInEveryLocale(language: String) throws {
+        let bundle = try localisation(language)
+        let back = WorkspaceStrings.backFromResult(to: Navigation.inbox, bundle: bundle)
+        #expect(back.contains(InboxStrings.string("inbox.title", bundle: bundle)), "\(language) \(back)")
+        #expect(back != Navigation.inbox && !back.contains("%"), "\(language) \(back)")
     }
 
     // MARK: Missing pieces
