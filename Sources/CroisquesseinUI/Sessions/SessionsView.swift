@@ -230,7 +230,7 @@ struct SessionRunsList: View {
             case .worker, .attempt, nil: EmptyView()
             }
             if idle {
-                NoActiveSessions(recent: model.recent, navigation: navigation)
+                NoActiveSessions(recent: model.recent, selected: model.selectedRecent, navigation: navigation)
             }
             ForEach(model.runs) { group in
                 RunSection(group: group, focus: model.focus, projects: projects, navigation: navigation,
@@ -817,16 +817,20 @@ private struct ResultLink: View {
     let item: String
     let repository: String?
     let navigation: Navigation?
+    /// What VoiceOver reads instead of the item alone, where a row names more (S-195).
+    var spoken: String?
+    /// What opening does instead of following the result straight away (S-195).
+    var open: (() -> Void)?
 
     var body: some View {
         if let result {
             Button {
-                SessionRunsModel.openResult(result, project: repository, in: navigation)
+                if let open { open() } else { SessionRunsModel.openResult(result, project: repository, in: navigation) }
             } label: {
                 Label(SessionRunsStrings.text("workspace.sessions.result"), systemImage: "doc.text.magnifyingglass")
             }
             .buttonStyle(SessionLinkStyle())
-            .accessibilityLabel(Text(SessionRunsStrings.resultSpoken(item)))
+            .accessibilityLabel(Text(spoken ?? SessionRunsStrings.resultSpoken(item)))
             .probedFrame("sessions.result.\(result)")
         } else {
             Text(SessionRunsStrings.text("workspace.sessions.result.none"))
@@ -1129,7 +1133,9 @@ private struct FocusMissing: View {
 /// No active sessions, said once and centred (S-182): with the latest stored attempts and a way to
 /// history when there are any, or plainly that nothing has run yet.
 private struct NoActiveSessions: View {
-    let recent: [ItemResult]
+    let recent: [SessionRunsModel.Recent]
+    /// The recent attempt returned to from its result (S-195), ringed.
+    var selected: String?
     let navigation: Navigation?
 
     var body: some View {
@@ -1157,10 +1163,24 @@ private struct NoActiveSessions: View {
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityAddTraits(.isHeader)
                     // One grid, so item, outcome, time and link line up down the list.
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
-                        ForEach(recent, id: \.execution) { result in
-                            RecentAttempt(result: result, navigation: navigation)
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 12) {
+                        ForEach(recent) { recent in
+                            RecentAttempt(recent: recent, selected: recent.execution == selected,
+                                          navigation: navigation)
                         }
+                    }
+                    .overlayPreferenceValue(SelectedRecentCells.self) { cells in
+                        GeometryReader { proxy in
+                            if let first = cells.first {
+                                let row = cells.dropFirst().reduce(proxy[first]) { $0.union(proxy[$1]) }
+                                RoundedRectangle(cornerRadius: Surfaces.cornerRadius, style: .continuous)
+                                    .strokeBorder(Palette.account5, lineWidth: 2)
+                                    .frame(width: row.width + 12, height: row.height + 6)
+                                    .position(x: row.midX, y: row.midY)
+                                    .probedFrame("sessions.recent.selected")
+                            }
+                        }
+                        .accessibilityHidden(true)
                     }
                     .padding(12)
                     .background(Palette.ground,
@@ -1179,19 +1199,38 @@ private struct NoActiveSessions: View {
     }
 }
 
-/// One stored attempt on the idle page, as a row of its grid: its item, how it ended and when, and
-/// its result. The time wraps rather than clips.
+/// One stored attempt on the idle page, as a row of its grid: its number and title over its project
+/// (S-195), how it ended, which attempt it was and when, and its result. Unknown parts say so rather
+/// than borrow another row's; the time wraps rather than clips.
 private struct RecentAttempt: View {
-    let result: ItemResult
+    let recent: SessionRunsModel.Recent
+    /// Whether this is the attempt the person opened and came back from.
+    let selected: Bool
     let navigation: Navigation?
+
+    private var result: ItemResult { recent.result }
 
     var body: some View {
         GridRow {
-            Text(verbatim: result.item)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: recent.number)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .fixedSize()
+                    Text(verbatim: RecoveryStrings.recentTitle(recent))
+                        .foregroundStyle(recent.title == nil ? Palette.textSecondary : Palette.textPrimary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .probedFrame("sessions.recent.title.\(result.execution)")
+                }
                 .typeStyle(.body)
-                .fontWeight(.semibold)
-                .foregroundStyle(Palette.textPrimary)
-                .lineLimit(1)
+                Text(verbatim: RecoveryStrings.recentProject(recent))
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .probedFrame("sessions.recent.project.\(result.execution)")
+            }
             Text(SessionRunsStrings.exit(result.exit))
                 .typeStyle(.body)
                 .foregroundStyle(Palette.textPrimary)
@@ -1202,12 +1241,26 @@ private struct RecentAttempt: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ResultLink(result: result.execution, item: result.item, repository: result.repository,
-                       navigation: navigation)
+                       navigation: navigation, spoken: RecoveryStrings.recentOpenSpoken(recent),
+                       open: { SessionRunsModel.openRecent(recent, in: navigation) })
                 .gridColumnAlignment(.trailing)
         }
+        .padding(.vertical, 2)
+        // A grid row's modifiers reach each cell, so each selected cell reports its bounds and the
+        // grid rings their union once.
+        .anchorPreference(key: SelectedRecentCells.self, value: .bounds) { selected ? [$0] : [] }
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("sessions.recent.\(result.execution)")
         .probedFrame("sessions.recent.\(result.execution)")
+    }
+}
+
+/// The cells of the recent row returned to (S-195), for one ring around them.
+private struct SelectedRecentCells: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value.append(contentsOf: nextValue())
     }
 }
 

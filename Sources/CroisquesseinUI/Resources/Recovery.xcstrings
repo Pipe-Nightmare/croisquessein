@@ -313,6 +313,114 @@
         }
       }
     },
+    "recovery.recent.open.spoken": {
+      "comment": "VoiceOver label of a recent attempt's Open result on the idle Sessions page. %1$lld is the attempt's number for its item, %2$@ the item's number, %3$@ its title or the unavailable-title words, %4$@ its project or the not-recorded words.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the result of attempt %1$lld at %2$@, %3$@, in %4$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el resultado del intento %1$lld de %2$@, %3$@, en %4$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnis von Versuch %1$lld bei %2$@, %3$@, in %4$@ öffnen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le résultat de la tentative %1$lld de %2$@, %3$@, dans %4$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%4$@ の %2$@「%3$@」の試行 %1$lld の結果を開く"
+          }
+        }
+      }
+    },
+    "recovery.recent.project.unknown": {
+      "comment": "Idle Sessions page, a recent attempt whose project the store did not record. Shown instead of a project's name, which is never guessed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project not recorded"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proyecto no registrado"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt nicht erfasst"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projet non enregistré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトは記録されていません"
+          }
+        }
+      }
+    },
+    "recovery.recent.title.unknown": {
+      "comment": "Idle Sessions page, a recent attempt whose item title is not known: the queue no longer holds the item in its project, or the project was not recorded.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title unavailable"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título no disponible"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel nicht verfügbar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titre indisponible"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルは不明です"
+          }
+        }
+      }
+    },
     "recovery.review.again": {
       "comment": "Button in an expired start review, once the row can start again: reads the review afresh.",
       "extractionState": "manual",

@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "now": "2026-12-18T10:10:00Z",
+  "sessions": {},
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000477",
+        "repository": "example/alpha",
+        "item": "alpha/S-77",
+        "run": "run-20261218T090000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T09:02:00Z",
+        "endedAt": "2026-12-18T09:30:00Z",
+        "exit": "killed",
+        "step": "parked",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes",
+        "branch": "slice/77-badge-counts",
+        "evidence": "alpha-S-77/run-20261218T090000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000450",
+        "repository": "example/beta",
+        "item": "beta/S-50",
+        "run": "run-20261218T090000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T09:05:00Z",
+        "endedAt": "2026-12-18T09:38:00Z",
+        "exit": "limit reached",
+        "branch": "slice/50-ledger-export",
+        "evidence": "beta-S-50/run-20261218T090000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000451",
+        "repository": "example/beta",
+        "item": "beta/S-50",
+        "run": "run-20261218T090000Z",
+        "stage": "handoff",
+        "attempt": 2,
+        "startedAt": "2026-12-18T09:40:00Z",
+        "endedAt": "2026-12-18T09:58:00Z",
+        "exit": "completed",
+        "reported": "landed",
+        "step": "closed",
+        "reason": "origin/master..HEAD counts 0 after a fetch",
+        "branch": "slice/50-ledger-export",
+        "evidence": "beta-S-50/run-20261218T090000Z/handoff.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000460",
+        "repository": "example/beta",
+        "item": "beta/S-61",
+        "run": "run-20261217T070000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T07:00:00Z",
+        "endedAt": "2026-12-17T07:25:00Z",
+        "exit": "killed",
+        "step": "parked",
+        "reason": "time rule: no progress for 15 minutes",
+        "branch": "slice/61-ledger-import",
+        "evidence": "beta-S-61/run-20261217T070000Z/session.jsonl"
+      },
+      {
+        "execution": "00000000-0000-4000-8000-000000000195",
+        "repository": "example/alpha",
+        "item": "alpha/S-50",
+        "run": "run-20261218T095000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-18T09:55:00Z",
+        "endedAt": "2026-12-18T10:05:00Z",
+        "exit": "failed",
+        "branch": "slice/50-badge-export",
+        "evidence": "alpha-S-50/run-20261218T095000Z/session.jsonl"
+      }
+    ]
+  },
+  "queue": {
+    "currentVersion": "v1.4.0",
+    "items": [
+      {
+        "id": "alpha/S-41",
+        "displayID": "S-41",
+        "title": "Results preview",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-50",
+        "displayID": "S-50",
+        "title": "Ledger export",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "LEDGER",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-77",
+        "displayID": "S-77",
+        "title": "Badge counts",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "landing": "origin/master",
+        "skill": "do-slice"
+      },
+      {
+        "id": "beta/S-61",
+        "displayID": "S-61",
+        "title": "Ledger import",
+        "repository": "example/beta",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "LEDGER",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice"
+      },
+      {
+        "id": "alpha/S-50",
+        "displayID": "S-50",
+        "title": "Badge export",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 2,
+        "landing": "origin/master",
+        "skill": "do-slice"
+      }
+    ]
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "item:alpha/S-77",
+        "kind": "runawayStop",
+        "subject": "alpha/S-77",
+        "title": "Badge counts",
+        "repository": "example/alpha",
+        "at": "2026-12-18T09:30:00Z",
+        "reason": "token rule: 2,000,000 tokens in 20 minutes",
+        "lastOutput": "Retrying BadgeCountTests",
+        "attempt": "00000000-0000-4000-8000-000000000477"
+      },
+      {
+        "id": "item:beta/S-61",
+        "kind": "runawayStop",
+        "subject": "beta/S-61",
+        "title": "Ledger import",
+        "repository": "example/beta",
+        "at": "2026-12-17T07:25:00Z",
+        "reason": "time rule: no progress for 15 minutes",
+        "lastOutput": "Waiting for fixtures",
+        "attempt": "00000000-0000-4000-8000-000000000460"
+      }
+    ]
+  }
+}

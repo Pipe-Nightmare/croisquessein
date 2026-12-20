@@ -200,6 +200,15 @@ public enum ViewCatalog {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
                                             memory: .capture132(ProjectPlace(), project: "example/alpha"))
             },
+            // S-195 over recovery-195.json: no active work, so Sessions lists its three latest attempts, each
+            // naming its number and title over its project: alpha's and beta's S-50 and beta's two attempts.
+            // Returned from beta's second attempt's result, that row is ringed.
+            CatalogEntry("recovery-195") { MainWindow.workspaceCapture($0, selection: Navigation.sessions, run: .idle) },
+            CatalogEntry("recovery-195-returned") {
+                MainWindow.workspaceCapture($0, selection: Navigation.sessions, run: .idle)
+                    .environment(\.navigation, Navigation(
+                        view: Navigation.sessions, item: Navigation.recentKey("00000000-0000-4000-8000-000000000451")))
+            },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the

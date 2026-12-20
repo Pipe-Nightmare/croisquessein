@@ -254,16 +254,61 @@ public struct SessionRunsModel: Equatable, Sendable {
             scheduled = nil
         }
         focus = Self.focus(key, workers: workers.map(\.1), history: history)
-        // The latest stored attempts, newest end first, for an idle page (S-182).
-        recent = Array(history.sorted { $0.endedAt > $1.endedAt }.prefix(Self.recentLimit))
+        // The latest stored attempts, newest end first, for an idle page (S-182). S-195: the attempt
+        // a recent row opened stays listed on return, after the store has recorded newer ones.
+        let returned = Navigation.recentExecution(in: key)
+        let latest = history.sorted { $0.endedAt > $1.endedAt }
+        let listed = Array(latest.prefix(Self.recentLimit))
+            + latest.dropFirst(Self.recentLimit).filter { $0.execution == returned }
+        recent = listed.map { Recent($0, queue: snapshot.queue.items) }
+        selectedRecent = returned.flatMap { execution in listed.contains { $0.execution == execution } ? execution : nil }
     }
 
     /// The most recent attempts an idle page lists.
     public static let recentLimit = 3
 
-    /// The latest stored attempts, newest first, at most `recentLimit`: what an idle page offers
-    /// instead of workers. Empty when nothing has been stored.
-    public let recent: [ItemResult]
+    /// The latest stored attempts, newest first, at most `recentLimit`, and the one a recent row
+    /// opened: what an idle page offers instead of workers. Empty when nothing has been stored.
+    public let recent: [Recent]
+
+    /// The execution of the recent attempt whose result was opened from this page and returned to,
+    /// or nil (S-195).
+    public let selectedRecent: String?
+
+    /// One stored attempt as the idle page names it (S-195): its project, number and title where
+    /// they can be attributed to it, so two projects' items of one number and two attempts at one
+    /// item read apart before Open result.
+    public struct Recent: Identifiable, Equatable, Sendable {
+        public let result: ItemResult
+        /// The project's own number while the queue holds the item in the attempt's project, else
+        /// the attempt's queue key.
+        public let number: String
+        /// The title the queue gives the item in the attempt's own project, or nil: unknown once the
+        /// row has left, and never borrowed from another project's item of the same number or for
+        /// an attempt recorded without a project.
+        public let title: String?
+        public var execution: String { result.execution }
+        public var id: String { execution }
+        /// The attempt's project as the store recorded it; nil when it recorded none, never guessed.
+        public var project: String? { result.repository }
+
+        public init(_ result: ItemResult, queue: [QueueItem]) {
+            self.result = result
+            let row = result.repository.flatMap { repository in
+                queue.first { $0.id == result.item && $0.repository == repository }
+            }
+            number = row?.shownID ?? result.item
+            title = row.flatMap { $0.title.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.title }
+        }
+    }
+
+    /// Open result from a recent row (S-195): the row is selected first, so Back from Results
+    /// returns to this same attempt on this page, then the attempt opens by its execution.
+    @MainActor public static func openRecent(_ recent: Recent, in navigation: Navigation?) {
+        guard let navigation else { return }
+        if navigation.view == Navigation.sessions { navigation.item = Navigation.recentKey(recent.execution) }
+        navigation.open(result: recent.execution, project: recent.project)
+    }
 
     /// Every worker, run by run.
     public var workers: [Worker] { runs.flatMap(\.workers) }
@@ -312,6 +357,10 @@ public struct SessionRunsModel: Equatable, Sendable {
 
     private static func focus(_ key: String?, workers: [Worker], history: [ItemResult]) -> Focus? {
         guard let key else { return nil }
+        // S-195: a recent row returned to is shown in the list; one no longer stored is said to be gone.
+        if let recent = Navigation.recentExecution(in: key) {
+            return history.contains { $0.execution == recent } ? nil : .missing(recent)
+        }
         guard let execution = Navigation.execution(in: key) else {
             // A queue key: the newest worker on that item.
             return workers.first { $0.item == key }.map { .worker($0.id) }
@@ -435,6 +484,31 @@ public enum SessionRunsStrings {
 
     /// A commit as the views show it: its first seven characters.
     public static func short(_ commit: String) -> String { String(commit.prefix(7)) }
+}
+
+extension RecoveryStrings {
+    /// S-195's keys in the `Recovery` table: how an idle page names each recent attempt.
+    public static let recentKeys = [
+        "recovery.recent.project.unknown", "recovery.recent.title.unknown", "recovery.recent.open.spoken",
+    ]
+
+    /// The attempt's project as recorded, or "Project not recorded".
+    public static func recentProject(_ recent: SessionRunsModel.Recent, bundle: Bundle? = nil) -> String {
+        recent.project ?? text("recovery.recent.project.unknown", bundle: bundle)
+    }
+
+    /// The item's title from its own project's queue row, or "Title unavailable".
+    public static func recentTitle(_ recent: SessionRunsModel.Recent, bundle: Bundle? = nil) -> String {
+        recent.title ?? text("recovery.recent.title.unknown", bundle: bundle)
+    }
+
+    /// "Open the result of attempt 2 at S-50, Ledger export, in example/beta", for VoiceOver on a
+    /// recent row's Open result: every part that tells it from the other rows.
+    public static func recentOpenSpoken(_ recent: SessionRunsModel.Recent, bundle: Bundle? = nil,
+                                        locale: Locale = .current) -> String {
+        String(format: text("recovery.recent.open.spoken", bundle: bundle), locale: locale, recent.result.attempt,
+               recent.number, recentTitle(recent, bundle: bundle), recentProject(recent, bundle: bundle))
+    }
 }
 
 /// The words of S-182's worker states, idle page and earlier output, in the lane's
