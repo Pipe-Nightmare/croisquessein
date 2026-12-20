@@ -175,6 +175,25 @@ open build/dd/Build/Products/Debug/Croisquessein.app
 It opens a window titled Croisquessein and a menu bar item of the same name. Or open
 `App/Croisquessein.xcodeproj` in Xcode and run the `Croisquessein` scheme.
 
+**Installing a copy you keep.** Install only a build signed with your Apple Development identity.
+The keychain lets only the signature that wrote an item read it back. An ad-hoc signature
+changes with every build, so a reinstalled ad-hoc copy cannot read the remote listener's
+configuration (`studio`) or the Mac client's enrollment (`mac`) without a keychain prompt on
+that Mac, and remote access stays closed until someone answers it ([B-15](issues/B-15.md)).
+`./test/run.sh` signs this way when it finds the identity (its `signing:` line says which), or
+build it yourself:
+
+```sh
+xcodebuild -project App/Croisquessein.xcodeproj -scheme Croisquessein -configuration Debug \
+  -destination platform=macOS -derivedDataPath build/dd \
+  CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=<your team> build
+codesign -dv build/dd/Build/Products/Debug/Croisquessein.app 2>&1 | grep TeamIdentifier  # your team
+ditto build/dd/Build/Products/Debug/Croisquessein.app /Applications/Croisquessein.app
+```
+
+Each later copy signed the same way reads the items the last one wrote, with no prompt. Do not
+turn on remote access in an ad-hoc copy (`TeamIdentifier=not set`) that you will replace.
+
 **The background agent.** The run service lives in its own process, `CroisquesseinAgent`, bundled in the app
 ([D-06](../DECISIONS.md)). On launch the app connects to it over XPC; when it is not loaded, the app loads it into
 your launchd session from the bundled property list ([D-16](../DECISIONS.md)). The agent owns the runtime store, so

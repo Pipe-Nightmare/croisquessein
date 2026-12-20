@@ -62,29 +62,61 @@ public protocol CredentialStorage: Sendable {
 /// Host and client have distinct items owned by their respective executables.
 public struct KeychainStorage: CredentialStorage {
     private let account: String
-    public init(account: String) { self.account = account }
-
-    private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "com.pipe-nightmare.croisquessein.remote",
-         kSecAttrAccount as String: account]
+    private let throwawayPath: String?
+    public init(account: String) {
+        self.account = account
+        throwawayPath = nil
     }
 
-    public func read() throws -> Data? {
-        var request = query
+    #if DEBUG && os(macOS)
+    /// Test seam (B-15): the same item, kept only in the file keychain at `path`, a throwaway
+    /// one. Nothing reaches the login keychain or the search list. Compiled out of release and iOS builds.
+    public init(account: String, throwawayKeychain path: String) {
+        self.account = account
+        throwawayPath = path
+    }
+    #endif
+
+    /// The item's query, or nil when the throwaway keychain cannot be opened: that case must
+    /// never fall back to the default keychain.
+    private func query(adding: Bool = false) -> [String: Any]? {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.pipe-nightmare.croisquessein.remote",
+            kSecAttrAccount as String: account]
+        #if DEBUG && os(macOS)
+        if let throwawayPath {
+            var keychain: SecKeychain?
+            guard SecKeychainOpen(throwawayPath, &keychain) == errSecSuccess, let keychain else { return nil }
+            if adding { query[kSecUseKeychain as String] = keychain }
+            else { query[kSecMatchSearchList as String] = [keychain] }
+        }
+        #endif
+        return query
+    }
+
+    /// The keychain's own status for a read, kept for diagnosis (B-15).
+    package func copy() -> (status: OSStatus, data: Data?) {
+        guard var request = query() else { return (errSecNoSuchKeychain, nil) }
         request[kSecReturnData as String] = true
         var value: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &value)
+        return (status, value as? Data)
+    }
+
+    public func read() throws -> Data? {
+        let (status, data) = copy()
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = value as? Data else { throw RemoteFailure.storage }
+        guard status == errSecSuccess, let data else { throw RemoteFailure.storage }
         return data
     }
 
     public func write(_ value: Data) throws {
+        guard let match = query(), let adding = query(adding: true) else { throw RemoteFailure.storage }
         let attributes = [kSecValueData as String: value]
-        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        var status = SecItemUpdate(match as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
-            status = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil)
+            status = SecItemAdd(adding.merging(attributes) { _, new in new } as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw RemoteFailure.storage }
     }
