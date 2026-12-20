@@ -68,6 +68,14 @@ private struct RunBench {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
+    /// Runs `body`, then releases the held workers and stops the service, whether `body` returned,
+    /// threw or was cancelled, so an overrun time limit ends a clean stop waiting on a worker (B-31).
+    func run(_ body: @MainActor () async throws -> Void) async throws {
+        let release = repo.folder.appendingPathComponent("home/release-worker")
+        let service = service
+        try await FixtureWorker.run(release: { FixtureWorker.release(release) }, finally: { await service.stop() }, body)
+    }
+
     static func make(rows: [[String: Any]], hold: Bool = false) async throws -> RunBench {
         let repo = try await TempRepo.make()
         let home = repo.folder.appendingPathComponent("home")
@@ -83,11 +91,7 @@ private struct RunBench {
             let text = try String(contentsOf: Repository.fixture("streams/\(fixture).jsonl"), encoding: .utf8)
                 .replacingOccurrences(of: "Outcome: landed", with: "Outcome: built")
             try Data(text.utf8).write(to: stream)
-            let wait = hold ? """
-                while [ ! -f "$HOME/release-worker" ]; do
-                    /bin/sleep 0.025
-                done
-                """ : ""
+            let wait = hold ? FixtureWorker.hold(until: #""$HOME/release-worker""#) : ""
             let script = """
                 #!/bin/sh
                 if [ "${1:-}" != "--version" ]; then
@@ -287,7 +291,10 @@ private struct RunBench {
             row("alpha.B-1", lane: "M", landing: "origin/b", paths: ["Sources/C/"]),
             row("alpha.A-3", lane: "L", itemClass: 5, version: "", landing: "origin/c", paths: ["Sources/D/"]),
         ], hold: true)
-        defer { try? bench.releaseWorkers() }
+        try await bench.run { try await collidedAndUnavailableWorkStaysInTheSelection(on: bench) }
+    }
+
+    private func collidedAndUnavailableWorkStaysInTheSelection(on bench: RunBench) async throws {
         let scope = RunScope(repository: alpha, lane: "L")
         let request = RunRequest(mode: .unattended, bound: .items(5), scope: scope)
         _ = try await bench.client.send(.runControl(.start(request), requestID: UUID()))
@@ -317,7 +324,10 @@ private struct RunBench {
             row("alpha.C-2", lane: "N", landing: "origin/c2", paths: ["Sources/C2/"]),
             row("alpha.C-3", lane: "N", landing: "origin/c3", paths: ["Sources/C3/"]),
         ], hold: true)
-        defer { try? bench.releaseWorkers() }
+        try await bench.run { try await theStricterLimitsHold(on: bench) }
+    }
+
+    private func theStricterLimitsHold(on bench: RunBench) async throws {
         let refused = RunRequest(mode: .unattended, bound: .items(2), scope: RunScope(repository: alpha, workerLimit: 0))
         await #expect(throws: ServiceConnectionError.refused("a selected run allows at least 1 worker")) {
             try await bench.client.send(.runControl(.start(refused), requestID: UUID()))

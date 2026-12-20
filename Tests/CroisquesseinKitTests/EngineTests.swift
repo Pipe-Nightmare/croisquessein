@@ -7,7 +7,10 @@ import Testing
 @Suite struct EngineTests {
     @Test func saturationPreservesTheRunningWorkerAndANewDropRequiresExplicitOverride() async throws {
         let bench = try await EngineBench.make(hold: true)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await saturationPreservesTheRunningWorker(on: bench) }
+    }
+
+    private func saturationPreservesTheRunningWorker(on bench: EngineBench) async throws {
         let repository = EngineBench.repository
         let first = try await bench.client.work(.drop(item: "S-901", repository: repository, account: .codex))
         guard case .started(let initial) = first else {
@@ -50,7 +53,10 @@ import Testing
     func aDropIsCapturedAfterDisconnectAndRetriesReuseTheFirstAnswer() async throws {
         let runner = RecordingWorkerRunner()
         let bench = try await EngineBench.make(hold: true, runner: runner)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await aDropIsCapturedAfterDisconnect(on: bench, runner: runner) }
+    }
+
+    private func aDropIsCapturedAfterDisconnect(on bench: EngineBench, runner: RecordingWorkerRunner) async throws {
         var queueReads = runner.queueReads.stream.makeAsyncIterator()
         try #require(await queueReads.next() != nil)
         let requestID = UUID()
@@ -105,7 +111,10 @@ import Testing
 
     @Test func stopsTheLiveSessionThroughTheServiceAndWaitsForCaptureAndRelease() async throws {
         let bench = try await EngineBench.make(hold: true)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await stopsTheLiveSession(on: bench) }
+    }
+
+    private func stopsTheLiveSession(on bench: EngineBench) async throws {
         let item = "S-902"
         let answer = try await bench.client.work(.drop(item: item, repository: EngineBench.repository, account: .codex))
         guard case .started = answer else {
@@ -230,7 +239,10 @@ import Testing
     @Test func aDecisionFileFailureStopsTheLaunchedProcessAndReleasesTheLease() async throws {
         let runner = RecordingWorkerRunner()
         let bench = try await EngineBench.make(hold: true, runner: runner)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await aDecisionFileFailureStops(on: bench, runner: runner) }
+    }
+
+    private func aDecisionFileFailureStops(on bench: EngineBench, runner: RecordingWorkerRunner) async throws {
         let answer = try await bench.client.work(.setTier(item: "S-901", tier: 1))
         guard case .changed(let decision) = answer else {
             Issue.record("Expected a tier change, got \(answer)")
@@ -276,6 +288,14 @@ struct EngineBench {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
+    /// Runs `body`, then releases the held workers and stops the service, whether `body` returned,
+    /// threw or was cancelled, so an overrun time limit ends a clean stop waiting on a worker (B-31).
+    func run(isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> Void) async throws {
+        let release = repo.folder.appendingPathComponent("home/release-worker")
+        let service = service
+        try await FixtureWorker.run(release: { FixtureWorker.release(release) }, finally: { await service.stop() }, body)
+    }
+
     static func make(
         hold: Bool = false, runner: any ProcessRunner = SystemProcessRunner(),
         gitRunner: any ProcessRunner = SystemProcessRunner(), keepAwake: RunWakeAssertion? = nil,
@@ -297,11 +317,7 @@ struct EngineBench {
             let text = original.replacingOccurrences(of: "Outcome: landed", with: "Outcome: built")
             try Data(text.utf8).write(to: stream)
             let wrapper = bin.appendingPathComponent(executable)
-            let waitForRelease = hold ? """
-                while [ ! -f "$HOME/release-worker" ]; do
-                    /bin/sleep 0.025
-                done
-                """ : ""
+            let waitForRelease = hold ? FixtureWorker.hold(until: #""$HOME/release-worker""#) : ""
             let script = """
                 #!/bin/sh
                 if [ "${1:-}" != "--version" ]; then

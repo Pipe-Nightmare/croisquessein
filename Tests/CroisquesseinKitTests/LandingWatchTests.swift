@@ -57,7 +57,7 @@ import Testing
                 if let holdPattern, cmd.contains(holdPattern), let heldGate {
                     let wrapped = ProcessRequest(
                         executable: URL(fileURLWithPath: "/bin/sh"),
-                        arguments: ["-c", "while [ ! -f \(quote(heldGate.path)) ]; do /bin/sleep 0.025; done; \(cmd)"],
+                        arguments: ["-c", FixtureWorker.hold(until: quote(heldGate.path)) + "\n" + cmd],
                         environment: request.environment, workingDirectory: request.workingDirectory)
                     return try SystemProcessRunner().start(wrapped)
                 }
@@ -497,7 +497,12 @@ import Testing
         let gate = gateDir.url.appendingPathComponent("release-slow-pr")
         let runner = CountingRunner(holdPattern: " 12", heldGate: gate)
         let bench = try await WatchBench.make(runner: runner, start: false)
-        defer { try? Data().write(to: gate) }
+        let service = bench.service
+        try await FixtureWorker.run(release: { FixtureWorker.release(gate) }, finally: { await service.stop() }) {
+            try await aSlowPullRequestCommandDoesNotBlock(on: bench, gate: gate)
+        }
+    }
+    private func aSlowPullRequestCommandDoesNotBlock(on bench: WatchBench, gate: URL) async throws {
 
         let slowWT = try await bench.makeWorktree(item: "S-901", commitFile: "slow.txt")
         let fastWT = try await bench.makeWorktree(item: "S-902", commitFile: "fast.txt")
