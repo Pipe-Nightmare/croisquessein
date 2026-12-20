@@ -327,6 +327,11 @@ extension Navigation {
     /// S-156: the sidebar's Settings destination, the same controls as the Settings command.
     nonisolated public static let settings = "settings"
 }
+extension MenuBarLink {
+    /// S-190: the main window's Settings page, where the menu's Settings… and Command-comma lead on
+    /// this Mac, as the sidebar's Settings does.
+    public static let settings = MenuBarLink(view: Navigation.settings)
+}
 
 /// S-156: the sidebar's Settings destination. In the app's window it draws the installation's own
 /// form; a capture, or a window with no app behind it, draws `InstallationCaptureState` read-only.

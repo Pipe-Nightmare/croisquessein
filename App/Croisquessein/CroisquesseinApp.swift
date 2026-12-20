@@ -46,11 +46,23 @@ struct CroisquesseinApp: App {
         .onChange(of: notifications.activation) { _, _ in
             openWindow(id: AppScenes.mainWindowID)
         }
+        // S-190: on this Mac, Settings… (Command-comma) opens the main window's Settings page, as the
+        // menu bar item and the sidebar do, so there is one local Settings. A remote client keeps the
+        // system's Settings window, which holds its connection.
+        .commands {
+            if notifications.opensSettingsInWindow(menuBar: menuBar) {
+                CommandGroup(replacing: .appSettings) {
+                    SettingsMenuItem { notifications.open($0) }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+            }
+        }
         menuBarScene
         Settings {
             if let menuBar {
                 if notifications.fixture == nil {
                     // S-156: the same controls, and connected devices, as the sidebar's Settings.
+                    // S-190: no local command opens this window now; it stays, as S-190 removes no editor.
                     SettingsView(model: menuBar, notifications: notifications)
                 } else {
                     NotificationFixtureSettings(notifications: notifications)

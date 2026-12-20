@@ -125,7 +125,8 @@ public struct MenuBarContent: View {
         ForEach(clis, id: \.provider) { entry in
             ForEach(Strings.cliLines(entry), id: \.self) { Text($0) }
         }
-        SettingsLink { Text(Strings.settings()) }
+        // S-190: Settings is one page in the main window; the menu opens it there.
+        SettingsMenuItem(open: open)
     }
 
     /// Strings in the `MenuBar` table, `Resources/MenuBar.xcstrings`.
@@ -374,6 +375,29 @@ extension MenuBarContent {
     struct MenuRule: View {
         var body: some View {
             Rectangle().fill(Palette.textSecondary.opacity(0.3)).frame(height: 1)
+        }
+    }
+}
+
+/// S-190: "Settings…", in the menu bar item's menu and as the app menu's Command-comma. On this Mac
+/// it opens the main window's Settings page through `open`, the route every menu line takes, so the
+/// menu, the sidebar and Command-comma reach one Settings in one window, closed or not. Without
+/// `open` (a remote client, the notification fixture build) it opens the Settings window, which
+/// holds that client's connection.
+public struct SettingsMenuItem: View {
+    private let open: (@MainActor (MenuBarLink) -> Void)?
+    public init(open: (@MainActor (MenuBarLink) -> Void)?) {
+        self.open = open
+    }
+    /// Whether choosing it opens the main window's Settings page rather than the Settings window.
+    var opensWindow: Bool { open != nil }
+    /// What choosing it does on this Mac: the main window's Settings page.
+    func choose() { open?(.settings) }
+    public var body: some View {
+        if opensWindow {
+            Button(MenuBarContent.Strings.settings()) { choose() }
+        } else {
+            SettingsLink { Text(MenuBarContent.Strings.settings()) }
         }
     }
 }
