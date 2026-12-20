@@ -36,6 +36,11 @@ private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
     func save(_ memory: WorkspaceMemory, host: String) { hosts[host] = memory }
 }
 
+/// A service that never answers a replay, so events offer Replay run as in the window.
+private struct Unanswered: ReplayActions {
+    func replay(run: String, settings: ReplaySettings) async throws -> ReplayReport { throw CancellationError() }
+}
+
 /// Activity for `navigation` in a real AppKit window of `size`, laid out until it settles.
 @MainActor private final class Shown {
     let probe = LayoutProbe()
@@ -46,6 +51,7 @@ private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
         let view = DecisionLogView(snapshot: state).environment(\.navigation, navigation)
             .environment(\.layoutProbe, probe)
             .environment(\.timeZone, utc)
+            .environment(\.replayActions, Unanswered())
         let host = NSHostingView(rootView: AnyView(view))
         shell = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
                          backing: .buffered, defer: false)
@@ -257,7 +263,11 @@ private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
         let all = ActivityModel(snapshot: state)
         let s121 = try group(all, "alpha/S-121")
         let s120 = try group(all, "alpha/S-120")
-        for (index, size) in [CGSize(width: 900, height: 450), CGSize(width: 1920, height: 1080)].enumerated() {
+        // 526 points is the page beside the sidebar in the smallest window (B-36).
+        let sizes = [CGSize(width: WindowFrame.minimum.width - MainWindow.sidebarWidth - 1, height: 450),
+                     CGSize(width: 900, height: 450), CGSize(width: 1920, height: 1080)]
+        var starts: [CGFloat] = [], headers: [CGFloat] = []
+        for (index, size) in sizes.enumerated() {
             let host = "polish-179-\(index)"
             let navigation = Navigation(view: Navigation.activity)
             navigation.attach(host: host, store: MemoryStore())
@@ -287,7 +297,15 @@ private let tokyo = TimeZone(identifier: "Asia/Tokyo")!
             }
             let card = try #require(after.frame("activity.item.\(s121.id)"))
             #expect(card.maxX <= size.width + 0.5, "\(size) \(card)")
+            starts.append(try #require(after.frame("activity.\(s121.events[0].id)")).height)
+            let header = try #require(after.frame("activity.header.\(execution(3))"))
+            #expect(header.maxX <= card.maxX + 0.5, "\(size) \(header)")
+            headers.append(header.height)
         }
+        // Narrow, the first event's time sits above it; wider, beside it on one line (B-36).
+        #expect(starts[0] > starts[1] + 10 && starts[1] == starts[2], "\(starts)")
+        // Attempt 1's hand-off and View result move below it when narrow, rather than squeezing it.
+        #expect(headers[0] > headers[2] + 10, "\(headers)")
     }
 
     @Test func theEmptyStatesSitInTheMiddleOfTheWindow() throws {
