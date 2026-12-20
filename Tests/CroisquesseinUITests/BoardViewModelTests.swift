@@ -88,6 +88,7 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         (.held, "statusWaiting", "pause.circle.fill", "Held"),
         (.gating, "statusRunning", "checklist", "Gating"),
         (.landing, "statusWaiting", "arrow.down.circle.fill", "Landing"),
+        (.landingPending, "statusWaiting", "arrow.triangle.merge", "Landing pending"),
         (.landed, "statusLanded", "checkmark.circle.fill", "Landed"),
         (.rejected, "statusFailed", "xmark.octagon.fill", "Rejected"),
     ])
@@ -256,6 +257,67 @@ private func date(_ text: String) -> Date { try! Date(text, strategy: .iso8601) 
         #expect(try #require(model.card("B")).waitsOn.isEmpty)
         #expect(model.card("C")?.waitsOn == ["B"])
         #expect(model.lines == [DependencyLine(from: "B", to: "C")])
+    }
+
+    // MARK: Pending landings (B-27)
+
+    @MainActor @Test func aPendingLandingNeverReadsAsEligibleOrOffersAStart() throws {
+        let state = try snapshot(Repository.fixture("state/workspace-138.json"))
+        // A pull request awaiting merge, three held for a combined landing, and one following the
+        // queue before any journey was read.
+        for item in ["S-163", "S-165", "S-166", "S-167", "S-174"] {
+            let inspector = try #require(ItemInspectorModel(snapshot: state, item: "alpha/\(item)"))
+            #expect(inspector.status != .eligible, "\(item)")
+            #expect(!inspector.canWork, "\(item)")
+            #expect(inspector.status == .landingPending, "\(item)")
+        }
+        // The projection's next row skips them, and a run's review knows they are already settled.
+        let rows = ProjectsListModel(snapshot: state).rows
+        for item in ["S-163", "S-165", "S-174"] {
+            #expect(rows.first { $0.id == "alpha/\(item)" }?.status == .landingPending, "\(item)")
+            #expect(ProjectsView.unavailable(in: state)["alpha/\(item)"] == .settled, "\(item)")
+        }
+        // A merge queue journey, a confirmed landing and a reported one still say more.
+        let board = BoardViewModel(queue: state.queue, now: state.now, journeys: state.journeys, landing: state.landing)
+        #expect(board.card("alpha/S-160")?.status == .gating)
+        #expect(board.card("alpha/S-164")?.status == .landed)
+        #expect(board.card("alpha/S-168")?.status == .landingUnconfirmed)
+    }
+
+    @Test(arguments: [
+        (LandingFollow.Evidence.awaiting, BoardStatus.landingPending),
+        (.unconfirmed, .landingPending),
+        (.refused, .landingPending),
+        (.failed, .eligible),
+        (.confirmed, .eligible),
+    ])
+    func eachFollowsEvidenceDecidesWhetherItsLandingIsPending(evidence: LandingFollow.Evidence, status: BoardStatus) {
+        let queue = QueueState(items: [item("A"), item("B", items: ["A"])])
+        let follows = [LandingFollow.Route.pullRequest, .held, .mergeQueue, .direct].map { route in
+            LandingState(follows: [LandingFollow(
+                item: "A", repository: "example/alpha", route: route, evidence: evidence, reason: "",
+                checkedAt: date("2026-12-17T09:00:00Z"))])
+        }
+        for landing in follows {
+            let model = BoardViewModel(queue: queue, landing: landing)
+            #expect(model.card("A")?.status == status, "\(landing.follows[0].route)")
+            #expect(model.card("B")?.status == .waitingOnItem)
+        }
+    }
+
+    @Test func aPendingLandingWinsOverProgressAndWaitsButNotOverTheQueuesLandingOrAJourney() {
+        let pending = LandingState(follows: ["A", "B", "C", "D"].map {
+            LandingFollow(item: $0, route: .pullRequest, evidence: .awaiting, reason: "", checkedAt: date("2026-12-17T09:00:00Z"))
+        } + [LandingFollow(item: "E", repository: "example/beta", route: .held, evidence: .awaiting, reason: "",
+                           checkedAt: date("2026-12-17T09:00:00Z"))])
+        let queue = QueueState(
+            items: [item("A", decisions: ["D-1"]), item("B"), item("C"), item("D"), item("E")],
+            landings: [ItemLanding(item: "C", state: .reported)])
+        let model = BoardViewModel(
+            queue: queue, progress: ["B": .built], journeys: ["D": .followed(journey: QueueJourney(state: .gating))],
+            landing: pending)
+        #expect(model.columns[0].cards.map(\.status) == [.landingPending, .landingPending, .landingUnconfirmed, .gating, .eligible])
+        #expect(model.statusCounts.first { $0.status == .landingPending }?.count == 2)
     }
 
     // MARK: Focus and lines

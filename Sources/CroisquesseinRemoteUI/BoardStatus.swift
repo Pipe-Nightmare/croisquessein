@@ -17,6 +17,9 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
     case parked
     /// A worker reported it landed, and the remote has not confirmed it: it stays where it is.
     case landingUnconfirmed
+    /// Its change waits on its way to master (B-27): a pull request awaiting merge, a change held
+    /// for a combined landing, or one following the queue. It is never offered a start.
+    case landingPending
     /// The remote confirmed its landing (S-41): it has arrived in its landed place.
     case landed
     case queued
@@ -37,6 +40,7 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .built: StatusRole.built.role
         case .parked: StatusRole.failed.role
         case .landingUnconfirmed: Palette.textSecondary
+        case .landingPending: StatusRole.waiting.role
         case .landed: StatusRole.landed.role
         case .queued, .held, .landing: StatusRole.waiting.role
         case .gating: StatusRole.running.role
@@ -54,6 +58,7 @@ public enum BoardStatus: String, CaseIterable, Sendable, Identifiable {
         case .built: StatusRole.built.symbol
         case .parked: "parkingsign.circle.fill"
         case .landingUnconfirmed: "hourglass.circle.fill"
+        case .landingPending: "arrow.triangle.merge"
         case .landed: StatusRole.landed.symbol
         case .queued: "clock.fill"
         case .held: "pause.circle.fill"
