@@ -20,13 +20,17 @@ public struct DecisionsAdapter: Sendable {
     }
 
     /// Reads the decisions command's output, in its own order. A bad row is refused, the rest kept.
+    /// Decision numbers are per project, so a row is a repeat only when its repository and id both
+    /// repeat an earlier row's (B-29), the same key as `OwedDecision.inboxID`.
     public static func parse(_ output: String) -> Result<DecisionsReading, CommandFailure.Problem> {
         struct Document: Decodable {
             let format: Int
             let decisions: [RowSlot<OwedDecision>]
         }
         return decodeDocument(Document.self, from: output, format: \.format).map { document in
-            let (decisions, refused) = RowSlot.split(document.decisions)
+            let (decisions, refused) = RowSlot.split(
+                document.decisions, key: { [$0.repository, $0.id] },
+                repeated: { "repeats an earlier decision in \($0.repository)" })
             return DecisionsReading(decisions: decisions, refused: refused)
         }
     }

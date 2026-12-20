@@ -110,6 +110,33 @@ private struct AnswerBench {
         #expect(try await bench.actions.state(queue: queue).actionStatus[bench.entryID] == .waitingForDecisionSource)
     }
 
+    @Test func equalDecisionNumbersInTwoProjectsAreBothOpenAndEachConfirmedAlone() async throws {
+        // B-29: example/alpha and example/beta both owe a D-04, read through the decisions adapter.
+        let bench = try AnswerBench()
+        defer { bench.close() }
+        func read(_ repositories: [String]) throws -> QueueState {
+            let rows = repositories.map { #"{"id": "D-04", "title": "Which licence?", "repository": "\#($0)"}"# }
+            let reading = try DecisionsAdapter.parse(#"{"format": 1, "decisions": ["# + rows.joined(separator: ", ") + "]}").get()
+            return QueueState(decisions: reading.decisions, refusedDecisions: reading.refused,
+                              decisionsRead: CommandRead(isSet: true, readAt: bench.clock.now))
+        }
+        let alpha = "decision:example/alpha:D-04", beta = "decision:example/beta:D-04"
+        let both = try read(["example/alpha", "example/beta"])
+        #expect(try await bench.actions.state(queue: both).entries.map(\.id) == [alpha, beta])
+        try await bench.actions.perform(.answer("MIT"), entryID: alpha, queue: both, settings: bench.settings)
+        #expect(bench.runner.requests.last?.arguments.suffix(3) == ["example/alpha", "D-04", "MIT"])
+        // The next read still owes beta's D-04: alpha's answer is confirmed, beta's question stays open.
+        let betaOnly = try read(["example/beta"])
+        let afterAlpha = try await bench.actions.state(queue: betaOnly)
+        #expect(afterAlpha.entries.map(\.id) == [beta])
+        #expect(afterAlpha.actionStatus[beta] == nil)
+        #expect(afterAlpha.answered.map(\.entry.id) == [alpha])
+        try await bench.actions.perform(.answer("Apache-2.0"), entryID: beta, queue: betaOnly, settings: bench.settings)
+        #expect(bench.runner.requests.last?.arguments.suffix(3) == ["example/beta", "D-04", "Apache-2.0"])
+        let afterBeta = try await bench.actions.state(queue: try read([]))
+        #expect(afterBeta.entries.isEmpty)
+        #expect(Set(afterBeta.answered.map(\.entry.id)) == [alpha, beta])
+    }
     @Test func invalidActionsRefuseWithoutExecutingAnything() async throws {
         let bench = try AnswerBench()
         defer { bench.close() }

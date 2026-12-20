@@ -1047,7 +1047,9 @@ re-read at every item boundary), and its state is kept beside the queue's with i
 ```
 
 `id`, `title` and `repository` are required; `citedBy`, the items that cite the decision, may be absent (none).
-Decisions keep the command's order. Unknown fields, refused rows and failures behave as for the queue.
+Decisions keep the command's order. Unknown fields, refused rows and failures behave as for the queue, except that
+decision numbers belong to their project: a row is refused as a repeat only when its `repository` and `id` both
+repeat an earlier row's (B-29), so `example/alpha`'s `D-04` and `example/beta`'s `D-04` are both owed.
 
 **The question** (S-143). A row may also describe what it asks. Every field is optional and backwards compatible; a
 row with none of them is a legacy question, answered in free text as before. Croisquessein shows the same record in
