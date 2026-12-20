@@ -79,6 +79,44 @@ private struct Unanswered: ReplayActions {
     }
 }
 
+/// Projects for `navigation` in a real AppKit window of `size`, laid out until it settles (B-37).
+@MainActor private final class ProjectsShown {
+    let probe = LayoutProbe()
+    let shell: NSWindow
+    let host: NSView
+    init(_ state: CroisquesseinSnapshot, _ navigation: Navigation, size: CGSize) {
+        let view = ProjectsView(snapshot: state).environment(\.navigation, navigation)
+            .environment(\.layoutProbe, probe)
+            .environment(\.timeZone, utc)
+        let host = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height)))
+        shell = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
+                         backing: .buffered, defer: false)
+        shell.isReleasedWhenClosed = false
+        shell.contentView = host
+        self.host = host
+        settle()
+    }
+    func settle() {
+        for _ in 0..<6 {
+            shell.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            shell.displayIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+    func frame(_ name: String) -> CGRect? { probe.frames[name] }
+    /// Presses ⌘`key` as the menu bar would offer it to the window; whether anything took it.
+    func command(_ key: String) -> Bool {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: shell.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: false, keyCode: 33) else { return false }
+        let taken = shell.performKeyEquivalent(with: event)
+        settle()
+        return taken
+    }
+}
+
 /// S-179: each item in Activity is one line until its timeline opens. Open, it reads oldest first:
 /// who started each attempt, the hand-off that moved it, each end and the final result, each
 /// attempt's result linked once, a hand-off never shown as where the item ended. The place is kept
@@ -258,6 +296,86 @@ private struct Unanswered: ReplayActions {
         #expect(memory.place(host: "Studio", link: nil) == nil)
     }
 
+    /// B-37: a result followed from Activity offers Back to Activity, beside the list and in place
+    /// of it, and Command-[ takes it too; Activity reopens on its link at the place kept for it.
+    @Test func aResultFollowedFromActivityGoesBackToActivityAtItsKeptPlace() throws {
+        let state = try workspace()
+        for (index, size) in [CGSize(width: 520, height: 700), CGSize(width: 1747, height: 1028)].enumerated() {
+            let host = "polish-179-back-\(index)"
+            let navigation = Navigation()
+            navigation.attach(host: host, store: MemoryStore())
+            navigation.openHistory(item: "alpha/S-120")
+            let link = try #require(navigation.item)
+            var place = ActivityPlace(filter: Navigation.activityFilter(in: link))
+            let model = ActivityModel(snapshot: state, filter: place.filter)
+            place.select(execution(1), in: model)
+            ActivityMemory.shared.keep(place, host: host, link: link)
+            defer { ActivityMemory.shared.keep(ActivityPlace(), host: host, link: nil) }
+            let first = try #require(try group(model, "alpha/S-120").resultLinks.first)
+            ActivityModel.open(first, in: navigation)
+            #expect(navigation.view == Navigation.projects && navigation.item == Navigation.resultKey(execution(1)))
+            #expect(navigation.returnsFromResult?.view == Navigation.activity)
+            let shown = ProjectsShown(state, navigation, size: size)
+            defer { shown.shell.close() }
+            #expect(shown.frame("result.back") != nil, "\(size)")
+            #expect(shown.command("["), "\(size)")
+            #expect(navigation.view == Navigation.activity && navigation.item == link, "\(size)")
+            #expect(ActivityMemory.shared.place(host: host, link: navigation.item) == place, "\(size)")
+            #expect(navigation.returnsFromResult == nil)
+        }
+        #expect(WorkspaceStrings.backFromResult(to: Navigation.activity, bundle: try localisation("en"))
+            == "Back to Activity")
+    }
+
+    @Test func aResultsWayBackToActivityIsForgottenOnceTheWindowMovesOnAndKeepsBackToMetrics() throws {
+        let state = try workspace()
+        let navigation = Navigation()
+        navigation.attach(host: "polish-179-forget", store: MemoryStore())
+        navigation.show(Navigation.activity)
+        let model = ActivityModel(snapshot: state)
+        let links = try group(model, "alpha/S-121").resultLinks
+        // Opened from the sidebar's Activity: Back reopens it with nothing linked.
+        ActivityModel.open(links[0], in: navigation)
+        #expect(navigation.returnsFromResult == .init(view: Navigation.activity, item: nil,
+                                                      result: Navigation.resultKey(execution(3))))
+        navigation.returnFromResult()
+        #expect(navigation.view == Navigation.activity && navigation.item == nil)
+        // Choosing another row, opening a result from elsewhere or another destination forgets it.
+        ActivityModel.open(links[0], in: navigation)
+        navigation.item = Navigation.resultKey(execution(4))
+        #expect(navigation.returnsFromResult == nil)
+        navigation.show(Navigation.activity)
+        ActivityModel.open(links[0], in: navigation)
+        navigation.open(result: execution(4), project: alpha)
+        #expect(navigation.returnsFromResult == nil)
+        navigation.show(Navigation.activity)
+        ActivityModel.open(links[0], in: navigation)
+        navigation.show(Navigation.sessions)
+        navigation.show(Navigation.projects)
+        #expect(navigation.returnsFromResult == nil)
+        navigation.returnFromResult()
+        #expect(navigation.view == Navigation.projects)
+        // Evidence a Metrics figure opened returns with its own Back to Metrics (S-180).
+        let filter = DecisionLogFilter(item: "alpha/S-121")
+        navigation.openActivity(filter)
+        let link = try #require(navigation.item)
+        ActivityModel.open(links[0], in: navigation)
+        navigation.returnFromResult()
+        #expect(navigation.view == Navigation.activity && navigation.item == link)
+        #expect(navigation.activityReturn == Navigation.metrics)
+    }
+
+    @Test(arguments: ["en", "es", "de", "fr", "ja"])
+    func backToActivityReadsInEveryLocale(language: String) throws {
+        let bundle = try localisation(language)
+        let back = WorkspaceStrings.backFromResult(to: Navigation.activity, bundle: bundle)
+        #expect(back.contains(ActivityStrings.text("workspace.activity.title", bundle: bundle)), "\(language) \(back)")
+        if language != "en" {
+            #expect(back != WorkspaceStrings.backFromResult(to: Navigation.activity, bundle: try localisation("en")),
+                    "\(language) \(back)")
+        }
+    }
+
     @Test func aKeptTimelineDrawsInOrderInTheWindowAtSmallAndLargeSizes() throws {
         let state = try workspace()
         let all = ActivityModel(snapshot: state)
@@ -370,8 +488,11 @@ private struct Unanswered: ReplayActions {
         let state = try workspace()
         #expect(ViewCatalog.names.contains("polish-179"))
         #expect(!ViewCatalog.mainViews.map(\.name).contains("polish-179"))
+        // B-37: the result Activity opened, with Back to Activity.
+        #expect(ViewCatalog.names.contains("polish-179-result"))
+        #expect(!ViewCatalog.mainViews.map(\.name).contains("polish-179-result"))
         var frames: [CaptureBitmap] = []
-        for view in ["polish-179", "workspace-150", "workspace-150-run"] {
+        for view in ["polish-179", "polish-179-result", "workspace-137-first", "workspace-150", "workspace-150-run"] {
             for appearance in [CaptureAppearance.light, .dark] {
                 frames.append(try #require(Capture.render(
                     view: view, snapshot: state, appearance: appearance, size: CGSize(width: 1180, height: 900))))

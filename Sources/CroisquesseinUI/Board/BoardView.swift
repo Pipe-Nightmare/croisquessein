@@ -608,6 +608,7 @@ public struct ProjectsView: View {
     @Environment(\.runControlModel) private var runControl
     @Environment(\.boardActions) private var boardActions
     @Environment(\.captureTrace) private var captureTrace
+    @Environment(\.captureResultReturn) private var captureResultReturn
     @Environment(\.captureListing) private var captureListing
     @Environment(\.captureLane) private var captureLane
     @Environment(\.captureRelease) private var captureRelease
@@ -1454,6 +1455,10 @@ public struct ProjectsView: View {
             if let traceBack {
                 ResultInspector(model: result, back: traceBack.action, backTitle: traceBack.title,
                                 handlers: resultHandlers(result))
+            } else if let originBack {
+                // B-37: a result Activity opened goes back there, beside the list and in place of it.
+                ResultInspector(model: result, back: originBack.action, backTitle: originBack.title,
+                                handlers: resultHandlers(result))
             } else {
                 ResultInspector(model: result, back: back,
                                 backTitle: memory.project.map { WorkspaceStrings.backTo(ProjectName.short($0, among: projects)) },
@@ -1517,6 +1522,13 @@ public struct ProjectsView: View {
         return (PolishProjectsStrings.back(trail), { navigation?.back() })
     }
 
+    /// Back from a result to the destination that opened it (B-37): its words and the action. A
+    /// capture draws the Back its environment names.
+    private var originBack: (title: String, action: () -> Void)? {
+        if drawsForCapture { return captureResultReturn.map { (WorkspaceStrings.backFromResult(to: $0), {}) } }
+        guard let navigation, let back = navigation.returnsFromResult else { return nil }
+        return (WorkspaceStrings.backFromResult(to: back.view), { navigation.returnFromResult() })
+    }
     /// The open trace's trail (S-169), nil without one. A capture's trace starts from the place's
     /// selected row in the open project.
     private func trail(projects: [String]) -> TraceTrail? {

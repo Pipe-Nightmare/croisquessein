@@ -625,6 +625,7 @@ struct ResultInspector: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
                 .keyboardShortcut("[", modifiers: .command)
+                .probedFrame("result.back")
             }
             header
             Text(verbatim: model.title ?? model.item ?? WorkspaceStrings.text("workspace.result.attempt.gone"))

@@ -801,6 +801,12 @@ public enum WorkspaceStrings {
         String(format: text("workspace.inspector.backProject", bundle: bundle), project)
     }
 
+    /// A result's Back to the destination that opened it (B-37): "Back to Activity", in Settings'
+    /// words for every Back to a destination.
+    public static func backFromResult(to view: String, bundle: Bundle? = nil) -> String {
+        let title = view == Navigation.activity ? ActivityStrings.text("workspace.activity.title", bundle: bundle) : view
+        return PolishSetupStrings.back(to: title, bundle: bundle)
+    }
     /// "No pinned projects", "1 pinned project", "3 pinned projects" (S-131).
     public static func pinned(_ count: Int, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(format: text("workspace.count.pinned", bundle: bundle), locale: locale, count)
