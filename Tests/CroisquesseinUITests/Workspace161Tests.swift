@@ -266,6 +266,18 @@ private func overview(
         }
         #expect(overview(paused).available == 0)
     }
+    /// B-41: an account whose setup check has not passed is not available, as the Accounts card
+    /// and the chooser already say (S-177), even when it is not paused and its usage allows work.
+    @Test func anAccountWhoseSetupCheckFailedIsNotAvailable() throws {
+        var failed = try CroisquesseinSnapshot.decode(from: Data(contentsOf: Repository.fixture("state/polish-171.json")))
+        let tool = try #require(failed.config.tools.firstIndex { $0.provider == .codex })
+        failed.config.tools[tool].status = .unconfigured
+        let model = overview(failed)
+        #expect(model.available == 0 && model.accounts == 2 && model.unread == 0)
+        let english = try localisation("en")
+        #expect(OverviewStrings.accounts(model.available, of: model.accounts, bundle: english, locale: Locale(identifier: "en"))
+                == "Accounts available: 0 of 2")
+    }
 
     // MARK: Summary period
 

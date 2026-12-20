@@ -182,8 +182,11 @@ public struct OverviewModel: Sendable {
         }
         let usage = Dictionary(snapshot.ledger.accounts.map { ($0.provider, $0) }, uniquingKeysWith: { first, _ in first })
         accounts = snapshot.accounts.accounts.count
-        available = snapshot.accounts.accounts.filter { account in
-            !account.paused && usage[account.provider]?.eligibility.mayTakeWork == true
+        // B-41: the Accounts card's availability (S-177), so a pause, a failed setup check or the
+        // ledger each keep an account out; one with no usage reading stays unread, not available.
+        let known = Set(snapshot.accounts.accounts.map(\.provider))
+        available = AccountsViewModel(snapshot: snapshot).cards.filter { card in
+            known.contains(card.provider) && card.availability.takesWork && usage[card.provider] != nil
         }.count
         unread = snapshot.accounts.accounts.filter { usage[$0.provider] == nil }.count
         next = list.next ?? list.rows.first { $0.status == .eligible }

@@ -1,6 +1,12 @@
 {
   "version": 1,
   "now": "2026-12-18T09:30:00Z",
+  "config": {
+    "tools": [
+      { "provider": "claude-code", "status": "configured", "lastRun": "2026-12-18T08:00:00Z" },
+      { "provider": "codex", "status": "configured", "lastRun": "2026-12-18T08:02:00Z" }
+    ]
+  },
   "accounts": {
     "accounts": [
       { "provider": "claude-code", "paused": false },
