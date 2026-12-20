@@ -1764,6 +1764,9 @@ public struct ProjectsView: View {
                 .probedFrame("header.pin")
         }
         let scope = currentScope(model)
+        let reach = Self.workReach(model, scope: scope, queue: snapshot.queue,
+                                   bound: runControl?.bound ?? snapshot.runControl.map(Self.bound) ?? .items(1),
+                                   selected: drawsForCapture ? captureFocus : navigation?.item)
         Button {
             showsRunSetup.toggle()
         } label: {
@@ -1774,10 +1777,14 @@ public struct ProjectsView: View {
         .buttonStyle(WorkspaceActionStyle())
         .fixedSize()
         .probedFrame("header.work")
+        // S-193: how far the action reaches, and how that differs from Work this item, on hover and
+        // to VoiceOver, before anything opens.
+        .help(reach.joined(separator: "\n"))
+        .accessibilityHint(reach.joined(separator: ". "))
         .disabled(!Self.canWorkProject(status: status, hasRunControl: runControl != nil, capture: drawsForCapture))
         .popover(isPresented: $showsRunSetup) {
             if let runControl {
-                runSetup(runControl, scope: scope, projects: model.projects)
+                runSetup(runControl, scope: scope, projects: model.projects, reach: reach)
             }
         }
         .onChange(of: showsRunSetup) { _, shown in
@@ -1807,29 +1814,61 @@ public struct ProjectsView: View {
         return (text, PolishProjectsStrings.listScopeSpoken(name, warning: text, bundle: bundle))
     }
 
+    /// S-193: what each Work action reaches, said before run setup opens: the header's action over
+    /// every row its selection holds, whatever the list shows, with the run's limit, and, for a
+    /// selected row that can start, that Work this item starts that row alone. Empty with no project.
+    static func workReach(
+        _ model: ProjectsListModel, scope: RunScope?, queue: QueueState, bound: RunBound, selected: String?,
+        bundle: Bundle? = nil, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> [String] {
+        guard let scope else { return [] }
+        let covered = queue.items.filter(scope.contains).count
+        let work = workTitle(scope, project: model.project, projects: model.projects, tracing: false, bundle: bundle)
+        let name = RunScopeReviewModel.target(scope, projects: model.projects, bundle: bundle).last ?? ""
+        let reach = RecoveryStrings.reachScope(work, count: covered, in: name, bundle: bundle, locale: locale)
+        var lines = [reach + " · " + RunScopeReviewModel.limit(bound, bundle: bundle, locale: locale, timeZone: timeZone)]
+        if let selected, let row = model.shown.first(where: { $0.id == selected }), row.status == .eligible {
+            lines.append(RecoveryStrings.reachItem(row.number, bundle: bundle))
+        }
+        return lines
+    }
+
+    /// The bound a saved run control state sets, where no live run control is behind the window.
+    static func bound(_ state: RunControlState) -> RunBound {
+        if state.boundKind == .until, let deadline = state.deadline { return .until(deadline) }
+        return .items(state.itemCount)
+    }
+
     /// Run setup: the run control, and for a selection its review before anything starts (S-140).
-    @ViewBuilder private func runSetup(_ runControl: RunControlModel, scope: RunScope?, projects: [String]) -> some View {
+    @ViewBuilder private func runSetup(_ runControl: RunControlModel, scope: RunScope?, projects: [String],
+                                       reach: [String]) -> some View {
         if let review = runControl.review {
             // S-172: checked against every refresh, so a changed queue makes the review stale
-            // rather than silently different; reviewing again keeps the reviewed selection.
+            // rather than silently different. S-193: checked against the open selection too, so a
+            // changed project, lane, release or filter leaves the review in place but starts nothing,
+            // and reviewing again reads the open selection.
             RunScopeReviewView(
                 model: RunScopeReviewModel(review: review, mode: runControl.reviewMode, bound: runControl.bound,
                                            projects: projects,
-                                           check: RunScopeCheck.check(review, in: snapshot, status: status)),
+                                           check: RunScopeCheck.check(review, in: snapshot, status: status, within: scope)),
                 start: {
-                    await runControl.startReviewed()
-                    if runControl.problem == nil { showsRunSetup = false }
+                    await runControl.startReviewed(within: scope)
+                    if runControl.problem == nil, runControl.review == nil { showsRunSetup = false }
                 },
-                // Cancel claims nothing and closes setup, leaving the list as it was.
+                // Cancel and Escape claim nothing and close setup, leaving the list as it was.
                 cancel: { showsRunSetup = false }, canStart: runControl.canStartReviewed,
                 problem: runControl.problem,
                 reviewAgain: {
-                    await runControl.review(review.scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot))
+                    await runControl.review(scope ?? review.scope, in: snapshot.queue,
+                                            unavailable: Self.unavailable(in: snapshot))
                 })
         } else {
-            RunControl(model: runControl, ledger: ledger, reviewSelection: scope.map { scope in
-                { Task { await runControl.review(scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot)) } }
-            })
+            VStack(alignment: .leading, spacing: 10) {
+                WorkReachLines(lines: reach)
+                RunControl(model: runControl, ledger: ledger, reviewSelection: scope.map { scope in
+                    { Task { await runControl.review(scope, in: snapshot.queue, unavailable: Self.unavailable(in: snapshot)) } }
+                })
+            }
             .padding(14)
         }
     }

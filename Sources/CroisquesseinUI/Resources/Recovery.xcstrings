@@ -529,6 +529,162 @@
         }
       }
     },
+    "recovery.reach.item": {
+      "comment": "Projects, before run setup opens: what the selected row's Work this item starts. %1$@ is the action's name, 'Work this item'; %2$@ the row's number, for example 'S-140'.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ starts only %2$@, then stops"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ inicia solo %2$@ y luego se detiene"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ startet nur %2$@ und hält dann an"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ne lance que %2$@, puis s’arrête"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：%2$@ だけを開始して停止します"
+          }
+        }
+      }
+    },
+    "recovery.reach.scope": {
+      "comment": "Projects, before run setup opens: how much the header's Work project, Work lane, Work release or Work selection would review. %1$lld counts every row the selection holds, whatever the search lists; %2$@ is the action's name, for example 'Work lane'; %3$@ the part that bounds it, for example 'Lane: WORKSPACE'.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ has nothing to take in %3$@"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ reviews the %1$lld item in %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ reviews all %1$lld items in %3$@"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ no tiene nada que tomar en %3$@"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ revisa el %1$lld elemento de %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ revisa los %1$lld elementos de %3$@"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ hat in %3$@ nichts zu nehmen"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ prüft den %1$lld Eintrag in %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ prüft alle %1$lld Einträge in %3$@"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ n’a rien à prendre dans %3$@"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ vérifie le %1$lld élément de %3$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@ vérifie les %1$lld éléments de %3$@"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@：%3$@ に取れる項目はありません"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@：%3$@ の %1$lld 件すべてを確認します"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "recovery.recent.open.spoken": {
       "comment": "VoiceOver label of a recent attempt's Open result on the idle Sessions page. %1$lld is the attempt's number for its item, %2$@ the item's number, %3$@ its title or the unavailable-title words, %4$@ its project or the not-recorded words.",
       "extractionState": "manual",
@@ -1269,6 +1425,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ の使用量は読み取られていません"
+          }
+        }
+      }
+    },
+    "recovery.scope.closed": {
+      "comment": "Run review, once no project is open any more: the reviewed run cannot start from here.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No project is open now, so the reviewed run cannot start. Nothing was sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora no hay ningún proyecto abierto, así que la ejecución revisada no puede empezar. No se envió nada"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt ist kein Projekt geöffnet, daher kann der geprüfte Lauf nicht starten. Es wurde nichts gesendet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun projet n’est ouvert, l’exécution vérifiée ne peut donc pas démarrer. Rien n’a été envoyé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いているプロジェクトがないため、確認した実行は開始できません。何も送信されていません"
+          }
+        }
+      }
+    },
+    "recovery.scope.moved": {
+      "comment": "Run review, once the open project, lane, release or filters changed after it was read: Start is off until the new selection is reviewed. %@ is the open selection, for example 'Project: alpha, Lane: BOARD'.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open selection is now %@, not the one reviewed. Nothing was sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La selección abierta ahora es %@, no la revisada. No se envió nada"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die offene Auswahl ist jetzt %@, nicht die geprüfte. Es wurde nichts gesendet"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sélection ouverte est maintenant %@, pas celle vérifiée. Rien n’a été envoyé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いている選択は %@ になり、確認したものとは異なります。何も送信されていません"
           }
         }
       }
