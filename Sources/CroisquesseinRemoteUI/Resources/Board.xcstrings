@@ -1477,6 +1477,42 @@
         }
       }
     },
+    "board.status.landingPending" : {
+      "comment" : "A status: the item's change waits on its way to master (a pull request awaiting merge, held for a combined landing, or following the queue), so it is not started again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landung ausstehend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Landing pending"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integración pendiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intégration en attente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み待ち"
+          }
+        }
+      }
+    },
     "board.status.landingUnconfirmed" : {
       "comment" : "A status: a worker reported the item landed, and the remote has not confirmed it.",
       "extractionState" : "manual",

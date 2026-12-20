@@ -12,6 +12,8 @@ public struct BoardView: View {
     private let queue: QueueState
     private let now: Date?
     private let journeys: [String: JourneyState]?
+    /// The landing follows (B-27); the remote board has none.
+    private let landing: LandingState?
     @State private var hovered: String?
     @Environment(\.focusedItem) private var captureFocus
     @Environment(\.drawsForCapture) private var drawsForCapture
@@ -21,6 +23,7 @@ public struct BoardView: View {
         queue = snapshot.queue
         now = snapshot.now
         journeys = snapshot.journeys
+        landing = snapshot.landing
     }
 
     init(remote: RemoteBoardState) {
@@ -28,11 +31,12 @@ public struct BoardView: View {
         queue = remote.displayQueue
         now = remote.now
         journeys = remote.displayJourneys
+        landing = nil
     }
 
     public var body: some View {
         let model = BoardViewModel(
-            queue: queue, now: now, focus: hovered ?? captureFocus, journeys: journeys)
+            queue: queue, now: now, focus: hovered ?? captureFocus, journeys: journeys, landing: landing)
         VStack(alignment: .leading, spacing: BoardLayout.sectionGap) {
             BoardHeader(model: model)
             if let stale = model.staleMark {
@@ -300,7 +304,7 @@ public struct ProjectsListModel: Equatable, Sendable {
     public let next: Row?
 
     public init(snapshot: CroisquesseinSnapshot, project: String? = nil, query: WorkQuery = WorkQuery()) {
-        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys, landing: snapshot.landing)
         var seen: Set<String> = []
         projects = snapshot.queue.items.map(\.repository).filter { seen.insert($0).inserted }
         self.project = project
@@ -633,7 +637,7 @@ public struct ProjectsView: View {
     /// latest result the run does not retry (parked, or settled otherwise) and one the board shows
     /// in its landing.
     public static func unavailable(in snapshot: CroisquesseinSnapshot) -> [String: RunReview.Unavailable] {
-        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys, landing: snapshot.landing)
         let latest = Dictionary((snapshot.results?.results ?? []).sorted { $0.endedAt < $1.endedAt }
             .map { ("\($0.repository ?? "")\u{0}\($0.item)", $0) }, uniquingKeysWith: { _, last in last })
         let running = Set(snapshot.sessions.running.map(\.item))
@@ -648,7 +652,8 @@ public struct ProjectsView: View {
                 switch board.card(item.id)?.status {
                 case .running: rows[item.id] = .running
                 case .parked: rows[item.id] = .parked
-                case .built, .landingUnconfirmed, .landed, .queued, .held, .gating, .landing: rows[item.id] = .settled
+                case .built, .landingUnconfirmed, .landingPending, .landed, .queued, .held, .gating, .landing:
+                    rows[item.id] = .settled
                 case .eligible, .waitingOnItem, .waitingOnDecision, .rejected, nil: break
                 }
             }
@@ -2450,7 +2455,7 @@ public struct ItemTraceModel: Equatable, Sendable {
     ///   changes to; the actions are then off.
     public init?(snapshot: CroisquesseinSnapshot, item id: String?, writesEnabled: Bool = true) {
         guard let id, let item = snapshot.queue.items.first(where: { $0.id == id }) else { return nil }
-        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys, landing: snapshot.landing)
         let items = Dictionary(snapshot.queue.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func link(_ row: QueueItem) -> TraceLink {
             TraceLink(id: row.id, number: row.shownID, title: row.title, repository: row.repository,

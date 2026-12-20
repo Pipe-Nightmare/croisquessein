@@ -73,7 +73,7 @@ public struct ItemInspectorModel: Equatable, Sendable {
     /// does not hold it.
     public init?(snapshot: CroisquesseinSnapshot, item id: String?) {
         guard let id, let item = snapshot.queue.items.first(where: { $0.id == id }) else { return nil }
-        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys)
+        let board = BoardViewModel(queue: snapshot.queue, now: snapshot.now, journeys: snapshot.journeys, landing: snapshot.landing)
         self.id = item.id
         number = item.shownID
         title = item.title

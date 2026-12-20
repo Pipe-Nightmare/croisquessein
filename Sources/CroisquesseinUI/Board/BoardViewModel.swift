@@ -166,14 +166,18 @@ public struct BoardViewModel: Equatable, Sendable {
     ///     the queue's waits. A reported landing keeps the card in place.
     ///   - journeys: Current merge queue observations by item id. A confirmed landing in the queue
     ///     takes precedence. Otherwise a current observation supplies the card's status.
+    ///   - landing: The landing follows (S-138). A follow still on its way to master marks the card
+    ///     a pending landing (B-27) where neither the queue's landing nor a journey says more.
     public init(
         queue: QueueState, now: Date? = nil, focus: String? = nil, progress: [String: ItemProgress] = [:],
-        journeys: [String: JourneyState]? = nil
+        journeys: [String: JourneyState]? = nil, landing follows: LandingState? = nil
     ) {
         let cards = queue.items.map { item in
             let landing = queue.landing(item.id)
             let journey = landing?.isConfirmed == true ? nil : journeys?[item.id].map { BoardJourney($0, now: now) }
-            let status = journey?.status ?? Self.status(of: item, progress: progress[item.id], landing: landing)
+            let follow = follows?.follow(item: item.id, repository: item.repository)
+            let status = journey?.status
+                ?? Self.status(of: item, progress: progress[item.id], landing: landing, follow: follow)
             let waits = status == .landed ? [] : item.waitsOnItems + item.waitsOnDecisions
             return BoardCard(
                 id: item.id, title: item.title, itemClass: item.itemClass, lane: item.lane, tier: item.tier,
@@ -251,15 +255,28 @@ public struct BoardViewModel: Equatable, Sendable {
         }
     }
 
-    /// A card's status: its landing first (confirmed, or only reported), then Croisquessein's own
-    /// progress, then a decision it waits on, then an item, else eligible. A decision goes before
-    /// an item because only a human can rule on it.
-    static func status(of item: QueueItem, progress: ItemProgress?, landing: ItemLanding? = nil) -> BoardStatus {
+    /// A card's status: its landing first (confirmed, or only reported), then a landing still
+    /// pending, then Croisquessein's own progress, then a decision it waits on, then an item, else
+    /// eligible. A decision goes before an item because only a human can rule on it.
+    static func status(
+        of item: QueueItem, progress: ItemProgress?, landing: ItemLanding? = nil, follow: LandingFollow? = nil
+    ) -> BoardStatus {
         if let landing { return landing.isConfirmed ? .landed : .landingUnconfirmed }
+        if let follow, isPending(follow) { return .landingPending }
         if let progress { return progress.status }
         if !item.waitsOnDecisions.isEmpty { return .waitingOnDecision }
         if !item.waitsOnItems.isEmpty { return .waitingOnItem }
         return .eligible
+    }
+
+    /// Whether `follow`'s change is still on its way to master, so a second start would build it
+    /// again: awaiting evidence, checked without confirmation, or refused until the change it is
+    /// stacked on lands. A confirmed landing has arrived; a failed one may be worked again.
+    static func isPending(_ follow: LandingFollow) -> Bool {
+        switch follow.evidence {
+        case .awaiting, .unconfirmed, .refused: true
+        case .confirmed, .failed: false
+        }
     }
 
     /// The card called `id`, if it is on the board.
