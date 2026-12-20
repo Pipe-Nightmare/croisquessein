@@ -140,11 +140,13 @@ public final class MenuBarModel {
         let storeFolder = moved ? Store.folder(defaults: defaults) : nil
         let launcher = AgentLauncher(label: label, appBundle: appBundle, storeFolder: storeFolder)
         let client = ServiceClient(connector: XPCServiceConnector(machServiceName: label, launcher: launcher))
-        let ownAgent = label == ServiceIdentity.label && !moved
+        let isolated = isolatedService(defaults: defaults)
+        let ownAgent = isolated == nil
         let login = LoginItemController(
             registrar: ownAgent ? SystemLoginRegistrar() : nil, client: client,
             bootOutLoadedAgent: { try await launcher.bootOut() })
         let model = MenuBarModel(client: client, login: login)
+        model.window.isolatedService = isolated
         Task {
             await model.reload()
             await login.launch()
@@ -154,6 +156,13 @@ public final class MenuBarModel {
         return model
     }
 
+    /// S-187: the agent's label when a launch argument isolates this app from the user's own agent
+    /// or store, so its window can say which agent it reads; nil for the user's own.
+    public nonisolated static func isolatedService(defaults: UserDefaults) -> String? {
+        let label = ServiceIdentity.label(defaults: defaults)
+        let moved = defaults.string(forKey: Store.folderOverrideKey) != nil
+        return label == ServiceIdentity.label && !moved ? nil : label
+    }
     /// Reads the service's accounts and settings, and the live snapshot the menu's usage lines
     /// come from (S-78).
     public func reload() async {

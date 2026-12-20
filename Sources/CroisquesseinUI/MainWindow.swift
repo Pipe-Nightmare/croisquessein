@@ -43,6 +43,9 @@ public final class MainWindowModel {
     /// S-161: when the morning summary is due, from Settings → Notifications, so Overview's summary
     /// covers the same period as the notification. The menu model keeps it current.
     public internal(set) var morningSummaryMinute = NotificationSettings.defaultMorningSummaryMinute
+    /// S-187: the isolated agent's label this window reads, which its title bar names; nil for
+    /// the user's own agent.
+    public internal(set) var isolatedService: String?
 
     public init(
         client: ServiceClient, clock: any CroisquesseinClock = SystemClock(), runControl: RunControlModel? = nil,
@@ -309,6 +312,9 @@ public struct MainWindow: View {
             .toolbarBackground(.visible, for: .windowToolbar)
         }
         .frame(minWidth: WindowFrame.minimum.width, minHeight: WindowFrame.minimum.height)
+        // S-187: a window on an isolated agent names it under the title, so a disposable launch
+        // is never mistaken for the user's own window.
+        .navigationSubtitle(RecoveryStrings.subtitle(isolatedService: model?.isolatedService))
         .toolbar {
             if let runControl, Self.showsRun(runControl) {
                 ToolbarItem {
@@ -1029,5 +1035,21 @@ private struct Detail: View {
         destinations.map { name in
             CatalogEntry("polish-186-\(name)") { MainWindow.workspaceCapture($0, selection: name, run: .idle) }
         }
+    }
+}
+
+/// S-187: the strings the RECOVERY lane adds, in `Resources/Recovery.xcstrings`.
+public enum RecoveryStrings {
+    public static let table = "Recovery"
+    public static let keys = ["recovery.isolated"]
+
+    public static func text(_ key: String, bundle: Bundle? = nil) -> String {
+        (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
+    }
+
+    /// The title bar's subtitle: "Isolated service com.example.label", or empty for the user's own agent.
+    public static func subtitle(isolatedService label: String?, bundle: Bundle? = nil) -> String {
+        guard let label, !label.isEmpty else { return "" }
+        return String(format: text("recovery.isolated", bundle: bundle), label)
     }
 }

@@ -78,6 +78,22 @@ Start `croisquessein-dev service` with explicit `--app`, unique `--label`, `--st
 with `-CroisquesseinStoreFolder` and `-CroisquesseinServiceLabel` matching that service.
 Abort on mismatch. Quit only that instance and boot out only its isolated label.
 Never use production accounts, credentials, login changes, provider commands or live dispatch.
+The script does each of these steps. Copy the built app into a fresh run folder and pass both:
+```sh
+cp -R build/dd/Build/Products/Debug/Croisquessein.app "$EVIDENCE/app/"
+APP="$EVIDENCE/app/Croisquessein.app" RUN="$EVIDENCE/run-1"
+RECOVERY_VIEW=config RECOVERY_APPEARANCE=light ./test/recovery-window.sh "$APP" "$RUN"
+./test/recovery-window.sh --stop "$RUN"
+```
+It refuses (exit 64) the app's own label, a label launchd already holds, another bundle, an
+installed location, a build other than this checkout's, a missing fixture home and a used run
+folder. It loads the agent with the nine rows of `Tests/Fixtures/queues/recovery-187.json`,
+opens the app only once a snapshot lists them and records the instance, its window bounds
+and the inputs in `$RUN/launch.env`. A failure after loading quits and boots out only its own.
+`RECOVERY_VIEW` opens on a destination, `RECOVERY_APPEARANCE` forces light or dark for that
+instance, and `RECOVERY_RESTORE=1` restores saved windows. The window's subtitle names the
+isolated label. Its window bounds come from the window server, so no accessibility access is
+needed to record them. Clicking, scrolling and typing still need a person or a granted driver.
 
 At entry and exit repeat the [live matrix](POLISH.md#evidence) and [walkthrough](WORKSPACE.md#walkthrough).
 During development repeat the affected steps. Reserve native input exclusively.

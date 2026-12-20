@@ -1,0 +1,131 @@
+{
+  "format": 1,
+  "generatedBy": "fixture: S-187 recovery window, the first nine rows of state/workspace-163.json",
+  "items": [
+    {
+      "id": "alpha/B-26",
+      "displayID": "B-26",
+      "title": "A paused account still counts toward the morning summary",
+      "repository": "example/alpha",
+      "class": 1,
+      "version": "v1.4.0",
+      "lane": "LOOP",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "docs/issues/B-26.md",
+      "skill": "fix-issue"
+    },
+    {
+      "id": "beta/B-26",
+      "displayID": "B-26",
+      "title": "The harbour chart drops soundings past the reef line",
+      "repository": "example/beta",
+      "class": 1,
+      "version": "v1.4.0",
+      "lane": "CHART",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/issues/B-26.md",
+      "skill": "fix-issue",
+      "sourceRevision": "5a2c1b0e9d8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b",
+      "detail": {
+        "revision": "5a2c1b0e9d8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b",
+        "brief": "Soundings beyond the reef line are clipped before the chart is drawn, so the deepest water reads as unsurveyed.",
+        "doneWhen": [
+          "Every sounding inside the survey area is drawn"
+        ]
+      }
+    },
+    {
+      "id": "alpha/S-150",
+      "displayID": "S-150",
+      "title": "Urgent: keep every reset time, stale reading and long translated label clear of the actions and dividers beside it at the largest text size",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "WORKSPACE",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-150.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "alpha/S-151",
+      "displayID": "S-151",
+      "title": "Name each pager action by where it goes",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "WORKSPACE",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-151.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "gamma/S-3",
+      "displayID": "S-3",
+      "title": "Draw the kiln's firing curve beside each batch",
+      "repository": "example/gamma",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "KILN",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-3.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "alpha/S-152",
+      "displayID": "S-152",
+      "title": "Keep the selected row when a refresh reorders the queue",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "WORKSPACE",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-152.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "alpha/S-153",
+      "displayID": "S-153",
+      "title": "Say which account would start the next item",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "LOOP",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-153.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "beta/S-20",
+      "displayID": "S-20",
+      "title": "Draw tide bands on the harbour chart",
+      "repository": "example/beta",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "CHART",
+      "tier": 1,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-20.md",
+      "skill": "do-slice"
+    },
+    {
+      "id": "alpha/S-154",
+      "displayID": "S-154",
+      "title": "Show the landing route beside each result",
+      "repository": "example/alpha",
+      "class": 2,
+      "version": "v1.4.0",
+      "lane": "WORKSPACE",
+      "tier": 2,
+      "landing": "origin/master",
+      "brief": "docs/slices/v1.4.0/S-154.md",
+      "skill": "do-slice"
+    }
+  ]
+}
