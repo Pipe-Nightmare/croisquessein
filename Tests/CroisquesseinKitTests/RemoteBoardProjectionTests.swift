@@ -41,6 +41,31 @@ struct RemoteBoardProjectionTests {
         #expect(received.failedAt == now && received.readAt == now)
     }
 
+    // MARK: - B-24: no Dispatch offer for a class with no prompt template
+    private static func dispatchable(_ id: String, _ itemClass: QueueItem.ItemClass) throws -> QueueItem {
+        let fields: [String: Any] = [
+            "id": id, "title": "Item \(id)", "repository": "example/alpha", "class": itemClass.rawValue,
+            "version": "v1.0.0", "lane": "REMOTE-HOST", "tier": 1, "landing": "origin/master",
+            "brief": "ISSUES.md#\(id.lowercased())", "sourceRevision": String(repeating: "a1", count: 20)]
+        return try JSONDecoder().decode(QueueItem.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+    /// A defect row whose class has no prompt template carries no dispatch target, so no client
+    /// offers a Dispatch the Studio could only refuse as not configured. A templated chore does.
+    @Test func aRowWhoseClassHasNoPromptTemplateIsNotOfferedToClients() throws {
+        let defect = try Self.dispatchable("B-26", .urgentDefect)
+        let chore = try Self.dispatchable("H-3", .chore)
+        let queue = QueueState(items: [defect, chore], queueRead: CommandRead(isSet: true, readAt: t0))
+        let setup = ConfigSetup(prompts: PromptSettings(templates: [.chore: "Run {id}.", .urgentDefect: "  \n"]),
+                                checkouts: [Checkout(repository: "example/alpha", folder: "/alpha")])
+        let board = RemoteBoardState(snapshot: CroisquesseinSnapshot(
+            queue: queue, now: t0, config: ConfigState(setup: setup)), host: host)
+        #expect(board.rows.map(\.id) == ["B-26", "H-3"])
+        #expect(board.rows[0].target == nil)
+        #expect(board.rows[1].target == chore.remoteTarget && chore.remoteTarget != nil)
+        // With no setup read the prompts are unknown: the row keeps its target and the Studio decides.
+        let unread = RemoteBoardState(snapshot: CroisquesseinSnapshot(queue: queue, now: t0), host: host)
+        #expect(unread.rows.map(\.target) == [defect.remoteTarget, chore.remoteTarget])
+    }
     // MARK: - S-101: recent outcomes
 
     private typealias Outcome = RemoteBoardState.Outcome
