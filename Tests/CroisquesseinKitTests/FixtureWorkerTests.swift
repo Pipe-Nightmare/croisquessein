@@ -32,9 +32,16 @@ private actor Ended {
         let ended = Ended()
         for worker in workers { Task { _ = await worker.exit(); await ended.add() } }
         try await Task.sleep(for: .milliseconds(300))
-        for worker in workers {
-            worker.signal(SIGINT)
-            try await Task.sleep(for: .microseconds(700))
+        // The interrupts go out 0.7 ms apart from a thread of their own, so a busy test pool cannot
+        // stretch the loops' lifetime, and the forks they make, past a fraction of a second.
+        await withCheckedContinuation { (sent: CheckedContinuation<Void, Never>) in
+            Thread.detachNewThread {
+                for worker in workers {
+                    worker.signal(SIGINT)
+                    usleep(700)
+                }
+                sent.resume()
+            }
         }
         // An ended wrapper is counted within milliseconds on a quiet machine; under a full parallel
         // run it can take seconds, while one that carried on never ends at all.
