@@ -36,7 +36,9 @@ private actor Ended {
             worker.signal(SIGINT)
             try await Task.sleep(for: .microseconds(700))
         }
-        let deadline = ContinuousClock.now + .seconds(5)
+        // An ended wrapper is counted within milliseconds on a quiet machine; under a full parallel
+        // run it can take seconds, while one that carried on never ends at all.
+        let deadline = ContinuousClock.now + .seconds(30)
         while await ended.count < count, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
