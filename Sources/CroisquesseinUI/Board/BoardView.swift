@@ -580,6 +580,8 @@ public struct ProjectsView: View {
     /// The pager's height as last drawn (B-39): taller than `footerHeight` once the next line moves
     /// above the pager, which leaves the page fewer rows.
     @State private var drawnFooter: CGFloat = 0
+    /// The page's height inside its margins as last drawn (S-192), which says whether it is compact.
+    @State private var pageHeight: CGFloat = 0
     /// In the narrow layout, the selection the user went back to the list at (S-133, S-163); nil
     /// while the detail is shown. Choosing another row opens its detail again.
     @State private var listedAt: String??
@@ -714,6 +716,31 @@ public struct ProjectsView: View {
     /// The list's gap between rows.
     static let rowGap: CGFloat = 8
 
+    // MARK: Compact height (S-192)
+
+    /// Below this page height the page is compact: the filters fold into one menu beside the
+    /// search, the gaps between header, tabs, find bar and list close up and the bottom margin
+    /// narrows, so a 900 × 450 window shows three short rows rather than one.
+    static let compactHeight: CGFloat = 520
+    /// The gap between the header, the tabs, the find bar and the list.
+    static func sectionGap(compact: Bool) -> CGFloat { compact ? 6 : 17 }
+    /// The page's margin below the pager.
+    static func bottomMargin(compact: Bool) -> CGFloat { compact ? 12 : PageLayout.margin }
+    /// Whether a page `height` points high, inside its margins, is compact. Zero is not yet drawn.
+    static func isCompact(height: CGFloat) -> Bool { height > 0 && height < compactHeight }
+
+    /// Where an arrow key from `selected` goes when it crosses the edge of its page (S-192): the
+    /// next page's first row going down from the page's last, or the previous page's last row going
+    /// up from its first, with that page. Nil inside a page, where the list moves the selection
+    /// itself, and at either end of the shown rows.
+    static func step(from selected: String?, down: Bool, in shown: [String], size: Int) -> (item: String, page: Int)? {
+        let size = max(1, size)
+        guard let selected, let place = shown.firstIndex(of: selected) else { return nil }
+        let target = down ? place + 1 : place - 1
+        guard shown.indices.contains(target), target / size != place / size else { return nil }
+        return (shown[target], target / size)
+    }
+
     /// Return in a search field (S-132): opens the first row shown, in whichever project holds it.
     /// All projects stay on all projects; nothing is dispatched. S-168: where nothing is shown and
     /// the filters hide the one row the search names exactly, it shows that row, as Show it does.
@@ -744,8 +771,10 @@ public struct ProjectsView: View {
 
     public var body: some View {
         let model = ProjectsListModel(snapshot: snapshot, project: memory.project, query: WorkQuery(place: place))
-        VStack(alignment: .leading, spacing: 17) {
+        let compact = Self.isCompact(height: pageHeight)
+        VStack(alignment: .leading, spacing: Self.sectionGap(compact: compact)) {
             header(model)
+                .probedFrame("header")
             tabStrip
                 .probedFrame("tabs")
             if let stale = model.staleMark {
@@ -755,7 +784,8 @@ public struct ProjectsView: View {
             if let empty = model.emptyState {
                 BoardEmpty(state: empty)
             } else {
-                findBar(model)
+                findBar(model, compact: compact)
+                    .probedFrame("find")
                 GeometryReader { proxy in
                     let selected = drawsForCapture ? (captureTrace ?? captureFocus ?? place.selection) : navigation?.item
                     // S-167: only what this tab visibly holds, or what was followed or linked,
@@ -799,7 +829,10 @@ public struct ProjectsView: View {
                 }
             }
         }
-        .padding(PageLayout.margin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+        .padding([.top, .horizontal], PageLayout.margin)
+        .padding(.bottom, Self.bottomMargin(compact: compact))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Palette.ground)
         .dispatchReview($review, projects: model.projects, snapshot: snapshot)
@@ -1589,6 +1622,9 @@ public struct ProjectsView: View {
             .accessibilityLabel(WorkspaceStrings.text("workspace.list"))
             .probedFrame("list")
             .focused($listFocused)
+            // S-192: an arrow at the page's edge turns the page and selects the row beyond it.
+            .onKeyPress(.downArrow) { turn(model, down: true) }
+            .onKeyPress(.upArrow) { turn(model, down: false) }
             .onAppear {
                 restore(model, proxy)
                 // S-163: Back from the narrow detail returns the keyboard to the list it left.
@@ -1631,6 +1667,16 @@ public struct ProjectsView: View {
         } else {
             content
         }
+    }
+
+    /// Turns the page for an arrow key at its edge (S-192); inside a page the list handles the key.
+    private func turn(_ model: ProjectsListModel, down: Bool) -> KeyPress.Result {
+        guard let step = Self.step(from: navigation?.item, down: down, in: model.shown.map(\.id), size: pageSize) else {
+            return .ignored
+        }
+        pageIndex = step.page
+        navigation?.item = step.item
+        return .handled
     }
 
     /// Opens the page holding the project's remembered row, then scrolls to it once the list has
@@ -1837,7 +1883,78 @@ public struct ProjectsView: View {
     /// The search field, each filter, the sort and, while anything narrows the list, how many rows
     /// match and the action that clears them. Above the list, so paging never moves it.
     /// One line where it fits; otherwise the count and the clearing action take a second line.
-    private func findBar(_ model: ProjectsListModel) -> some View {
+    @ViewBuilder private func findBar(_ model: ProjectsListModel, compact: Bool = false) -> some View {
+        if compact {
+            compactFindBar(model)
+        } else {
+            wideFindBar(model)
+        }
+    }
+
+    /// The compact page's find bar (S-192): the search, one Filters menu holding every filter, the
+    /// sort and Results on one line, with the outcome beside them where it fits, else below.
+    private func compactFindBar(_ model: ProjectsListModel) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                compactControls(model)
+                outcome(model)
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    compactControls(model)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .center, spacing: 10) {
+                    outcome(model)
+                    Spacer(minLength: 0)
+                }
+            }
+            wideFindBar(model)
+        }
+    }
+
+    @ViewBuilder private func compactControls(_ model: ProjectsListModel) -> some View {
+        searchField
+        filtersMenu(model)
+        sortChip(model.query.sort)
+        resultsChip
+    }
+
+    /// Every filter in one menu (S-192): its face counts the filters that narrow the list, and each
+    /// filter is a submenu of the values the list holds, as its own chip's menu is.
+    private func filtersMenu(_ model: ProjectsListModel) -> some View {
+        let active = WorkFilters.Dimension.allCases.filter { model.query.filters.value($0) != nil }.count
+        let chip = ChipLabel(text: RecoveryStrings.filters(active), symbol: "line.3.horizontal.decrease", active: active > 0)
+        return Group {
+            if drawsForCapture {
+                chip
+            } else {
+                Menu {
+                    ForEach(WorkFilters.Dimension.allCases, id: \.self) { dimension in
+                        let current = model.query.filters.value(dimension)
+                        Menu(WorkspaceStrings.filter(dimension, value: current)) {
+                            Button(WorkspaceStrings.text("workspace.filter.any")) { navigation?.filter(dimension, nil) }
+                            Divider()
+                            ForEach(model.options(dimension), id: \.self) { value in
+                                Button(WorkspaceStrings.filterValue(dimension, value)) { navigation?.filter(dimension, value) }
+                            }
+                        }
+                    }
+                } label: {
+                    chip
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+        }
+        .accessibilityLabel(RecoveryStrings.text("recovery.filters.name"))
+        .accessibilityValue(RecoveryStrings.filtersSpoken(active))
+        .probedFrame("find.filters")
+    }
+
+    private func wideFindBar(_ model: ProjectsListModel) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 10) {
                 controls(model)
@@ -2070,7 +2187,8 @@ public struct ProjectsView: View {
     /// where the whole next line still does not fit beside them it moves above the pager (B-39),
     /// wrapping to a second line rather than cutting the rank, item or project it names.
     private func footer(_ model: ProjectsListModel, page: WorkPage) -> some View {
-        ViewThatFits(in: .horizontal) {
+        let compact = Self.isCompact(height: pageHeight)
+        return ViewThatFits(in: .horizontal) {
             footerLine(model, page: page, compact: false)
             footerLine(model, page: page, compact: true)
             VStack(alignment: .leading, spacing: 6) {
@@ -2080,7 +2198,8 @@ public struct ProjectsView: View {
                     pageControls(page, compact: true, whole: !model.query.narrows) { pageIndex = $0 }
                 }
             }
-            .padding(.vertical, 6)
+            // S-192: the compact page keeps the line and the pager closer to the rows above.
+            .padding(.vertical, compact ? 2 : 6)
         }
         .frame(minHeight: Self.footerHeight)
         .fixedSize(horizontal: false, vertical: true)

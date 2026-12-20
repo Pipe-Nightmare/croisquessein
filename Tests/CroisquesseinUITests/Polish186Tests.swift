@@ -193,8 +193,11 @@ private let headerFoot: CGFloat = 72
         #expect(footer.contains(next.insetBy(dx: 1, dy: 1)) && footer.contains(pager.insetBy(dx: 1, dy: 1)),
                 "\(size): footer \(footer), next \(next), pager \(pager)")
         #expect(footer.minY >= 0 && footer.maxY <= size.height + 1, "\(size): \(footer)")
-        // No row of the page is drawn under the footer.
-        let rows = probe.frames.filter { $0.key.hasPrefix("row.") && $0.key.split(separator: ".").count == 2 }
+        // No row of the page is drawn under the footer. Only rows drawn now count: a row a first
+        // layout pass drew before the rows were measured keeps its last frame in the probe (S-192).
+        let rows = probe.frames.filter {
+            $0.key.hasPrefix("row.") && $0.key.split(separator: ".").count == 2 && probe.shown.contains($0.key)
+        }
         #expect(!rows.isEmpty, "\(size)")
         for (name, frame) in rows {
             #expect(frame.maxY <= footer.minY + 1 && frame.minY >= 0, "\(size): \(name) \(frame) against footer \(footer)")

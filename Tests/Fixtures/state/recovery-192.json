@@ -1,0 +1,274 @@
+{
+  "version": 1,
+  "now": "2026-12-17T09:30:00Z",
+  "queue": {
+    "items": [
+      {
+        "id": "alpha/S-301",
+        "displayID": "S-301",
+        "title": "Name the lane owner",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Name the lane owner.",
+          "doneWhen": [
+            "Name the lane owner in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-302",
+        "displayID": "S-302",
+        "title": "Keep the sort on refresh",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Keep the sort on refresh.",
+          "doneWhen": [
+            "Keep the sort on refresh in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-303",
+        "displayID": "S-303",
+        "title": "Show the page range",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Show the page range.",
+          "doneWhen": [
+            "Show the page range in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-304",
+        "displayID": "S-304",
+        "title": "Read the brief aloud",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Read the brief aloud.",
+          "doneWhen": [
+            "Read the brief aloud in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-305",
+        "displayID": "S-305",
+        "title": "Mark a stale source",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Mark a stale source.",
+          "doneWhen": [
+            "Mark a stale source in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-306",
+        "displayID": "S-306",
+        "title": "Count the waiting rows",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Count the waiting rows.",
+          "doneWhen": [
+            "Count the waiting rows in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-307",
+        "displayID": "S-307",
+        "title": "Pin the open project",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Pin the open project.",
+          "doneWhen": [
+            "Pin the open project in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-308",
+        "displayID": "S-308",
+        "title": "Open the last result",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Open the last result.",
+          "doneWhen": [
+            "Open the last result in the window"
+          ]
+        }
+      },
+      {
+        "id": "alpha/S-309",
+        "displayID": "S-309",
+        "title": "Return to the queue",
+        "repository": "example/alpha",
+        "class": 2,
+        "version": "v1.4.0",
+        "lane": "WORKSPACE",
+        "tier": 1,
+        "workerTier": "fast",
+        "tierSource": "class-default",
+        "complexityHint": "low",
+        "sourceRevision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+        "ownedPaths": [
+          "Sources/CroisquesseinUI/Board/ItemCard.swift"
+        ],
+        "landing": "origin/master",
+        "skill": "do-slice",
+        "detail": {
+          "revision": "4f1c0a9e2b7d3c5a6e8f9012ab34cd56ef7890ab",
+          "brief": "Return to the queue.",
+          "doneWhen": [
+            "Return to the queue in the window"
+          ]
+        }
+      }
+    ],
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:28:00Z"
+    },
+    "currentVersion": "v1.4.0",
+    "order": {
+      "next": {
+        "id": "alpha/S-301",
+        "runsAlone": false
+      },
+      "eligible": [
+        "alpha/S-301",
+        "alpha/S-302",
+        "alpha/S-303",
+        "alpha/S-304",
+        "alpha/S-305",
+        "alpha/S-306",
+        "alpha/S-307",
+        "alpha/S-308",
+        "alpha/S-309"
+      ],
+      "skipped": []
+    }
+  },
+  "ledger": {
+    "accounts": [
+      {
+        "provider": "codex",
+        "nextReset": "2026-12-17T14:00:00Z"
+      }
+    ]
+  },
+  "journeys": {}
+}
