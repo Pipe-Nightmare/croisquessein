@@ -30,7 +30,8 @@ extension RemoteBoardState {
                        rank: item.itemClass.rawValue, tier: tier, placement: item.placement?.rawValue,
                        dependencies: item.waitsOnItems.map { identifiers[$0] ?? label($0) },
                        decisions: item.waitsOnDecisions.map(label),
-                       confirmed: queue.landing(item.id)?.isConfirmed, journey: journey, target: item.remoteTarget)
+                       confirmed: queue.landing(item.id)?.isConfirmed, journey: journey,
+                       target: Self.offersDispatch(item, setup: snapshot.config.setup) ? item.remoteTarget : nil)
         }
         // Recent outcomes come from the agent's own landing state (S-47, S-92, S-96), ordered by
         // when the Studio recorded them. Only the Studio's check makes one confirmed.
@@ -56,6 +57,12 @@ extension RemoteBoardState {
                   configured: read.isSet, readAt: read.readAt, failedAt: read.failure?.at)
     }
 
+    /// B-24: a client is offered Dispatch only for an item whose class has a prompt template, since
+    /// local Dispatch refuses any other as not configured. With no setup read the prompts are not
+    /// known, so the row keeps its target and the Studio's own refusal still applies.
+    static func offersDispatch(_ item: QueueItem, setup: ConfigSetup?) -> Bool {
+        !(StartBlocker.setup(for: item, in: setup)?.contains(.noPrompt(item.itemClass)) ?? false)
+    }
     /// The Mac reuses BoardViewModel's precedence and dependency rules. A
     /// reconstructed row is display-only and has no checkout or worker skill.
     package var displayQueue: QueueState {
