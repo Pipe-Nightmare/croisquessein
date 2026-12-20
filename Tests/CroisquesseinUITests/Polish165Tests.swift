@@ -215,9 +215,10 @@ private let macSize = CGSize(width: 860, height: 562)
         let board = Workspace158.reads(snapshot).board
         let twins = board.rows.filter { !["S-81", "S-82", "S-83"].contains($0.id) }
         #expect(twins.count == 2 && Set(twins.map(\.id)).count == 2 && Set(twins.compactMap(\.target)).count == 2)
-        // The Studio labels them apart by position (B-33), so one search for that label keeps both,
-        // each still its own item with its own target.
-        let query = "#"
+        // The Studio labels them by their project number, the repeat counted (B-33), so one search
+        // for that number keeps both, each still its own item with its own target.
+        #expect(twins.map(\.id) == ["B-26", "B-26 (2)"])
+        let query = "B-26"
         let found = RemoteBoardPresentation(board, selected: nil, query: query).matches
         #expect(found.map(\.id) == twins.map(\.id), "\(board.rows.map(\.id))")
         for client in ["mac", "pad"] {

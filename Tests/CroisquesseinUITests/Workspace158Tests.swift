@@ -165,6 +165,10 @@ private func eventually(_ condition: @MainActor () async -> Bool) async {
         let board = try #require(mode.board)
         let twins = board.rows.filter { !["S-81", "S-82", "S-83"].contains($0.id) }
         #expect(twins.count == 2 && Set(twins.map(\.id)).count == 2 && Set(twins.compactMap(\.target)).count == 2)
+        // B-33: each twin reads as its project number, the repeat told apart by a counter, never a
+        // position or a repository, and a search for the number finds both.
+        #expect(twins.map(\.id) == ["B-26", "B-26 (2)"])
+        #expect(RemoteBoardPresentation(board, selected: nil, query: "b-26").matches.map(\.id) == twins.map(\.id))
         for row in board.rows {
             for field in [row.id, row.title, row.lane] + row.dependencies {
                 #expect(!field.contains("/") && !field.contains("example"), "\(field)")
