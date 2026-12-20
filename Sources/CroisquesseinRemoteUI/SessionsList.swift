@@ -185,11 +185,14 @@ package struct RemoteFreshness: View {
 package enum StudioPane: String, CaseIterable, Hashable, Sendable {
     case board, sessions, accounts
 
-    package var title: String {
+    package var title: String { title(nil) }
+
+    /// The title from `bundle`, one locale's strings, or the app's own when nil (B-10).
+    package func title(_ bundle: Bundle?) -> String {
         switch self {
-        case .board: BoardStrings.string("board.title")
-        case .sessions: SessionsStrings.string("sessions.title")
-        case .accounts: AccountCapacityStrings.string("accounts.title")
+        case .board: BoardStrings.string("board.title", bundle: bundle)
+        case .sessions: SessionsStrings.string("sessions.title", bundle: bundle)
+        case .accounts: AccountCapacityStrings.string("accounts.title", bundle: bundle)
         }
     }
 
