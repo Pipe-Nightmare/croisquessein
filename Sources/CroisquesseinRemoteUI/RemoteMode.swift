@@ -55,6 +55,12 @@ package final class RemoteMode {
     package private(set) var sessionStops: [String: SessionStop] = [:]
     /// Each Board item's last Dispatch from this client, by item ID (S-126).
     package private(set) var boardDispatches: [String: BoardDispatch] = [:]
+    /// Each Board item's last tap that sent nothing, and why (S-197), until the item is next sent
+    /// or the host's data is cleared: a tap always shows something for the row it was meant for.
+    package private(set) var declinedTaps: [String: DeclinedTap] = [:]
+    /// The row each Dispatch button showed when it was pressed (S-197). Its release sends that row,
+    /// so a read that lands between press and release cannot swap in another target unseen.
+    @ObservationIgnored private var pressed: [String: RemoteBoardState.Row] = [:]
     /// The destination asked for (S-157). What shows is `shown`: this one while the host permits it.
     package var destination = RemoteDestination.projects
     /// The Board card selected on this host (S-157), cleared with the host's data.
@@ -118,6 +124,8 @@ package final class RemoteMode {
         accountActions = [:]
         sessionStops = [:]
         boardDispatches = [:]
+        declinedTaps = [:]
+        pressed = [:]
         // S-157: another host's selection and destination never carry over.
         selectedItem = nil
         destination = .projects
@@ -374,6 +382,10 @@ package final class RemoteMode {
     package func dispatch(_ row: RemoteBoardState.Row) async {
         if let reason = dispatchDeclined(row) {
             Self.log.notice("dispatch \(row.id, privacy: .public) not sent: \(reason.rawValue, privacy: .public)")
+            // S-197: say so beside the row, unless an open or started outcome already speaks for it.
+            if let notice = DeclinedTap.Notice(reason) {
+                declinedTaps[row.id] = DeclinedTap(item: row.id, title: row.title, notice: notice)
+            }
             return
         }
         guard let enrollment, let actor = reader as? any StudioActing, let target = row.target,
@@ -381,6 +393,7 @@ package final class RemoteMode {
         // Settled Dispatches of items no longer on the Board have been seen; keep the list short.
         let onBoard = Set(board?.rows.map(\.id) ?? [])
         boardDispatches = boardDispatches.filter { onBoard.contains($0.key) || !$0.value.outcome.isSettled }
+        declinedTaps = declinedTaps.filter { onBoard.contains($0.key) && $0.key != row.id }
         boardDispatches[row.id] = BoardDispatch(item: row.id, title: row.title, target: target,
                                                 request: request.id, outcome: .pending)
         Self.log.notice("dispatch \(row.id, privacy: .public) sent as \(request.id.uuidString, privacy: .public)")
@@ -441,10 +454,30 @@ package final class RemoteMode {
     package func dispatchControl(for row: RemoteBoardState.Row) -> DispatchControl {
         let outcome = dispatchShown(for: row)
         return DispatchControl(enabled: canDispatch, dispatchable: row.status == .eligible && row.target != nil,
-                               outcome: outcome, sessionListed: listed(outcome), follow: follow(outcome)) { [weak self] in
+                               outcome: outcome, sessionListed: listed(outcome), follow: follow(outcome),
+                               declined: declinedTaps[row.id]?.notice,
+                               press: { [weak self] down in self?.press(row, down: down) }) { [weak self] in
+            guard let self else { return }
+            // S-197: the row the button showed at its press, when it had one; else the one it drew.
+            let shown = released(row.id) ?? row
             Self.log.notice("dispatch \(row.id, privacy: .public) tapped")
-            Task { await self?.dispatch(row) }
+            Task { await self.dispatch(shown) }
         }
+    }
+
+    /// A Dispatch button went down or up (S-197). Down keeps the row it showed; up forgets it once the
+    /// release's own action has run, so a press dragged away is never sent later by the keyboard.
+    package func press(_ row: RemoteBoardState.Row, down: Bool) {
+        if down {
+            pressed[row.id] = row
+        } else {
+            Task { @MainActor [weak self] in self?.pressed[row.id] = nil }
+        }
+    }
+
+    /// The row `item`'s button showed at its press, taken once by the release that sends it (S-197).
+    package func released(_ item: String) -> RemoteBoardState.Row? {
+        pressed.removeValue(forKey: item)
     }
 
     /// Where a start this client sent stands once its session has left the Sessions read (S-127):
@@ -470,20 +503,28 @@ package final class RemoteMode {
     /// be said somewhere, and a row that has gone says nothing about whether it started.
     package var dispatchEntries: [DispatchEntry] {
         let rows = board?.rows ?? []
-        let shown = rows.filter { ($0.status == .eligible && $0.target != nil) || dispatchShown(for: $0) != nil }
+        let shown = rows.filter {
+            ($0.status == .eligible && $0.target != nil) || dispatchShown(for: $0) != nil || declinedTaps[$0.id] != nil
+        }
             .map { DispatchEntry(id: $0.id, title: $0.title, control: dispatchControl(for: $0)) }
         let onBoard = Set(rows.map(\.id))
-        let gone = boardDispatches.values.filter { !onBoard.contains($0.item) }.sorted { $0.sent > $1.sent }
-            .map { record in
-                DispatchEntry(id: record.item, title: record.title, control: DispatchControl(
-                    enabled: canDispatch, dispatchable: false, outcome: record.outcome,
-                    sessionListed: self.listed(record.outcome), follow: self.follow(record.outcome)) {})
-            }
-        return shown + gone
+        // S-197: a tap on an item that has since left the Board says so here, beside any record of it.
+        let goneItems = Set(boardDispatches.keys).union(declinedTaps.keys).subtracting(onBoard)
+        let gone = goneItems.compactMap { item -> (sent: ContinuousClock.Instant, entry: DispatchEntry)? in
+            let record = boardDispatches[item], tap = declinedTaps[item]
+            guard let sent = tap?.sent ?? record?.sent, let title = tap?.title ?? record?.title else { return nil }
+            let outcome = record?.outcome
+            return (sent, DispatchEntry(id: item, title: title, control: DispatchControl(
+                enabled: canDispatch, dispatchable: false, outcome: outcome, sessionListed: listed(outcome),
+                follow: follow(outcome), declined: tap?.notice) {}))
+        }
+        return shown + gone.sorted { $0.sent > $1.sent }.map(\.entry)
     }
 
-    /// The entries that carry an outcome: what the iPad lists beside its cards.
-    package var dispatchNotices: [DispatchEntry] { dispatchEntries.filter { $0.control.outcome != nil } }
+    /// The entries that carry an outcome or a tap that sent nothing: what the iPad lists beside its cards.
+    package var dispatchNotices: [DispatchEntry] {
+        dispatchEntries.filter { $0.control.outcome != nil || $0.control.declined != nil }
+    }
 
     /// A start whose session the latest Sessions read lists.
     private func listed(_ outcome: BoardDispatch.Outcome?) -> Bool {
@@ -606,6 +647,47 @@ package struct SessionStop: Equatable, Sendable {
     package let sent = ContinuousClock.now
 }
 
+/// One Dispatch tap that sent nothing (S-197): the item it was meant for and why, so the person sees
+/// a reason instead of a button that did nothing. Never a request: the Studio heard nothing.
+package struct DeclinedTap: Equatable, Sendable {
+    /// What the client says about a tap it did not send, in `Resources/PolishClients.xcstrings`.
+    package enum Notice: String, CaseIterable, Sendable {
+        /// No fresh authenticated read of a source that read cleanly.
+        case offline
+        /// The item has left the Studio's queue.
+        case gone
+        /// The item changed on the Studio after it was shown, its target with it.
+        case changed
+        /// The item can no longer start.
+        case ineligible
+        /// The Studio offers no start for the item, as for one with no template (B-24).
+        case noTarget
+
+        /// Nil for a tap an open or started Dispatch already explains.
+        package init?(_ reason: RemoteMode.DispatchDeclined) {
+            switch reason {
+            case .notConnected, .noSessionsRead, .readOnly, .noBoard, .sourceUnread, .sourceFailed: self = .offline
+            case .notOnBoard: self = .gone
+            case .rowChanged: self = .changed
+            case .notEligible: self = .ineligible
+            case .noTarget: self = .noTarget
+            case .openOutcome: return nil
+            }
+        }
+
+        /// "Nothing was sent: …", the reason, then what to do.
+        package func text(_ bundle: Bundle? = nil) -> String {
+            PolishClientsText.text("polish.clients.notSent." + rawValue, bundle: bundle)
+        }
+    }
+
+    package let item: String
+    package let title: String
+    package let notice: Notice
+    /// Orders notices by when the tap came.
+    package let sent = ContinuousClock.now
+}
+
 /// A host change open over the active connection (S-164).
 package enum HostChange: Equatable, Sendable {
     /// The chooser is open and nothing has been checked.
@@ -651,6 +733,7 @@ package enum PolishClientsText {
                                "polish.clients.return", "polish.clients.kept", "polish.clients.open",
                                "polish.clients.reconnectSaved", "polish.clients.connectCode", "polish.clients.pairCode"]
         + HostChange.Failure.allCases.map { "polish.clients.failed." + $0.rawValue }
+        + DeclinedTap.Notice.allCases.map { "polish.clients.notSent." + $0.rawValue }
 
     package static func text(_ key: String, bundle: Bundle? = nil) -> String {
         (bundle ?? .module).localizedString(forKey: key, value: nil, table: table)
