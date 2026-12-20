@@ -577,6 +577,9 @@ public struct ProjectsView: View {
     /// The tallest row drawn at `measuredWidth` (S-168), which sets how many rows a page holds.
     @State private var tallestRow: CGFloat = 0
     @State private var measuredWidth: CGFloat = 0
+    /// The pager's height as last drawn (B-39): taller than `footerHeight` once the next line moves
+    /// above the pager, which leaves the page fewer rows.
+    @State private var drawnFooter: CGFloat = 0
     /// In the narrow layout, the selection the user went back to the list at (S-133, S-163); nil
     /// while the detail is shown. Choosing another row opens its detail again.
     @State private var listedAt: String??
@@ -692,13 +695,15 @@ public struct ProjectsView: View {
     static let rowPitch: CGFloat = 59
     /// The list's inset above its first row, less the gap the last row does not need (S-168).
     static let listInset: CGFloat = 6
-    /// The pager's line below the list.
+    /// The pager's line below the list: its least height, one line high.
     static let footerHeight: CGFloat = 44
 
     /// How many rows a page holds in `height` points of list and pager, each `pitch` points: as many
     /// as are wholly visible, at least one (S-168). The range in the pager counts no row it cuts.
-    static func pageSize(for height: CGFloat, pitch: CGFloat = rowPitch) -> Int {
-        max(1, Int((height - footerHeight - listInset) / max(1, pitch)))
+    /// B-39: `footer` is the pager's drawn height, never taken as less than `footerHeight`, so a
+    /// next line stacked above the pager takes its rows from the page.
+    static func pageSize(for height: CGFloat, pitch: CGFloat = rowPitch, footer: CGFloat = footerHeight) -> Int {
+        max(1, Int((height - max(footerHeight, footer) - listInset) / max(1, pitch)))
     }
     /// The pitch to page by once rows at this width have been measured (S-168): the tallest row seen
     /// and the gap below it, never less than a one-line row's. A title that wraps to two lines makes
@@ -1378,7 +1383,7 @@ public struct ProjectsView: View {
     private func listColumn(_ model: ProjectsListModel) -> some View {
         GeometryReader { proxy in
             let pitch = Self.pitch(tallestRow: measuredWidth == proxy.size.width ? tallestRow : 0)
-            let size = Self.pageSize(for: proxy.size.height, pitch: pitch)
+            let size = Self.pageSize(for: proxy.size.height, pitch: pitch, footer: drawnFooter)
             let page = model.page(drawsForCapture ? (capturePage ?? 0) : pageIndex, size: size)
             VStack(alignment: .leading, spacing: 0) {
                 if model.shown.isEmpty {
@@ -1401,6 +1406,7 @@ public struct ProjectsView: View {
                     list(model, page: page, width: proxy.size.width)
                 }
                 footer(model, page: page)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { drawnFooter = $0 }
                     .probedFrame("footer")
             }
             .onAppear { resize(to: size, model) }
@@ -2060,13 +2066,24 @@ public struct ProjectsView: View {
     }
 
     /// The service's next dispatch, then the page's range and its previous and next actions. Beside
-    /// the inspector (S-133) the actions keep only their symbols where their words do not fit.
+    /// the inspector (S-133) the actions keep only their symbols where their words do not fit, and
+    /// where the whole next line still does not fit beside them it moves above the pager (B-39),
+    /// wrapping to a second line rather than cutting the rank, item or project it names.
     private func footer(_ model: ProjectsListModel, page: WorkPage) -> some View {
         ViewThatFits(in: .horizontal) {
             footerLine(model, page: page, compact: false)
             footerLine(model, page: page, compact: true)
+            VStack(alignment: .leading, spacing: 6) {
+                nextLine(model, wraps: true)
+                HStack(spacing: 12) {
+                    Spacer(minLength: 0)
+                    pageControls(page, compact: true, whole: !model.query.narrows) { pageIndex = $0 }
+                }
+            }
+            .padding(.vertical, 6)
         }
-        .frame(height: Self.footerHeight)
+        .frame(minHeight: Self.footerHeight)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// A pager action's face: its symbol and words, or only the symbol where space is short. The
@@ -2080,25 +2097,29 @@ public struct ProjectsView: View {
         }
     }
 
+    /// The next line and the pager on one line, the next line whole or not at all.
     private func footerLine(_ model: ProjectsListModel, page: WorkPage, compact: Bool) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            if let next = model.next {
-                let project = model.project == nil ? ProjectName.short(next.repository, among: model.projects) : nil
-                let line = WorkspaceStrings.next(next, project: project)
-                // S-186: beside the inspector a shorter line, without the project, wraps within the
-                // footer's height rather than cutting the item it names; the full line stays its
-                // spoken name and its help.
-                Label(compact ? PolishShellStrings.nextCompact(next) : line,
-                      systemImage: "arrow.forward.circle")
-                    .typeStyle(.body)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(compact ? 2 : 1)
-                    .fixedSize(horizontal: !compact, vertical: compact)
-                    .help(line)
-                    .accessibilityLabel(line)
-            }
+            nextLine(model, wraps: false)
             Spacer(minLength: 12)
             pageControls(page, compact: compact, whole: !model.query.narrows) { pageIndex = $0 }
+        }
+    }
+
+    /// "Next to dispatch: rank 1, B-41 in alpha", naming the project in all projects: on one line, or
+    /// above the pager in up to two (B-39).
+    @ViewBuilder private func nextLine(_ model: ProjectsListModel, wraps: Bool) -> some View {
+        if let next = model.next {
+            let project = model.project == nil ? ProjectName.short(next.repository, among: model.projects) : nil
+            let line = WorkspaceStrings.next(next, project: project)
+            Label(line, systemImage: "arrow.forward.circle")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(wraps ? 2 : 1)
+                .fixedSize(horizontal: !wraps, vertical: true)
+                .help(line)
+                .accessibilityLabel(line)
+                .probedFrame("footer.next")
         }
     }
 
@@ -2232,16 +2253,6 @@ extension WorkspaceStrings {
     ) -> String {
         let number = project.map { String(format: text("workspace.row.project", bundle: bundle), row.number, $0) } ?? row.number
         return String(format: text("workspace.next", bundle: bundle), locale: locale, row.rank, number)
-    }
-}
-extension PolishShellStrings {
-    /// S-186: the footer's next-dispatch line where the full one does not fit: "Next: rank 1, GATE-01".
-    public static func nextCompact(
-        _ row: ProjectsListModel.Row, project: String? = nil, bundle: Bundle? = nil, locale: Locale = .current
-    ) -> String {
-        let number = project.map { String(format: WorkspaceStrings.text("workspace.row.project", bundle: bundle), row.number, $0) }
-            ?? row.number
-        return String(format: text("shell.next.compact", bundle: bundle), locale: locale, row.rank, number)
     }
 }
 

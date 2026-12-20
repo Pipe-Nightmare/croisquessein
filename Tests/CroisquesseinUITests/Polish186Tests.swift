@@ -159,24 +159,54 @@ private let headerFoot: CGFloat = 72
         #expect(navigation.view == Navigation.overview)
     }
 
-    // MARK: The footer's next line beside the inspector
-
-    @Test(arguments: ["en", "es", "de", "fr", "ja"])
-    func theCompactNextLineNamesTheRankAndItemInEachLanguageAndIsShorter(locale: String) throws {
-        let bundle = try localisation(locale)
-        let words = Locale(identifier: locale)
-        let row = try #require(ProjectsListModel(snapshot: try snapshot(), project: nil, query: WorkQuery()).shown.first)
-        let compact = PolishShellStrings.nextCompact(row, project: "alpha", bundle: bundle, locale: words)
-        let full = WorkspaceStrings.next(row, project: "alpha", bundle: bundle, locale: words)
-        #expect(!compact.contains("shell.") && !compact.contains("%"), "\(locale): \(compact)")
-        #expect(compact.contains(row.number) && compact.contains("alpha") && compact.contains("\(row.rank)"), "\(locale): \(compact)")
-        #expect(compact.count < full.count, "\(locale): \(compact) against \(full)")
-        if locale != "en" {
-            let english = PolishShellStrings.nextCompact(row, project: "alpha", bundle: try localisation("en"), locale: words)
-            #expect(compact != english, "\(locale)")
+    // MARK: The footer's next line beside the inspector (B-39)
+    @Test(arguments: [CGSize(width: 900, height: 450), CGSize(width: 1100, height: 600), CGSize(width: 1920, height: 1080)])
+    func theWholeNextLineShowsWithThePagerAndNoRowFallsBelowIt(size: CGSize) throws {
+        let state = try snapshot(Repository.fixture("state/workspace-133.json"))
+        let english = try localisation("en")
+        let row = try #require(ProjectsListModel(snapshot: state, project: nil, query: WorkQuery()).shown.first)
+        let line = WorkspaceStrings.next(row, project: "alpha", bundle: english, locale: Locale(identifier: "en"))
+        #expect(line == "Next to dispatch: rank 1, B-41 in alpha")
+        let entry = try #require(ViewCatalog.entry(named: "workspace-133"))
+        let probe = LayoutProbe()
+        let view = entry.makeView(state).environment(\.layoutProbe, probe).frame(width: size.width, height: size.height)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        for _ in 0..<6 {
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let footer = try #require(probe.frames["footer"], "\(size)")
+        let next = try #require(probe.frames["footer.next"], "\(size)")
+        let pager = try #require(probe.frames["page.next"], "\(size)")
+        // The whole line, as wrapped at the width it was given, fits the height it was given.
+        let whole = NSHostingController(rootView: Label(line, systemImage: "arrow.forward.circle").typeStyle(.body))
+            .sizeThatFits(in: CGSize(width: next.width, height: .greatestFiniteMagnitude))
+        #expect(whole.height <= next.height + 1, "\(size): needs \(whole) in \(next.size)")
+        // The line and the pager are both in the footer, and the footer is in the window.
+        #expect(footer.contains(next.insetBy(dx: 1, dy: 1)) && footer.contains(pager.insetBy(dx: 1, dy: 1)),
+                "\(size): footer \(footer), next \(next), pager \(pager)")
+        #expect(footer.minY >= 0 && footer.maxY <= size.height + 1, "\(size): \(footer)")
+        // No row of the page is drawn under the footer.
+        let rows = probe.frames.filter { $0.key.hasPrefix("row.") && $0.key.split(separator: ".").count == 2 }
+        #expect(!rows.isEmpty, "\(size)")
+        for (name, frame) in rows {
+            #expect(frame.maxY <= footer.minY + 1 && frame.minY >= 0, "\(size): \(name) \(frame) against footer \(footer)")
         }
     }
-
+    @Test func aTallerFooterTakesItsRowsFromThePage() {
+        let height = ProjectsView.footerHeight + ProjectsView.listInset + 3 * ProjectsView.rowPitch
+        #expect(ProjectsView.pageSize(for: height) == 3)
+        #expect(ProjectsView.pageSize(for: height, footer: 20) == 3)
+        #expect(ProjectsView.pageSize(for: height, footer: ProjectsView.footerHeight + 30) == 2)
+        #expect(ProjectsView.pageSize(for: 0, footer: 200) == 1)
+    }
     // MARK: The iPad Board's counts at the largest type
 
     @Test(arguments: [DynamicTypeSize.large, .accessibility5])
