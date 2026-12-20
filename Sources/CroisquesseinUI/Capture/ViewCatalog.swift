@@ -575,6 +575,12 @@ public enum ViewCatalog {
                 workspace137($0, selection: result137(1), project: "example/alpha")
                     .environment(\.captureResultReturn, Navigation.activity)
             },
+            // B-40 over workspace-150.json: the same attempt as a request's saved result, opened from
+            // the Inbox, beside the list with Back to Inbox.
+            CatalogEntry("polish-181-result") {
+                workspace137($0, selection: result137(1), project: "example/alpha")
+                    .environment(\.captureResultReturn, Navigation.inbox)
+            },
             // S-180 over polish-180.json: Claude Code's 7-day total followed to Activity, which holds only
             // that account's events in that period under its Period chip, with Back to Metrics.
             CatalogEntry("polish-180") { state in

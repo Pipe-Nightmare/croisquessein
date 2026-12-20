@@ -661,8 +661,8 @@ public final class Navigation {
 
     // MARK: Back from a result (B-37)
 
-    /// The destinations whose results go back to them: Activity (B-37).
-    nonisolated static let resultOrigins: Set<String> = [activity]
+    /// The destinations whose results go back to them: Activity (B-37) and the Inbox (B-40).
+    nonisolated static let resultOrigins: Set<String> = [activity, inbox]
 
     /// Where a result's Back leads: the destination that opened it and its link then, so it
     /// reopens at the place kept for that link.
@@ -686,11 +686,14 @@ public final class Navigation {
     }
 
     /// Back from a result to the destination that opened it, at its link. Evidence a Metrics figure
-    /// opened in Activity reopens with its own Back to Metrics (S-180). Nothing without one.
+    /// opened in Activity reopens with its own Back to Metrics (S-180), and a result an Inbox request
+    /// opened reopens the Inbox on that request, ringed (B-40). Nothing without one.
     public func returnFromResult() {
         guard let back = returnsFromResult else { return }
         if back.view == Self.activity, heldActivity != nil {
             show(Self.activity)
+        } else if back.view == Self.inbox {
+            show(Self.inbox)
         } else {
             show(back.view, item: back.item)
         }
