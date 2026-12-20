@@ -153,7 +153,7 @@ package struct AccountCapacityBody: View {
                 WindowFigureView(
                     figure: figure, now: now,
                     role: card.cooling?.window == figure.kind ? StatusRole.cooling.role : card.hue,
-                    reserve: reserve)
+                    reserve: reserve, probeName: "\(card.anchorName).reset.\(figure.kind.rawValue)")
             }
         }
         WorkersLine(count: card.workersInUse)
@@ -249,12 +249,15 @@ struct WindowFigureView: View {
     let role: PaletteRole
     /// Where the reserve's mark sits on the bar, 0 to 1, and its percentage; nil draws no mark.
     let reserve: (mark: Double, percent: Int)?
+    /// The name the reset reports its frame under to a test's layout probe (B-08).
+    var probeName = "account.reset"
+    @Environment(\.accountCardLocalisation) private var localisation
 
     static let barHeight: CGFloat = 8
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(AccountCapacityStrings.windowName(figure.kind))
+            Text(AccountCapacityStrings.windowName(figure.kind, bundle: localisation?.bundle))
                 .typeStyle(.body)
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.textSecondary)
@@ -277,11 +280,14 @@ struct WindowFigureView: View {
                 .frame(height: Self.barHeight)
                 .accessibilityLabel(Text(barLabel))
             if figure.hasData {
-                // S-159: a reset label is never cut; a narrow window or a long translation wraps it.
-                Text(AccountCapacityStrings.reset(figure, now: now))
+                // S-159, B-08: a reset label is never cut; a narrow window, a two-unit countdown or a
+                // long translation wraps it.
+                Text(AccountCapacityStrings.reset(figure, now: now, bundle: localisation?.bundle,
+                                                  locale: localisation?.locale ?? .current))
                     .typeStyle(.body)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame(probeName)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,9 +304,10 @@ struct WindowFigureView: View {
 /// The figure's source word in an outlined capsule, so it reads as a label of the figure.
 private struct SourceTag: View {
     let figure: AccountWindowFigure
+    @Environment(\.accountCardLocalisation) private var localisation
 
     var body: some View {
-        Text(AccountCapacityStrings.source(figure))
+        Text(AccountCapacityStrings.source(figure, bundle: localisation?.bundle))
             .typeStyle(.body)
             .fontWeight(.medium)
             .foregroundStyle(Palette.textSecondary)
@@ -362,6 +369,29 @@ private struct WorkersLine: View {
                 .foregroundStyle(Palette.textPrimary)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// One locale's strings and formats for an account card's windows (B-08), so a test draws each
+/// locale in one process. Nil, as in the apps, uses the app's own.
+package struct AccountCardLocalisation {
+    package let bundle: Bundle
+    package let locale: Locale
+
+    package init(bundle: Bundle, locale: Locale) {
+        self.bundle = bundle
+        self.locale = locale
+    }
+}
+
+private struct AccountCardLocalisationKey: EnvironmentKey {
+    static let defaultValue: AccountCardLocalisation? = nil
+}
+
+extension EnvironmentValues {
+    package var accountCardLocalisation: AccountCardLocalisation? {
+        get { self[AccountCardLocalisationKey.self] }
+        set { self[AccountCardLocalisationKey.self] = newValue }
     }
 }
 
