@@ -50,6 +50,8 @@ public struct StudioBoard: View {
             restore = false
             // A code copied into the app's container enrolls with nobody at the iPad (H-03).
             await model.restore(from: .client())
+            // S-198: a dropped code the saved host's replacement refused stays open here on its reason.
+            if model.hostChange != nil { choosing = true }
         }
         .task(id: phase == .active ? model.pollID : nil) {
             await model.scene(active: phase == .active)

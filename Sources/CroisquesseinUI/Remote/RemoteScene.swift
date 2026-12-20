@@ -155,6 +155,8 @@ public struct RemoteScene: View {
             session.restored = true
             // A code dropped in Application Support enrolls with nobody at this Mac (H-03).
             await model.restore(from: .client())
+            // S-198: a dropped code the saved host's replacement refused stays open here on its reason.
+            if model.hostChange != nil { choosing = true }
         }
         .task(id: phase == .active ? model.pollID : nil) {
             guard !preview, !settingsOnly, model.pollID != nil else { return }
