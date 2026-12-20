@@ -176,6 +176,9 @@ private let utc = TimeZone(identifier: "UTC")!
         #expect(unavailable.waits == [.ruling("D-04", request: nil)])
         #expect(WorkspaceStrings.wait(unavailable.waits[0], bundle: english) == "D-04 has no open request")
         #expect(unavailable.nextStep == .answer(decision: "D-04", request: nil))
+        // B-42: its next step does not ask for an answer nobody can give.
+        let step = try #require(unavailable.nextStep)
+        #expect(WorkspaceStrings.nextStep(step, bundle: english) == "D-04 has no question to answer yet")
         // alpha's S-43 links its open question, which opens that exact request.
         let open = try #require(ItemTraceModel(snapshot: state, item: "alpha/S-43"))
         #expect(open.waits == [.ruling("D-70", request: d70)])

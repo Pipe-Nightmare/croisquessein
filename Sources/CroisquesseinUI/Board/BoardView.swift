@@ -2732,7 +2732,8 @@ extension WorkspaceStrings {
         "workspace.trace.waits", "workspace.trace.unblocks", "workspace.trace.count.waits",
         "workspace.trace.count.unblocks", "workspace.trace.open", "workspace.trace.missing",
         "workspace.trace.ruling", "workspace.trace.ruling.open", "workspace.trace.ruling.none",
-        "workspace.trace.next", "workspace.trace.next.answer", "workspace.trace.next.work",
+        "workspace.trace.next", "workspace.trace.next.answer", "workspace.trace.next.answer.unasked",
+        "workspace.trace.next.work",
         "workspace.trace.next.wait", "workspace.trace.next.missing", "workspace.trace.next.cycle",
         "workspace.trace.back", "workspace.accounts.none", "workspace.accounts.paused",
         "workspace.accounts.cooling", "workspace.accounts.cooling.unknown", "workspace.accounts.unconfigured",
@@ -2789,8 +2790,11 @@ extension WorkspaceStrings {
         boardBundle: Bundle? = nil
     ) -> String {
         switch step {
-        case .answer(let decision, _):
+        case .answer(let decision, _?):
             return String(format: text("workspace.trace.next.answer", bundle: bundle), decision)
+        case .answer(let decision, nil):
+            // B-42: no Inbox request is open, so there is nothing to answer yet.
+            return String(format: text("workspace.trace.next.answer.unasked", bundle: bundle), decision)
         case .work(let link):
             return String(format: text("workspace.trace.next.work", bundle: bundle),
                           nextTarget(link, among: projects, shared: shared, bundle: bundle))
