@@ -41,6 +41,36 @@ struct RemoteBoardProjectionTests {
         #expect(received.failedAt == now && received.readAt == now)
     }
 
+    // MARK: - B-33: a merged queue's rows keep their project numbers
+    /// A merged work source keys rows `alpha/B-26`; clients see the safe `displayID` instead, a
+    /// repeated number gets a counter, and a row with no safe number keeps its position. Waits,
+    /// outcomes and followed executions name each row the same way.
+    @Test func aMergedQueuesRowsReachClientsByTheirProjectNumbers() throws {
+        func item(_ id: String, _ display: String?, repository: String, waits: [String] = []) -> QueueItem {
+            QueueItem(id: id, title: "Item", repository: repository, itemClass: .urgentDefect, version: "v1",
+                      lane: "REMOTE-HOST", tier: .untiered, waitsOnItems: waits, landing: "origin/master",
+                      displayID: display)
+        }
+        let queue = QueueState(items: [
+            item("B-26", nil, repository: "example/gamma"),
+            item("alpha/B-26", "B-26", repository: "example/alpha"),
+            item("beta/B-26", "B-26", repository: "example/beta", waits: ["alpha/B-26", "delta/S-3"]),
+            item("delta/S-3", "/private-number", repository: "example/delta"),
+            item("epsilon/S-4", nil, repository: "example/epsilon"),
+        ], queueRead: CommandRead(isSet: true, readAt: t0),
+           landings: [.init(item: "beta/B-26", state: .confirmed)])
+        let snapshot = CroisquesseinSnapshot(queue: queue, now: t0, outcomeTimes: ["beta/B-26": t0])
+        let followed = FollowedExecution(execution: "e-1", item: "alpha/B-26", repository: "example/alpha",
+                                         account: .codex, dispatchedAt: t0, latest: nil)
+        let board = RemoteBoardState(snapshot: snapshot, host: host, followed: [followed])
+        #expect(board.rows.map(\.id) == ["B-26", "B-26 (2)", "B-26 (3)", "#4", "#5"])
+        #expect(board.rows[2].dependencies == ["B-26 (2)", "#4"])
+        #expect(board.outcomes.map(\.id) == ["B-26 (3)"])
+        #expect(board.executions.map(\.item) == ["B-26 (2)"])
+        let text = String(decoding: try JSONEncoder().encode(board), as: UTF8.self)
+        #expect(!text.contains("example") && !text.contains("private-") && !text.contains("alpha"))
+    }
+
     // MARK: - B-24: no Dispatch offer for a class with no prompt template
     private static func dispatchable(_ id: String, _ itemClass: QueueItem.ItemClass) throws -> QueueItem {
         let fields: [String: Any] = [

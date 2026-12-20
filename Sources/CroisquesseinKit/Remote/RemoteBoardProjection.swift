@@ -11,9 +11,22 @@ extension RemoteBoardState {
         func label(_ text: String) -> String {
             text.contains("/") || text.contains("\\") || text.contains(where: \.isNewline) ? "…" : text
         }
+        // B-33: a key that holds a path character (a merged queue's `alpha/B-26`) reaches clients as
+        // its project number when that is safe, a repeat counted ("B-26 (2)") rather than named by
+        // its repository, so search finds it; with no safe number it keeps its position.
         var identifiers: [String: String] = [:]
         var used = Set(queue.items.map(\.id))
         for (index, item) in queue.items.enumerated() where label(item.id) != item.id {
+            if let number = item.displayID, label(number) == number {
+                var id = number
+                var count = 1
+                while !used.insert(id).inserted {
+                    count += 1
+                    id = "\(number) (\(count))"
+                }
+                identifiers[item.id] = id
+                continue
+            }
             var id = "#\(index + 1)"
             while !used.insert(id).inserted { id += "·" }
             identifiers[item.id] = id
