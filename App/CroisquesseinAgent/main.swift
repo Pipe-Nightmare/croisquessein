@@ -8,6 +8,10 @@ import CroisquesseinKit
 import Darwin
 import Foundation
 
+#if DEBUG
+// B-15: a one-shot keychain probe, run before anything opens the store or the listener.
+if let code = KeychainProbe.runIfRequested() { exit(code) }
+#endif
 let label = ServiceIdentity.label()
 let home: URL
 if label != ServiceIdentity.label,
