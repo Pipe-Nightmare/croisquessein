@@ -277,6 +277,150 @@
         }
       }
     },
+    "recovery.inbox.gone": {
+      "comment": "Inbox, after Back from a result: the request that opened it has left the Inbox. %@ is the result's item, such as alpha/S-23.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is no longer in the Inbox"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ya no está en la Bandeja de entrada"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht mehr im Posteingang"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’est plus dans la Boîte de réception"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ はもう受信トレイにありません"
+          }
+        }
+      }
+    },
+    "recovery.inbox.gone.detail": {
+      "comment": "Below the gone-request line: why it left and that no other request was chosen in its place.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was answered or removed while the result was open. No other request is selected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se respondió o se quitó mientras el resultado estaba abierto. No se ha seleccionado ninguna otra solicitud."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wurde beantwortet oder entfernt, während das Ergebnis offen war. Keine andere Anfrage ist ausgewählt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle a reçu une réponse ou a été retirée pendant que le résultat était ouvert. Aucune autre demande n’est sélectionnée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果を開いている間に回答または削除されました。ほかのリクエストは選択されていません。"
+          }
+        }
+      }
+    },
+    "recovery.inbox.gone.dismiss": {
+      "comment": "Button closing the gone-request notice in the Inbox.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
+    "recovery.inbox.gone.unnamed": {
+      "comment": "Inbox, after Back from a result whose item is not recorded: the request that opened it has left the Inbox.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request this result came from is no longer in the Inbox"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La solicitud de la que viene este resultado ya no está en la Bandeja de entrada"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anfrage, aus der dieses Ergebnis stammt, ist nicht mehr im Posteingang"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La demande d’où vient ce résultat n’est plus dans la Boîte de réception"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この結果の元のリクエストはもう受信トレイにありません"
+          }
+        }
+      }
+    },
     "recovery.isolated": {
       "comment": "Window subtitle when the app reads a separately labelled background service instead of the user's own; the argument is that service's label.",
       "extractionState": "manual",

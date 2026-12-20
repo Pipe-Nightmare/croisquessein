@@ -32,6 +32,8 @@ public final class Navigation {
             if view != Self.activity { activityReturn = nil }
             // B-37: and leaving Projects forgets where a result's Back led.
             if view != Self.projects { resultReturn = nil }
+            // S-196: and leaving the Inbox forgets the request a result's Back returned to.
+            if view != Self.inbox { inboxReturn = nil }
             // Leaving a setting's destination any other way forgets its caller (S-175).
             if let route = routeReturn, view != route.route.view { routeReturn = nil }
         }
@@ -124,6 +126,8 @@ public final class Navigation {
         routeReturn = nil
         // B-37: nor a result's way back to the destination that opened it.
         resultReturn = nil
+        // S-196: nor the request such a Back returned to.
+        inboxReturn = nil
         // S-180: Activity reopened in place after following one of its results keeps its link and Back.
         let held = heldActivity
         heldActivity = nil
@@ -502,7 +506,7 @@ public final class Navigation {
             show(Self.inbox, item: target.request)
         case .result:
             if let attempt = target.attempt {
-                open(result: attempt, project: target.project)
+                open(result: attempt, project: target.project, request: target.request, surface: true)
             } else {
                 reveal(target.subject, in: target.project)
             }
@@ -530,7 +534,7 @@ public final class Navigation {
     /// Opens a stopped request's saved result directly (S-181): its exact attempt in Projects →
     /// Results, as a result link does. The request is kept, so the Inbox returns to it.
     public func open(savedResult execution: String, request: String, project: String?) {
-        open(result: execution, project: project)
+        open(result: execution, project: project, request: request)
         self.request = request
     }
 
@@ -650,13 +654,21 @@ public final class Navigation {
     /// Opens one stored attempt from Activity or a result's attempt list: Projects on `project`,
     /// its Results filter on, with that attempt selected. Every other project's place stays.
     public func open(result execution: String, project: String?) {
+        open(result: execution, project: project, request: nil)
+    }
+
+    /// Opens a result as `open(result:project:)` does, from the Inbox request `request` names, if any.
+    /// S-196: only a request makes the Inbox a result's origin, so a result opened while the Inbox
+    /// shows, by anything else, never goes back to whichever request was opened there last.
+    private func open(result execution: String, project: String?, request: String?, surface: Bool = false) {
         // S-180: a result followed from evidence Metrics opened waits to return to that evidence.
         if view == Self.activity, let origin = activityReturn, let link = item {
             heldActivity = HeldActivity(link: link, origin: origin)
         }
         // B-37: the result's inspector goes back to the destination that opened it, at its link.
         let origin = view.flatMap { Self.resultOrigins.contains($0) ? $0 : nil }
-            .map { ResultReturn(view: $0, item: item, result: Self.resultKey(execution)) }
+            .flatMap { $0 == Self.inbox && request == nil ? nil : $0 }
+            .map { ResultReturn(view: $0, item: item, result: Self.resultKey(execution), request: request, surface: surface) }
         endTrace()
         remember { memory in
             memory.project = project
@@ -687,6 +699,18 @@ public final class Navigation {
         public let item: String?
         /// The result's selection key in Projects.
         public let result: String
+        /// The Inbox request that opened it (S-196), or nil for any other origin.
+        public let request: String?
+        /// Whether the request's own Open opened it rather than its Open saved result (S-196).
+        public let surface: Bool
+
+        public init(view: String, item: String?, result: String, request: String? = nil, surface: Bool = false) {
+            self.view = view
+            self.item = item
+            self.result = result
+            self.request = request
+            self.surface = surface
+        }
     }
 
     /// The open result's way back, or nil. Choosing a row, following an item or going to any
@@ -707,10 +731,39 @@ public final class Navigation {
         if back.view == Self.activity, heldActivity != nil {
             show(Self.activity)
         } else if back.view == Self.inbox {
+            // S-196: the request that opened this result, never whichever was opened since.
+            let project = memory.project
             show(Self.inbox)
+            if let asked = back.request {
+                request = asked
+                inboxReturn = InboxReturn(request: asked, execution: Self.execution(in: back.result), project: project,
+                                          surface: back.surface)
+            }
         } else {
             show(back.view, item: back.item)
         }
+    }
+
+    /// The Inbox request a result's Back has just returned to (S-196): the Inbox puts keyboard focus
+    /// on it or, once it has left the Inbox, says so and offers its result again rather than ringing
+    /// a neighbour. Going anywhere else, or dismissing it, forgets it.
+    public struct InboxReturn: Equatable, Sendable {
+        /// The request's entry id.
+        public let request: String
+        /// The result it came back from, by execution.
+        public let execution: String?
+        /// The project the result was opened in.
+        public let project: String?
+        /// Whether the request's own Open opened the result rather than Open saved result.
+        public let surface: Bool
+    }
+
+    /// The request Back from a result returned to, while the Inbox shows; nil otherwise.
+    public private(set) var inboxReturn: InboxReturn?
+
+    /// Forgets the request Back returned to: the Inbox stops offering its result again (S-196).
+    public func dismissInboxReturn() {
+        inboxReturn = nil
     }
 
     /// Activity's link for one item's history: the log filtered to `item`.
@@ -887,7 +940,7 @@ public final class Navigation {
             guard let run = destination.item else { return show(Self.activity) }
             let attempts = snapshot.results?.results.filter { $0.run == run } ?? []
             if attempts.count == 1, let only = attempts.first {
-                open(result: only.execution, project: only.repository)
+                openDirect(result: only.execution, project: only.repository)
             } else {
                 show(Self.activity, item: run)
             }
@@ -896,17 +949,25 @@ public final class Navigation {
         }
     }
 
+    /// Opens a result a notification named (S-196): a direct opening, so it carries no way back to
+    /// whatever the window showed then, neither a request last opened in the Inbox nor held evidence.
+    private func openDirect(result execution: String, project: String?) {
+        open(result: execution, project: project)
+        resultReturn = nil
+        heldActivity = nil
+    }
+
     /// A request no longer in the Inbox: its work closed, so open what it came to.
     private func openClosed(_ target: InboxTarget, in snapshot: CroisquesseinSnapshot) {
         let history = snapshot.results
         if let attempt = target.attempt {
             // Results says so when the store no longer holds the attempt.
-            return open(result: attempt, project: history?.result(execution: attempt)?.repository ?? target.project)
+            return openDirect(result: attempt, project: history?.result(execution: attempt)?.repository ?? target.project)
         }
         switch target.surface {
         case .result, .item, .landing, .stoppedAttempt, .handoffHistory:
             if let newest = history?.results(item: target.subject, repository: target.project).first {
-                return open(result: newest.execution, project: newest.repository ?? target.project)
+                return openDirect(result: newest.execution, project: newest.repository ?? target.project)
             }
             // Projects shows the item's saved outcome, or says its evidence is unavailable.
             return reveal(target.subject, in: target.project)

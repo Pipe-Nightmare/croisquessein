@@ -226,6 +226,10 @@ public enum ViewCatalog {
                     .environment(\.navigation, Navigation(
                         view: Navigation.sessions, item: Navigation.recentKey("00000000-0000-4000-8000-000000000451")))
             },
+            // S-196 over recovery-196.json: polish-181's Inbox after alpha/S-23's saved result was opened
+            // and its request answered meanwhile; Back to Inbox says it has gone and selects no neighbour.
+            CatalogEntry("recovery-196") { MainWindow.workspaceCapture($0, selection: Navigation.inbox, run: .idle)
+                .environment(\.navigation, Navigation.recovery196()) },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the
@@ -2251,5 +2255,17 @@ enum Workspace163 {
                                     memory: .capture132(ProjectPlace(tab: .roadmap, selection: blocked), project: project))
             .environment(\.captureRelease, ReleaseKey(repository: project, version: "v1.4.0"))
             .environment(\.capturePage, 1)
+    }
+}
+
+extension Navigation {
+    /// The `recovery-196` capture's window (S-196): Back to Inbox from alpha/S-23's saved result, its
+    /// request gone from recovery-196.json meanwhile.
+    @MainActor static func recovery196() -> Navigation {
+        let navigation = Navigation(view: inbox)
+        navigation.open(savedResult: "00000000-0000-4000-8000-000000000123", request: "item:alpha/S-23",
+                        project: "example/alpha")
+        navigation.returnFromResult()
+        return navigation
     }
 }
