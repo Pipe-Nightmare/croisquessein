@@ -96,8 +96,13 @@ public struct RemoteScene: View {
                 // with no pointer can watch real reads across each transition. A code line is never echoed.
                 let commands = Task { @MainActor in
                     while let line = await Task.detached(operation: { readLine() }).value {
+                        var outcome = ""
                         switch line {
                         case "open": openChooser()
+                        // B-22: the open review's Dispatch, sent as its button sends it.
+                        case "dispatch":
+                            let control = await model.fixtureDispatch()
+                            outcome = " outcome " + (control?.outcome.map { String(describing: $0) } ?? "none")
                         case "cancel": closeChooser()
                         case "retry": await model.retryHostChange()
                         case let line where line.hasPrefix("select "): model.selectedItem = String(line.dropFirst(7))
@@ -109,7 +114,7 @@ public struct RemoteScene: View {
                         let command = line.hasPrefix("code ") ? "code" : line
                         FileHandle.standardOutput.write(Data(("Fixture command \(command): change "
                             + "\(model.hostChange.map { String(describing: $0) } ?? "closed") host \(model.host ?? "-")"
-                            + " status \(model.status.rawValue)\n").utf8))
+                            + " status \(model.status.rawValue)\(outcome)\n").utf8))
                     }
                 }
                 defer { commands.cancel() }
@@ -1736,3 +1741,15 @@ enum Polish166 {
             .environment(\.dynamicTypeSize, .accessibility5)
     }
 }
+#if DEBUG
+extension RemoteMode {
+    /// B-22: the fixture loop's `dispatch` line sends the open review's Dispatch through the same
+    /// `dispatch(_:)` its button calls, so a walkthrough with no pointer watches the outcome in the
+    /// window. With no review open, or its item gone from the Board, it sends nothing and answers nil.
+    func fixtureDispatch() async -> DispatchControl? {
+        guard let item = selectedItem, let row = board?.rows.first(where: { $0.id == item }) else { return nil }
+        await dispatch(row)
+        return dispatchControl(for: row)
+    }
+}
+#endif
