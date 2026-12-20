@@ -153,7 +153,9 @@ Project rules committed in each repository are not rendered.
 
 ### Push on change
 
-1. A file watcher on the source waits for changes to settle (default 60 seconds).
+1. A file watcher on the source waits for changes to settle (default 60 seconds). Only files a
+   render reads count: the shared rules, Codex's override, `CLAUDE.md` and what it imports, the
+   skills folder and git's refs. Session transcripts and notes in the same folder do not.
 2. Each adapter writes its files atomically (write to temp, rename).
 3. The canary value is rotated, and each tool's canary runs before its next dispatch, at most
    once per tool per 30 minutes: rules change often and each canary costs tokens. A canary that

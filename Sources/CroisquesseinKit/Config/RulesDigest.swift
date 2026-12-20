@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// One digest of the rules a tool loads from the source (B-21). The watcher re-renders on any change
-/// in the source folder, memory notes and skills included; a render whose digest matches the one
+/// One digest of the rules a tool loads from the source (B-21). The watcher re-renders on a change
+/// to any file a render reads, skills and git refs included (B-09); a render whose digest matches the one
 /// the tool's canary value was drawn for keeps that value, so a canary that passed still proves the
 /// tool loads exactly these rules and nothing is due. Anything the tool may load as rules counts,
 /// read the way the tool reads it; the canary line itself and the commit in the header do not.

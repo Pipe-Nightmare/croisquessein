@@ -187,7 +187,7 @@ private final class Bench: @unchecked Sendable {
         await pipeline.settled()
         #expect(await pipeline.renders.isEmpty)
 
-        let watcher = SourceWatcher(events: bench.events, folder: bench.source)
+        let watcher = SourceWatcher(events: bench.events, source: try #require(bench.settings.source()), home: bench.home)
         for path in [".git/HEAD", ".git/refs/heads/master", ".git/packed-refs", "AGENTS.md", "skills/new/SKILL.md"] {
             #expect(watcher.isRelevant(bench.source.appendingPathComponent(path).path), "\(path)")
         }
@@ -248,10 +248,11 @@ private final class Bench: @unchecked Sendable {
         try await bench.pass(first.canary)
         try await pipeline.start()
 
+        // A memory note is not read by a render (B-09); a skill is, and is not rules.
         try await bench.settledEdit("projects/memory/notes.md", pipeline)
         try await bench.settledEdit("skills/check-links/SKILL.md", pipeline)
         let kept = await pipeline.renders
-        #expect(kept.count == 3)
+        #expect(kept.count == 2)
         #expect(kept.allSatisfy { $0.canary == first.canary })
         #expect(try await bench.store.configState().tools.map(\.status) == [.configured, .configured])
         #expect(bench.contents(".claude/croisquessein-canary.md").contains(first.canary.value))
@@ -291,14 +292,14 @@ private final class Bench: @unchecked Sendable {
         let first = try #require(await pipeline.render())
         try await pipeline.start()
         // Due and not yet run: the same rules keep the same value, still due.
-        try await bench.settledEdit("projects/memory/notes.md", pipeline)
+        try await bench.settledEdit("skills/check-links/SKILL.md", pipeline)
         #expect(await pipeline.renders.last?.canary == first.canary)
         #expect(try await bench.store.configState().tools.map(\.status) == [.due, .due])
 
         try await bench.store.recordCanaryResult(
             CanaryResult(ranAt: bench.clock.now, asked: first.canary.value, answer: "no", passed: false, reason: "wrong"),
             for: .claudeCode)
-        try await bench.settledEdit("projects/memory/notes.md", pipeline)
+        try await bench.settledEdit("skills/check-links/SKILL.md", pipeline)
         let rotated = try #require(await pipeline.renders.last)
         #expect(rotated.canary != first.canary)
         #expect(try await bench.store.canaryRecord(.codex).expected == rotated.canary)
