@@ -1,6 +1,6 @@
 ---
 roadmap:
-  updated: 2026-12-18
+  updated: 2026-12-20
   milestone: "v1.2.0 — Native remote control"
   state: in-progress
   target: null
@@ -128,6 +128,21 @@ explicitly. Installed dispatch proof and parked work retain their existing scope
 | Requests and workers at a glance | F-53; Recover stopped attempts, identify waits and read questions at compact sizes. | F-53: 0/3 slices; acceptance: not-required |
 | Counts that explain themselves | F-54; Distinguish partial planning data, current states and questions the user can answer. | F-54: 0/2 slices; acceptance: not-required |
 | Consistent navigation at every size | F-55; Finish the full keyboard and touch routes with legible controls in light and dark. | F-55: 0/1 slices; acceptance: not-required |
+
+## v1.6.0 — Everyday reliability
+
+Select this version explicitly. Follow the [recovery plan](docs/RECOVERY.md) for
+issue ownership and native checks. The installed dispatch proofs stay in v1.2.0.
+
+| Feature | Notes | Progress |
+| --- | --- | --- |
+| A reproducible native walkthrough | F-56; Exercise the installed window with a disposable service before changing behaviour. | F-56: 0/1 slices; acceptance: not-required |
+| Trustworthy work and account state | F-57; Reconcile readiness, waiting work and the target of each action across refresh. | F-57: 0/2 slices; acceptance: not-required |
+| One route to a working setup | F-58; Reach settings, change configuration and verify what the service actually uses. | F-58: 0/2 slices; acceptance: not-required |
+| A readable queue and a bounded start | F-59; Browse several items together and confirm the visible scope before any work starts. | F-59: 0/2 slices; acceptance: not-required |
+| Questions and results in context | F-60; Answer the right question, identify attempts at a glance and return to the originating record. | F-60: 0/3 slices; acceptance: not-required |
+| Reliable remote review | F-61; Distinguish repeated items, see a request receipt and recover a connection on both clients. | F-61: 0/2 slices; acceptance: not-required |
+| A complete working day | F-62; Repeat the installed journey from a cold start through a verified fixture result. | F-62: 0/1 slices; acceptance: not-required |
 
 ## Unversioned backlog
 

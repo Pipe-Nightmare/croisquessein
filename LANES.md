@@ -8,7 +8,7 @@ Keep the six [parked slices](SLICES.md#parked) out of this run.
 ## Concurrency
 
 ```yaml
-lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS, WORKSPACE, CLIENTS, PROJECTS, SHELL, SETUP, FOLLOWUP]
+lanes: [FOUNDATION, DESIGN, INTERFACE, ACCOUNTS, CONFIG, AGENTS, SAFETY, LEDGER, DISPATCH, LOOP, REPORTING, METRICS, IMPROVE, FORGE, REMOTE-HOST, REMOTE-MAC, REMOTE-IPAD, REMOTE-BOARD, REMOTE-SESSIONS, REMOTE-ACCOUNTS, WORKSPACE, CLIENTS, PROJECTS, SHELL, SETUP, FOLLOWUP, RECOVERY]
 runners_per_lane: 1
 max_workers: none          # no cap beyond one runner per lane
 side_by_side: all          # disjoint changes may run together
@@ -152,6 +152,12 @@ For later overlaps give the next available turn to SHELL, PROJECTS, FOLLOWUP in 
 skipping blocked work. Refresh after each handoff. The same rule covers MainWindow.
 Keep additions to the capture catalogue small and follow [hub rules](#hub-files).
 Only the [landing rules](CLAUDE.md#landing) can combine assignments.
+
+## Everyday reliability
+
+Select [v1.6.0](docs/slices/v1.6.0/) explicitly. [RECOVERY](docs/lanes/RECOVERY.md)
+owns the integrated journeys. Run [the issue handoffs](docs/RECOVERY.md#execution-order)
+with their existing owners, one pull request per item.
 
 ## Hub files
 
