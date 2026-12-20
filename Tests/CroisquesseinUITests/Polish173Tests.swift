@@ -36,6 +36,12 @@ private func localisation(_ locale: String) throws -> Bundle {
     try #require(Bundle.module.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:)))
 }
 
+/// Workspace memory kept in the test.
+@MainActor private final class MemoryStore: WorkspaceMemoryStore {
+    var hosts: [String: WorkspaceMemory] = [:]
+    func load(host: String) -> WorkspaceMemory { hosts[host] ?? WorkspaceMemory() }
+    func save(_ memory: WorkspaceMemory, host: String) { hosts[host] = memory }
+}
 /// The ten sidebar destinations, in sidebar order.
 @MainActor private var destinations: [String] { ViewCatalog.sidebarSections.flatMap(\.entries).map(\.name) }
 
@@ -144,25 +150,54 @@ private let minimumFrame = CGSize(width: 700, height: 478)
         }
     }
 
-    /// At the smallest window, 700×450, no destination makes the window taller. Activity's fixed
-    /// columns are the only ones that need more width, and the window widens only to them.
-    @Test func atTheMinimumOnlyActivityWidensAndNothingGrowsTaller() throws {
+    /// At the smallest window, 700×450, no destination makes the window wider or taller: Activity
+    /// lays out in the 526 points beside the sidebar too (B-36).
+    @Test func atTheMinimumNoDestinationWidensOrGrowsTaller() throws {
         for snapshot in [try populated(), try emptied()] {
             let navigation = Navigation()
             let shell = Shell(MainWindow(snapshot: snapshot, navigation: navigation), content: WindowFrame.minimum)
             defer { shell.close() }
             let chosen = shell.window.frame
-            var widened: Set<String> = []
             for view in destinations {
                 navigation.show(view)
                 shell.settle()
-                #expect(shell.window.frame.height == chosen.height, "\(view)")
-                #expect(shell.window.frame.maxY == chosen.maxY, "\(view)")
-                #expect(shell.window.contentMinSize.height == WindowFrame.minimum.height, "\(view)")
-                #expect(shell.window.contentMinSize.width < 900, "\(view) \(shell.window.contentMinSize)")
-                if shell.window.frame.width != chosen.width { widened.insert(view) }
+                #expect(shell.window.frame == chosen, "\(view) \(shell.window.frame)")
+                #expect(shell.window.contentMinSize == WindowFrame.minimum, "\(view) \(shell.window.contentMinSize)")
             }
-            #expect(widened.isSubset(of: [Navigation.activity]), "\(widened)")
+        }
+    }
+
+    /// Activity with every item's timeline open, as a filter or the person leaves it, keeps the
+    /// smallest window's frame too: its time, kind and event no longer need 573 points (B-36).
+    @Test func atTheMinimumActivityWithEveryTimelineOpenKeepsTheFrame() throws {
+        // S-179's items, with attempts, hand-offs and results, each timeline open.
+        let snapshot = try CroisquesseinSnapshot.decode(from: Data(contentsOf: Repository.fixture("state/workspace-150.json")))
+        let model = ActivityModel(snapshot: snapshot)
+        var place = ActivityPlace()
+        for group in model.projects.flatMap(\.items) { place.toggle(item: group, in: model) }
+        #expect(model.projects.flatMap(\.items).allSatisfy { place.isOpen($0, in: model) })
+        let host = "polish-173-b36"
+        ActivityMemory.shared.keep(place, host: host, link: nil)
+        defer { ActivityMemory.shared.keep(ActivityPlace(), host: host, link: nil) }
+        let navigation = Navigation()
+        navigation.attach(host: host, store: MemoryStore())
+        let probe = LayoutProbe()
+        let shell = Shell(MainWindow(snapshot: snapshot, navigation: navigation).environment(\.layoutProbe, probe),
+                          content: WindowFrame.minimum)
+        defer { shell.close() }
+        let chosen = shell.window.frame
+        for view in [Navigation.activity, Navigation.sessions, Navigation.activity] {
+            navigation.show(view)
+            shell.settle()
+            #expect(shell.window.frame == chosen, "\(view) \(shell.window.frame)")
+            #expect(shell.window.contentMinSize == WindowFrame.minimum, "\(view) \(shell.window.contentMinSize)")
+        }
+        // Every drawn item and event ends inside the window rather than under its edge.
+        let drawn = probe.frames.filter { $0.key.hasPrefix("activity.item.") || $0.key.hasPrefix("activity.decision:")
+            || $0.key.hasPrefix("activity.attempt:") }
+        #expect(drawn.count > 5, "\(drawn.keys.sorted())")
+        for (name, frame) in drawn {
+            #expect(frame.maxX <= WindowFrame.minimum.width + 0.5, "\(name) \(frame)")
         }
     }
 

@@ -203,6 +203,11 @@ enum DecisionLogLayout {
     static let timeWidth: CGFloat = 150
     /// The width of the kind and account column.
     static let kindWidth: CGFloat = 150
+    /// The width an event's text asks for beside the time and kind; with less, the time sits above
+    /// the event (B-36).
+    static let eventWidth: CGFloat = 120
+    /// The width an attempt's run asks for in its header's line, shortened in the middle (B-36).
+    static let runWidth: CGFloat = 60
     /// How far an attempt's events sit inside its header.
     static let attemptIndent: CGFloat = 14
     /// The width of a technical field's label.
@@ -582,40 +587,21 @@ private struct AttemptHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Button(action: select) {
+            // One line where it fits; in a narrow page (B-36) the hand-off and View result move
+            // below the attempt rather than squeezing its number and state out of sight.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    choice
+                    Spacer(minLength: 0)
+                    links
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    choice
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                            .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
-                        Text(WorkspaceStrings.attempt(attempt.number))
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Palette.textPrimary)
-                        ResultStateLabel(state: attempt.state)
-                            .foregroundStyle(Palette.textPrimary)
-                        AccountLabel(account: attempt.account)
-                        Text(verbatim: attempt.run)
-                            .typeStyle(.detail)
-                            .foregroundStyle(Palette.textSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .layoutPriority(-1)
+                        links
                     }
-                    .typeStyle(.body)
-                    .contentShape(Rectangle())
+                    .padding(.leading, 26)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityHint(ActivityStrings.text("workspace.activity.attempt.select"))
-                Spacer(minLength: 0)
-                if let continued {
-                    Label(ActivityTimelineStrings.continued(continued), systemImage: "arrow.turn.down.right")
-                        .typeStyle(.body)
-                        .foregroundStyle(Palette.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                LinkButton(title: WorkspaceStrings.text("workspace.result.view"), symbol: "doc.text.magnifyingglass",
-                           action: open)
             }
             if let unavailable {
                 Label(ActivityStrings.unavailable(unavailable), systemImage: "info.circle")
@@ -629,6 +615,49 @@ private struct AttemptHeader: View {
         .padding(.horizontal, 8)
         .background(selected ? Palette.raised : Palette.surface,
                     in: RoundedRectangle(cornerRadius: Surfaces.raisedCornerRadius))
+        .probedFrame("activity.header.\(attempt.execution)")
+    }
+
+    /// The attempt's number, state, account and run, selecting it.
+    private var choice: some View {
+        Button(action: select) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Palette.textSecondary))
+                Text(WorkspaceStrings.attempt(attempt.number))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Palette.textPrimary)
+                ResultStateLabel(state: attempt.state)
+                    .foregroundStyle(Palette.textPrimary)
+                AccountLabel(account: attempt.account)
+                Text(verbatim: attempt.run)
+                    .typeStyle(.detail)
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    // Shortened in the middle as the line needs, so it never moves the links below.
+                    .frame(minWidth: 0, idealWidth: DecisionLogLayout.runWidth, alignment: .leading)
+                    .layoutPriority(-1)
+            }
+            .typeStyle(.body)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(ActivityStrings.text("workspace.activity.attempt.select"))
+    }
+
+    /// The attempt that continued this one, then its one View result.
+    @ViewBuilder private var links: some View {
+        if let continued {
+            Label(ActivityTimelineStrings.continued(continued), systemImage: "arrow.turn.down.right")
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        LinkButton(title: WorkspaceStrings.text("workspace.result.view"), symbol: "doc.text.magnifyingglass",
+                   action: open)
     }
 }
 
@@ -652,50 +681,25 @@ private struct EventRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    RoleMark(role: event.role, isFinal: isFinal)
-                    Text(verbatim: ActivityTimelineStrings.time(event, timeZone: zone))
-                        .typeStyle(.body)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(width: DecisionLogLayout.timeWidth, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ActivityStrings.kind(event))
-                            .typeStyle(.body)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Palette.textPrimary)
-                        if case .routing = event.kind {
-                            AccountLabel(account: event.account)
-                        }
+                // Time, kind and event side by side where they fit; in a narrow page (B-36) the
+                // time sits above the kind and the event, so nothing runs under the window's edge.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        RoleMark(role: event.role, isFinal: isFinal)
+                        time.frame(width: DecisionLogLayout.timeWidth, alignment: .leading)
+                        kind.frame(width: DecisionLogLayout.kindWidth, alignment: .leading)
+                        detail.frame(minWidth: 0, idealWidth: DecisionLogLayout.eventWidth, maxWidth: .infinity,
+                                     alignment: .leading)
                     }
-                    .frame(width: DecisionLogLayout.kindWidth, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 4) {
-                        if isFinal || event.role == .handoff {
-                            RoleBadge(isFinal: isFinal)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        RoleMark(role: event.role, isFinal: isFinal)
+                        VStack(alignment: .leading, spacing: 4) {
+                            time
+                            kind
+                            detail
                         }
-                        if let state = event.state {
-                            HStack(spacing: 10) {
-                                ResultStateLabel(state: state)
-                                Text(ActivityStrings.exit(event.text))
-                                    .foregroundStyle(Palette.textSecondary)
-                            }
-                            .typeStyle(.body)
-                            .foregroundStyle(Palette.textPrimary)
-                        } else {
-                            Text(verbatim: event.text)
-                                .typeStyle(.body)
-                                .foregroundStyle(Palette.textPrimary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let unavailable {
-                            Label(ActivityStrings.unavailable(unavailable), systemImage: "info.circle")
-                                .typeStyle(.body)
-                                .foregroundStyle(Palette.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(spoken)
@@ -726,6 +730,56 @@ private struct EventRow: View {
         .accessibilityIdentifier("activity.\(event.id)")
         .id("activity.\(event.id)")
         .probedFrame("activity.\(event.id)")
+    }
+
+    private var time: some View {
+        Text(verbatim: ActivityTimelineStrings.time(event, timeZone: zone))
+            .typeStyle(.body)
+            .monospacedDigit()
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var kind: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(ActivityStrings.kind(event))
+                .typeStyle(.body)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.textPrimary)
+            if case .routing = event.kind {
+                AccountLabel(account: event.account)
+            }
+        }
+    }
+
+    /// What happened: a hand-off or final result said as such, the state or the text as recorded,
+    /// and why its evidence cannot be opened.
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if isFinal || event.role == .handoff {
+                RoleBadge(isFinal: isFinal)
+            }
+            if let state = event.state {
+                HStack(spacing: 10) {
+                    ResultStateLabel(state: state)
+                    Text(ActivityStrings.exit(event.text))
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .typeStyle(.body)
+                .foregroundStyle(Palette.textPrimary)
+            } else {
+                Text(verbatim: event.text)
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let unavailable {
+                Label(ActivityStrings.unavailable(unavailable), systemImage: "info.circle")
+                    .typeStyle(.body)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     /// The row as spoken: a final result or hand-off said first, then the event as recorded.
