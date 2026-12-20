@@ -64,6 +64,14 @@ private struct ReviewBench {
         try Data().write(to: repo.folder.appendingPathComponent("home/release-worker"))
     }
 
+    /// Runs `body`, then releases the held workers and stops the service, whether `body` returned,
+    /// threw or was cancelled, so an overrun time limit ends a clean stop waiting on a worker (B-31).
+    func run(_ body: @MainActor () async throws -> Void) async throws {
+        let release = repo.folder.appendingPathComponent("home/release-worker")
+        let service = service
+        try await FixtureWorker.run(release: { FixtureWorker.release(release) }, finally: { await service.stop() }, body)
+    }
+
     static func make(hold: Bool = false) async throws -> ReviewBench {
         let repo = try await TempRepo.make()
         let home = repo.folder.appendingPathComponent("home")
@@ -79,11 +87,7 @@ private struct ReviewBench {
             let text = try String(contentsOf: Repository.fixture("streams/\(fixture).jsonl"), encoding: .utf8)
                 .replacingOccurrences(of: "Outcome: landed", with: "Outcome: built")
             try Data(text.utf8).write(to: stream)
-            let wait = hold ? """
-                while [ ! -f "$HOME/release-worker" ]; do
-                    /bin/sleep 0.025
-                done
-                """ : ""
+            let wait = hold ? FixtureWorker.hold(until: #""$HOME/release-worker""#) : ""
             let script = """
                 #!/bin/sh
                 if [ "${1:-}" != "--version" ]; then
@@ -220,7 +224,10 @@ private struct VersionedAdapter: AgentAdapter {
 
     @Test func theReviewShowsCollisionWorkerLimitStopRuleAndFirstItem() async throws {
         let bench = try await ReviewBench.make(hold: true)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await theReviewShowsTheRunningCollision(on: bench) }
+    }
+
+    private func theReviewShowsTheRunningCollision(on bench: ReviewBench) async throws {
         let started = try await bench.client.work(.dispatch(item: "alpha.S-12"))
         guard case .started = started else {
             Issue.record("Could not start the colliding fixture worker: \(started)")
@@ -377,7 +384,10 @@ private struct VersionedAdapter: AgentAdapter {
 
     @Test func aChangedTargetOrPolicyRefusesAndRepeatedConfirmationStartsOneWorker() async throws {
         let bench = try await ReviewBench.make(hold: true)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await aChangedTargetOrPolicyRefuses(on: bench) }
+    }
+
+    private func aChangedTargetOrPolicyRefuses(on bench: ReviewBench) async throws {
         let changed = StartRefusal.changedSinceReview.description
 
         // A new revision of the row: its title changed after the review.

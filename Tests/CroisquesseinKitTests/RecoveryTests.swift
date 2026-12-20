@@ -319,7 +319,9 @@ import Testing
 
     @Test func anIntentionalStopUsesTheLiveWorkerAndReleasesItsLease() async throws {
         let bench = try await EngineBench.make(hold: true)
-        defer { try? bench.releaseWorker() }
+        try await bench.run { try await anIntentionalStopReleasesItsLease(on: bench) }
+    }
+    private func anIntentionalStopReleasesItsLease(on bench: EngineBench) async throws {
         let item = "S-901"
         let answer = try await bench.client.work(.drop(item: item, repository: EngineBench.repository, account: .codex))
         guard case .started = answer else { Issue.record("Fixture dispatch refused: \(answer)"); return }
