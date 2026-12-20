@@ -188,6 +188,10 @@ public enum ViewCatalog {
             // alpha's B-26 says no account can take work, with each card's reason and its route; over
             // polish-171.json Codex is restored: one account has room and B-26 still cannot start.
             CatalogEntry("recovery-188") { DispatchReviewView.capture($0, key: "alpha/B-26") },
+            // S-189 over recovery-189.json: alpha's S-171 was reviewed while it could start, then a refresh
+            // showed its pull request awaiting review: the review says it expired, that nothing was sent to it
+            // or to beta's S-171, and Start is off.
+            CatalogEntry("recovery-189") { DispatchReviewView.expiredCapture($0, key: "alpha/S-171") },
             // S-172 over polish-172.json: alpha's WORKSPACE lane reviewed for 3 items, its summary naming
             // the lane beside 1 can start and 1 waiting, S-140 starting on Codex and the 4 rows left out
             // folded; the same review unfolded; out of date once a refresh dropped S-141; and the

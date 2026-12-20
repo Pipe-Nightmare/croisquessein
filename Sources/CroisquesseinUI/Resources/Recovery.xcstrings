@@ -37,6 +37,78 @@
         }
       }
     },
+    "recovery.review.again": {
+      "comment": "Button in an expired start review, once the row can start again: reads the review afresh.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar de nuevo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut prüfen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier à nouveau"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度確認"
+          }
+        }
+      }
+    },
+    "recovery.review.again.spoken": {
+      "comment": "VoiceOver label of Review again in an expired start review.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review again. Start needs a new confirmation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar de nuevo. Empezar necesita una nueva confirmación"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut prüfen. Starten braucht eine neue Bestätigung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier à nouveau. Démarrer demande une nouvelle confirmation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度確認。開始には新しい確認が必要です"
+          }
+        }
+      }
+    },
     "recovery.review.capacity": {
       "comment": "Review of one start: how many accounts can take new work, apart from whether this item can start. %lld is the count.",
       "extractionState": "manual",
@@ -189,6 +261,342 @@
           "stringUnit": {
             "state": "translated",
             "value": "新しい作業を受けられるアカウントがあるかは不明です"
+          }
+        }
+      }
+    },
+    "recovery.review.expired": {
+      "comment": "Headline of a start review that a refresh made out of date; Start is then off.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This review has expired"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta revisión ha caducado"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Prüfung ist abgelaufen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette vérification a expiré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この確認は期限切れです"
+          }
+        }
+      }
+    },
+    "recovery.review.expired.gone": {
+      "comment": "Why a start review expired: the row left its project's queue. The first argument is the item's number, the second its project.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is no longer in the queue for %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ya no está en la cola de %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ steht nicht mehr in der Warteschlange von %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ n’est plus dans la file de %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ は %2$@ のキューにもうありません"
+          }
+        }
+      }
+    },
+    "recovery.review.expired.replaced": {
+      "comment": "Why a start review expired: the row under this key changed. The first argument is the item's number, the second its project.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@ changed after you reviewed it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ en %2$@ cambió después de revisarlo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@ hat sich nach Ihrer Prüfung geändert"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ dans %2$@ a changé après votre vérification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ の %1$@ は確認後に変更されました"
+          }
+        }
+      }
+    },
+    "recovery.review.expired.sent": {
+      "comment": "Below an expired start review: nothing was sent to the reviewed row or to any other row showing the same number. %lld is how many other rows share it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nothing was sent."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nothing was sent, to this row or the %lld other row with its number."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nothing was sent, to this row or the %lld other rows with its number."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se envió nada."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se envió nada, ni a esta fila ni a la %lld otra fila con su número."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "No se envió nada, ni a esta fila ni a las %lld otras filas con su número."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Es wurde nichts gesendet."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Es wurde nichts gesendet, weder an diese Zeile noch an die %lld andere Zeile mit ihrer Nummer."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Es wurde nichts gesendet, weder an diese Zeile noch an die %lld anderen Zeilen mit ihrer Nummer."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Rien n’a été envoyé."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Rien n’a été envoyé, ni à cette ligne ni à %lld autre ligne portant son numéro."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Rien n’a été envoyé, ni à cette ligne ni aux %lld autres lignes portant son numéro."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "何も送信されていません。"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "何も送信されていません（この行にも、同じ番号の他の %lld 行にも）。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "recovery.review.expired.setup": {
+      "comment": "Why a start review expired: a setting the start needs, its checkout or prompt template, was removed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A setting this start needs was removed after you reviewed it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se quitó un ajuste que este inicio necesita después de revisarlo"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Einstellung, die dieser Start braucht, wurde nach Ihrer Prüfung entfernt"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un réglage nécessaire à ce lancement a été supprimé après votre vérification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この開始に必要な設定が確認後に削除されました"
+          }
+        }
+      }
+    },
+    "recovery.review.expired.status": {
+      "comment": "Why a start review expired: the row's status moved on. The first argument is the item's number, the second its status word, such as Landing pending.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is now %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ahora está en «%2$@»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist jetzt „%2$@“"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ est maintenant « %2$@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ は現在「%2$@」です"
+          }
+        }
+      }
+    },
+    "recovery.review.expired.unread": {
+      "comment": "Why a start review expired: the latest queue read failed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work source could not be read, so this row cannot be checked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer la fuente de trabajo, así que esta fila no se puede comprobar"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Arbeitsquelle konnte nicht gelesen werden, daher lässt sich diese Zeile nicht prüfen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La source de travail n’a pas pu être lue, cette ligne ne peut donc pas être vérifiée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作業ソースを読み取れなかったため、この行を確認できません"
           }
         }
       }
