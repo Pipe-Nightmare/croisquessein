@@ -59,4 +59,31 @@ private func localisation(_ locale: String) throws -> Bundle {
             #expect(change.maxX <= width, "\(context): Change host ends at \(change.maxX)")
         }
     }
+
+    /// B-19: connected, at the MacBook's 900 × 562 window, with the short and the hundred-entry
+    /// Board, the switch still keeps every label whole on one line in every locale.
+    @Test(arguments: [false, true])
+    func theConnectedHeaderKeepsEveryLabelOnOneLineAtTheMacBooksWindow(_ long: Bool) throws {
+        let size = CGSize(width: 900, height: 562)
+        for locale in locales {
+            let bundle = try localisation(locale)
+            let probe = LayoutProbe()
+            let panel = long ? RemoteBoardPanel.longDispatchCapture() : RemoteBoardPanel.dispatchCapture(nil)
+            let shell = host(panel.environment(\.remoteHeaderLocalisation, bundle).environment(\.layoutProbe, probe),
+                             size: size)
+            defer { shell.close() }
+            let context = "\(locale), connected, \(long ? "long" : "short") Board, 900 × 562"
+            for pane in StudioPane.allCases {
+                let frame = try #require(probe.frames["remote.pane." + pane.rawValue], "\(context): \(pane)")
+                let whole = oneLine(pane, bundle)
+                #expect(frame.height <= whole.height + 1, "\(context): \(pane.title(bundle)) takes \(frame.height) pt")
+                #expect(frame.width >= whole.width - 1, "\(context): \(pane.title(bundle)) is \(frame.width) pt")
+            }
+            let hostLabel = try #require(probe.frames["remote.host"], "\(context)")
+            let paneSwitch = try #require(probe.frames["remote.paneSwitch"], "\(context)")
+            let change = try #require(probe.frames["remote.changeHost"], "\(context)")
+            #expect(hostLabel.maxX <= paneSwitch.minX && paneSwitch.maxX <= change.minX, "\(context)")
+            #expect(change.maxX <= size.width, "\(context): Change host ends at \(change.maxX)")
+        }
+    }
 }
