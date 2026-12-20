@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinUI
 
-@MainActor @Suite struct RunControlTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct RunControlTests {
     @Test func modesAndBoundsUseTheSameToolbarAndMenuModel() async throws {
         let folder = scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -40,10 +42,9 @@ import Testing
         #expect(reopenedToolbar.mode == .unattended)
         #expect(reopenedToolbar.bound == .until(deadline))
         #expect(!reopenedToolbar.canStart)
-        for _ in 0..<100 {
+        try await pollUntil(every: .milliseconds(10)) {
             await window.reload()
-            if model.active?.running == false { break }
-            try await Task.sleep(for: .milliseconds(10))
+            return model.active?.running == false
         }
         #expect(model.active?.stop?.kind == .nothingEligible)
 

@@ -92,20 +92,27 @@ private struct LoopbackStudio {
         let studio = LoopbackStudio(folder: folder, service: service, vault: vault,
                                     listener: RemoteListener(service: service, storage: vault))
         // The kernel picks a port nothing holds (B-17); another socket can still take it first.
-        for _ in 1...3 {
+        // The third port is waited on until the test's limit (B-35).
+        for attempt in 1...3 {
             _ = try await studio.listener.administer(.enable(StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free()), "Studio"))
-            if try await studio.ready() { return studio }
+            if attempt == 3 { try await studio.waitUntilReady() } else if try await !studio.readySoon() { continue }
+            return studio
         }
-        Issue.record("The loopback Studio never became ready")
         throw RemoteFailure.unavailable
     }
 
-    func ready() async throws -> Bool {
+    /// Whether the listener is ready within about three seconds. A port another socket took never
+    /// is, so a false answer only moves `make` to another port; it fails nothing.
+    func readySoon() async throws -> Bool {
         for _ in 0..<150 {
             if try await listener.administer(.status).ready { return true }
             try await Task.sleep(for: .milliseconds(20))
         }
         return false
+    }
+    /// Returns once the listener is ready, bounded by the test's time limit (B-35).
+    func waitUntilReady() async throws {
+        try await pollUntil { try await listener.administer(.status).ready }
     }
 
     func enroll() async throws -> Enrollment { try #require(try await listener.administer(.enroll).invitation) }
@@ -117,7 +124,7 @@ private struct LoopbackStudio {
     mutating func restore() async throws {
         listener = RemoteListener(service: service, storage: vault)
         try await listener.start()
-        #expect(try await ready())
+        try await waitUntilReady()
     }
 
     func close() async {
@@ -127,7 +134,9 @@ private struct LoopbackStudio {
     }
 }
 
-@MainActor @Suite struct Workspace157Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct Workspace157Tests {
     // MARK: Only permitted destinations
 
     @Test func bothClientsOfferOnlyWhatTheSelectedHostPermits() throws {

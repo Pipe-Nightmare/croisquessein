@@ -3,7 +3,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-@Suite struct LiveSessionsTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct LiveSessionsTests {
     @Test(.timeLimit(.minutes(1)))
     func readsGrowingOutputAndUsesOnlyMonitorChecksForGitAndLeaseStatus() async throws {
         let bench = try SessionBench()
@@ -176,9 +178,5 @@ private actor FixtureLease: LeaseStatusAdapter {
 }
 
 private func eventually<Value: Sendable>(_ read: () async throws -> Value?) async throws -> Value? {
-    for _ in 0..<150 {
-        if let found = try await read() { return found }
-        try await Task.sleep(for: .milliseconds(20))
-    }
-    return nil
+    try await pollFor(read)
 }

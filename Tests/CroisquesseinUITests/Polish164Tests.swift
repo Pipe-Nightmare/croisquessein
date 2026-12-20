@@ -151,12 +151,9 @@ private actor Ticker {
     func tick() { waiting?.resume(); waiting = nil }
 }
 
-/// Waits, at most two seconds, for something a task does.
-private func eventually(_ condition: @MainActor () async -> Bool) async {
-    for _ in 0..<1000 {
-        if await condition() { return }
-        try? await Task.sleep(for: .milliseconds(2))
-    }
+/// Waits for what a task does, until the test's time limit cancels the wait (B-35).
+@MainActor private func eventually(_ condition: @MainActor () async -> Bool) async {
+    try? await pollUntil(every: .milliseconds(2)) { await condition() }
 }
 
 @MainActor private func connected(_ hosts: Hosts, vault: Vault = Vault(), ticker: Ticker? = nil) async throws -> RemoteMode {
@@ -212,21 +209,28 @@ private struct LoopbackStudio {
         let vault = MemoryStorage()
         let listener = RemoteListener(service: service, storage: vault)
         // The kernel picks a port nothing holds (B-17); another socket can still take it first.
-        for _ in 1...3 {
+        // The third port is waited on until the test's limit (B-35).
+        for attempt in 1...3 {
             let address = StudioAddress(ip: "127.0.0.1", port: LoopbackPort.free())
             _ = try await listener.administer(.enable(address, name))
             let studio = LoopbackStudio(folder: folder, service: service, vault: vault, listener: listener, address: address)
-            if try await studio.ready() { return studio }
+            if attempt == 3 { try await studio.waitUntilReady() } else if try await !studio.readySoon() { continue }
+            return studio
         }
-        Issue.record("The loopback Studio \(name) never became ready")
         throw RemoteFailure.unavailable
     }
-    func ready() async throws -> Bool {
+    /// Whether the listener is ready within about three seconds. A port another socket took never
+    /// is, so a false answer only moves `make` to another port; it fails nothing.
+    func readySoon() async throws -> Bool {
         for _ in 0..<150 {
             if try await listener.administer(.status).ready { return true }
             try await Task.sleep(for: .milliseconds(20))
         }
         return false
+    }
+    /// Returns once the listener is ready, bounded by the test's time limit (B-35).
+    func waitUntilReady() async throws {
+        try await pollUntil { try await listener.administer(.status).ready }
     }
     func enroll() async throws -> Enrollment { try #require(try await listener.administer(.enroll).invitation) }
     func revoke(_ client: UUID) async throws { _ = try await listener.administer(.revoke(client)) }
@@ -234,7 +238,7 @@ private struct LoopbackStudio {
     mutating func restore() async throws {
         listener = RemoteListener(service: service, storage: vault)
         try await listener.start()
-        #expect(try await ready())
+        try await waitUntilReady()
     }
     func close() async {
         await listener.shutdown()
@@ -243,7 +247,9 @@ private struct LoopbackStudio {
     }
 }
 
-@MainActor @Suite struct Polish164Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct Polish164Tests {
     // MARK: Cancel keeps the place
 
     @Test func cancelEscapeAndBackKeepTheSamePlaceRequestsAndReadsWithoutReconnecting() async throws {

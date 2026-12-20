@@ -186,11 +186,7 @@ import Testing
     }
 
     private func wait(for predicate: () async throws -> Bool) async throws {
-        for _ in 0..<500 {
-            if try await predicate() { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        throw RunHostError("fixture milestone was not reached")
+        try await pollUntil(predicate)
     }
 
     @discardableResult

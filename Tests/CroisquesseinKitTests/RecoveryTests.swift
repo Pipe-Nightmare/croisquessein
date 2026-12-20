@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-@Suite struct RecoveryTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct RecoveryTests {
     @Test("staged-direct restart")
     func restartedServiceFinishesTheOriginalCandidateExactlyOnce() async throws {
         let bench = try await RunLoopBench.make()
@@ -190,10 +192,7 @@ import Testing
         let initial = try #require(process.sessionIdentity)
         let lease = try await seed(bench, item: "exec", identity: initial)
         try Data().write(to: marker)
-        for _ in 0..<100 {
-            if initial.refreshedWhileOwned() != nil { break }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await pollUntil(every: .milliseconds(10)) { initial.refreshedWhileOwned() != nil }
         let updated = try #require(initial.refreshedWhileOwned())
         #expect(updated.executable == "/bin/sleep")
         let clock = bench.clock

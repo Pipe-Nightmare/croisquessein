@@ -29,13 +29,6 @@ private func quoted(_ text: String) -> String {
     "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
 }
 
-@MainActor private func wait(_ condition: @MainActor () async throws -> Bool) async throws {
-    for _ in 0..<250 {
-        if try await condition() { return }
-        try await Task.sleep(for: .milliseconds(20))
-    }
-    Issue.record("the condition never held")
-}
 
 /// The isolated harness of WORKSPACE.md for live workers: the service in process over a temporary
 /// repository, with fixture CLIs for both accounts that hold until released, so two workers run at
@@ -157,12 +150,10 @@ private struct WorkerBench: Sendable {
 
     /// The snapshot once exactly `items` run.
     func snapshot(running items: Set<String>) async throws -> CroisquesseinSnapshot {
-        for _ in 0..<250 {
+        try await pollFor {
             let snapshot = try await client.snapshot()
-            if Set(snapshot.sessions.running.map(\.item)) == items { return snapshot }
-            try await Task.sleep(for: .milliseconds(20))
+            return Set(snapshot.sessions.running.map(\.item)) == items ? snapshot : nil
         }
-        throw RunHostError("the running sessions never became \(items.sorted())")
     }
 }
 
@@ -286,7 +277,9 @@ private struct RunBench {
     }
 }
 
-@MainActor @Suite(.serialized) struct Workspace149Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct Workspace149Tests {
     // MARK: One worker, by its execution
 
     @Test(.timeLimit(.minutes(2)))
@@ -461,7 +454,7 @@ private struct RunBench {
         let bench = try RunBench(execution)
         defer { Task { await bench.close() } }
         #expect(await bench.host.perform(.start(RunRequest(mode: .unattended, bound: .items(3))), requestID: UUID()) == nil)
-        try await wait { await execution.waiting }
+        try await until { await execution.waiting }
         let started = try await bench.snapshot()
         let name = try #require(started.hostedRun?.run)
         #expect(stops(started).runChoices == [.afterCurrent(run: name), .now(run: name)])
@@ -483,7 +476,7 @@ private struct RunBench {
         // Now: the work under way is signalled and the run ends with its reason.
         #expect(await bench.host.perform(.stop(run: name, now: true), requestID: UUID()) == nil)
         #expect(await execution.stopRequests == [false, true])
-        try await wait { await !bench.host.read().running }
+        try await until { await !bench.host.read().running }
         let ended = try await bench.snapshot()
         #expect(ended.hostedRun?.stopRequest == .now)
         #expect(ended.hostedRun?.stop?.reason == "the maintainer stopped the run")
@@ -508,14 +501,14 @@ private struct RunBench {
         let bench = try RunBench(execution)
         defer { Task { await bench.close() } }
         #expect(await bench.host.perform(.start(RunRequest(mode: .attended, bound: .items(3))), requestID: UUID()) == nil)
-        try await wait { await execution.waiting }
+        try await until { await execution.waiting }
         let name = try #require(await bench.host.read().run)
         #expect(await bench.host.perform(.stop(run: name, now: false), requestID: UUID()) == nil)
 
         // The current item finishes; the next admission point is answered Stop at once, never
         // opened as a review, and the run ends after current.
         await execution.finishCurrent()
-        try await wait { await !bench.host.read().running }
+        try await until { await !bench.host.read().running }
         #expect(await execution.answered == [.stop])
         #expect(await bench.host.openReview() == nil)
         #expect(await execution.stopRequests == [false])

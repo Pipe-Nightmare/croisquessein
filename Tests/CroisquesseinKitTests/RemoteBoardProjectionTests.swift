@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-struct RemoteBoardProjectionTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct RemoteBoardProjectionTests {
     private let host = StudioIdentity(version: StudioClient.version, name: "Studio")
 
     @Test func onlyCardFieldsLeaveTheHost() throws {
@@ -228,9 +230,7 @@ struct RemoteBoardProjectionTests {
         try lockkeeperSays("landed")
         await clock.waitForSleepers()
         clock.advance(by: LandingWatch.queuePollInterval)
-        for _ in 0..<250 where try await store.latestOutcome(item: "S-2")?.step != .closed {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await pollUntil { try await store.latestOutcome(item: "S-2")?.step == .closed }
         await service.landingWatch()?.settled()
         let after = RemoteBoardState(snapshot: try await client.snapshot(), host: host)
         #expect(after.outcomes == [Outcome(id: "S-2", status: .confirmed, at: clock.now),

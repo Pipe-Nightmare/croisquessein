@@ -4,7 +4,9 @@ import Foundation
 import Testing
 @testable import CroisquesseinKit
 
-@Suite struct RemoteListenerTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct RemoteListenerTests {
     @Test func refusesPublicAndUnspecifiedEndpoints() throws {
         for ip in ["example.test", "0.0.0.0", "1.2.3.4", "172.32.0.1", "100.128.0.1"] {
             #expect(throws: RemoteFailure.invalidAddress) { try StudioAddress(ip: ip, port: 3456).endpoint() }
@@ -164,12 +166,7 @@ import Testing
         func release() { close(socket) }
     }
 
-    private func waitForHost(_ host: RemoteListener, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        for _ in 0..<100 {
-            if try await host.administer(.status).ready { return }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        Issue.record("The listener did not become ready", sourceLocation: sourceLocation)
-        throw RemoteFailure.unavailable
+    private func waitForHost(_ host: RemoteListener) async throws {
+        try await pollUntil { try await host.administer(.status).ready }
     }
 }

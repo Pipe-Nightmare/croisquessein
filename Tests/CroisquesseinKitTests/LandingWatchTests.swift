@@ -5,7 +5,9 @@ import Testing
 @testable import CroisquesseinKit
 
 /// S-92: the agent follows pull requests and Lockkeeper merge queues between and during runs.
-@Suite struct LandingWatchTests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@Suite(.timeLimit(.minutes(5))) struct LandingWatchTests {
     private static let fixtures = Repository.fixture(".")
     private static let openPR = #"{"state":"open","autoMerge":true,"mergeState":"clean","checks":[{"name":"test","state":"running"}]}"#
 
@@ -162,10 +164,7 @@ import Testing
         }
 
         func waitUntil(_ condition: () async throws -> Bool) async throws {
-            for _ in 0..<250 {
-                if try await condition() { return }
-                try await Task.sleep(for: .milliseconds(20))
-            }
+            try await pollUntil(condition)
         }
     }
 
@@ -407,12 +406,9 @@ import Testing
         _ = try await bench.client.send(.runControl(.start(request), requestID: UUID()))
 
         // Wait until the worker finishes S-901 and LandingWatch completes the first poll (open).
-        for _ in 0..<300 {
-            if runner.prStatusCalls.count >= 1,
-               try await bench.store.latestOutcome(item: "S-901")?.pullRequest?.status?.state == .open {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await pollUntil {
+            guard runner.prStatusCalls.count >= 1 else { return false }
+            return try await bench.store.latestOutcome(item: "S-901")?.pullRequest?.status?.state == .open
         }
         await bench.service.landingWatch()?.settled()
         #expect(runner.prStatusCalls.count == 1)
@@ -425,13 +421,9 @@ import Testing
 
         // Advance the clock to the next poll: LandingWatch (sole caller) polls #12 and closes S-901.
         bench.clock.advance(by: PullRequestFollower.pollInterval)
-        for _ in 0..<300 {
-            let state = await bench.service.state()
-            if state.hostedRun?.running == false,
-               try await bench.store.latestOutcome(item: "S-901")?.step == .closed {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await pollUntil {
+            guard await bench.service.state().hostedRun?.running == false else { return false }
+            return try await bench.store.latestOutcome(item: "S-901")?.step == .closed
         }
         await bench.service.landingWatch()?.settled()
 
@@ -521,11 +513,10 @@ import Testing
         await bench.service.start()
 
         // While PR #12 is still held, PR #13 and Lockkeeper S-903 both finish and close.
-        for _ in 0..<250 {
+        try await pollUntil {
             let s902 = try await bench.store.latestOutcome(item: "S-902")?.step
             let s903 = try await bench.store.latestOutcome(item: "S-903")?.step
-            if s902 == .closed, s903 == .closed { break }
-            try await Task.sleep(for: .milliseconds(20))
+            return s902 == .closed && s903 == .closed
         }
         #expect(try await bench.store.latestOutcome(item: "S-902")?.step == .closed)
         #expect(try await bench.store.latestOutcome(item: "S-903")?.step == .closed)

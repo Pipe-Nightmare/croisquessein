@@ -121,14 +121,16 @@ private final class FlakyService: ServiceConnector, ServiceConnection, @unchecke
     func close() { window.close() }
 }
 
-/// Waits, a bounded while, for `condition`.
+/// Waits for what a task does, until the test's time limit cancels the wait (B-35).
 @MainActor private func eventually(_ condition: () -> Bool) async {
-    for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+    try? await pollUntil(every: .milliseconds(10)) { condition() }
 }
 
 private let answered = WorkspaceStatus(host: "Studio", lastRefresh: Date(timeIntervalSince1970: 1_000))
 
-@MainActor @Suite struct Polish174Tests {
+// Its waits poll until the condition holds, bounded by this limit rather than a count of polls
+// that a loaded machine spends first (B-35). The limit only stops a condition that never comes.
+@MainActor @Suite(.timeLimit(.minutes(5))) struct Polish174Tests {
     // MARK: Restoring a valid destination
 
     @Test func aFreshLaunchOpensOverviewAndARestoredOneReturnsInPlace() {
