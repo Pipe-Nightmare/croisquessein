@@ -113,6 +113,31 @@ import Testing
             .cgImage != nil)
     }
 
+    #if DEBUG
+    /// B-22: the isolated walkthrough's `dispatch` line sends the open review's item once, through the
+    /// Dispatch button's own path, and sends nothing with no review open or an item not on the Board.
+    @Test func theFixtureDispatchLineSendsTheOpenReviewThroughTheButtonsPath() async throws {
+        let fixture = DispatchFixture(outcome: nil)
+        let studio = Studio(board: fixture.board)
+        let mode = RemoteMode(storage: MemoryStorage(), client: studio, reader: studio,
+                              pause: { throw CancellationError() })
+        await mode.connect(code: try Enrollment(address: StudioAddress(ip: "127.0.0.1", port: 7482),
+                                                pin: Data(repeating: 1, count: 32), client: UUID(),
+                                                secret: Data(repeating: 2, count: 32)).code())
+        await mode.refresh()
+        #expect(await mode.fixtureDispatch() == nil)
+        mode.selectedItem = "S-999"
+        #expect(await mode.fixtureDispatch() == nil)
+        #expect(await studio.sent.isEmpty)
+        let card = try #require(mode.board?.rows.first)
+        mode.selectedItem = card.id
+        let control = try #require(await mode.fixtureDispatch())
+        #expect(await studio.sent.map(\.action) == [.dispatch(target: try #require(card.target))])
+        #expect(control.outcome == .waiting(.noAccount))
+        #expect(mode.dispatchControl(for: card).outcome == .waiting(.noAccount))
+    }
+    #endif
+
     @Test func dispatchCapturesDrawEveryStateInLightAndDarkForBothShells() throws {
         for shell in ["remote-dispatch", "pad-dispatch"] {
             let states = ["", "-pending", "-started", "-refused", "-unknown"]
