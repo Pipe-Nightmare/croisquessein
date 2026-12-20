@@ -226,7 +226,11 @@ private actor RecordingActions: BoardActions {
         // A ruling owed in another repository is not this row's request.
         var elsewhere = state
         elsewhere.queue.decisions = [OwedDecision(id: "D-12", title: "t", repository: "example/beta")]
-        #expect(try trace("alpha/S-141", in: elsewhere).nextStep == .answer(decision: "D-12", request: nil))
+        #expect(WorkspaceStrings.nextStep(try #require(waiting.nextStep), bundle: english) == "Answer D-12 to free this item")
+        let unasked = try #require(try trace("alpha/S-141", in: elsewhere).nextStep)
+        #expect(unasked == .answer(decision: "D-12", request: nil))
+        // B-42: with no request to open, the step says there is nothing to answer yet.
+        #expect(WorkspaceStrings.nextStep(unasked, bundle: english) == "D-12 has no question to answer yet")
 
         // Opening it shows the Inbox entry; Projects keeps its row for the return.
         let navigation = Navigation()
@@ -399,6 +403,10 @@ private actor RecordingActions: BoardActions {
         #expect(sentences[1].contains("S-140") && sentences[2].contains("beta/S-404") && sentences[5].contains("3"))
         #expect(sentences.filter { $0.contains("Codex") }.count == 4)
         #expect(sentences.contains { $0.contains("S-20 → S-21 → S-20") })
+        // B-42: an owed ruling and one with no request read differently in every language.
+        let owed = WorkspaceStrings.nextStep(.answer(decision: "D-12", request: "r"), bundle: bundle)
+        let unasked = WorkspaceStrings.nextStep(.answer(decision: "D-12", request: nil), bundle: bundle)
+        #expect(owed != unasked && unasked.contains("D-12") && !unasked.contains("%"), "\(locale): \(unasked)")
     }
 
     // MARK: Captures

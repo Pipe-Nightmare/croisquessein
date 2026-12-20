@@ -7897,6 +7897,42 @@
         }
       }
     },
+    "workspace.trace.next.answer.unasked": {
+      "comment": "Next step when the decision has no open request, so nothing can be answered yet. %@ is the decision.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no question to answer yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aún no tiene ninguna pregunta que responder"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu %@ gibt es noch keine Frage zu beantworten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’a pas encore de question à laquelle répondre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にはまだ回答する質問がありません"
+          }
+        }
+      }
+    },
     "workspace.trace.next.cycle": {
       "comment": "Next step: rows that wait on each other. %@ is the loop, such as S-20 → S-21 → S-20.",
       "extractionState": "manual",
