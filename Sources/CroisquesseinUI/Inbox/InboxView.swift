@@ -150,6 +150,7 @@ public struct InboxView: View {
                         navigation?.open(savedResult: result.execution, request: entry.id,
                                          project: result.repository ?? entry.repository)
                     } : nil,
+                    questionAttempt: model.questionAttempt(entry),
                     captureDropping: capture.dropping == entry.id)
                     .id(entry.id)
                     .probedFrame("inbox.row.\(entry.id)")
@@ -253,8 +254,11 @@ struct InboxRow: View {
     var toggleEvidence: (() -> Void)? = nil
     /// How long ago the request was raised, from the snapshot's moment; nil without one.
     var age: TimeInterval? = nil
-    /// Opens a stop's saved result in Results (S-181); nil where nothing can be opened.
+    /// Opens a stop's saved result in Results (S-181); nil where nothing can be opened. Since S-194
+    /// it also opens the attempt a question that cannot be answered came from.
     var openResult: ((ItemResult) -> Void)? = nil
+    /// The stored attempt the question came from (S-194), or nil.
+    var questionAttempt: ItemResult? = nil
     /// Whether the row opens with Drop waiting for confirmation (S-181): a capture draws it so, and
     /// a window opens it once, after which Cancel and Drop close it as usual.
     var captureDropping = false
@@ -333,7 +337,18 @@ struct InboxRow: View {
                         .typeStyle(.body)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let question { QuestionPanel(question: question) }
+                if let question {
+                    QuestionPanel(question: question, step: questionStep)
+                    // S-194: a question nothing can answer here offers the attempt that asked it.
+                    if case .blocked = questionStep, let attempt = questionAttempt, let openResult {
+                        Button { openResult(attempt) } label: {
+                            Label(RecoveryStrings.text("recovery.question.review"), systemImage: "doc.text.magnifyingglass")
+                        }
+                        .buttonStyle(InboxButtonStyle(prominent: !offered.contains(.answer)))
+                        .accessibilityLabel(RecoveryStrings.reviewSpoken(attempt, question: entry.subject))
+                        .probedFrame("question.review.\(entry.id)")
+                    }
+                }
                 if let review { ResultReviewPanel(review: review) }
                 if collapses && !expanded {
                     evidenceToggle
@@ -375,7 +390,8 @@ struct InboxRow: View {
                     resultActions
                 } else if offered.contains(.answer) {
                     // A question without options can be talked through first (S-145).
-                    if let question, question.isFreeText {
+                    // S-194: not once the source stops listing it, which the service would refuse.
+                    if let question, question.isFreeText, questionStep != .blocked(.noRecord) {
                         DiscussionPanel(entryID: entry.id, discussion: discussion, act: act, captureDraft: discussionDraft,
                                         draft: draft.map { $0.discussion })
                             .id(DecisionsAnchor.discussion(entry.id))
@@ -446,6 +462,11 @@ struct InboxRow: View {
         return nil
     }
 
+    /// What the question lets the person do next (S-194), or nil for any other request.
+    private var questionStep: QuestionStep? {
+        question?.step(status: status ?? answerStatus)
+    }
+
     @ViewBuilder private var decisionActions: some View {
         switch status ?? answerStatus {
         case .answering, .filing:
@@ -457,8 +478,17 @@ struct InboxRow: View {
             Text(message)
                 .typeStyle(.detail)
                 .foregroundStyle(StatusRole.failed.role)
+            // S-194: what happens next once a reply is lost, so nobody waits to retry by hand.
+            Text(RecoveryStrings.unconfirmed(entry.subject))
+                .typeStyle(.detail)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .probedFrame("question.unconfirmed.\(entry.id)")
         case .refused, nil:
-            if editing || captureDraft != nil {
+            if case .blocked = questionStep {
+                // S-194: the question panel says what is missing; nothing here would be accepted.
+                EmptyView()
+            } else if editing || captureDraft != nil {
                 actionField("inbox.answer.ruling", capturedText: captureDraft)
                 HStack {
                     Button(InboxStrings.string("inbox.answer.send")) { submit(.answer(ruling)) }
@@ -492,6 +522,7 @@ struct InboxRow: View {
                 Label(DiscussionStrings.text("workspace.discussion.record"), systemImage: "checkmark.bubble")
             }
             .buttonStyle(InboxButtonStyle(prominent: true))
+            .probedFrame("inbox.record.\(entry.id)")
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(choices) { option in
@@ -880,9 +911,11 @@ private struct ButtonShape: Shape {
 /// What a human decision asks (S-143), drawn the same in the Inbox row and on Decisions: the
 /// context, the recommended option with its rationale, the alternatives in the source's order and
 /// the items the ruling blocks, each a link to its row. A question with no options says it takes a
-/// written ruling. Choosing an option arrives with source confirmation (S-144).
+/// written ruling, or since S-194 what is missing when nothing can answer it. Choosing an option arrives with source confirmation (S-144).
 struct QuestionPanel: View {
     let question: QuestionModel
+    /// What the person can do next (S-194): a written ruling, or why there is none.
+    var step: QuestionStep? = nil
     @Environment(\.navigation) private var navigation
 
     var body: some View {
@@ -928,11 +961,19 @@ struct QuestionPanel: View {
                     }
                 }
             }
-            if question.isFreeText {
+            if case .blocked(let gap) = step {
+                // S-194: no options and no way to answer, so say what is missing instead.
+                Label(RecoveryStrings.gap(gap, question: question.entry.subject), systemImage: "exclamationmark.bubble")
+                    .typeStyle(.detail)
+                    .foregroundStyle(StatusRole.attention.role)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame("question.gap.\(question.id)")
+            } else if question.isFreeText {
                 Label(QuestionStrings.text("workspace.question.freeText"), systemImage: "text.cursor")
                     .typeStyle(.detail)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .probedFrame("question.freeText.\(question.id)")
             }
             if let warning = question.warning {
                 Label(QuestionStrings.warning(warning), systemImage: StatusRole.attention.symbol)
@@ -1246,9 +1287,13 @@ public struct DecisionsView: View {
     /// Back, then Go to answer and Go to discussion where the question has them; wraps when narrow.
     @ViewBuilder private func detailBar(compact: Bool, proxy: ScrollViewProxy?) -> some View {
         let question = selected
-        let answers = question != nil && (drawsForCapture || act != nil)
-        let discusses = answers && question?.isFreeText == true
-        if compact || answers {
+        // S-194: no Go to answer where nothing can answer it, and no discussion once its record is gone.
+        let step = question.map { $0.step(status: actionStatus[$0.id]) }
+        let blocked = if case .blocked = step { true } else { false }
+        let answers = question != nil && (drawsForCapture || act != nil) && !blocked
+        let discusses = question != nil && (drawsForCapture || act != nil) && question?.isFreeText == true
+            && step != .blocked(.noRecord) && step != .blocked(.noProject)
+        if compact || answers || discusses {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { detailLinks(compact: compact, answers: answers, discusses: discusses, proxy: proxy) }
                 VStack(alignment: .leading, spacing: 8) {
@@ -1280,11 +1325,11 @@ public struct DecisionsView: View {
             jump("followup.decisions.jump.answer", symbol: "checkmark.bubble", name: "decisions.jump.answer") {
                 withAnimation { proxy?.scrollTo(DecisionsAnchor.answer(id), anchor: .top) }
             }
-            if discusses {
-                jump("followup.decisions.jump.discussion", symbol: "bubble.left.and.bubble.right",
-                     name: "decisions.jump.discussion") {
-                    withAnimation { proxy?.scrollTo(DecisionsAnchor.discussion(id), anchor: .top) }
-                }
+        }
+        if discusses, let id = selected?.id {
+            jump("followup.decisions.jump.discussion", symbol: "bubble.left.and.bubble.right",
+                 name: "decisions.jump.discussion") {
+                withAnimation { proxy?.scrollTo(DecisionsAnchor.discussion(id), anchor: .top) }
             }
         }
     }
@@ -1310,6 +1355,11 @@ public struct DecisionsView: View {
                 offered: Set(inbox.actions(entry)), showsChanges: inbox.showsChanges(entry),
                 target: inbox.target(entry), open: nil, question: question,
                 discussion: discussions.discussion(entry.id), discussionDraft: discussionDraft,
+                // S-194: the attempt behind a question nothing can answer, whose Back returns here.
+                openResult: (drawsForCapture || navigation != nil) ? { result in
+                    navigation?.open(result: result.execution, project: result.repository ?? entry.repository)
+                } : nil,
+                questionAttempt: inbox.questionAttempt(entry),
                 draft: drafts(entry.id))
                 .id(entry.id)
         } else if let removed {

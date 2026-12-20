@@ -113,6 +113,13 @@ public struct InboxViewModel: Sendable {
         return QuestionModel(entry: entry, decision: queue.owedDecision(for: entry.id))
     }
 
+    /// The stored attempt a question came from (S-194), which a question that cannot be answered
+    /// offers to review; nil when its source names none or the history no longer keeps it.
+    public func questionAttempt(_ entry: InboxItem) -> ItemResult? {
+        guard entry.kind == .deferredDecision, let attempt = entry.attempt else { return nil }
+        return results?.result(execution: attempt)
+    }
+
     /// The distinct requests owed: the header, the sidebar badge and the menu agree on it.
     public var count: Int { entries.count }
 
@@ -302,6 +309,66 @@ public struct QuestionModel: Identifiable, Sendable {
     /// The ruling that choosing `option` sends (S-144): its title, which the decision tool records
     /// and the store matches back to the option once the source confirms it.
     public static func ruling(choosing option: OwedDecision.Option) -> String { option.title }
+
+    /// What the person can do next with the question while its answer is `status` (S-194). No
+    /// options means a written ruling only when the source sent a readable record without any, and
+    /// the question names a project to send it to.
+    public func step(status: InboxActionStatus?) -> QuestionStep {
+        if case .uncertain = status { return .unconfirmed }
+        guard entry.offers(.answer("")) else { return .blocked(.noProject) }
+        if !options.isEmpty { return .choose }
+        guard decision != nil else { return .blocked(.noRecord) }
+        if warning == .malformedOptions { return .blocked(.unreadableOptions) }
+        return .write
+    }
+}
+
+/// S-194: how each question is resolved, in `Resources/Recovery.xcstrings`.
+extension RecoveryStrings {
+    public static let questionKeys = [
+        "recovery.question.gap.noProject", "recovery.question.gap.noRecord", "recovery.question.gap.unreadableOptions",
+        "recovery.question.unconfirmed", "recovery.question.review", "recovery.question.review.spoken",
+    ]
+
+    /// Why nothing can answer `question` here: "D-04 names no project, …".
+    public static func gap(_ gap: QuestionGap, question: String, bundle: Bundle? = nil) -> String {
+        String(format: text("recovery.question.gap.\(gap.rawValue)", bundle: bundle), question)
+    }
+
+    /// What follows a ruling whose reply was lost: nothing is sent again until a read settles it.
+    public static func unconfirmed(_ question: String, bundle: Bundle? = nil) -> String {
+        String(format: text("recovery.question.unconfirmed", bundle: bundle), question)
+    }
+
+    /// What VoiceOver reads for Review the attempt: the item the attempt worked on and the question.
+    public static func reviewSpoken(_ attempt: ItemResult, question: String, bundle: Bundle? = nil) -> String {
+        String(format: text("recovery.question.review.spoken", bundle: bundle), attempt.item, question)
+    }
+}
+
+/// What a person can do next with one open question (S-194). An option count alone cannot say
+/// whether a reply is possible, so a question without options either takes a written ruling or
+/// says what is missing.
+public enum QuestionStep: Equatable, Sendable {
+    /// Choose one of the source's options, or write a ruling instead.
+    case choose
+    /// The source sent its record without options: the ruling is written in words.
+    case write
+    /// A ruling went out and its reply was lost. Nothing is sent again; a later read of the
+    /// decisions source confirms it once the source stops listing the question.
+    case unconfirmed
+    /// Nothing can send a ruling from here, for this reason.
+    case blocked(QuestionGap)
+}
+
+/// Why a question cannot be answered from the Mac (S-194).
+public enum QuestionGap: String, CaseIterable, Sendable {
+    /// The request names no project, so no decision tool call can name one.
+    case noProject
+    /// The decisions source no longer lists the record, so the answer it takes is unknown.
+    case noRecord
+    /// The source sent options that could not be read; a written ruling would replace its format.
+    case unreadableOptions
 }
 
 /// The Decisions page (S-143): the human questions the Inbox holds, and nothing else, grouped by

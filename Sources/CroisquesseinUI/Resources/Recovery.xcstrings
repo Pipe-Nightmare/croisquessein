@@ -313,6 +313,222 @@
         }
       }
     },
+    "recovery.question.gap.noProject": {
+      "comment": "A question that names no project: %@ is the decision number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ names no project, so there is nowhere to send a ruling. Nothing can answer it here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no indica ningún proyecto, así que no hay adónde enviar una resolución. Aquí no se puede responder."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nennt kein Projekt, daher gibt es kein Ziel für eine Entscheidung. Hier lässt sich die Frage nicht beantworten."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ne nomme aucun projet : aucune décision ne peut être envoyée. Impossible d’y répondre ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ にはプロジェクトの指定がないため、裁定の送り先がありません。ここでは回答できません。"
+          }
+        }
+      }
+    },
+    "recovery.question.gap.noRecord": {
+      "comment": "A question whose record the decisions source no longer lists: %@ is the decision number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The decisions source no longer lists %@, so the answer it takes is unknown. Nothing can be sent until a read lists it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fuente de decisiones ya no incluye %@, así que no se sabe qué respuesta admite. No se puede enviar nada hasta que una lectura vuelva a incluirla."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Entscheidungsquelle führt %@ nicht mehr, daher ist unbekannt, welche Antwort sie erwartet. Erst wenn ein Abruf sie wieder führt, kann etwas gesendet werden."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La source des décisions ne liste plus %@ : la réponse attendue est inconnue. Rien ne peut être envoyé avant qu’une lecture la liste à nouveau."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "決定ソースに %@ が載っていないため、どの形式で回答するか分かりません。再読み込みで再び載るまで何も送信できません。"
+          }
+        }
+      }
+    },
+    "recovery.question.gap.unreadableOptions": {
+      "comment": "A question whose options could not be read: %@ is the decision number. A written ruling is not offered in their place.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sent options that could not be read, so no ruling can be sent here. They are offered again once the decisions source lists them in a readable form."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ envió opciones que no se pudieron leer, así que aquí no se puede enviar ninguna resolución. Se ofrecerán de nuevo cuando la fuente de decisiones las incluya en un formato legible."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat Optionen gesendet, die nicht gelesen werden konnten, daher kann hier keine Entscheidung gesendet werden. Sie werden wieder angeboten, sobald die Entscheidungsquelle sie lesbar führt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a envoyé des options illisibles : aucune décision ne peut être envoyée ici. Elles seront proposées de nouveau dès que la source des décisions les listera sous une forme lisible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の選択肢を読み取れなかったため、ここでは裁定を送信できません。決定ソースが読み取れる形で載せると、再び表示されます。"
+          }
+        }
+      }
+    },
+    "recovery.question.review": {
+      "comment": "Button on a question nothing can answer here: opens the attempt that asked it in Results.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the attempt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el intento"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuch prüfen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Examiner la tentative"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試行を確認"
+          }
+        }
+      }
+    },
+    "recovery.question.review.spoken": {
+      "comment": "Spoken label for Review the attempt: %1$@ is the item the attempt worked on, %2$@ the decision number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the attempt at %1$@ that asked %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisar el intento de %1$@ que planteó %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuch an %1$@ prüfen, der %2$@ gestellt hat"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Examiner la tentative sur %1$@ qui a posé %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ を尋ねた %1$@ の試行を確認"
+          }
+        }
+      }
+    },
+    "recovery.question.unconfirmed": {
+      "comment": "Below an answer whose reply was lost: %@ is the decision number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is sent again. The next read of the decisions source confirms the ruling once it no longer lists %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se vuelve a enviar nada. La próxima lectura de la fuente de decisiones confirma la resolución cuando ya no incluya %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wird nichts erneut gesendet. Der nächste Abruf der Entscheidungsquelle bestätigt die Entscheidung, sobald sie %@ nicht mehr führt."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est renvoyé. La prochaine lecture de la source des décisions confirme la décision dès qu’elle ne liste plus %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再送信はしません。次に決定ソースを読み込んだとき、%@ が載っていなければ裁定は確定します。"
+          }
+        }
+      }
+    },
     "recovery.recent.open.spoken": {
       "comment": "VoiceOver label of a recent attempt's Open result on the idle Sessions page. %1$lld is the attempt's number for its item, %2$@ the item's number, %3$@ its title or the unavailable-title words, %4$@ its project or the not-recorded words.",
       "extractionState": "manual",

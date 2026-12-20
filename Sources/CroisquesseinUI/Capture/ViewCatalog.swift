@@ -200,6 +200,15 @@ public enum ViewCatalog {
                 MainWindow.workspaceCapture($0, selection: Navigation.projects, run: .idle,
                                             memory: .capture132(ProjectPlace(), project: "example/alpha"))
             },
+            // S-194 over recovery-194.json: Decisions on beta's D-04, the second project's D-04, which takes a
+            // written ruling; D-09, whose record the source no longer lists, with its attempt to review; D-08,
+            // whose options could not be read; and beta's D-04 after its reply was lost.
+            CatalogEntry("recovery-194") { recovery194($0, question: "decision:example/beta:D-04") },
+            CatalogEntry("recovery-194-missing") { recovery194($0, question: "decision:example/beta:D-09") },
+            CatalogEntry("recovery-194-unreadable") { recovery194($0, question: "decision:example/beta:D-08") },
+            CatalogEntry("recovery-194-unconfirmed") {
+                recovery194($0, question: "decision:example/beta:D-04", status: .uncertain("timed out"))
+            },
             // S-195 over recovery-195.json: no active work, so Sessions lists its three latest attempts, each
             // naming its number and title over its project: alpha's and beta's S-50 and beta's two attempts.
             // Returned from beta's second attempt's result, that row is ringed.
@@ -1272,6 +1281,20 @@ public enum ViewCatalog {
         }
         return MainWindow.workspaceCapture(snapshot, selection: navigation.view ?? Navigation.questions, run: .idle)
             .environment(\.navigation, navigation)
+    }
+
+    /// A `recovery-194` capture (S-194): the window on Decisions with `question` open, its answer in `status`.
+    static func recovery194(
+        _ snapshot: CroisquesseinSnapshot, question: String, status: InboxActionStatus? = nil
+    ) -> some View {
+        var snapshot = snapshot
+        if let status {
+            let inbox = snapshot.inbox
+            snapshot.inbox = InboxState(entries: inbox.entries, actionStatus: inbox.actionStatus.merging([question: status]) { $1 },
+                                        answered: inbox.answered, discussions: inbox.discussions)
+        }
+        return MainWindow.workspaceCapture(snapshot, selection: Navigation.questions, run: .idle)
+            .environment(\.navigation, Navigation(view: Navigation.questions, item: question))
     }
 
     /// The `workspace-144` states (S-144): D-70 open on Decisions with its answer in a given state,
