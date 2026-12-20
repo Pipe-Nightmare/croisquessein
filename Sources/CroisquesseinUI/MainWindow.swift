@@ -813,6 +813,8 @@ public enum WorkspaceStrings {
                 SessionsStrings.resources.path(forResource: shown.bundleURL.deletingPathExtension().lastPathComponent,
                                                ofType: "lproj").flatMap(Bundle.init(path:))
             })
+        // S-194: a question's attempt reviewed from Decisions.
+        case Navigation.questions: QuestionStrings.text("workspace.decisions.title", bundle: bundle)
         default: view
         }
         return PolishSetupStrings.back(to: title, bundle: bundle)

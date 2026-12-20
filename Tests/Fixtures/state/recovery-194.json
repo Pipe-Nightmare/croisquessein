@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "now": "2026-12-17T10:00:00Z",
+  "queue": {
+    "queueRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:58:00Z"
+    },
+    "decisions": [
+      {
+        "id": "D-04",
+        "title": "Which licence do the example plugins take?",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-151",
+          "alpha/S-152"
+        ],
+        "context": "Two outside authors have asked to ship plugins. The core is MIT; nothing yet says what a plugin may use."
+      },
+      {
+        "id": "D-04",
+        "title": "Which licence does beta take?",
+        "repository": "example/beta",
+        "citedBy": [
+          "beta/B-26"
+        ]
+      },
+      {
+        "id": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "citedBy": [
+          "alpha/S-141"
+        ],
+        "options": [
+          {
+            "id": "keep-30",
+            "title": "Keep 30 days"
+          },
+          {
+            "id": "keep-90",
+            "title": "Keep 90 days"
+          }
+        ],
+        "recommended": "keep-30",
+        "rationale": "Every milestone review read receipts under three weeks old."
+      },
+      {
+        "id": "D-08",
+        "title": "How are beta's ledgers rounded?",
+        "repository": "example/beta",
+        "citedBy": [
+          "beta/S-61"
+        ],
+        "options": "round half up, or to even"
+      }
+    ],
+    "decisionsRead": {
+      "isSet": true,
+      "readAt": "2026-12-17T09:58:00Z"
+    }
+  },
+  "inbox": {
+    "entries": [
+      {
+        "id": "decision:example/alpha:D-04",
+        "kind": "deferredDecision",
+        "subject": "D-04",
+        "title": "Which licence do the example plugins take?",
+        "repository": "example/alpha",
+        "at": "2026-12-17T08:40:00Z",
+        "reason": "Two plugin slices wait on a licence ruling.",
+        "blockedItems": 2
+      },
+      {
+        "id": "decision:example/beta:D-04",
+        "kind": "deferredDecision",
+        "subject": "D-04",
+        "title": "Which licence does beta take?",
+        "repository": "example/beta",
+        "at": "2026-12-17T09:30:00Z",
+        "reason": "Beta's release notes need a licence.",
+        "blockedItems": 1
+      },
+      {
+        "id": "decision:example/alpha:D-70",
+        "kind": "deferredDecision",
+        "subject": "D-70",
+        "title": "Choose how long receipts are kept",
+        "repository": "example/alpha",
+        "at": "2026-12-17T09:10:00Z",
+        "reason": "Receipts grow by about 40 MB a week.",
+        "blockedItems": 1
+      },
+      {
+        "id": "decision:example/beta:D-08",
+        "kind": "deferredDecision",
+        "subject": "D-08",
+        "title": "How are beta's ledgers rounded?",
+        "repository": "example/beta",
+        "at": "2026-12-17T09:35:00Z",
+        "reason": "The import totals differ by a cent.",
+        "blockedItems": 1
+      },
+      {
+        "id": "decision:example/beta:D-09",
+        "kind": "deferredDecision",
+        "subject": "D-09",
+        "title": "Which currency does beta report in?",
+        "repository": "example/beta",
+        "at": "2026-12-17T09:20:00Z",
+        "reason": "B-26 stopped to ask which currency the ledger reports in.",
+        "blockedItems": 1,
+        "attempt": "00000000-0000-4000-8000-000000000194"
+      }
+    ],
+    "discussions": [
+      {
+        "entry": "decision:example/alpha:D-04",
+        "turns": [
+          {
+            "number": 1,
+            "prompt": "What would MIT or Apache 2.0 change for the plugin authors?",
+            "provider": "codex",
+            "conversation": "0199a213-81c0-7800-8aa1-discuss00001",
+            "reply": "Both let authors ship closed plugins. Apache 2.0 adds an explicit patent grant and asks them to note changes; MIT asks only for the notice. The core is MIT, so MIT keeps one licence across the project.",
+            "state": "replied",
+            "askedAt": "2026-12-17T09:40:00Z",
+            "endedAt": "2026-12-17T09:41:00Z"
+          },
+          {
+            "number": 2,
+            "prompt": "Does the patent grant matter for plugins that only call the public API?",
+            "provider": "codex",
+            "conversation": "0199a213-81c0-7800-8aa1-discuss00001",
+            "reply": "Rarely. A plugin calling the public API uses the core under its own licence; the grant matters only if a plugin author contributes code back into the core.",
+            "state": "replied",
+            "askedAt": "2026-12-17T09:44:00Z",
+            "endedAt": "2026-12-17T09:45:00Z"
+          }
+        ]
+      }
+    ]
+  },
+  "decisions": {
+    "decisions": []
+  },
+  "results": {
+    "results": [
+      {
+        "execution": "00000000-0000-4000-8000-000000000194",
+        "repository": "example/beta",
+        "item": "beta/B-26",
+        "run": "run-20261217T085000Z",
+        "stage": "single",
+        "attempt": 1,
+        "startedAt": "2026-12-17T08:50:00Z",
+        "endedAt": "2026-12-17T09:20:00Z",
+        "exit": "completed",
+        "branch": "fix/26-ledger-licence",
+        "evidence": "beta-B-26/run-20261217T085000Z/session.jsonl"
+      }
+    ]
+  }
+}

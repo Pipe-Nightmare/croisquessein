@@ -673,9 +673,10 @@ public final class Navigation {
 
     // MARK: Back from a result (B-37)
 
-    /// The destinations whose results go back to them: Activity (B-37), the Inbox (B-40) and
-    /// Sessions, at the recent attempt it opened (S-195).
-    nonisolated static let resultOrigins: Set<String> = [activity, inbox, sessions]
+    /// The destinations whose results go back to them: Activity (B-37), the Inbox (B-40),
+    /// Sessions, at the recent attempt it opened (S-195), and Decisions, at the question whose
+    /// attempt it reviewed (S-194).
+    nonisolated static let resultOrigins: Set<String> = [activity, inbox, sessions, questions]
 
     /// Where a result's Back leads: the destination that opened it and its link then, so it
     /// reopens at the place kept for that link.
