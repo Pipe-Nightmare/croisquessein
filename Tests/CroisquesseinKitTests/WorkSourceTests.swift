@@ -340,6 +340,17 @@ private func ids(_ state: QueueState) -> [String] { state.items.map(\.id) }
         #expect(reading.decisions.map(\.id) == ["D-2"])
         #expect(reading.refused == [Refusal(index: 0, id: "D-1", reason: "'repository' is missing")])
     }
+    @Test func twoProjectsMayEachOweADecisionWithTheSameIdButOneProjectMayNotRepeatIt() throws {
+        // B-29: a decision is keyed by its project and id, as `OwedDecision.inboxID` is.
+        func row(_ title: String, _ repository: String) -> String {
+            #"{"id": "D-04", "title": "\#(title)", "repository": "\#(repository)"}"#
+        }
+        let rows = [row("alpha", "example/alpha"), row("beta", "example/beta"), row("beta again", "example/beta")]
+        let reading = try DecisionsAdapter.parse(#"{"format": 1, "decisions": ["# + rows.joined(separator: ", ") + "]}").get()
+        #expect(reading.decisions.map(\.title) == ["alpha", "beta"])
+        #expect(reading.decisions.map(\.inboxID) == ["decision:example/alpha:D-04", "decision:example/beta:D-04"])
+        #expect(reading.refused == [Refusal(index: 2, id: "D-04", reason: "repeats an earlier decision in example/beta")])
+    }
 
     @Test func anItemBoundaryRunsTheQueueCommandAgain() async throws {
         let queueLines = try lines("mixed.json")

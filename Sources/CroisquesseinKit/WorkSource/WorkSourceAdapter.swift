@@ -305,18 +305,23 @@ struct RowSlot<Row: Decodable & Identifiable & Sendable>: Decodable, Sendable wh
         }
     }
 
-    /// The usable rows, and the refused ones. A row repeating an earlier row's id is refused: the id
-    /// is the queue key, so a display number shared across projects (S-131) never relaxes this.
-    static func split(_ slots: [RowSlot]) -> ([Row], [Refusal]) {
+    /// The usable rows, and the refused ones. A row repeating an earlier row's key is refused. The
+    /// key is the id by default: for the queue the id is the key, so a display number shared across
+    /// projects (S-131) never relaxes this. A list whose ids repeat across projects, as decisions'
+    /// do (B-29), passes its own `key` and the `repeated` reason for a row it refuses.
+    static func split(
+        _ slots: [RowSlot], key: (Row) -> [String] = { [$0.id] },
+        repeated: (Row) -> String = { _ in "repeats an earlier row's id" }
+    ) -> ([Row], [Refusal]) {
         var rows: [Row] = []
         var refused: [Refusal] = []
-        var seen: Set<String> = []
+        var seen: Set<[String]> = []
         for (index, slot) in slots.enumerated() {
             switch slot.result {
-            case .success(let row) where seen.contains(row.id):
-                refused.append(Refusal(index: index, id: row.id, reason: "repeats an earlier row's id"))
+            case .success(let row) where seen.contains(key(row)):
+                refused.append(Refusal(index: index, id: row.id, reason: repeated(row)))
             case .success(let row):
-                seen.insert(row.id)
+                seen.insert(key(row))
                 rows.append(row)
             case .failure(let refusal):
                 refused.append(refusal)
