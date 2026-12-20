@@ -205,8 +205,8 @@ import Testing
             let receipt = try JSONDecoder().decode(RemoteActionReceipt.self, from: try await raw(request, extra: extra))
             #expect(receipt == .init(host: studio.identity, request: nil, result: .unlisted), "\(request) \(extra)")
         }
-        // The previous version gets only the identity, even for a listed dispatch.
-        let older = try await raw(listed, version: StudioClient.version - 1)
+        // A version before the oldest answered gets only the identity, even for a listed dispatch.
+        let older = try await raw(listed, version: StudioClient.oldest - 1)
         #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == studio.identity)
         // A revoked credential is refused before anything is read.
         _ = try await studio.listener.administer(.revoke(revoked.client))
@@ -314,6 +314,65 @@ import Testing
         await studio.stop()
     }
 
+    /// B-22: when every account waits only for its canary, a peer on version 8 is told so, with when
+    /// the Studio runs it; a peer on version 7, as the installed clients are, still reads `noAccount`.
+    @Test(.timeLimit(.minutes(2)))
+    func aWaitOnlyForDueCanariesTellsANewerPeerWhenTheCanaryRunsAndAVersion7PeerNoAccount() async throws {
+        let studio = try await Studio.make()
+        defer { try? studio.bench.releaseWorker() }
+        let mac = try await studio.enroll(), iPad = try await studio.enroll()
+        let target = try await studio.target("S-902", mac)
+        // A rules change makes both tools due; each one's last canary ran 5 minutes ago, so the
+        // Studio runs the next when the 30-minute floor ends, 25 minutes from now.
+        for provider in Provider.allCases {
+            try await studio.bench.store.recordCanaryRender(CanaryValue("cq-next"), for: provider, at: studio.bench.clock.now)
+        }
+        var floors: [Date] = []
+        for provider in Provider.allCases {
+            floors.append(try #require(try await studio.bench.store.canaryRecord(provider).last).ranAt + Canary.interval)
+        }
+        let runs = try #require(floors.min())
+        #expect(runs > studio.bench.clock.now)
+        let request = RemoteActionRequest(action: .dispatch(target: target))
+        let receipt = try await studio.client.perform(request, mac)
+        #expect(receipt.host.version == 8 && receipt.result == .refused)
+        #expect(receipt.dispatch == .init(reason: .canaryDue, canaryAt: runs))
+        #expect(receipt.dispatch?.reason?.isWait == true)
+        // The installed clients announce version 7: the same wait reads as the reason they know,
+        // with nothing in the reply they cannot decode.
+        func hello(_ fields: String, _ reader: Enrollment, version: Int) async throws -> Data {
+            let text = #"{"version":\#(version),"client":"\#(reader.client.uuidString)","#
+                + #""secret":"\#(reader.secret.base64EncodedString())",\#(fields)}"#
+            return try await studio.client.exchange(Data(text.utf8), enrollment: reader, limit: 1024 * 1024)
+        }
+        let older = try await hello(#""action":{"id":"\#(UUID().uuidString)","action":{"dispatch":{"target":"\#(target)"}}}"#,
+                                    iPad, version: 7)
+        let olderReceipt = try JSONDecoder().decode(RemoteActionReceipt.self, from: older)
+        #expect(olderReceipt.host == StudioIdentity(version: 7, name: "Fixture Studio") && olderReceipt.result == .refused)
+        #expect(olderReceipt.dispatch == .init(reason: .noAccount))
+        let olderText = String(decoding: older, as: UTF8.self)
+        #expect(!olderText.contains("canary"))
+        // The record each client's Sessions read carries is told the same way, so a version 7
+        // client confirming a lost reply never meets the new reason either.
+        let newer = try await studio.client.sessions(mac)
+        #expect(newer.dispatches == [.init(request: request.id, result: .refused, dispatch: receipt.dispatch)])
+        let olderSessions = try await hello(#""view":"sessions""#, mac, version: 7)
+        #expect(!String(decoding: olderSessions, as: UTF8.self).contains("canary"))
+        let readBack = try JSONDecoder().decode(RemoteSessionsState.self, from: olderSessions)
+        #expect(readBack.host.version == 7)
+        #expect(readBack.dispatches == [.init(request: request.id, result: .refused, dispatch: .init(reason: .noAccount))])
+        // A version 7 Board read still works in full.
+        let board = try JSONDecoder().decode(RemoteBoardState.self, from: try await hello(#""view":"board""#, iPad, version: 7))
+        #expect(board.host.version == 7 && board.rows.contains { $0.target == target })
+        // With one account paused as well, the wait is not only the canary: every peer reads noAccount.
+        _ = try await studio.bench.client.send(.setPaused(.codex, paused: true))
+        #expect(try await studio.dispatch(target, mac) == .init(reason: .noAccount))
+        for item in ["S-901", "S-902", "S-903"] {
+            #expect(try await studio.bench.store.leaseCount(item: item, repository: EngineBench.repository) == 0)
+        }
+        await studio.stop()
+    }
+
     // MARK: Pure rules
 
     @Test func theLandingRouteMustBeKnownAndMatchTheRepositorysMergeQueue() {
@@ -345,7 +404,31 @@ import Testing
         #expect(Engine.reason([.brief(.changedBase)]) == .targetChanged)
         #expect(Engine.reason([.brief(.changedScope)]) == .targetChanged)
         #expect(Engine.reason([.account(.paused)]) == .noAccount)
-        #expect(RemoteDispatchOutcome.Reason.allCases.filter(\.isWait) == [.noAccount, .remoteCISaturated])
+        #expect(RemoteDispatchOutcome.Reason.allCases.filter(\.isWait) == [.noAccount, .canaryDue, .remoteCISaturated])
+    }
+
+    /// B-22: only a wait every account owes to its due canary alone is the canary wait, and a peer
+    /// older than the reason reads it as `noAccount`.
+    @Test func onlyAWaitOnEveryAccountsCanaryAloneIsTheCanaryWaitAndAnOlderPeerReadsNoAccount() {
+        func account(_ provider: Provider, _ refusals: [WorkRefusal]) -> AccountInputs {
+            AccountInputs(provider: provider, refusals: refusals, windows: [])
+        }
+        #expect(Engine.waitsOnlyForCanaries([account(.claudeCode, [.canaryDue]), account(.codex, [.canaryDue])]))
+        #expect(!Engine.waitsOnlyForCanaries([]))
+        #expect(!Engine.waitsOnlyForCanaries([account(.claudeCode, [.canaryDue]), account(.codex, [.unconfigured("x")])]))
+        #expect(!Engine.waitsOnlyForCanaries([account(.claudeCode, [.canaryDue, .paused]), account(.codex, [.canaryDue])]))
+        #expect(!Engine.waitsOnlyForCanaries([account(.claudeCode, [.canaryDue]), account(.codex, [])]))
+        let at = Date(timeIntervalSince1970: 1_797_179_100)
+        let wait = RemoteDispatchOutcome(reason: .canaryDue, canaryAt: at)
+        #expect(wait.readable(by: 8) == wait && wait.readable(by: 9) == wait)
+        #expect(wait.readable(by: 7) == RemoteDispatchOutcome(reason: .noAccount))
+        for reason in RemoteDispatchOutcome.Reason.allCases where reason != .canaryDue {
+            #expect(RemoteDispatchOutcome(reason: reason).readable(by: 7) == RemoteDispatchOutcome(reason: reason))
+            #expect(reason.since <= StudioClient.oldest)
+        }
+        #expect(RemoteDispatchOutcome.Reason.canaryDue.since == StudioClient.version)
+        let started = RemoteDispatchOutcome(account: .codex, execution: "e1")
+        #expect(started.readable(by: 7) == started)
     }
 
     @Test func aTargetBindsRepositoryItemRevisionAndLandingAndAnOlderRowStillReads() throws {

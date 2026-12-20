@@ -379,6 +379,10 @@ import Testing
         for open in [BoardDispatch.Outcome.pending, .unknown] { #expect(!open.isSettled && !open.allowsAnother) }
         #expect(Set(RemoteDispatchOutcome.Reason.allCases.map { RemoteText($0) }).count
                 == RemoteDispatchOutcome.Reason.allCases.count)
+        // B-22: a canary wait keeps when the Studio runs the canary, and only a canary wait does.
+        let at = Date(timeIntervalSince1970: 1_797_179_100)
+        #expect(BoardDispatch.Outcome(.refused, .init(reason: .canaryDue, canaryAt: at)) == .waiting(.canaryDue, at: at))
+        #expect(BoardDispatch.Outcome(.refused, .init(reason: .noAccount, canaryAt: at)) == .waiting(.noAccount))
     }
 
     @Test func missingStaleOrFailedSourceReadsDisableDispatch() async throws {
@@ -516,6 +520,12 @@ import Testing
         #expect(Set(notes).count == notes.count, "\(language): \(notes)")
         for note in notes { #expect(!note.isEmpty && !note.contains("%") && !note.contains("remote."), "\(note)") }
         #expect(notes[2].contains("Codex") && notes[3].contains("Claude Code"))
+        // B-22: the canary wait names the time the Studio runs it, in the reader's own format.
+        let at = Date(timeIntervalSince1970: 1_797_179_100)
+        let canary = try #require(DispatchControl(enabled: true, outcome: .waiting(.canaryDue, at: at)) {}
+            .noteText(bundle: bundle, locale: locale))
+        let time = at.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        #expect(canary.contains(time) && !canary.contains("%") && !notes.contains(canary), "\(language): \(canary)")
         let label = RemoteText.dispatchLabel(item: "S-201", bundle: bundle, locale: locale)
         #expect(label.contains("S-201") && !label.contains("%"))
         for key in [RemoteText.dispatch, .dispatchTitle, .dispatchNone, .showSession] {
@@ -530,6 +540,7 @@ import Testing
             .init(enabled: true, outcome: .pending) {}, .init(enabled: true, outcome: .unknown) {},
             .init(enabled: true, outcome: .started(account: .codex, execution: "x201"), sessionListed: true) {},
             .init(enabled: true, outcome: .refused(.alreadyStarted)) {}, .init(enabled: true, outcome: .waiting(.noAccount)) {},
+            .init(enabled: true, outcome: .waiting(.canaryDue, at: Date(timeIntervalSince1970: 1_797_179_100))) {},
         ]
         func pixels<V: View>(_ view: V) throws -> Data {
             let image = try #require(ImageRenderer(content: view).cgImage)

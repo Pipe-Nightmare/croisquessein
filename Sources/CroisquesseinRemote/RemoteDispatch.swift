@@ -36,6 +36,10 @@ public struct RemoteDispatchOutcome: Codable, Equatable, Sendable {
         case protectedTarget
         /// No account may take the item now. A wait: the Studio has logged why.
         case noAccount
+        /// Every account waits only for its canary (B-22). A wait: `canaryAt` says when the Studio
+        /// runs the first one. Only a peer on version 8 or later is told it; an older peer reads
+        /// `noAccount`, the reason it knows.
+        case canaryDue
         /// The repository's remote CI is saturated. A wait: only a local drop can override it.
         case remoteCISaturated
         /// The Studio's own setup cannot start it: no checkout, CLI or prompt for it.
@@ -45,7 +49,9 @@ public struct RemoteDispatchOutcome: Codable, Equatable, Sendable {
         case interrupted
 
         /// A wait rather than a refusal: the same request may succeed later as a new request.
-        public var isWait: Bool { self == .noAccount || self == .remoteCISaturated }
+        public var isWait: Bool { self == .noAccount || self == .canaryDue || self == .remoteCISaturated }
+        /// The first protocol version that knows this reason.
+        public var since: Int { self == .canaryDue ? 8 : 7 }
     }
 
     /// The account the Studio chose, for a start.
@@ -55,11 +61,22 @@ public struct RemoteDispatchOutcome: Codable, Equatable, Sendable {
     public let execution: String?
     /// Why nothing started; nil for a start.
     public let reason: Reason?
+    /// For `canaryDue`, when the Studio runs the first canary that would let an account take it.
+    public let canaryAt: Date?
 
-    package init(account: RemoteSessionsState.Account? = nil, execution: String? = nil, reason: Reason? = nil) {
+    package init(account: RemoteSessionsState.Account? = nil, execution: String? = nil, reason: Reason? = nil,
+                 canaryAt: Date? = nil) {
         self.account = account
         self.execution = execution
         self.reason = reason
+        self.canaryAt = canaryAt
+    }
+
+    /// The outcome as a peer on `version` can read it (B-22): a reason newer than the peer reads as
+    /// `noAccount`, the wait it knows, and the canary's time is left out.
+    package func readable(by version: Int) -> RemoteDispatchOutcome {
+        guard let reason, reason.since > version else { return self }
+        return RemoteDispatchOutcome(account: account, execution: execution, reason: .noAccount)
     }
 }
 

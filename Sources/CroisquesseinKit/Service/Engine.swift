@@ -184,6 +184,8 @@ actor Engine {
         case started(item: String, account: Provider, startedAt: Date)
         /// Nothing started, for this safe reason.
         case refused(RemoteDispatchOutcome.Reason)
+        /// Nothing started: every account waits only for its canary, and the first runs at `at` (B-22).
+        case canaryDue(at: Date)
         /// The store, ledger or service could not take it: nothing started.
         case unavailable
     }
@@ -232,7 +234,8 @@ actor Engine {
                 let startedAt = supervise(dispatched, requestID: UUID(), dispatcher: dispatcher, queue: queue.items)
                 if let departure = dispatched.departure { await live.recordDeparture(departure) }
                 return .started(item: dispatched.item.id, account: dispatched.account, startedAt: startedAt)
-            case .waiting:
+            case .waiting(let decision, _):
+                if let at = await canaryWait(decision) { return .canaryDue(at: at) }
                 return .refused(.noAccount)
             case .refused(let refusals):
                 return .refused(Self.reason(refusals))
@@ -252,6 +255,28 @@ actor Engine {
         case "merge-queue": nil
         default: .unknownLanding
         }
+    }
+
+    /// When every account the wait judged is refused only because its canary is due, the earliest
+    /// moment the Studio runs one of those canaries (B-22): when its 30-minute floor ends, or now when
+    /// none is ahead. Nil for any other wait, or when a canary cannot be read, which a client is told
+    /// as `noAccount`.
+    private func canaryWait(_ decision: Decision) async -> Date? {
+        guard let accounts = decision.inputs?.accounts, Self.waitsOnlyForCanaries(accounts) else { return nil }
+        let now = clock.now
+        var earliest: Date?
+        for account in accounts {
+            guard let record = try? await store.canaryRecord(account.provider) else { return nil }
+            let last = record.last
+            let runs = max(last.map { $0.ranAt.addingTimeInterval(Canary.interval) } ?? now, now)
+            earliest = min(earliest ?? runs, runs)
+        }
+        return earliest
+    }
+
+    /// Whether every one of `accounts` is refused for a due canary and nothing else (B-22).
+    static func waitsOnlyForCanaries(_ accounts: [AccountInputs]) -> Bool {
+        !accounts.isEmpty && accounts.allSatisfy { $0.refusals == [.canaryDue] }
     }
 
     /// The one safe reason a remote client is told for local Dispatch's refusals, most specific first.

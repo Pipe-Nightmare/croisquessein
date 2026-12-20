@@ -986,6 +986,8 @@ struct DispatchFixture {
 extension DispatchFixture {
     /// A start on Codex whose session the fixture's Sessions read lists.
     static let started = BoardDispatch.Outcome.started(account: .codex, execution: "3f9a01c2b7d4e816")
+    /// Every account waits for its canary, which the Studio runs 25 minutes after the fixture's now (B-22).
+    static let canaryWait = BoardDispatch.Outcome.waiting(.canaryDue, at: Date(timeIntervalSince1970: 1_797_179_100))
 }
 
 /// The iPad as the client that did not dispatch S-201 (S-127): its queue's cards and the executions

@@ -95,9 +95,9 @@ import Testing
             let receipt = try JSONDecoder().decode(RemoteActionReceipt.self, from: try await raw(action))
             #expect(receipt == .init(host: host.identity, request: nil, result: .unlisted), "\(action)")
         }
-        // A client on another version gets only the identity, even with a listed action.
+        // A client on a version before the oldest answered gets only the identity, even with a listed action.
         let listed = #"{"id":"\#(id)","action":{"setPaused":{"account":"codex","paused":true}}}"#
-        let older = try await raw(listed, version: StudioClient.version - 1)
+        let older = try await raw(listed, version: StudioClient.oldest - 1)
         #expect(try JSONDecoder().decode(StudioIdentity.self, from: older) == host.identity)
         // A revoked credential is refused before anything is read.
         _ = try await host.listener.administer(.revoke(enrolled.client))
