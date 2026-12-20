@@ -309,6 +309,34 @@ private func execution(_ number: Int) -> String { String(format: "00000000-0000-
         }
     }
 
+    /// The window at 760 points as `workspace-160-activity` captures it: the account filter opens
+    /// every timeline, and the page still fits beside the sidebar. A page wider than the window is
+    /// centred across both edges, pushing the sidebar off the left and the cards' links and
+    /// chevrons off the right (B-38), so the sidebar keeps its full width and the page's own
+    /// background shows past the cards at the right edge.
+    @Test(arguments: [CaptureAppearance.light, .dark])
+    func aFilteredActivityWithEveryTimelineOpenFitsA760PointWindow(appearance: CaptureAppearance) throws {
+        let state = try polish()
+        let filter = DecisionLogFilter(account: .claudeCode)
+        let model = ActivityModel(snapshot: state, filter: filter)
+        let groups = model.projects.flatMap(\.items)
+        #expect(groups.count >= 3 && groups.allSatisfy { ActivityPlace(filter: filter).isOpen($0, in: model) })
+        let frame = try #require(Capture.render(view: "workspace-160-activity", snapshot: state,
+                                                appearance: appearance, size: CGSize(width: 760, height: 800)))
+        func colour(_ x: CGFloat, _ y: CGFloat) -> (r: Double, g: Double, b: Double, a: Double) {
+            frame.rgba(x: Int(x * Renderer.scale), y: Int(y * Renderer.scale))
+        }
+        func same(_ a: (r: Double, g: Double, b: Double, a: Double), _ b: (r: Double, g: Double, b: Double, a: Double)) -> Bool {
+            abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b) < 0.03
+        }
+        // Below the sidebar's last entry, its background runs from the window's left edge to its own.
+        let sidebar = colour(2, 380), page = colour(MainWindow.sidebarWidth + 8, 500)
+        #expect(same(colour(MainWindow.sidebarWidth - 4, 380), sidebar), "\(appearance)")
+        #expect(!same(sidebar, page), "\(appearance)")
+        // At the right edge the page's background, not a card cut by the window.
+        #expect(same(colour(757, 500), page), "\(appearance)")
+    }
+
     // MARK: Words
 
     @Test(arguments: ["en", "es", "de", "fr", "ja"])
